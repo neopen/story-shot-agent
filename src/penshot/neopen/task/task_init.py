@@ -10,10 +10,15 @@ See the LICENSE and NOTICE files for details.
 @GitHub: https://github.com/neopen/story-shot-agent
 @Time: 2026/3/24 21:48
 """
-from penshot.logger import info
-from penshot.neopen.task.task_factory import TaskFactory, create_task_factory, DEFAULT_TASK_TTL_SECONDS
 
-# 使用 TaskFactory 替代原始的 TaskManager + TaskProcessor
+from penshot.logger import info
+from penshot.neopen.task.task_factory import (
+    DEFAULT_TASK_TTL_SECONDS,
+    TaskFactory,
+    create_task_factory,
+)
+
+# TaskFactory 负责装配 NeoTask 适配器与 PenShot 业务投影
 task_factory: TaskFactory = None
 
 
@@ -23,7 +28,7 @@ def init_task_factory(max_concurrent: int = 10, queue_size: int = 1000):
     task_factory = create_task_factory(
         max_concurrent=max_concurrent,
         queue_size=queue_size,
-        task_ttl_seconds=DEFAULT_TASK_TTL_SECONDS
+        task_ttl_seconds=DEFAULT_TASK_TTL_SECONDS,
     )
 
 
@@ -37,21 +42,6 @@ def get_task_factory() -> TaskFactory:
 # ============================================================================
 # 应用启动/关闭钩子
 # ============================================================================
-
-async def startup_event():
-    """应用启动时执行"""
-    init_task_factory(max_concurrent=10, queue_size=1000)
-
-    factory = get_task_factory()
-
-    # 恢复未完成的任务（只恢复两小时内的）
-    factory.recover_pending_tasks(max_age_hours=2)
-
-    # 显示当前队列状态
-    queue_status = factory.get_queue_status()
-    info(f"队列状态: 队列长度={queue_status['queue_length']}, 活跃任务={queue_status['active_tasks']}")
-
-    info("REST API 服务器启动完成")
 
 
 async def startup_with_recovery():
@@ -69,7 +59,9 @@ async def startup_with_recovery():
 
         # 3. 显示任务信息
         for task in pending_tasks:
-            info(f"  任务: {task.get('task_id')}, 状态: {task.get('status')}, 阶段: {task.get('stage')}")
+            info(
+                f"  任务: {task.get('task_id')}, 状态: {task.get('status')}, 阶段: {task.get('stage')}"
+            )
 
         # 4. 恢复任务
         factory.recover_pending_tasks(max_age_hours=2)

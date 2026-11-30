@@ -16,7 +16,7 @@ from __future__ import annotations
 import copy
 import json
 from threading import RLock
-from typing import Any, Callable, Dict, Iterator, Optional
+from typing import Any, Callable, Dict, Optional
 
 from penshot.logger import debug, error, warning
 from penshot.utils.obj_utils import obj_to_dict
@@ -51,7 +51,9 @@ class TaskRepository:
     def redis_tasks_set_key(self) -> str:
         return "penshot:tasks:ids"
 
-    def create_task(self, task_id: str, record: Dict[str, Any], raw_config: Any = None) -> None:
+    def create_task(
+        self, task_id: str, record: Dict[str, Any], raw_config: Any = None
+    ) -> None:
         # raw_config 只保存在本进程内存中（不参与 Redis 序列化），
         # 供工作流缓存复用/清理使用；Redis 模式下也必须记录，
         # 否则 get_raw_config 恒为 None，缓存清理将永远失效。
@@ -84,7 +86,9 @@ class TaskRepository:
             try:
                 return json.loads(raw)
             except Exception as e:
-                warning(f"Redis 数据反序列化失败，尝试本地存储: task_id={task_id}, error={e}")
+                warning(
+                    f"Redis 数据反序列化失败，尝试本地存储: task_id={task_id}, error={e}"
+                )
                 return self._read_local_task(task_id)
         return self._read_local_task(task_id)
 
@@ -118,7 +122,9 @@ class TaskRepository:
                 self._update_locks[task_id] = lock
             return lock
 
-    def update_task(self, task_id: str, updater: Callable[[Dict[str, Any]], None]) -> bool:
+    def update_task(
+        self, task_id: str, updater: Callable[[Dict[str, Any]], None]
+    ) -> bool:
         # 读-改-写整体加锁：Redis 与内存模式下都不会丢失并发更新
         with self._get_update_lock(task_id):
             record = self.read_task(task_id)
@@ -160,18 +166,6 @@ class TaskRepository:
     def get_raw_config(self, task_id: str) -> Any:
         with self._lock:
             return self._local_raw_configs.get(task_id)
-
-    def set_raw_config(self, task_id: str, raw_config: Any) -> None:
-        with self._lock:
-            self._local_raw_configs[task_id] = raw_config
-
-    def pop_raw_config(self, task_id: str) -> Any:
-        with self._lock:
-            return self._local_raw_configs.pop(task_id, None)
-
-    def iter_raw_configs(self) -> Iterator[tuple[str, Any]]:
-        with self._lock:
-            yield from list(self._local_raw_configs.items())
 
     def import_snapshot(self, snapshot: Dict[str, Any]) -> str:
         task_id = snapshot.get("task_id")

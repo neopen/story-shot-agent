@@ -17,16 +17,17 @@ import asyncio
 import json
 import random
 from dataclasses import is_dataclass
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from enum import Enum
 from threading import RLock
 from typing import Any, Dict, List, Optional, Tuple
 
-from penshot.logger import info, error, warning, debug
+from penshot.logger import debug, error, info, warning
 from penshot.neopen.agent.base_models import VideoStyle
 from penshot.neopen.agent.workflow.workflow_pipeline import MultiAgentPipeline
 from penshot.neopen.shot_config import ShotConfig
-from penshot.neopen.task.task_models import TaskStatus, TaskStage
+from penshot.neopen.task.task_models import TaskStage, TaskStatus
+from penshot.plugins import PluginRegistry
 from penshot.security.ssrf import (
     IpValidator,
     post_json_pinned,
@@ -34,6 +35,7 @@ from penshot.security.ssrf import (
 )
 from penshot.utils.hash_utils import text_to_id
 from penshot.utils.obj_utils import obj_to_dict
+
 from .task_repository import TaskRepository
 from .workflow_registry import WorkflowRegistry
 
@@ -41,12 +43,17 @@ from .workflow_registry import WorkflowRegistry
 class TaskLifecycleService:
     """负责任务状态机管理和生命周期控制。"""
 
-    def __init__(self, repository: TaskRepository,
-                 workflow_registry: WorkflowRegistry,
-                 task_ttl_seconds: int = 86400):
+    def __init__(
+        self,
+        repository: TaskRepository,
+        workflow_registry: WorkflowRegistry,
+        task_ttl_seconds: int = 86400,
+        plugin_registry: Optional[PluginRegistry] = None,
+    ):
         self.repository = repository
         self.workflow_registry = workflow_registry
         self.task_ttl_seconds = task_ttl_seconds
+        self.plugin_registry = plugin_registry
         self._metrics = {"created": 0, "completed": 0, "failed": 0}
         self._lock = RLock()
         # 保存后台回调任务引用，防止任务被垃圾回收提前中断
@@ -63,7 +70,12 @@ class TaskLifecycleService:
 
     def _generate_task_id(self, script_code: str) -> str:
         """生成任务ID"""
-        return "TSK" + script_code[:6] + datetime.now().strftime("%y%m%d%H%M") + str(random.randint(1000, 9999))
+        return (
+            "TSK"
+            + script_code[:6]
+            + datetime.now().strftime("%y%m%d%H%M")
+            + str(random.randint(1000, 9999))
+        )
 
     # ==================== 序列化方法 ====================
     def _safe_serialize(self, value: Any) -> Any:
@@ -130,13 +142,18 @@ class TaskLifecycleService:
             warning(f"生成工作流键失败: {e}")
             payload = f"{task_id}:{config}"
         import uuid
+
         return str(uuid.uuid5(uuid.NAMESPACE_DNS, payload))
 
     # ==================== 核心业务方法 ====================
-    def create_task(self, script: str, script_id: Optional[str] = None,
-                    style: Optional[VideoStyle] = None,
-                    config: Optional[ShotConfig] = None,
-                    asset_manifest: Optional[Dict[str, Any]] = None) -> Tuple[str, str]:
+    def create_task(
+        self,
+        script: str,
+        script_id: Optional[str] = None,
+        style: Optional[VideoStyle] = None,
+        config: Optional[ShotConfig] = None,
+        asset_manifest: Optional[Dict[str, Any]] = None,
+    ) -> Tuple[str, str]:
         """
         创建任务
 
@@ -185,13 +202,49 @@ class TaskLifecycleService:
         info(f"创建任务: {task_id}")
         return script_id, task_id
 
+    def restore_task_projection(
+        self,
+        task_id: str,
+        data: dict[str, Any],
+        created_at: str | None = None,
+    ) -> bool:
+        """从 NeoTask 持久化输入恢复进程内的 PenShot 阶段投影。"""
+        if self.repository.read_task(task_id) is not None:
+            return False
+
+        now = datetime.now(timezone.utc).isoformat()
+        config = data.get("config") or {}
+        record = {
+            "task_id": task_id,
+            "script_id": data.get("script_id"),
+            "script": data.get("script", ""),
+            "config": config,
+            "asset_manifest": data.get("asset_manifest"),
+            "callback_url": data.get("callback_url"),
+            "status": TaskStatus.PENDING,
+            "stage": TaskStage.INIT.code,
+            "progress": 0,
+            "created_at": created_at or now,
+            "updated_at": now,
+            "result": None,
+            "error": None,
+            "callbacks": [],
+        }
+        self.repository.create_task(task_id, record, raw_config=config)
+        info(f"已恢复任务阶段投影: {task_id}")
+        return True
+
     def get_task(self, task_id: str) -> Optional[Dict[str, Any]]:
         """获取任务信息"""
         return self.repository.read_task(task_id)
 
-    def update_progress(self, task_id: str, stage: TaskStage,
-                        progress: Optional[float] = None,
-                        details: Optional[Dict[str, Any]] = None) -> bool:
+    def update_progress(
+        self,
+        task_id: str,
+        stage: TaskStage,
+        progress: Optional[float] = None,
+        details: Optional[Dict[str, Any]] = None,
+    ) -> bool:
         """
         更新任务详细进度
 
@@ -208,7 +261,11 @@ class TaskLifecycleService:
 
         def updater(rec: Dict[str, Any]) -> None:
             current_status = rec.get("status")
-            if current_status not in [TaskStatus.SUCCESS.value, TaskStatus.FAILED.value, TaskStatus.CANCELLED.value]:
+            if current_status not in [
+                TaskStatus.SUCCESS.value,
+                TaskStatus.FAILED.value,
+                TaskStatus.CANCELLED.value,
+            ]:
                 rec["status"] = TaskStatus.PROCESSING.value
 
             rec["current_stage"] = stage_code
@@ -221,7 +278,7 @@ class TaskLifecycleService:
                     "name": stage.name,
                     "progress": 0,
                     "status": "processing",
-                    "started_at": datetime.now(timezone.utc).isoformat()
+                    "started_at": datetime.now(timezone.utc).isoformat(),
                 }
 
             stage_detail = rec["progress_details"][stage_code]
@@ -231,7 +288,9 @@ class TaskLifecycleService:
                 stage_detail["details"] = details
 
             try:
-                rec["progress"] = self._calculate_overall_progress(rec["progress_details"])
+                rec["progress"] = self._calculate_overall_progress(
+                    rec["progress_details"]
+                )
             except Exception as e:
                 error(f"计算整体进度失败: {e}")
                 rec["progress"] = 0
@@ -241,8 +300,9 @@ class TaskLifecycleService:
             warning(f"更新进度详情时未找到任务: {task_id}")
         return updated
 
-    def complete_stage(self, task_id: str, stage: TaskStage,
-                       result: Optional[Dict[str, Any]] = None) -> bool:
+    def complete_stage(
+        self, task_id: str, stage: TaskStage, result: Optional[Dict[str, Any]] = None
+    ) -> bool:
         """
         完成一个阶段
 
@@ -261,7 +321,9 @@ class TaskLifecycleService:
             if stage.code in rec["progress_details"]:
                 rec["progress_details"][stage.code]["progress"] = 100
                 rec["progress_details"][stage.code]["status"] = "completed"
-                rec["progress_details"][stage.code]["completed_at"] = datetime.now(timezone.utc).isoformat()
+                rec["progress_details"][stage.code]["completed_at"] = datetime.now(
+                    timezone.utc
+                ).isoformat()
             else:
                 debug(f"阶段 {stage.code} 不在进度详情中")
 
@@ -270,7 +332,9 @@ class TaskLifecycleService:
                 rec["stage_results"][stage.code] = result
 
             try:
-                rec["progress"] = self._calculate_overall_progress(rec["progress_details"])
+                rec["progress"] = self._calculate_overall_progress(
+                    rec["progress_details"]
+                )
             except Exception as e:
                 error(f"计算整体进度失败: {e}")
                 rec["progress"] = rec.get("progress", 0)
@@ -326,13 +390,15 @@ class TaskLifecycleService:
         success = result.get("success", False)
 
         def updater(rec: Dict[str, Any]) -> None:
-            rec.update({
-                "status": TaskStatus.SUCCESS if success else TaskStatus.FAILED,
-                "result": result,
-                "error": result.get("error"),
-                "updated_at": datetime.now(timezone.utc).isoformat(),
-                "completed_at": datetime.now(timezone.utc).isoformat(),
-            })
+            rec.update(
+                {
+                    "status": TaskStatus.SUCCESS if success else TaskStatus.FAILED,
+                    "result": result,
+                    "error": result.get("error"),
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                    "completed_at": datetime.now(timezone.utc).isoformat(),
+                }
+            )
 
         updated = self.repository.update_task(task_id, updater)
         if not updated:
@@ -360,11 +426,13 @@ class TaskLifecycleService:
         """
 
         def updater(rec: Dict[str, Any]) -> None:
-            rec.update({
-                "status": TaskStatus.FAILED,
-                "error": error_message,
-                "updated_at": datetime.now(timezone.utc).isoformat(),
-            })
+            rec.update(
+                {
+                    "status": TaskStatus.FAILED,
+                    "error": error_message,
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }
+            )
 
         updated = self.repository.update_task(task_id, updater)
         if not updated:
@@ -377,6 +445,27 @@ class TaskLifecycleService:
 
         self._try_trigger_callback(task_id, {"success": False, "error": error_message})
 
+    def cancel_task(self, task_id: str, error_message: str = "任务被取消") -> None:
+        """标记任务取消并触发一次终态回调。"""
+        if self.repository.read_task(task_id) is None:
+            return
+
+        def updater(rec: dict[str, Any]) -> None:
+            rec.update(
+                {
+                    "status": TaskStatus.CANCELLED.value,
+                    "error": error_message,
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                    "completed_at": datetime.now(timezone.utc).isoformat(),
+                }
+            )
+
+        if self.repository.update_task(task_id, updater):
+            self._try_trigger_callback(
+                task_id,
+                {"success": False, "status": "cancelled", "error": error_message},
+            )
+
     def _try_trigger_callback(self, task_id: str, result: Dict[str, Any]) -> None:
         """尝试触发回调（HTTP 回调用唯一出口，避免同一任务重复通知）"""
         task = self.repository.read_task(task_id)
@@ -384,7 +473,19 @@ class TaskLifecycleService:
             return
 
         callback_url = task.get("callback_url")
-        if not callback_url:
+        if not callback_url or task.get("callback_sent"):
+            return
+
+        claimed = False
+
+        def mark_sent(rec: dict[str, Any]) -> None:
+            nonlocal claimed
+            if rec.get("callback_sent"):
+                return
+            claimed = True
+            rec["callback_sent"] = True
+
+        if not self.repository.update_task(task_id, mark_sent) or not claimed:
             return
 
         try:
@@ -396,14 +497,18 @@ class TaskLifecycleService:
 
             def _run_in_thread() -> None:
                 try:
-                    asyncio.run(self._trigger_callback_async(task_id, callback_url, result))
+                    asyncio.run(
+                        self._trigger_callback_async(task_id, callback_url, result)
+                    )
                 except Exception as e:
                     error(f"回调触发失败: {task_id}, error={e}")
 
             threading.Thread(target=_run_in_thread, daemon=True).start()
             return
 
-        task_ref = asyncio.create_task(self._trigger_callback_async(task_id, callback_url, result))
+        task_ref = asyncio.create_task(
+            self._trigger_callback_async(task_id, callback_url, result)
+        )
         # 保留引用，避免任务被垃圾回收提前中断
         self._callback_tasks.add(task_ref)
         task_ref.add_done_callback(self._callback_tasks.discard)
@@ -467,83 +572,22 @@ class TaskLifecycleService:
         """
 
         def updater(rec: Dict[str, Any]) -> None:
-            rec.update({
-                "status": status.value if hasattr(status, 'value') else status,
-                "updated_at": datetime.now(timezone.utc).isoformat(),
-            })
+            rec.update(
+                {
+                    "status": status.value if hasattr(status, "value") else status,
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }
+            )
 
         updated = self.repository.update_task(task_id, updater)
         if not updated:
             warning(f"更新状态时未找到任务: {task_id}")
         return updated
 
-    # ==================== 任务恢复方法 ====================
-    def get_pending_tasks(self, max_age_hours: int = 2) -> List[Dict[str, Any]]:
-        """获取所有未完成的任务"""
-        pending_tasks = []
-        cutoff_time = datetime.now(timezone.utc) - timedelta(hours=max_age_hours)
-
-        task_ids = self.repository.list_task_ids()
-        for task_id in task_ids:
-            task = self.repository.read_task(task_id)
-            if task:
-                status = task.get("status")
-                if status in [TaskStatus.PENDING.value, TaskStatus.PROCESSING.value]:
-                    created_at = task.get("created_at")
-                    if created_at:
-                        try:
-                            if isinstance(created_at, str):
-                                created_at_dt = datetime.fromisoformat(created_at)
-                            else:
-                                created_at_dt = created_at
-                            if created_at_dt >= cutoff_time:
-                                pending_tasks.append(task)
-                        except Exception as e:
-                            error(f"解析任务创建时间失败: {e}")
-                            pending_tasks.append(task)
-
-        info(f"获取到 {len(pending_tasks)} 个未完成任务")
-        return pending_tasks
-
-    def recover_task(self, task_id: str) -> bool:
-        """恢复单个任务（将状态重置为 PENDING）"""
-        task = self.repository.read_task(task_id)
-        if not task:
-            warning(f"恢复任务失败: 任务不存在 {task_id}")
-            return False
-
-        current_status = task.get("status")
-        if current_status not in [TaskStatus.PENDING.value, TaskStatus.PROCESSING.value]:
-            return False
-
-        def updater(rec: Dict[str, Any]) -> None:
-            rec["status"] = TaskStatus.PENDING.value
-            rec["stage"] = "recovered"
-            rec["progress"] = 0
-            rec["updated_at"] = datetime.now(timezone.utc).isoformat()
-            rec.pop("completed_at", None)
-
-        updated = self.repository.update_task(task_id, updater)
-        if updated:
-            debug(f"任务恢复成功: {task_id}")
-        return updated
-
-    def recover_all_pending_tasks(self, max_age_hours: int = 2) -> List[str]:
-        """恢复所有未完成的任务"""
-        pending_tasks = self.get_pending_tasks(max_age_hours=max_age_hours)
-        recovered_ids = []
-
-        for task in pending_tasks:
-            task_id = task.get("task_id")
-            if self.recover_task(task_id):
-                recovered_ids.append(task_id)
-                info(f"恢复任务: {task_id}")
-
-        info(f"成功恢复 {len(recovered_ids)}/{len(pending_tasks)} 个任务")
-        return recovered_ids
-
     # ==================== 工作流管理 ====================
-    def get_workflow(self, script_id: str, task_id: str, config: Optional[Any] = None) -> Any:
+    def get_workflow(
+        self, script_id: str, task_id: str, config: Optional[Any] = None
+    ) -> Any:
         """获取或创建工作流"""
         if task_id is not None and (config is None or isinstance(config, dict)):
             raw = self.repository.get_raw_config(task_id)
@@ -567,7 +611,13 @@ class TaskLifecycleService:
             if self.pipeline_factory is not None:
                 pipeline = self.pipeline_factory(task_id, config)
             else:
-                pipeline = MultiAgentPipeline(script_id, task_id, config, self)
+                pipeline = MultiAgentPipeline(
+                    script_id,
+                    task_id,
+                    config,
+                    self,
+                    plugin_registry=self.plugin_registry,
+                )
             info(f"创建新工作流: {key}")
         except Exception as e:
             error(f"创建工作流失败: {e}")

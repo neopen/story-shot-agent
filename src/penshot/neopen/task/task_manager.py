@@ -15,21 +15,28 @@ See the LICENSE and NOTICE files for details.
 
 from __future__ import annotations
 
-from typing import Optional, Dict, Any, List
+from typing import Any, Dict, List, Optional
 
-from penshot.logger import info, warning, debug
+from penshot.logger import debug, info, warning
 from penshot.neopen.agent.base_models import VideoStyle
 from penshot.neopen.shot_config import ShotConfig
-from penshot.neopen.task.task_models import TaskStatus, TaskStage
+from penshot.neopen.task.task_models import TaskStage, TaskStatus
+from penshot.plugins import PluginRegistry
+
 from .task_lifecycle_service import TaskLifecycleService
 from .task_repository import TaskRepository
 from .workflow_registry import WorkflowRegistry
 
 
 class TaskManager:
-    """任务管理协调层，对外统一入口，保持向后兼容性。"""
+    """任务管理协调层；原生任务操作必须由 TaskFactory 装配适配器。"""
 
-    def __init__(self, max_cache_size: int = 64, task_ttl_seconds: int = 86400):
+    def __init__(
+        self,
+        max_cache_size: int = 64,
+        task_ttl_seconds: int = 86400,
+        plugin_registry: Optional[PluginRegistry] = None,
+    ):
         """
         Args:
             max_cache_size: 工作流缓存最大数量
@@ -37,21 +44,34 @@ class TaskManager:
         """
         self.repository = TaskRepository(task_ttl_seconds=task_ttl_seconds)
         self.workflow_registry = WorkflowRegistry(max_cache_size=max_cache_size)
+        self.plugin_registry = plugin_registry
         self.lifecycle_service = TaskLifecycleService(
             repository=self.repository,
             workflow_registry=self.workflow_registry,
-            task_ttl_seconds=task_ttl_seconds
+            task_ttl_seconds=task_ttl_seconds,
+            plugin_registry=plugin_registry,
         )
 
         self.use_redis = self.repository.use_redis
         self.redis = self.repository.redis
         self.max_cache_size = max_cache_size
         self.task_ttl_seconds = task_ttl_seconds
+        self._adapter = None
+
+    def _require_adapter(self):
+        if self._adapter is None:
+            raise RuntimeError("TaskManager 原生任务操作必须由 TaskFactory 初始化")
+        return self._adapter
 
     # ==================== 任务创建 ====================
-    def create_task(self, script: str, script_id: Optional[str] = None,
-                    style: Optional[VideoStyle] = None, config: Optional[ShotConfig] = None,
-                    asset_manifest: Optional[Dict[str, Any]] = None) -> (str, str):
+    def create_task(
+        self,
+        script: str,
+        script_id: Optional[str] = None,
+        style: Optional[VideoStyle] = None,
+        config: Optional[ShotConfig] = None,
+        asset_manifest: Optional[Dict[str, Any]] = None,
+    ) -> (str, str):
         """
         创建任务
 
@@ -72,26 +92,55 @@ class TaskManager:
     # ==================== 任务读取 ====================
     def get_task(self, task_id: str) -> Optional[Dict[str, Any]]:
         """获取任务信息"""
-        return self.lifecycle_service.get_task(task_id)
+        return self._require_adapter().get_task(task_id)
 
     # ==================== 任务进度更新 ====================
+    def update_progress(
+        self,
+        task_id: str,
+        stage: TaskStage,
+        progress: float | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> bool:
+        """接收工作流节点进度并同步到原生任务。"""
+        task_stage = TaskStage.from_code(stage) if isinstance(stage, str) else stage
+        if task_stage is None:
+            warning(f"未知阶段: {stage}")
+            return False
+        updated = self.lifecycle_service.update_progress(
+            task_id, task_stage, progress, details
+        )
+        if updated and self._adapter is not None:
+            task = self.lifecycle_service.get_task(task_id) or {}
+            self._adapter.publish_progress(
+                task_id, task.get("progress", 0), task_stage.code
+            )
+        return updated
+
     def update_task_progress(self, task_id: str, stage: str, progress: float = None):
         """更新任务进度（兼容旧接口）"""
-        task_stage = TaskStage.from_code(stage)
-        if task_stage:
-            self.lifecycle_service.update_progress(task_id, task_stage, progress)
-        else:
-            warning(f"未知阶段: {stage}")
+        return self.update_progress(task_id, stage, progress)
 
-    def update_task_progress_detail(self, task_id: str, stage: TaskStage,
-                                    progress: float = None, details: Dict[str, Any] = None) -> bool:
+    def update_task_progress_detail(
+        self,
+        task_id: str,
+        stage: TaskStage,
+        progress: float | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> bool:
         """更新任务详细进度"""
-        return self.lifecycle_service.update_progress(task_id, stage, progress, details)
+        return self.update_progress(task_id, stage, progress, details)
 
     # ==================== 阶段完成 ====================
-    def complete_stage(self, task_id: str, stage: TaskStage, result: Dict[str, Any] = None) -> bool:
+    def complete_stage(
+        self, task_id: str, stage: TaskStage, result: Dict[str, Any] = None
+    ) -> bool:
         """完成一个阶段"""
-        return self.lifecycle_service.complete_stage(task_id, stage, result)
+        updated = self.lifecycle_service.complete_stage(task_id, stage, result)
+        if updated and self._adapter is not None:
+            task = self.lifecycle_service.get_task(task_id) or {}
+            self._adapter.publish_progress(task_id, task.get("progress", 0), stage.code)
+        return updated
 
     # ==================== 任务完成 ====================
     def complete_task(self, task_id: str, result: Dict[str, Any]):
@@ -106,12 +155,12 @@ class TaskManager:
     # ==================== 任务列表 ====================
     def list_tasks(self) -> List[str]:
         """获取所有任务ID"""
-        return self.lifecycle_service.list_tasks()
+        return self._require_adapter().list_tasks()
 
     # ==================== 任务删除 ====================
     def delete_task(self, task_id: str, cleanup_workflow: bool = True) -> bool:
         """删除任务"""
-        return self.lifecycle_service.delete_task(task_id, cleanup_workflow)
+        return self._require_adapter().delete_task(task_id, cleanup_workflow)
 
     # ==================== 任务结果更新 ====================
     def update_task_result(self, task_id: str, partial_result: Dict[str, Any]) -> bool:
@@ -119,7 +168,9 @@ class TaskManager:
         return self.lifecycle_service.update_task_result(task_id, partial_result)
 
     # ==================== 工作流管理 ====================
-    def get_workflow(self, task_manager, script_id: str, task_id: str, config: Optional[Any] = None) -> Any:
+    def get_workflow(
+        self, task_manager, script_id: str, task_id: str, config: Optional[Any] = None
+    ) -> Any:
         """获取或创建工作流"""
         return self.lifecycle_service.get_workflow(script_id, task_id, config)
 
@@ -140,25 +191,26 @@ class TaskManager:
     # ==================== 任务恢复 ====================
     def get_pending_tasks(self, max_age_hours: int = 2) -> List[Dict[str, Any]]:
         """获取所有未完成的任务"""
-        return self.lifecycle_service.get_pending_tasks(max_age_hours)
+        return self._require_adapter().get_pending_tasks(max_age_hours)
 
-    def get_pending_tasks_with_filter(self, max_age_hours: int = 2,
-                                      status_filter: Optional[List[TaskStatus]] = None) -> List[Dict[str, Any]]:
+    def get_pending_tasks_with_filter(
+        self, max_age_hours: int = 2, status_filter: Optional[List[TaskStatus]] = None
+    ) -> List[Dict[str, Any]]:
         """获取符合条件的未完成任务"""
+        pending = self.get_pending_tasks(max_age_hours)
         if status_filter is None:
-            return self.lifecycle_service.get_pending_tasks(max_age_hours)
+            return pending
 
-        pending = self.lifecycle_service.get_pending_tasks(max_age_hours)
         status_values = [s.value for s in status_filter]
         return [task for task in pending if task.get("status") in status_values]
 
     def recover_task(self, task_id: str) -> bool:
-        """恢复单个任务"""
-        return self.lifecycle_service.recover_task(task_id)
+        """恢复单个原生 PENDING 任务。"""
+        return self._require_adapter().recover_task(task_id)
 
     def recover_all_pending_tasks(self, max_age_hours: int = 2) -> List[str]:
-        """恢复所有未完成的任务"""
-        return self.lifecycle_service.recover_all_pending_tasks(max_age_hours)
+        """恢复所有原生 PENDING 任务。"""
+        return self._require_adapter().recover_pending_tasks(max_age_hours)
 
     # ==================== 状态更新 ====================
     def update_task_status(self, task_id: str, status: TaskStatus) -> bool:
@@ -196,7 +248,11 @@ class TaskManager:
 
         def updater(rec: Dict[str, Any]) -> None:
             rec["batch_id"] = batch_id
-            rec["updated_at"] = __import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat()
+            rec["updated_at"] = (
+                __import__("datetime")
+                .datetime.now(__import__("datetime").timezone.utc)
+                .isoformat()
+            )
 
         updated = self.repository.update_task(task_id, updater)
         if not updated:
@@ -205,23 +261,11 @@ class TaskManager:
 
     def get_tasks_by_batch(self, batch_id: str) -> List[Dict[str, Any]]:
         """根据批次ID获取所有任务"""
-        tasks = []
-        for task_id in self.list_tasks():
-            task = self.get_task(task_id)
-            if task and task.get("batch_id") == batch_id:
-                tasks.append(task)
+        tasks = [
+            task
+            for task in self._require_adapter().list_task_details()
+            if task.get("batch_id") == batch_id
+        ]
+        tasks.sort(key=lambda task: task.get("batch_index", 0))
         debug(f"获取到 {len(tasks)} 个批次任务: batch_id={batch_id}")
         return tasks
-
-    # ==================== 辅助方法（保持向后兼容） ====================
-    @property
-    def _lock(self):
-        return self.repository._lock
-
-    @property
-    def _local_tasks(self):
-        return self.repository._local_tasks
-
-    @property
-    def _local_raw_configs(self):
-        return self.repository._local_raw_configs

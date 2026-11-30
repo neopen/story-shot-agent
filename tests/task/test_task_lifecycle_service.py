@@ -12,12 +12,9 @@ See the LICENSE and NOTICE files for details.
 """
 
 import pytest
-from unittest.mock import MagicMock, patch
 
-from penshot.neopen.agent.base_models import VideoStyle
-from penshot.neopen.shot_config import ShotConfig
 from penshot.neopen.task.task_lifecycle_service import TaskLifecycleService
-from penshot.neopen.task.task_models import TaskStatus, TaskStage
+from penshot.neopen.task.task_models import TaskStage, TaskStatus
 from penshot.neopen.task.task_repository import TaskRepository
 from penshot.neopen.task.workflow_registry import WorkflowRegistry
 
@@ -65,9 +62,7 @@ class TestTaskLifecycleService:
         manifest = {
             "schema_version": "0.4.3",
             "task_id": "t1",
-            "bindings": [
-                {"asset_id": "char_001", "asset_ref": "/cdn/char_001.png"}
-            ],
+            "bindings": [{"asset_id": "char_001", "asset_ref": "/cdn/char_001.png"}],
             "asset_id_map": {"char_001": "ds_char_001"},
         }
         script_id, task_id = lifecycle_service.create_task(
@@ -90,7 +85,9 @@ class TestTaskLifecycleService:
 
         task = lifecycle_service.get_task(task_id)
         assert task["status"] == TaskStatus.PROCESSING
-        assert task["progress"] == 15.0  # PARSE_SCRIPT weight is 10, 50% progress gives 15
+        assert (
+            task["progress"] == 15.0
+        )  # PARSE_SCRIPT weight is 10, 50% progress gives 15
 
     def test_complete_stage(self, lifecycle_service):
         """测试完成阶段"""
@@ -108,7 +105,9 @@ class TestTaskLifecycleService:
         """测试成功完成任务"""
         script_id, task_id = lifecycle_service.create_task("测试剧本")
 
-        lifecycle_service.complete_task(task_id, {"success": True, "data": {"fragments": []}})
+        lifecycle_service.complete_task(
+            task_id, {"success": True, "data": {"fragments": []}}
+        )
 
         task = lifecycle_service.get_task(task_id)
         assert task["status"] == TaskStatus.SUCCESS
@@ -118,7 +117,9 @@ class TestTaskLifecycleService:
         """测试任务失败"""
         script_id, task_id = lifecycle_service.create_task("测试剧本")
 
-        lifecycle_service.complete_task(task_id, {"success": False, "error": "测试错误"})
+        lifecycle_service.complete_task(
+            task_id, {"success": False, "error": "测试错误"}
+        )
 
         task = lifecycle_service.get_task(task_id)
         assert task["status"] == TaskStatus.FAILED
@@ -134,30 +135,32 @@ class TestTaskLifecycleService:
         assert task["status"] == TaskStatus.FAILED
         assert task["error"] == "手动失败"
 
-    def test_recover_task(self, lifecycle_service):
-        """测试恢复任务"""
-        script_id, task_id = lifecycle_service.create_task("测试剧本")
-        lifecycle_service.update_progress(task_id, TaskStage.PARSING_SCRIPT, 50.0)
+    def test_restore_task_projection(self, lifecycle_service):
+        """从 NeoTask 持久化输入恢复业务投影，且不重复创建。"""
+        data = {
+            "task_id": "TSK-restored",
+            "script_id": "script-001",
+            "script": "恢复测试剧本",
+            "config": {"default_style": "anime"},
+            "asset_manifest": {"asset_id_map": {"char_001": "cdn-001"}},
+            "callback_url": "http://127.0.0.1:9/callback",
+        }
 
-        result = lifecycle_service.recover_task(task_id)
+        assert (
+            lifecycle_service.restore_task_projection(
+                data["task_id"], data, "2026-01-01T00:00:00+00:00"
+            )
+            is True
+        )
+        assert lifecycle_service.restore_task_projection(data["task_id"], data) is False
 
-        assert result is True
-
-        task = lifecycle_service.get_task(task_id)
+        task = lifecycle_service.get_task(data["task_id"])
+        assert task["script_id"] == "script-001"
+        assert task["script"] == data["script"]
+        assert task["asset_manifest"] == data["asset_manifest"]
+        assert task["callback_url"] == data["callback_url"]
         assert task["status"] == TaskStatus.PENDING
-        assert task["progress"] == 0
-
-    def test_get_pending_tasks(self, lifecycle_service):
-        """测试获取未完成任务（不依赖共享 Redis 的历史数据）"""
-        _, task_id1 = lifecycle_service.create_task("剧本1")
-        _, task_id2 = lifecycle_service.create_task("剧本2")
-
-        pending = lifecycle_service.get_pending_tasks(max_age_hours=24)
-        pending_ids = {t["task_id"] for t in pending}
-
-        # 断言本用例创建的任务出现在待处理列表中，而非依赖绝对数量
-        assert task_id1 in pending_ids
-        assert task_id2 in pending_ids
+        assert task["stage"] == TaskStage.INIT.code
 
     def test_get_metrics(self, lifecycle_service):
         """测试获取指标"""
@@ -227,27 +230,35 @@ class TestTaskLifecycleServiceIntegration:
         lifecycle_service.complete_stage(task_id, TaskStage.SPLIT_COMPLETE)
 
         # 3. 完成任务
-        lifecycle_service.complete_task(task_id, {"success": True, "data": {"fragments": []}})
+        lifecycle_service.complete_task(
+            task_id, {"success": True, "data": {"fragments": []}}
+        )
 
         # 4. 验证结果
         task = lifecycle_service.get_task(task_id)
         assert task["status"] == TaskStatus.SUCCESS
         assert task["progress"] >= 50.0  # 至少完成到 SPLIT_COMPLETE 阶段
 
-    def test_task_recovery_workflow(self, lifecycle_service):
-        """测试任务恢复流程"""
-        # 创建任务并开始处理
-        script_id, task_id = lifecycle_service.create_task("恢复测试剧本")
-        lifecycle_service.update_progress(task_id, TaskStage.PARSING_SCRIPT, 50.0)
+    def test_restored_projection_can_resume_lifecycle(self, lifecycle_service):
+        """恢复投影后继续推进业务阶段，不模拟 NeoTask 重新入队。"""
+        data = {
+            "task_id": "TSK-resume-projection",
+            "script_id": "script-resume",
+            "script": "恢复测试剧本",
+            "config": {},
+        }
+        assert lifecycle_service.restore_task_projection(data["task_id"], data)
 
-        # 恢复任务
-        lifecycle_service.recover_task(task_id)
+        assert lifecycle_service.update_progress(
+            data["task_id"], TaskStage.PARSING_SCRIPT, 50.0
+        )
+        assert lifecycle_service.complete_stage(
+            data["task_id"], TaskStage.PARSING_SCRIPT
+        )
 
-        # 验证任务状态
-        task = lifecycle_service.get_task(task_id)
-        assert task["status"] == TaskStatus.PENDING
-        assert task["progress"] == 0
-        assert task["stage"] == "recovered"
+        task = lifecycle_service.get_task(data["task_id"])
+        assert task["status"] == TaskStatus.PROCESSING
+        assert task["progress_details"]["parsing_script"]["status"] == "completed"
 
 
 if __name__ == "__main__":

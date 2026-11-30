@@ -10,18 +10,20 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/03/17
 """
+
 from __future__ import annotations
 
-from dataclasses import field, dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Optional, List, Dict, Any, Callable
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
 
 class TaskStatus(str, Enum):
     """任务流程状态"""
+
     PENDING = "pending"
     PROCESSING = "processing"
     SUCCESS = "success"
@@ -38,6 +40,7 @@ class TaskStatus(str, Enum):
 @dataclass
 class StageInfo:
     """阶段信息"""
+
     code: str
     name: str
     weight: int = 0  # 权重（用于计算进度）
@@ -104,7 +107,7 @@ class TaskStage(Enum):
         return self.value.weight
 
     @classmethod
-    def from_code(cls, code: str) -> Optional['TaskStage']:
+    def from_code(cls, code: str) -> Optional["TaskStage"]:
         """根据代码获取阶段"""
         for stage in cls:
             if stage.code == code:
@@ -115,88 +118,42 @@ class TaskStage(Enum):
         return self.name
 
 
-class StageProgress(BaseModel):
-    """阶段进度信息"""
-    stage: TaskStage = Field(..., description="当前阶段")
-    name: str = Field(..., description="阶段名称")
-    progress: float = Field(default=0.0, ge=0, le=100, description="该阶段进度百分比")
-    status: str = Field(default="pending", description="阶段状态: pending/processing/completed/failed")
-    started_at: Optional[datetime] = None
-    completed_at: Optional[datetime] = None
-    details: Optional[Dict[str, Any]] = Field(default=None, description="阶段详细信息")
-
-
-class TaskProgress(BaseModel):
-    """任务进度详情"""
-    task_id: str
-    status: TaskStatus
-    current_stage: TaskStage
-    stage_name: str
-    overall_progress: float = Field(default=0.0, description="整体进度百分比")
-    stages: Dict[str, StageProgress] = Field(default_factory=dict, description="各阶段进度")
-    created_at: datetime
-    updated_at: datetime
-    error_message: Optional[str] = None
-
-
 class TaskPriority(int, Enum):
     """任务优先级"""
+
     LOW = 1
     NORMAL = 2
     HIGH = 3
     CRITICAL = 4
 
 
-
-class QueuedTask:
-    """队列中的任务"""
-
-    def __init__(
-            self,
-            task_id: str,
-            priority: TaskPriority = TaskPriority.NORMAL,
-            callback: Optional[Callable] = None,
-            metadata: Optional[Dict] = None
-    ):
-        self.task_id = task_id
-        self.priority = priority
-        self.callback = callback
-        self.metadata = metadata or {}
-        self.created_at = datetime.now(timezone.utc)
-        self.enqueued_at = None
-        self.started_at = None
-
-    def to_dict(self) -> Dict:
-        return {
-            "task_id": self.task_id,
-            "priority": self.priority.value,
-            "priority_name": self.priority.name,
-            "metadata": self.metadata,
-            "created_at": self.created_at.isoformat(),
-            "enqueued_at": self.enqueued_at.isoformat() if self.enqueued_at else None,
-            "started_at": self.started_at.isoformat() if self.started_at else None
-        }
-
-
 class ProcessingStatus(BaseModel):
     """处理状态响应模型（用于轮询/状态接口）"""
+
     task_id: str
     status: TaskStatus = Field(..., description="任务状态")
     stage: Optional[str] = Field(default=None, description="当前处理阶段（兼容旧版）")
     stage_name: Optional[str] = Field(default=None, description="阶段名称")
-    progress: Optional[float] = Field(default=None, ge=0, le=100, description="进度百分比")
-    estimated_time_remaining: Optional[int] = Field(default=None, description="预估剩余时间（秒）")
+    progress: Optional[float] = Field(
+        default=None, ge=0, le=100, description="进度百分比"
+    )
+    estimated_time_remaining: Optional[int] = Field(
+        default=None, description="预估剩余时间（秒）"
+    )
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     error_message: Optional[str] = None
 
     # 新增详细进度字段
     current_stage: Optional[str] = None
-    stages_progress: Optional[Dict[str, Any]] = Field(default=None, description="各阶段进度详情")
+    stages_progress: Optional[Dict[str, Any]] = Field(
+        default=None, description="各阶段进度详情"
+    )
 
 
 class CallbackPayload(BaseModel):
     """回调通知的标准负载"""
+
     task_id: str
     status: str
     data: Optional[Dict[str, Any]] = None
@@ -206,6 +163,7 @@ class CallbackPayload(BaseModel):
 
 class APIResponse(BaseModel):
     """统一的 API 响应包装"""
+
     success: bool
     code: int = 200
     message: Optional[str] = None
@@ -215,6 +173,7 @@ class APIResponse(BaseModel):
 @dataclass
 class TaskResponse:
     """任务响应数据类"""
+
     task_id: str
     success: bool
     status: TaskStatus
@@ -228,18 +187,23 @@ class TaskResponse:
         return {
             "task_id": self.task_id,
             "success": self.success,
-            "status": self.status.value if hasattr(self.status, 'value') else self.status,
+            "status": self.status.value
+            if hasattr(self.status, "value")
+            else self.status,
             "data": self.data,
             "error": self.error,
             "processing_time_ms": self.processing_time_ms,
             "created_at": self.created_at.isoformat() if self.created_at else None,
-            "completed_at": self.completed_at.isoformat() if self.completed_at else None
+            "completed_at": self.completed_at.isoformat()
+            if self.completed_at
+            else None,
         }
 
 
 @dataclass
 class BatchTaskResponse:
     """批量任务响应数据类"""
+
     batch_id: str
     total_tasks: int
     task_ids: List[str]
@@ -252,9 +216,11 @@ class BatchTaskResponse:
             "batch_id": self.batch_id,
             "total_tasks": self.total_tasks,
             "task_ids": self.task_ids,
-            "status": self.status.value if hasattr(self.status, 'value') else self.status,
+            "status": self.status.value
+            if hasattr(self.status, "value")
+            else self.status,
             "results": [r.to_dict() for r in self.results],
-            "created_at": self.created_at.isoformat()
+            "created_at": self.created_at.isoformat(),
         }
 
 
@@ -267,6 +233,4 @@ __all__ = [
     "APIResponse",
     "TaskStatus",
     "TaskStage",
-    "StageProgress",
-    "TaskProgress",
 ]

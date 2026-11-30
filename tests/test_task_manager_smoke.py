@@ -5,8 +5,8 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: test_task_manager_smoke.py
-@Description: TaskManager 冒烟测试（适配 TaskManager 重构后的协调层新 API）
-    覆盖：创建/读取/进度/回调/结果/完成/失败/指标/快照/删除
+@Description: TaskManager 业务投影冒烟测试
+    覆盖：创建/进度/回调/结果/完成/失败/指标/快照，以及原生操作的适配器边界
 @Author: neopen
 """
 
@@ -19,6 +19,10 @@ from penshot.neopen.task.task_manager import TaskManager
 def _status_value(value):
     """兼容内存模式（TaskStatus 枚举）与 Redis 模式（字符串）的状态取值。"""
     return getattr(value, "value", value)
+
+
+def _projection(manager, task_id):
+    return manager.lifecycle_service.get_task(task_id)
 
 
 @pytest.fixture(scope="module")
@@ -41,7 +45,7 @@ def make_task(manager):
 
     for task_id in created:
         try:
-            manager.delete_task(task_id)
+            manager.lifecycle_service.delete_task(task_id)
         except Exception:
             pass
 
@@ -53,21 +57,21 @@ def test_create_task(manager, make_task):
     assert isinstance(script_id, str) and script_id.startswith("SN")
     assert isinstance(task_id, str) and task_id.startswith("TSK")
 
-    task = manager.get_task(task_id)
+    task = _projection(manager, task_id)
     assert task is not None
     assert task["task_id"] == task_id
     assert _status_value(task["status"]) == "pending"
     assert task["stage"] == "init"
     assert task["progress"] == 0
-    assert task_id in manager.list_tasks()
+    assert task_id in manager.repository.list_task_ids()
 
 
 def test_create_task_with_config(manager, make_task):
     """创建任务时传入 ShotConfig，任务应正常建立且可读取。"""
     _, task_id = make_task("带配置的剧本内容", config=ShotConfig())
 
-    assert task_id in manager.list_tasks()
-    assert manager.get_task(task_id) is not None
+    assert task_id in manager.repository.list_task_ids()
+    assert _projection(manager, task_id) is not None
 
 
 def test_update_progress(manager, make_task):
@@ -76,7 +80,7 @@ def test_update_progress(manager, make_task):
 
     manager.update_task_progress(task_id, "segmenting", 30)
 
-    task = manager.get_task(task_id)
+    task = _projection(manager, task_id)
     assert _status_value(task["status"]) == "processing"
     assert task["stage"] == "segmenting"
     assert task["progress"] > 0
@@ -87,7 +91,7 @@ def test_set_callback(manager, make_task):
     _, task_id = make_task()
 
     assert manager.set_task_callback(task_id, "https://example.com/cb") is True
-    assert manager.get_task(task_id)["callback_url"] == "https://example.com/cb"
+    assert _projection(manager, task_id)["callback_url"] == "https://example.com/cb"
 
 
 def test_update_result(manager, make_task):
@@ -95,7 +99,7 @@ def test_update_result(manager, make_task):
     _, task_id = make_task()
 
     assert manager.update_task_result(task_id, {"partial": 1}) is True
-    assert manager.get_task(task_id)["result"] == {"partial": 1}
+    assert _projection(manager, task_id)["result"] == {"partial": 1}
 
 
 def test_complete_task(manager, make_task):
@@ -104,7 +108,7 @@ def test_complete_task(manager, make_task):
 
     manager.complete_task(task_id, {"success": True, "data": {"shots": []}})
 
-    task = manager.get_task(task_id)
+    task = _projection(manager, task_id)
     assert _status_value(task["status"]) == "success"
     assert task.get("completed_at")
 
@@ -115,7 +119,7 @@ def test_fail_task(manager, make_task):
 
     manager.fail_task(task_id, "some error")
 
-    task = manager.get_task(task_id)
+    task = _projection(manager, task_id)
     assert _status_value(task["status"]) == "failed"
     assert task["error"] == "some error"
 
@@ -140,18 +144,34 @@ def test_export_import_snapshot(manager, make_task):
     assert snapshot is not None
     assert snapshot["task_id"] == task_id
 
-    assert manager.delete_task(task_id) is True
-    assert manager.get_task(task_id) is None
+    assert manager.lifecycle_service.delete_task(task_id) is True
+    assert _projection(manager, task_id) is None
 
     restored_id = manager.import_task_snapshot(snapshot)
     assert restored_id == task_id
-    assert manager.get_task(restored_id) is not None
+    assert _projection(manager, restored_id) is not None
+
+
+def test_native_operations_require_factory_adapter(manager):
+    """未装配适配器时明确拒绝原生任务操作，不再回退旧状态机。"""
+    operations = (
+        lambda: manager.get_task("TSK-missing"),
+        manager.list_tasks,
+        lambda: manager.delete_task("TSK-missing"),
+        manager.get_pending_tasks,
+        lambda: manager.recover_task("TSK-missing"),
+        manager.recover_all_pending_tasks,
+    )
+
+    for operation in operations:
+        with pytest.raises(RuntimeError, match="TaskFactory"):
+            operation()
 
 
 def test_delete_task(manager, make_task):
     """删除任务：删除后不再出现在任务列表中。"""
     _, task_id = make_task("待删除的剧本")
 
-    assert task_id in manager.list_tasks()
-    assert manager.delete_task(task_id) is True
-    assert task_id not in manager.list_tasks()
+    assert task_id in manager.repository.list_task_ids()
+    assert manager.lifecycle_service.delete_task(task_id) is True
+    assert task_id not in manager.repository.list_task_ids()

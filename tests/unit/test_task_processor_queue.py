@@ -1,113 +1,55 @@
-"""
-Copyright 2025 neopen
-SPDX-License-Identifier: Apache-2.0
-Licensed under the Apache License, Version 2.0.
-See the LICENSE and NOTICE files for details.
+"""任务处理器兼容导出与 NeoTask 队列行为测试。"""
 
-@FileName: test_task_processor_queue.py
-@Description: 异步任务处理器队列行为测试（优先级、容量、取消、恢复）
-@Author: neopen
-"""
-from datetime import datetime, timezone
+from __future__ import annotations
+
+import asyncio
 
 import pytest
+from neotask import QueueFullError
 
-from penshot.neopen.task.task_models import QueuedTask, TaskPriority
+from penshot.neopen.task.neotask_adapter import NeoTaskAdapter
+from penshot.neopen.task.task_factory import TaskFactory
 from penshot.neopen.task.task_processor import AsyncTaskProcessor
 
 
-class _StubTaskManager:
-    """只提供队列恢复与任务执行所需方法的桩，避免触发真实任务处理"""
+class _Workflow:
+    """暂停执行的工作流桩。"""
 
-    def __init__(self, pending=None):
-        self._pending = pending or []
-
-    def get_pending_tasks(self, max_age_hours: int = 2):
-        return self._pending
-
-    def get_task(self, task_id):
-        return None
-
-    def update_task_status(self, *args, **kwargs):
-        return True
-
-    def update_task_progress_detail(self, *args, **kwargs):
-        return True
-
-    def fail_task(self, *args, **kwargs):
-        return True
-
-    def complete_task(self, *args, **kwargs):
-        return True
+    async def run_process(self, script, config, asset_manifest=None):
+        await asyncio.Event().wait()
+        return {"success": False, "error": "unexpected completion"}
 
 
-@pytest.fixture()
-async def processor():
-    """启动处理器后台循环；用例结束后关闭"""
-    proc = AsyncTaskProcessor(task_manager=_StubTaskManager(), max_concurrent=1, queue_size=3)
-    yield proc
-    await proc.shutdown(wait_for_completion=False)
+def test_legacy_processor_name_uses_neotask():
+    """旧处理器名称不再指向另一套队列实现。"""
+    assert AsyncTaskProcessor is NeoTaskAdapter
 
 
-def _make_queued(task_id: str, priority: TaskPriority = TaskPriority.NORMAL) -> QueuedTask:
-    task = QueuedTask(task_id=task_id, priority=priority, callback=None)
-    task.enqueued_at = datetime.now(timezone.utc)
-    return task
-
-
-def test_priority_insertion_order(processor):
-    """入队后队列应按优先级从高到低排列"""
-    for task_id, priority in (
-        ("T1", TaskPriority.NORMAL),
-        ("T2", TaskPriority.LOW),
-        ("T3", TaskPriority.CRITICAL),
-    ):
-        assert processor._insert_queued_task(_make_queued(task_id, priority))
-
-    assert [t.task_id for t in processor._queue] == ["T3", "T1", "T2"]
-    status = processor.get_queue_status()
-    assert status["queue_waiting"] == 3
-    assert processor.get_stats()["total_submitted"] == 3
-
-
-def test_queue_full_rejects_new_task(processor):
-    """队列达到上限后应拒绝新任务且不污染统计"""
-    for i in range(3):
-        assert processor._insert_queued_task(_make_queued(f"T{i}"))
-
-    assert not processor._insert_queued_task(_make_queued("T3"))
-    status = processor.get_queue_status()
-    assert status["queue_length"] == 3
-    assert status["queue_waiting"] == 3
-    assert processor.get_stats()["total_submitted"] == 3
-
-
-async def test_cancel_queued_task(processor):
-    """取消队列中的任务应原子地移除并同步等待计数"""
-    assert processor._insert_queued_task(_make_queued("T1"))
-
-    assert processor.cancel_task("T1") is True
-    assert processor.get_queue_status()["queue_length"] == 0
-    assert processor.get_queue_status()["queue_waiting"] == 0
-    assert processor.cancel_task("T1") is False
-
-
-async def test_recover_pending_tasks_respects_capacity(monkeypatch):
-    """恢复未完成任务时应复用统一入队逻辑，不超过队列容量"""
-    pending = [{"task_id": f"R{i}"} for i in range(5)]
-    proc = AsyncTaskProcessor(
-        task_manager=_StubTaskManager(pending=pending),
-        max_concurrent=1,
-        queue_size=2,
+async def test_native_queue_capacity_rejects_overflow():
+    """队列容量由 NeoTask 执行，超额任务保留为原生失败记录。"""
+    factory = TaskFactory(max_concurrent=1, queue_size=2)
+    repository = factory.task_manager.lifecycle_service.repository
+    repository.use_redis = False
+    repository.redis = None
+    factory.task_manager.lifecycle_service.pipeline_factory = lambda task_id, config: (
+        _Workflow()
     )
-    # 关闭唤醒，避免后台工作器在断言前就把任务取出，保证队列内容可断言
-    monkeypatch.setattr(proc, "_notify_queue_not_empty", lambda: None)
+    factory.processor.pool.pause()
+    task_ids = []
     try:
-        proc.recover_pending_tasks()
+        for script in ("one", "two"):
+            _, task_id = factory.submit(script)
+            task_ids.append(task_id)
 
-        assert len(proc._queue) == 2
-        assert proc.get_queue_status()["queue_waiting"] == 2
-        assert proc.get_stats()["total_submitted"] == 2
-        assert [t.task_id for t in proc._queue] == ["R0", "R1"]
+        with pytest.raises(QueueFullError):
+            factory.submit("overflow")
+
+        status = factory.get_queue_status()
+        assert status["queue_length"] == 2
+        assert status["queue_waiting"] == 2
+        assert factory.get_stats()["total_submitted"] == 3
+        assert factory.get_stats()["peak_queue_size"] == 2
+        assert factory.get_stats()["native"]["failed_count"] == 1
+        assert all(factory.cancel(task_id) for task_id in task_ids)
     finally:
-        await proc.shutdown(wait_for_completion=False)
+        await factory.shutdown(wait_for_completion=False, timeout=2)
