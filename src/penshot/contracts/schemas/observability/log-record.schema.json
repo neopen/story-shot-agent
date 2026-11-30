@@ -1,0 +1,68 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/observability/log-record.schema.json",
+  "title": "结构化日志记录",
+  "description": "描述组件运行时产生的一条结构化日志记录。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "log_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "日志记录唯一标识。"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "日志产生时间，必须使用 UTC。"
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "TRACE",
+        "DEBUG",
+        "INFO",
+        "WARN",
+        "ERROR",
+        "FATAL"
+      ],
+      "description": "日志级别。"
+    },
+    "service_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "产生日志的服务名称。"
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 16384,
+      "description": "日志内容。"
+    },
+    "logger_name": {
+      "type": "string",
+      "maxLength": 512,
+      "description": "日志记录器名称。"
+    },
+    "correlation_context": {
+      "$ref": "https://contracts.helpenx.com/schemas/common/correlation-context.schema.json"
+    },
+    "actor": {
+      "$ref": "https://contracts.helpenx.com/schemas/common/actor-reference.schema.json"
+    },
+    "attributes": {
+      "type": "object",
+      "description": "日志扩展字段。不得包含凭据、密钥或未经脱敏的敏感数据。"
+    }
+  },
+  "required": [
+    "log_id",
+    "timestamp",
+    "severity",
+    "service_name",
+    "message"
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/human/human-interaction-submission.schema.json",
+  "title": "人工介入提交",
+  "description": "针对待处理人工介入提交的人工响应。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "interaction_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "submission_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "submitted_by": {
+      "$ref": "../common/actor-reference.schema.json"
+    },
+    "submission_type": {
+      "type": "string",
+      "enum": [
+        "APPROVAL",
+        "INPUT",
+        "CHOICE",
+        "CANCELLATION"
+      ]
+    },
+    "payload": {
+      "type": "object",
+      "description": "提交数据。其结构由 interaction_type 和所属工作流定义。",
+      "additionalProperties": true
+    },
+    "submitted_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  },
+  "required": [
+    "interaction_id",
+    "submission_id",
+    "submitted_by",
+    "submission_type",
+    "payload",
+    "submitted_at"
+  ]
+}

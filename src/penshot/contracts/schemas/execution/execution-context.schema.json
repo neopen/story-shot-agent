@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/execution/execution-context.schema.json",
+  "title": "执行上下文",
+  "description": "执行智能体任务所需的标准化上下文。",
+  "type": "object",
+  "properties": {
+    "workflow_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "workflow_run_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "node_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "dispatch_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "worker_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "worker_instance_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "agent_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "agent_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "contract_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  },
+  "required": [
+    "workflow_id",
+    "workflow_run_id",
+    "node_id",
+    "task_id",
+    "execution_id",
+    "dispatch_id",
+    "worker_id",
+    "worker_instance_id",
+    "agent_id",
+    "agent_version",
+    "contract_version"
+  ],
+  "additionalProperties": false
+}

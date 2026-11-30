@@ -18,6 +18,7 @@ from typing import Dict, Optional, List, Any, Callable
 
 from penshot.logger import info, error
 from penshot.neopen.agent.base_models import VideoStyle
+from penshot.plugins import PluginRegistry
 from penshot.neopen.shot_config import ShotConfig
 from penshot.neopen.shot_language import ShotLanguage, set_language
 from penshot.neopen.task.task_factory import (
@@ -61,7 +62,8 @@ class PenshotFunction:
             config: Optional[ShotConfig] = None,
             language: ShotLanguage = ShotLanguage.ZH,
             max_concurrent: int = 10,
-            queue_size: int = 1000
+            queue_size: int = 1000,
+            plugin_registry: Optional[PluginRegistry] = None,
     ):
         """
         初始化 Penshot 功能接口
@@ -74,6 +76,7 @@ class PenshotFunction:
         """
         self.config = config or ShotConfig()
         self.language = language
+        self.plugin_registry = plugin_registry
 
         # 使用 TaskFactory 替代原始的 TaskManager + TaskProcessor
         self.task_factory: TaskFactory = create_task_factory(
@@ -81,7 +84,8 @@ class PenshotFunction:
             queue_size=queue_size,
             default_config=config,
             default_language=language,
-            task_ttl_seconds=DEFAULT_TASK_TTL_SECONDS
+            task_ttl_seconds=DEFAULT_TASK_TTL_SECONDS,
+            plugin_registry=plugin_registry,
         )
 
         # 保持兼容性
@@ -526,7 +530,8 @@ def create_penshot_agent(
         config: Optional[ShotConfig] = None,
         language: ShotLanguage = ShotLanguage.ZH,
         max_concurrent: int = 10,
-        queue_size: int = 1000
+        queue_size: int = 1000,
+        plugin_registry: Optional[PluginRegistry] = None,
 ) -> PenshotFunction:
     """
     创建 Penshot 智能体实例
@@ -544,5 +549,6 @@ def create_penshot_agent(
         config=config,
         language=language,
         max_concurrent=max_concurrent,
-        queue_size=queue_size
+        queue_size=queue_size,
+        plugin_registry=plugin_registry,
     )

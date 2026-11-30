@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/task/cost-tracking.schema.json",
+  "title": "成本明细",
+  "description": "针对任务或执行上报的成本归集数据。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "tokens_in": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "tokens_out": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "api_calls": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "estimated_cost": {
+      "type": "number",
+      "minimum": 0
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    }
+  },
+  "required": [
+    "tokens_in",
+    "tokens_out",
+    "api_calls",
+    "estimated_cost"
+  ]
+}

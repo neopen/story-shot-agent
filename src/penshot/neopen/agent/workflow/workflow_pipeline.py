@@ -12,26 +12,43 @@ See the LICENSE and NOTICE files for details.
 """
 import asyncio
 import time
-from typing import Dict, Any, Optional
+from typing import Any, Dict, Optional
 
 from langgraph.graph import END
 
 from penshot.logger import debug, error, info, warning
 from penshot.neopen.agent.script_parser_agent import ScriptParserAgent
+from penshot.plugins import PluginRegistry
 from penshot.utils.log_utils import print_log_exception
 from penshot.utils.obj_utils import to_dict
-from .workflow_checkpointer import create_checkpointer, release_checkpointer
-from .workflow_decision import PipelineDecision
-from .workflow_models import AgentStage, PipelineNode, PipelineState
-from .workflow_nodes import WorkflowNodes
-from .workflow_orchestrator import WorkflowOrchestrator
-from .workflow_output_fixer import WorkflowOutputFixer
-from .workflow_state_types import WorkflowState, InputState, ConfigState
+
+from ...shot_config import ShotConfig
 from ..prompt_converter_agent import PromptConverterAgent
 from ..quality_auditor_agent import QualityAuditorAgent
 from ..shot_segmenter_agent import ShotSegmenterAgent
 from ..video_splitter_agent import VideoSplitterAgent
-from ...shot_config import ShotConfig
+from .workflow_checkpointer import create_checkpointer, release_checkpointer
+from .workflow_decision import PipelineDecision
+from .workflow_film_plan import (
+    PARSER_NAMESPACE,
+    PROMPT_NAMESPACE,
+    QUALITY_NAMESPACE,
+    SEGMENTER_NAMESPACE,
+    SPLITTER_NAMESPACE,
+)
+from .workflow_models import AgentStage, PipelineNode, PipelineState
+from .workflow_nodes import WorkflowNodes
+from .workflow_orchestrator import WorkflowOrchestrator
+from .workflow_plugin_host import apply_before_workflow
+from .workflow_output_fixer import (
+    WorkflowOutputFixer,
+    _film_plan_data,
+    _get_canonical_film_plan,
+    _get_canonical_view,
+    _get_domain_value,
+    fix_canonical_fragment_stats,
+)
+from .workflow_state_types import ConfigState, InputState, WorkflowState
 
 
 class MultiAgentPipeline:
@@ -43,6 +60,7 @@ class MultiAgentPipeline:
         task_id: str,
         config: ShotConfig,
         task_manager: Any,
+        plugin_registry: PluginRegistry | None = None,
     ) -> None:
         """
         初始化多智能体流程
@@ -59,6 +77,7 @@ class MultiAgentPipeline:
         self.llm = self.config.get_llm_by_config()
         self.embeddings = self.config.get_embed_by_config()
         self.task_manager = task_manager
+        self.plugin_registry = plugin_registry
         self._init_agents()
         self.workflow = self._build_workflow()
 
@@ -82,7 +101,8 @@ class MultiAgentPipeline:
             quality_auditor=self.quality_auditor,
             llm=self.llm,
             embeddings=self.embeddings,
-            task_manager=self.task_manager
+            task_manager=self.task_manager,
+            plugin_registry=self.plugin_registry,
         )
         # 工作流决策函数
         self.decision_funcs = PipelineDecision()
@@ -379,6 +399,14 @@ class MultiAgentPipeline:
             info(f"检测到未完成的检查点，任务 {self.task_id} 将从最近快照继续执行")
 
         try:
+            await apply_before_workflow(
+                self.plugin_registry,
+                initial_state,
+                self.workflow,
+                workflow_config,
+                resume,
+            )
+
             # 执行工作流
             debug(f"调用 workflow invoke()，任务ID: {self.task_id}")
 
@@ -466,30 +494,36 @@ class MultiAgentPipeline:
             errors = to_dict(state_dict.get('errors'))
 
             stages = []
+            plan_data = _film_plan_data(_get_canonical_film_plan(state_dict))
 
-            parsed_script = domain.get('parsed_script')
-            if parsed_script:
-                stages.append("PARSER")
-
-            shot_sequence = domain.get('shot_sequence')
-            if shot_sequence:
-                stages.append("SEGMENTER")
-
-            fragment_sequence = domain.get('fragment_sequence')
-            if fragment_sequence:
-                stages.append("SPLITTER")
-
-            instructions = domain.get('instructions')
-            if instructions:
-                stages.append("CONVERTER")
-
-            audit_report = domain.get('audit_report')
-            if audit_report:
-                stages.append("AUDITOR")
-
-            continuity_issues = domain.get('continuity_issues')
-            if continuity_issues is not None:
-                stages.append("CONTINUITY")
+            if plan_data is not None:
+                extensions = plan_data.get('extensions') or {}
+                if extensions.get(PARSER_NAMESPACE) or plan_data.get('scenes'):
+                    stages.append("PARSER")
+                if extensions.get(SEGMENTER_NAMESPACE) or plan_data.get('shots'):
+                    stages.append("SEGMENTER")
+                if extensions.get(SPLITTER_NAMESPACE) or plan_data.get('fragments'):
+                    stages.append("SPLITTER")
+                if extensions.get(PROMPT_NAMESPACE) or plan_data.get('prompts'):
+                    stages.append("CONVERTER")
+                if extensions.get(QUALITY_NAMESPACE):
+                    stages.append("AUDITOR")
+                continuity = plan_data.get('continuity') or {}
+                if continuity.get('issues') or domain.get('continuity_passed'):
+                    stages.append("CONTINUITY")
+            else:
+                if domain.get('parsed_script'):
+                    stages.append("PARSER")
+                if domain.get('shot_sequence'):
+                    stages.append("SEGMENTER")
+                if domain.get('fragment_sequence'):
+                    stages.append("SPLITTER")
+                if domain.get('instructions'):
+                    stages.append("CONVERTER")
+                if domain.get('audit_report'):
+                    stages.append("AUDITOR")
+                if domain.get('continuity_issues') is not None:
+                    stages.append("CONTINUITY")
 
             current_node = execution.get('current_node')
             current_stage = execution.get('current_stage')
@@ -510,8 +544,30 @@ class MultiAgentPipeline:
                 "error_count": len(errors.get('error_messages') or [])
             }
 
+            quality_report = (plan_data or {}).get('quality_report') or {}
+            quality_details = (
+                (plan_data or {}).get('extensions', {}).get(QUALITY_NAMESPACE)
+                or {}
+            )
+            quality_stats = quality_details.get('stats') or {}
             last_audit_result = to_dict(domain.get('last_audit_result'))
-            if last_audit_result:
+            has_canonical_audit = bool(
+                quality_details
+                or quality_report.get('findings')
+                or domain.get('audit_executed')
+            )
+            if has_canonical_audit:
+                audit_status = (
+                    quality_details.get('status')
+                    or quality_report.get('verdict')
+                )
+                stats["audit"] = {
+                    "score": quality_report.get('overall_score', 0),
+                    "status": getattr(audit_status, 'value', audit_status),
+                    "passed_checks": quality_stats.get('passed_checks', 0),
+                    "total_checks": quality_stats.get('total_checks', 0)
+                }
+            elif last_audit_result:
                 stats["audit"] = {
                     "score": last_audit_result.get('score', 0),
                     "status": last_audit_result.get('status'),
@@ -552,6 +608,8 @@ class MultiAgentPipeline:
                 return False
 
             instructions = data.get("instructions")
+            if not instructions:
+                instructions = _get_canonical_view(data, "instructions")
             if not instructions:
                 warning("结果中没有 instructions")
                 return False
@@ -623,14 +681,20 @@ class MultiAgentPipeline:
                 return
 
             fragment_sequence = data.get("fragment_sequence")
-            if fragment_sequence:
+            plan_data = _film_plan_data(data.get("film_plan"))
+            if plan_data is not None:
+                fragments = plan_data.get("fragments") or []
+                shot_count = len(plan_data.get("shots") or [])
+            elif fragment_sequence:
                 fragments = fragment_sequence.get("fragments", [])
                 shot_count = fragment_sequence.get("source_info", {}).get("shot_count", 0)
+            else:
+                return
 
-                info(f"最终输出验证: {shot_count}个镜头 -> {len(fragments)}个片段")
+            info(f"最终输出验证: {shot_count}个镜头 -> {len(fragments)}个片段")
 
-                if len(fragments) == shot_count and shot_count > 0:
-                    info(f"片段数({len(fragments)})等于镜头数({shot_count})，没有分割记录")
+            if len(fragments) == shot_count and shot_count > 0:
+                info(f"片段数({len(fragments)})等于镜头数({shot_count})，没有分割记录")
         except Exception as e:
             error(f"验证最终输出时出错: {str(e)}")
 
@@ -647,7 +711,6 @@ class MultiAgentPipeline:
                 return {"success": False, "error": "无法解析状态"}
 
             # 从新状态结构中提取信息（处理嵌套对象）
-            domain = to_dict(state_dict.get('domain'))
             output = to_dict(state_dict.get('output'))
             execution = to_dict(state_dict.get('execution'))
             errors = to_dict(state_dict.get('errors'))
@@ -655,6 +718,14 @@ class MultiAgentPipeline:
 
             success = False
             data = output.get('final_output')
+            film_plan = _get_canonical_film_plan(state_dict)
+            instructions = _get_domain_value(state_dict, 'instructions')
+            if isinstance(data, dict):
+                data = dict(data)
+                if film_plan is not None:
+                    data['film_plan'] = film_plan
+                if instructions is not None:
+                    data['instructions'] = instructions
 
             if data is not None:
                 success = True
@@ -670,11 +741,15 @@ class MultiAgentPipeline:
                     success = True
                     data = {
                         "task_id": input_data.get('task_id', initial_state.input.task_id),
-                        "instructions": domain.get('instructions'),
-                        "fragment_sequence": domain.get('fragment_sequence'),
-                        "audit_report": domain.get('audit_report'),
+                        "instructions": instructions,
+                        "fragment_sequence": _get_domain_value(
+                            state_dict, 'fragment_sequence'
+                        ),
+                        "audit_report": _get_domain_value(state_dict, 'audit_report'),
                         "status": "completed"
                     }
+                    if film_plan is not None:
+                        data['film_plan'] = film_plan
 
             processing_stats = self._get_completed_stages(state_dict)
 
@@ -698,6 +773,27 @@ class MultiAgentPipeline:
     def _validate_and_fix_fragment_stats(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """验证并修复片段统计"""
         try:
+            film_plan = data.get("film_plan")
+            if film_plan is not None:
+                fixed_plan = fix_canonical_fragment_stats(film_plan)
+                data["film_plan"] = fixed_plan
+                plan_data = _film_plan_data(fixed_plan) or {}
+                splitter = (plan_data.get("extensions") or {}).get(
+                    SPLITTER_NAMESPACE
+                ) or {}
+                split_stats = splitter.get("stats") or {}
+                fragment_sequence = data.get("fragment_sequence")
+                corrected_stats = {
+                    key: split_stats[key]
+                    for key in ("fragments_split", "split_ratio")
+                    if key in split_stats
+                }
+                if isinstance(fragment_sequence, dict):
+                    fragment_sequence.setdefault("stats", {}).update(corrected_stats)
+                elif hasattr(fragment_sequence, "stats"):
+                    fragment_sequence.stats.update(corrected_stats)
+                return data
+
             fragment_sequence = data.get("fragment_sequence", {})
             if not fragment_sequence:
                 return data

@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/execution/execution-result.schema.json",
+  "title": "执行结果",
+  "description": "针对一次具体执行尝试上报的结果。",
+  "type": "object",
+  "properties": {
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "result_status": {
+      "type": "string",
+      "enum": [
+        "SUCCEEDED",
+        "FAILED"
+      ]
+    },
+    "result_data": {
+      "type": "object",
+      "description": "任务专属结果载荷。",
+      "additionalProperties": true
+    },
+    "error": {
+      "type": "object",
+      "description": "执行失败信息。统一错误契约后续将替代该临时结构。",
+      "properties": {
+        "error_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "error_message": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "error_code",
+        "error_message",
+        "retryable"
+      ],
+      "additionalProperties": false
+    },
+    "artifacts": {
+      "type": "array",
+      "description": "输出产物引用。资源契约后续将标准化该结构。",
+      "items": {
+        "type": "object",
+        "properties": {
+          "resource_id": {
+            "$ref": "../common/identifier.schema.json"
+          },
+          "resource_type": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "uri": {
+            "type": "string",
+            "format": "uri"
+          },
+          "mime_type": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "resource_id",
+          "resource_type"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "finished_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "reported_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "execution_id",
+    "task_id",
+    "result_status",
+    "reported_at"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "result_status": {
+            "const": "SUCCEEDED"
+          }
+        },
+        "required": [
+          "result_status"
+        ]
+      },
+      "then": {
+        "required": [
+          "result_data"
+        ],
+        "not": {
+          "required": [
+            "error"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "result_status": {
+            "const": "FAILED"
+          }
+        },
+        "required": [
+          "result_status"
+        ]
+      },
+      "then": {
+        "required": [
+          "error"
+        ]
+      }
+    }
+  ],
+  "additionalProperties": false
+}

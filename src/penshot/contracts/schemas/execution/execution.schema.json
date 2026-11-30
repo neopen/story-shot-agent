@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/execution/execution.schema.json",
+  "title": "执行实例",
+  "description": "逻辑任务的一次具体执行尝试。",
+  "type": "object",
+  "properties": {
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "dispatch_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "worker_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "worker_instance_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "agent_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "agent_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "execution_status": {
+      "type": "string",
+      "enum": [
+        "CREATED",
+        "QUEUED",
+        "STARTING",
+        "RUNNING",
+        "WAITING",
+        "PAUSED",
+        "SUCCEEDED",
+        "FAILED",
+        "CANCELLED",
+        "TIMED_OUT",
+        "REJECTED"
+      ]
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "finished_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "timeout_ms": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  },
+  "required": [
+    "execution_id",
+    "task_id",
+    "dispatch_id",
+    "worker_id",
+    "worker_instance_id",
+    "agent_id",
+    "agent_version",
+    "execution_status",
+    "attempt",
+    "created_at",
+    "timeout_ms"
+  ],
+  "additionalProperties": false
+}

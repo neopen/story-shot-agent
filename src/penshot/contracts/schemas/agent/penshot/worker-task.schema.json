@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/agent/penshot/worker-task.schema.json",
+  "title": "Worker 任务",
+  "description": "Coordinator 向 Worker 下发的单个协作任务；Worker 不因此获得额外权限或预算。",
+  "type": "object",
+  "properties": {
+    "task_id": {
+      "$ref": "../../common/identifier.schema.json"
+    },
+    "collaboration_id": {
+      "$ref": "../../common/identifier.schema.json"
+    },
+    "parent_execution_id": {
+      "$ref": "../../common/identifier.schema.json"
+    },
+    "target_agent_id": {
+      "$ref": "../../common/identifier.schema.json"
+    },
+    "task_type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.-]{0,127}$"
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "expected_output_contract_id": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "$ref": "../../common/identifier.schema.json"
+      },
+      "uniqueItems": true
+    },
+    "constraints": {
+      "type": "object",
+      "properties": {
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_attempts": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "priority": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    }
+  },
+  "required": [
+    "task_id",
+    "collaboration_id",
+    "target_agent_id",
+    "task_type",
+    "input"
+  ],
+  "additionalProperties": false
+}

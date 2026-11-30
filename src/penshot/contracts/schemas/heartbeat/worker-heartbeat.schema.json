@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/heartbeat/worker-heartbeat.schema.json",
+  "title": "Worker 心跳",
+  "description": "NeoTask Worker 实例上报的心跳。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "heartbeat_id": {
+      "$ref": "heartbeat.schema.json#/properties/heartbeat_id"
+    },
+    "subject_type": {
+      "$ref": "heartbeat.schema.json#/properties/subject_type"
+    },
+    "subject_id": {
+      "$ref": "heartbeat.schema.json#/properties/subject_id"
+    },
+    "sequence": {
+      "$ref": "heartbeat.schema.json#/properties/sequence"
+    },
+    "sent_at": {
+      "$ref": "heartbeat.schema.json#/properties/sent_at"
+    },
+    "observed_at": {
+      "$ref": "heartbeat.schema.json#/properties/observed_at"
+    },
+    "trace_context": {
+      "$ref": "heartbeat.schema.json#/properties/trace_context"
+    },
+    "worker_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "worker_instance_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "worker_status": {
+      "type": "string",
+      "enum": [
+        "STARTING",
+        "READY",
+        "BUSY",
+        "DRAINING",
+        "UNAVAILABLE",
+        "STOPPED"
+      ]
+    },
+    "active_execution_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "queued_execution_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "load_summary": {
+      "type": "object",
+      "description": "可选的运行时负载观测。",
+      "additionalProperties": true
+    },
+    "runtime_summary": {
+      "type": "object",
+      "description": "可选的运行时健康观测。",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "heartbeat_id",
+    "subject_type",
+    "subject_id",
+    "sequence",
+    "sent_at",
+    "worker_id",
+    "worker_instance_id"
+  ],
+  "allOf": [
+    {
+      "properties": {
+        "subject_type": {
+          "const": "WORKER_INSTANCE"
+        },
+        "subject_id": {
+          "$ref": "../common/identifier.schema.json"
+        },
+        "worker_instance_id": {
+          "$ref": "../common/identifier.schema.json"
+        }
+      }
+    }
+  ]
+}

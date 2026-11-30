@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/assignment/lease.schema.json",
+  "title": "租约",
+  "description": "与一次执行授权及 FencingToken 代际绑定的时间受限执行权。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "lease_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "assignment_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "fencing_token": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "在授权执行权作用域内单调递增的代际号。"
+    },
+    "lease_status": {
+      "type": "string",
+      "enum": [
+        "ACTIVE",
+        "EXPIRED",
+        "REVOKED"
+      ]
+    },
+    "owner": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "worker_id": {
+          "$ref": "../common/identifier.schema.json"
+        },
+        "worker_instance_id": {
+          "$ref": "../common/identifier.schema.json"
+        },
+        "neotask_instance_id": {
+          "$ref": "../common/identifier.schema.json"
+        }
+      },
+      "required": [
+        "worker_id",
+        "worker_instance_id"
+      ]
+    },
+    "issued_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "renew_count": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "lease_id",
+    "assignment_id",
+    "fencing_token",
+    "lease_status",
+    "owner",
+    "issued_at",
+    "expires_at",
+    "renew_count"
+  ]
+}

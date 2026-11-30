@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/engine/engine-execution-result.schema.json",
+  "title": "引擎执行结果",
+  "description": "一次引擎执行结束后对外上报的结果，包含业务结果、错误与产物引用。",
+  "type": "object",
+  "properties": {
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "SUCCEEDED",
+        "PARTIALLY_SUCCEEDED",
+        "FAILED",
+        "CANCELLED",
+        "TIMED_OUT"
+      ]
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "error": {
+      "$ref": "../error/error.schema.json"
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "$ref": "../resource/resource-reference.schema.json"
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "completed_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "execution_id",
+    "task_id",
+    "status",
+    "completed_at"
+  ],
+  "additionalProperties": false
+}

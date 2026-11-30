@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/step/step-result.schema.json",
+  "title": "步骤结果",
+  "description": "单个步骤实例的最终结果；仅当状态提交成功后，步骤实例才可置为 SUCCEEDED。",
+  "type": "object",
+  "properties": {
+    "step_instance_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "SUCCEEDED",
+        "FAILED",
+        "SKIPPED",
+        "CANCELLED",
+        "TIMED_OUT",
+        "COMPENSATED"
+      ]
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "error": {
+      "$ref": "../error/error.schema.json"
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "completed_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "step_instance_id",
+    "execution_id",
+    "status",
+    "completed_at"
+  ],
+  "additionalProperties": false
+}

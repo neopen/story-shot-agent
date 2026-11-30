@@ -11,6 +11,9 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/11/05
 """
 
+from __future__ import annotations
+
+import json
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -21,7 +24,7 @@ from penshot.api.rest_api import (
     ProcessRequest,
     SyncProcessRequest,
 )
-from penshot.neopen.task.task_processor import AsyncTaskProcessor
+from penshot.neopen.task.task_factory import TaskFactory
 
 
 def _manifest() -> dict:
@@ -68,30 +71,31 @@ def test_batch_request_requires_matching_manifest_length():
 
 @pytest.mark.asyncio
 async def test_processor_passes_asset_manifest_to_workflow():
-    """任务处理器应从任务记录读取 asset_manifest 并传入工作流"""
-    processor = object.__new__(AsyncTaskProcessor)
+    """NeoTask 执行器应从原生任务输入读取 asset_manifest 并传入工作流。"""
     manifest = _manifest()
-
-    task_manager = MagicMock()
-    task_manager.get_task.return_value = {
-        "task_id": "t1",
-        "script_id": "s1",
-        "script": "剧本",
-        "asset_manifest": manifest,
-    }
-
     workflow = MagicMock()
     workflow.run_process = AsyncMock(
         return_value={"success": True, "data": {"instructions": {}}}
     )
-    task_manager.get_workflow.return_value = workflow
-    processor.task_manager = task_manager
+    factory = TaskFactory(max_concurrent=1)
+    repository = factory.task_manager.lifecycle_service.repository
+    repository.use_redis = False
+    repository.redis = None
+    factory.task_manager.lifecycle_service.pipeline_factory = lambda task_id, config: (
+        workflow
+    )
+    try:
+        _, task_id = factory.submit("剧本", asset_manifest=manifest)
+        result = await factory.wait_for_result_async(task_id, timeout=5)
 
-    await processor._process_script_task_internal("t1")
-
-    workflow.run_process.assert_awaited_once()
-    _, kwargs = workflow.run_process.call_args
-    assert kwargs["asset_manifest"] == manifest
+        assert result.success is True
+        workflow.run_process.assert_awaited_once()
+        _, kwargs = workflow.run_process.call_args
+        assert kwargs["asset_manifest"] == manifest
+        native = factory.processor.pool.get_task(task_id)
+        assert json.loads(native["data"])["asset_manifest"] == manifest
+    finally:
+        await factory.shutdown(wait_for_completion=False, timeout=2)
 
 
 def _plan_sync_state():

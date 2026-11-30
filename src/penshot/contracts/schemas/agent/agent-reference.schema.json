@@ -1,0 +1,41 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/agent/agent-reference.schema.json",
+  "title": "智能体引用",
+  "description": "用于跨组件引用一个确定版本的智能体。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "agent_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "智能体稳定标识，不应因版本升级而改变。"
+    },
+    "agent_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+      "description": "智能体版本，使用语义化版本格式。"
+    },
+    "edition": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "description": "可选产品版本标签，例如 community、professional。仅用于产品、授权和统计，不作为能力匹配或调度依据。"
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "智能体展示名称。"
+    }
+  },
+  "required": [
+    "agent_id",
+    "agent_version"
+  ]
+}

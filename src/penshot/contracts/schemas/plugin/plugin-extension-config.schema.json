@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/plugin/plugin-extension-config.schema.json",
+  "title": "插件扩展配置",
+  "description": "插件在宿主中读取的扩展配置视图；插件不得在运行期改写宿主配置。",
+  "type": "object",
+  "properties": {
+    "enabled": {
+      "type": "boolean"
+    },
+    "mode": {
+      "type": "string",
+      "maxLength": 64
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/step/step-instance.schema.json",
+  "title": "步骤实例",
+  "description": "某次执行中的步骤实例；状态集合以 PENSHOT-ENGINE-002 为准，重试共享同一实例并递增尝试次数。",
+  "type": "object",
+  "properties": {
+    "step_instance_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "step_definition_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "step_definition_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "workflow_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "parent_step_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "PENDING",
+        "READY",
+        "BLOCKED",
+        "SCHEDULED",
+        "RUNNING",
+        "WAITING",
+        "RETRYING",
+        "SUCCEEDED",
+        "FAILED",
+        "SKIPPED",
+        "CANCELLING",
+        "CANCELLED",
+        "TIMED_OUT",
+        "COMPENSATING",
+        "COMPENSATED"
+      ]
+    },
+    "attempt_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "input_contract_id": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "output_contract_id": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "step_instance_id",
+    "step_definition_id",
+    "step_definition_version",
+    "execution_id",
+    "status",
+    "attempt_count",
+    "created_at",
+    "updated_at"
+  ],
+  "additionalProperties": false
+}

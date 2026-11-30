@@ -1,0 +1,53 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/error/error-classification.schema.json",
+  "title": "错误分类",
+  "description": "定义标准错误分类、严重程度及错误重试属性。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "error_category",
+    "severity",
+    "retryable"
+  ],
+  "properties": {
+    "error_category": {
+      "type": "string",
+      "enum": [
+        "VALIDATION",
+        "CONFIGURATION",
+        "AUTHENTICATION",
+        "AUTHORIZATION",
+        "RESOURCE",
+        "CAPABILITY",
+        "TIMEOUT",
+        "TRANSIENT",
+        "PERMANENT",
+        "CANCELLATION",
+        "INTERNAL",
+        "UNKNOWN"
+      ],
+      "description": "错误的标准分类。"
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "INFO",
+        "WARNING",
+        "ERROR",
+        "CRITICAL"
+      ],
+      "description": "错误或异常事件的严重程度。"
+    },
+    "retryable": {
+      "type": "boolean",
+      "description": "表示该错误在技术层面是否可能通过重试缓解，不代表实际重试决策。"
+    },
+    "retry_after_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "建议的最短重试等待时间，单位为毫秒。"
+    }
+  }
+}

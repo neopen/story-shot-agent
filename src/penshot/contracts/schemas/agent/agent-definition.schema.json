@@ -1,0 +1,97 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/agent/agent-definition.schema.json",
+  "title": "智能体定义",
+  "description": "描述智能体的身份、版本、领域分类和对外任务接口信息。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "agent_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "智能体稳定标识。"
+    },
+    "agent_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+      "description": "智能体版本，使用语义化版本格式。"
+    },
+    "edition": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "description": "可选产品版本标签，例如 community、professional。仅用于产品、授权和统计，不作为能力匹配或调度依据。"
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "智能体展示名称。"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 4096,
+      "description": "智能体功能和职责说明。"
+    },
+    "agent_type": {
+      "type": "string",
+      "enum": [
+        "CREATIVE",
+        "ANALYSIS",
+        "TRANSFORMATION",
+        "QUALITY",
+        "GENERAL"
+      ],
+      "description": "智能体领域分类。"
+    },
+    "supported_task_types": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "description": "智能体能够处理的任务类型标识。"
+    },
+    "input_contract_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "智能体输入数据契约的标识或 URI。"
+    },
+    "output_contract_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "智能体输出数据契约的标识或 URI。"
+    },
+    "supports_streaming": {
+      "type": "boolean",
+      "description": "是否支持流式输出。"
+    },
+    "provider": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "智能体提供方或维护方。"
+    },
+    "metadata": {
+      "type": "object",
+      "description": "智能体扩展元数据，不用于存储执行状态或敏感凭据。"
+    }
+  },
+  "required": [
+    "agent_id",
+    "agent_version",
+    "display_name",
+    "agent_type",
+    "supported_task_types"
+  ]
+}

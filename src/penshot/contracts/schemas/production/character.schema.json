@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/production/character.schema.json",
+  "title": "角色",
+  "description": "从剧本中提取的角色。角色 ID 在所属剧本作用域内唯一且稳定。",
+  "type": "object",
+  "properties": {
+    "character_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "script_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "aliases": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 256
+      },
+      "uniqueItems": true
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 4096
+    },
+    "appearance": {
+      "type": "string",
+      "maxLength": 4096
+    },
+    "personality": {
+      "type": "string",
+      "maxLength": 4096
+    },
+    "relationship_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "../common/identifier.schema.json"
+      },
+      "uniqueItems": true
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "character_id",
+    "script_id",
+    "name"
+  ],
+  "additionalProperties": false
+}

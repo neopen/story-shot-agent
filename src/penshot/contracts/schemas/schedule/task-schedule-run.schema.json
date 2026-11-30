@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/schedule/task-schedule-run.schema.json",
+  "title": "任务调度触发",
+  "description": "任务调度的一次触发及其创建的任务。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "run_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "schedule_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "scheduled_for": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "triggered_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "run_status": {
+      "type": "string",
+      "enum": [
+        "TRIGGERED",
+        "SKIPPED",
+        "SUCCEEDED",
+        "FAILED"
+      ]
+    },
+    "failure_reason": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  },
+  "required": [
+    "run_id",
+    "schedule_id",
+    "scheduled_for",
+    "triggered_at",
+    "run_status"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "run_status": {
+            "enum": [
+              "TRIGGERED",
+              "SUCCEEDED",
+              "FAILED"
+            ]
+          }
+        },
+        "required": [
+          "run_status"
+        ]
+      },
+      "then": {
+        "required": [
+          "task_id"
+        ]
+      }
+    }
+  ]
+}

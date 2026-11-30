@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/event/event-delivery.schema.json",
+  "title": "事件投递",
+  "description": "将事件投递给特定消费者订阅的一次尝试。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "delivery_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "event_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "subscription_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "consumer_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "delivered_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "redelivery_reason": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  },
+  "required": [
+    "delivery_id",
+    "event_id",
+    "subscription_id",
+    "consumer_id",
+    "attempt",
+    "delivered_at"
+  ]
+}

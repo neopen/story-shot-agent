@@ -14,6 +14,7 @@ import re
 import time
 import uuid
 from functools import lru_cache
+from itertools import pairwise
 from typing import Dict, Any, List, Optional, Pattern, Set
 
 from penshot.logger import info
@@ -21,7 +22,7 @@ from penshot.neopen.agent.base_models import ElementType
 from penshot.neopen.agent.workflow.workflow_models import PipelineNode
 from penshot.neopen.constants.appearance import COLOR_KEYWORDS, MAIN_GARMENT_KEYWORDS
 from penshot.neopen.constants.continuity import (
-    CROSS_CHUNK_SCENE_THRESHOLD,
+    CONTINUITY_WINDOW_SCENES,
     get_action_synonym_groups,
     get_holding_verbs,
     get_prop_object_pattern_template,
@@ -32,8 +33,7 @@ from .continuity_guardian_models import (
     ContinuityAnchor, ContinuityIssue, ContinuityIssueType, ContinuitySeverity,
     CharacterState, StateSnapshot, StateTimeline, ContinuityCheckResult
 )
-from .cross_chunk_validator import CrossChunkValidator
-from .long_script_chunker import LongScriptChunker
+from .continuity_windows import iter_continuity_windows, summarize_window
 
 # 只用“主体服装名词集合”比较换装：片段措辞（身穿/佩戴/修饰语增减）与
 # 单件细节（鞋袜、配饰）差异都不算外观变化，避免反复误报。
@@ -691,7 +691,7 @@ class ContinuityGuardianChecker:
                             contract: GlobalConsistencyContract) -> ContinuityCheckResult:
         """带契约的连续性检查（主链入口）
 
-        先执行原有六项基础检查，再叠加契约校验、结构化锚点与长剧本跨块校验，
+        先执行原有六项基础检查，再叠加契约校验与结构化锚点，
         避免出现“契约方法已定义但主链不生效”的情况。
         """
         result = self.check_all_continuity(context)
@@ -704,7 +704,7 @@ class ContinuityGuardianChecker:
     def _apply_contract_checks(self, context: Dict[str, Any],
                                contract: GlobalConsistencyContract,
                                result: ContinuityCheckResult) -> None:
-        """契约校验：角色缺席、场景角色、结构化锚点、跨块连续性"""
+        """契约校验：角色缺席、场景角色与结构化锚点"""
         # 1. 角色长期缺席：结构性问题，解析/分镜无法确定性修复
         for issue_data in contract.get_character_appearance_consistency():
             issue = self._create_issue(
@@ -729,8 +729,8 @@ class ContinuityGuardianChecker:
         self._check_scene_anchors(context, anchors, result)
         self._check_style_anchor(context, anchors, result)
 
-        # 4. 长剧本跨块连续性（CrossChunkValidator）
-        self._check_chunk_transitions(context, result)
+        # 4. 滑动窗口边界连续性
+        self._check_window_transitions(context, result)
 
     def build_anchors_from_contract(
         self, contract: GlobalConsistencyContract
@@ -927,77 +927,43 @@ class ContinuityGuardianChecker:
                 if issue:
                     result.add_issue(issue)
 
-    def _check_chunk_transitions(self, context: Dict[str, Any],
+    def _check_window_transitions(self, context: Dict[str, Any],
                                  result: ContinuityCheckResult) -> None:
-        """长剧本按场景分块后检查块间角色连续性"""
+        """用重叠滑动窗口检查相邻场景范围间的角色连续性。"""
         parsed_script = context.get("parsed_script")
         if not parsed_script:
             return
 
         scenes = getattr(parsed_script, "scenes", []) or []
-        if len(scenes) <= CROSS_CHUNK_SCENE_THRESHOLD:
+        if len(scenes) <= CONTINUITY_WINDOW_SCENES:
             return
 
-        chunks = LongScriptChunker().chunk_script(parsed_script)
-        if len(chunks) < 2:
-            return
-
-        summaries = [self._summarize_chunk(chunk) for chunk in chunks]
-        # 跨多个块出现的角色视为主角，避免把每个客串角色都当作“突然出现”
-        chunk_membership: Dict[str, int] = {}
+        windows = list(iter_continuity_windows(scenes))
+        summaries = [summarize_window(window) for window in windows]
+        window_membership: Dict[str, int] = {}
         for summary in summaries:
-            for name in summary["characters_in_chunk"]:
-                chunk_membership[name] = chunk_membership.get(name, 0) + 1
+            for name in summary["characters"]:
+                window_membership[name] = window_membership.get(name, 0) + 1
         main_characters = {
-            name for name, count in chunk_membership.items() if count >= 2
+            name for name, count in window_membership.items() if count >= 2
         }
 
-        validator = CrossChunkValidator()
-        previous = summaries[0]
-        for chunk, current in zip(chunks[1:], summaries[1:]):
-            for raw in validator.validate_chunk_transition(previous, current):
-                character = raw.get("character", "")
-                if character not in main_characters:
-                    continue
-                issue_type = (
-                    ContinuityIssueType.CHARACTER_MISSING
-                    if raw.get("type") == "character_disappears"
-                    else ContinuityIssueType.CHARACTER_APPEARANCE_CHANGE
-                )
+        for previous, current in pairwise(summaries):
+            missing = (
+                set(previous["characters"]) - set(current["characters"])
+            ) & main_characters
+            for character in sorted(missing):
                 issue = self._create_issue(
-                    issue_type=issue_type,
-                    description=raw.get("suggestion", ""),
+                    issue_type=ContinuityIssueType.CHARACTER_MISSING,
+                    description=f"角色'{character}'在连续性窗口边界后消失",
                     severity=ContinuitySeverity.WARNING,
-                    scene_id=f"chunk_{chunk.chunk_id}",
-                    suggestion="在块边界补充角色出场/退场过渡",
+                    scene_id=current["first_scene_id"],
+                    suggestion="在窗口边界补充角色出场/退场过渡",
                     source_stage=PipelineNode.CONTINUITY_CHECK,
                     auto_fixable=False,
                 )
                 if issue:
                     result.add_issue(issue)
-            previous = current
-
-    @staticmethod
-    def _summarize_chunk(chunk: Any) -> Dict[str, Any]:
-        """把剧本块归纳为跨块校验器需要的字段"""
-        characters: List[str] = []
-        first_location = ""
-        last_location = ""
-        for scene in getattr(chunk, "scenes", []) or []:
-            location = getattr(scene, "location", "") or ""
-            if location and not first_location:
-                first_location = location
-            if location:
-                last_location = location
-            for elem in getattr(scene, "elements", []) or []:
-                name = getattr(elem, "character", None)
-                if name and name not in characters:
-                    characters.append(name)
-        return {
-            "characters_in_chunk": characters,
-            "first_location": first_location,
-            "last_location": last_location,
-        }
 
     def check_style_drift_with_guardian(
         self, context: Dict[str, Any], guardian: Any,

@@ -117,7 +117,7 @@ class BaseElement(BaseModel):
         description="针对的目标角色（如有）"
     )
 
-    description: str = Field(default=None, description="其他的描述文本")
+    description: str | None = Field(default=None, description="其他的描述文本")
 
     # 该元素中角色持有/操作的道具（结构化字段，供连续性检查直接消费）
     prop_object: Optional[str] = Field(

@@ -1,0 +1,68 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/event/event.schema.json",
+  "title": "HelpenX 事件",
+  "description": "语言无关的事件信封。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "contract_version",
+    "event_type",
+    "event_version",
+    "producer",
+    "subject",
+    "occurred_at",
+    "payload"
+  ],
+  "properties": {
+    "event_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "contract_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "event_type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "event_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "producer": {
+      "$ref": "event-producer.schema.json"
+    },
+    "subject": {
+      "$ref": "event-subject.schema.json"
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "published_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "correlation_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "causation_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    },
+    "payload": {
+      "type": "object"
+    }
+  }
+}

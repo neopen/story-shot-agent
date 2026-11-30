@@ -1,0 +1,77 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/error/error.schema.json",
+  "title": "HelpenX 错误",
+  "description": "HelpenX 跨组件统一错误契约。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "error_code",
+    "error_category",
+    "message",
+    "occurred_at",
+    "classification"
+  ],
+  "properties": {
+    "error_code": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]{1,127}$",
+      "description": "稳定的标准错误代码。"
+    },
+    "error_category": {
+      "type": "string",
+      "enum": [
+        "VALIDATION",
+        "CONFIGURATION",
+        "AUTHENTICATION",
+        "AUTHORIZATION",
+        "RESOURCE",
+        "CAPABILITY",
+        "TIMEOUT",
+        "TRANSIENT",
+        "PERMANENT",
+        "CANCELLATION",
+        "INTERNAL",
+        "UNKNOWN"
+      ],
+      "description": "错误分类。"
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "description": "错误的可读描述。"
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "错误发生时间，必须使用 UTC 时间。"
+    },
+    "classification": {
+      "$ref": "error-classification.schema.json"
+    },
+    "context": {
+      "$ref": "error-context.schema.json"
+    },
+    "details": {
+      "type": "object",
+      "description": "与错误相关的补充信息，不得包含敏感数据。"
+    },
+    "cause": {
+      "type": "object",
+      "description": "可选的底层错误信息，不得泄露内部堆栈、凭据或敏感信息。",
+      "additionalProperties": false,
+      "properties": {
+        "error_code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{1,127}$"
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 4096
+        }
+      }
+    }
+  }
+}

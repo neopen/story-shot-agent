@@ -14,6 +14,9 @@ from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
     AuditStatus,
     QualityAuditReport,
 )
+from penshot.neopen.agent.workflow.workflow_film_plan import (
+    PROMPT_NAMESPACE,
+)
 from penshot.neopen.agent.workflow.workflow_nodes import WorkflowNodes
 from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
 from penshot.neopen.prompts.ingestion_policy import REASON_BELOW_THRESHOLD
@@ -127,6 +130,12 @@ def test_generate_output_writes_gate_and_manual_warnings():
     nodes.generate_output_node(state)
 
     output = state.output.final_output
+    assert output["film_plan"]["schema"] == "penshot.film_plan"
+    assert output["film_plan"]["extensions"][PROMPT_NAMESPACE]["route_plan"][
+        "blocked_fragments"
+    ] == ["frag_004"]
+    assert output["metadata"]["domain_schema"] == "film-plan-v1"
+    assert output["metadata"]["film_plan_revision"] == state.domain.film_plan.revision
     assert output["metadata"]["quality_gate"]["status"] == REASON_BELOW_THRESHOLD
     types = {warning.get("type") for warning in output["warnings"]}
     assert {"quality_gate", "blocked_fragment"} <= types

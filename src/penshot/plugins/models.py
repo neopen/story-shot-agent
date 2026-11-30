@@ -1,0 +1,168 @@
+"""PenShot 公共插件 SPI 的数据契约。"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
+from typing import Any, Literal, TypeAlias
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from penshot.contracts import FilmPlan
+
+PLUGIN_API_VERSION = "1.0"
+PLUGIN_NAMESPACE = "penshot.plugins"
+
+PluginPermission: TypeAlias = Literal[
+    "model.invoke",
+    "tool.execute",
+    "filesystem.read",
+    "filesystem.write",
+    "network.connect",
+    "storage.read",
+    "storage.write",
+    "memory.read",
+    "memory.write",
+    "event.subscribe",
+    "workflow.extend",
+    "secret.read",
+]
+FilmPlanPhase: TypeAlias = Literal["before", "after"]
+
+
+class PluginManifestModel(BaseModel):
+    """与共享插件 Schema 对齐的严格模型基类。"""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+
+class PluginCapabilityDeclaration(PluginManifestModel):
+    """插件清单中的能力声明。"""
+
+    capability_id: str = Field(pattern=r"^[a-z][a-z0-9_-]*(\.[a-z0-9_-]+)+$")
+    plugin_id: str | None = Field(default=None, max_length=128)
+    version: str | None = Field(default=None, max_length=64)
+
+
+class PluginMetadata(PluginManifestModel):
+    """插件身份、版本与能力声明。"""
+
+    plugin_id: str = Field(pattern=r"^[a-z0-9][a-z0-9._-]{0,127}$")
+    plugin_version: str = Field(
+        pattern=r"^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$"
+    )
+    edition: Literal["community", "professional", "third-party"]
+    name: str | None = Field(default=None, max_length=128)
+    description: str | None = Field(default=None, max_length=2048)
+    capabilities: list[PluginCapabilityDeclaration]
+
+
+class PluginCompatibility(PluginManifestModel):
+    """插件 API 与宿主版本兼容声明。"""
+
+    api_version: str | None = Field(default=None, max_length=32)
+    penshot_version: str | None = Field(default=None, max_length=64)
+    python_version: str | None = Field(default=None, max_length=64)
+
+
+class PluginManifest(PluginManifestModel):
+    """插件分发物清单。"""
+
+    manifest_version: str = Field(min_length=1, max_length=16)
+    plugin: PluginMetadata
+    entrypoint: str = Field(min_length=1, max_length=256)
+    compatibility: PluginCompatibility | None = None
+    permissions: list[PluginPermission] = Field(default_factory=list)
+    dependencies: list[str] = Field(default_factory=list)
+    configuration: dict[str, Any] = Field(default_factory=dict)
+    license: str | None = Field(default=None, max_length=128)
+
+
+@dataclass(frozen=True)
+class CapabilityRequest:
+    """一次能力调用请求。"""
+
+    capability_id: str
+    capability_version: str
+    payload: Mapping[str, Any]
+    task_id: str | None = None
+    script_id: str | None = None
+
+
+@dataclass(frozen=True)
+class PluginContext:
+    """插件调用上下文，不包含工作流、任务管理器或检查点器。"""
+
+    plugin_id: str
+    config: Mapping[str, Any]
+    permissions: frozenset[str]
+    task_id: str | None = None
+    script_id: str | None = None
+    phase: FilmPlanPhase | None = None
+
+
+CapabilityHandler: TypeAlias = Callable[
+    [CapabilityRequest, PluginContext],
+    Any | Awaitable[Any],
+]
+FilmPlanEnhancerHandler: TypeAlias = Callable[
+    [FilmPlan, PluginContext],
+    FilmPlan | None | Awaitable[FilmPlan | None],
+]
+
+
+@dataclass(frozen=True)
+class Capability:
+    """可注册的稳定能力提供者。"""
+
+    capability_id: str
+    capability_version: str
+    handler: CapabilityHandler
+    permissions: frozenset[str] = frozenset()
+    display_name: str | None = None
+    description: str | None = None
+    category: str | None = None
+    attributes: Mapping[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class FilmPlanEnhancer:
+    """受控的 FilmPlan 前后增强钩子。"""
+
+    phase: FilmPlanPhase
+    handler: FilmPlanEnhancerHandler
+    permissions: frozenset[str] = frozenset({"workflow.extend"})
+
+
+class Plugin:
+    """插件作者可继承的公共基类。"""
+
+    manifest: PluginManifest
+
+    def capabilities(self) -> tuple[Capability, ...]:
+        """返回插件提供的能力。"""
+        return ()
+
+    def enhancers(self) -> tuple[FilmPlanEnhancer, ...]:
+        """返回受控 FilmPlan 增强钩子。"""
+        return ()
+
+
+class PluginError(RuntimeError):
+    """插件 SPI 的基础异常。"""
+
+
+class PluginConfigurationError(PluginError):
+    """插件清单、能力声明或配置无效。"""
+
+
+class PluginCompatibilityError(PluginConfigurationError):
+    """插件 API 版本与宿主不兼容。"""
+
+
+class PluginPermissionError(PluginError):
+    """插件调用所需权限未获宿主授权。"""
+
+
+class CapabilityNotFoundError(PluginError):
+    """请求的能力没有可用提供者。"""

@@ -1,0 +1,57 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/control/control-result.schema.json",
+  "title": "控制结果",
+  "description": "控制命令的最终处理结果。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "control_id",
+    "subject_type",
+    "subject_id",
+    "result_status",
+    "completed_at"
+  ],
+  "properties": {
+    "control_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "subject_type": {
+      "type": "string",
+      "enum": [
+        "WORKFLOW_RUN",
+        "WORKFLOW_NODE",
+        "TASK",
+        "EXECUTION",
+        "WORKER_INSTANCE",
+        "TASK_SCHEDULE"
+      ]
+    },
+    "subject_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "result_status": {
+      "type": "string",
+      "enum": [
+        "COMPLETED",
+        "FAILED",
+        "NOT_APPLICABLE"
+      ]
+    },
+    "result_message": {
+      "type": "string",
+      "maxLength": 2048
+    },
+    "result_data": {
+      "type": "object"
+    },
+    "completed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  }
+}

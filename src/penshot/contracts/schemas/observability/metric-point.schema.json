@@ -1,0 +1,79 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/observability/metric-point.schema.json",
+  "title": "指标数据点",
+  "description": "描述一个时间点上的指标值，不规定指标采集和存储方式。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "metric_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "指标名称。"
+    },
+    "metric_type": {
+      "type": "string",
+      "enum": [
+        "GAUGE",
+        "COUNTER"
+      ],
+      "description": "指标类型。"
+    },
+    "value": {
+      "type": "number",
+      "description": "指标数值。"
+    },
+    "unit": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "指标单位，例如 ms、bytes、percent、count。"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "指标采集时间，必须使用 UTC。"
+    },
+    "service_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "产生指标的服务名称。"
+    },
+    "attributes": {
+      "type": "object",
+      "description": "指标维度和扩展属性。"
+    }
+  },
+  "required": [
+    "metric_name",
+    "metric_type",
+    "value",
+    "unit",
+    "timestamp",
+    "service_name"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "metric_type": {
+            "const": "COUNTER"
+          }
+        },
+        "required": [
+          "metric_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "value": {
+            "minimum": 0
+          }
+        }
+      }
+    }
+  ]
+}

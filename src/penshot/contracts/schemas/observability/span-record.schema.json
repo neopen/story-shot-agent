@@ -1,0 +1,111 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/observability/span-record.schema.json",
+  "title": "Span 操作记录",
+  "description": "描述一次链路中的具体操作，包含父子关系、执行时间和诊断属性。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "trace_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "所属 Trace 标识。"
+    },
+    "span_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "当前 Span 标识。"
+    },
+    "parent_span_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "父 Span 标识；根 Span 不需要该字段。"
+    },
+    "span_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "操作名称。"
+    },
+    "span_kind": {
+      "type": "string",
+      "enum": [
+        "INTERNAL",
+        "SERVER",
+        "CLIENT",
+        "PRODUCER",
+        "CONSUMER"
+      ],
+      "description": "操作类型。"
+    },
+    "span_status": {
+      "type": "string",
+      "enum": [
+        "UNSET",
+        "OK",
+        "ERROR"
+      ],
+      "description": "Span 的诊断状态，不等同于任务或执行生命周期状态。"
+    },
+    "service_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "产生该 Span 的服务名称。"
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "操作开始时间，必须使用 UTC。"
+    },
+    "ended_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "操作结束时间，必须使用 UTC。"
+    },
+    "attributes": {
+      "type": "object",
+      "description": "Span 扩展属性。不得包含密码、访问令牌等敏感信息。"
+    },
+    "events": {
+      "type": "array",
+      "description": "Span 内部发生的诊断事件，不替代 Event Contract。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "attributes": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "name",
+          "timestamp"
+        ]
+      }
+    }
+  },
+  "required": [
+    "trace_id",
+    "span_id",
+    "span_name",
+    "span_kind",
+    "span_status",
+    "service_name",
+    "started_at",
+    "ended_at"
+  ]
+}

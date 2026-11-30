@@ -13,11 +13,18 @@ See the LICENSE and NOTICE files for details.
 
 from __future__ import annotations
 
-from typing import Dict, Any, Callable, Optional, List
-from langgraph.graph import StateGraph, END
+from typing import Any, Callable, Dict, List, Optional
 
-from penshot.logger import info, error, warning, debug
+from langgraph.graph import END, StateGraph
+
+from penshot.logger import debug, error, info, warning
+from penshot.neopen.agent.workflow.workflow_film_plan import SPLITTER_NAMESPACE
 from penshot.neopen.agent.workflow.workflow_models import PipelineNode, PipelineState
+from penshot.neopen.agent.workflow.workflow_output_fixer import (
+    _film_plan_data,
+    _get_canonical_film_plan,
+    fix_canonical_fragment_stats,
+)
 from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
 from penshot.utils.obj_utils import to_dict
 
@@ -145,7 +152,43 @@ class WorkflowOrchestrator:
         """提取并修复统计信息（从嵌套的 domain 子状态读取，兼容旧的扁平结构）"""
         try:
             state_dict = to_dict(state)
-            domain = to_dict(state_dict.get("domain"))
+            domain_source = state_dict.get("domain")
+            domain = to_dict(domain_source)
+            film_plan = _get_canonical_film_plan(state_dict)
+            if film_plan is not None:
+                fixed_plan = fix_canonical_fragment_stats(film_plan)
+                if isinstance(domain_source, dict) and "film_plan" in domain_source:
+                    domain_source["film_plan"] = fixed_plan
+                elif hasattr(domain_source, "film_plan"):
+                    domain_source.film_plan = fixed_plan
+                elif "film_plan" in state_dict:
+                    state_dict["film_plan"] = fixed_plan
+
+                # 同步已存在的兼容输出，不向规范 domain 注入旧 DTO 字段
+                output_source = state_dict.get("output")
+                output = to_dict(output_source)
+                final_output = output.get("final_output")
+                if isinstance(final_output, dict):
+                    if "film_plan" in final_output:
+                        final_output["film_plan"] = fixed_plan
+                    fragment_sequence = final_output.get("fragment_sequence")
+                    plan_data = _film_plan_data(fixed_plan) or {}
+                    splitter = (plan_data.get("extensions") or {}).get(
+                        SPLITTER_NAMESPACE
+                    ) or {}
+                    corrected_stats = {
+                        key: splitter["stats"][key]
+                        for key in ("fragments_split", "split_ratio")
+                        if key in (splitter.get("stats") or {})
+                    }
+                    if isinstance(fragment_sequence, dict):
+                        fragment_sequence.setdefault("stats", {}).update(corrected_stats)
+                    elif hasattr(fragment_sequence, "stats"):
+                        fragment_sequence.stats.update(corrected_stats)
+                if hasattr(output_source, "final_output"):
+                    output_source.final_output = final_output
+                return
+
             fragment_sequence = domain.get("fragment_sequence") or state_dict.get("fragment_sequence")
 
             if fragment_sequence and isinstance(fragment_sequence, dict):

@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/schedule/task-schedule-state.schema.json",
+  "title": "任务调度状态",
+  "description": "任务调度的运行时状态。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schedule_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "schedule_status": {
+      "type": "string",
+      "enum": [
+        "ENABLED",
+        "PAUSED",
+        "COMPLETED",
+        "CANCELLED",
+        "FAILED"
+      ]
+    },
+    "next_run_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "last_run_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "run_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "last_task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "failure_reason": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  },
+  "required": [
+    "schedule_id",
+    "schedule_status",
+    "run_count",
+    "updated_at"
+  ]
+}

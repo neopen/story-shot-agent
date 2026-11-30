@@ -1,0 +1,109 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/control/control-acknowledgement.schema.json",
+  "title": "控制确认",
+  "description": "对控制命令的确认。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "acknowledgement_id",
+    "control_id",
+    "subject_type",
+    "subject_id",
+    "acknowledgement_status",
+    "acknowledged_at"
+  ],
+  "properties": {
+    "acknowledgement_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "control_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "subject_type": {
+      "type": "string",
+      "enum": [
+        "WORKFLOW_RUN",
+        "WORKFLOW_NODE",
+        "TASK",
+        "EXECUTION",
+        "WORKER_INSTANCE",
+        "TASK_SCHEDULE"
+      ]
+    },
+    "subject_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "acknowledgement_status": {
+      "type": "string",
+      "enum": [
+        "ACCEPTED",
+        "REJECTED"
+      ]
+    },
+    "rejection_code": {
+      "type": "string",
+      "enum": [
+        "INVALID_COMMAND",
+        "UNSUPPORTED_COMMAND",
+        "INVALID_TARGET",
+        "TARGET_NOT_FOUND",
+        "INVALID_STATE",
+        "POLICY_REJECTED",
+        "DUPLICATE_CONFLICT",
+        "UNAVAILABLE",
+        "INTERNAL_ERROR"
+      ]
+    },
+    "rejection_message": {
+      "type": "string",
+      "maxLength": 2048
+    },
+    "acknowledged_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "acknowledgement_status": {
+            "const": "REJECTED"
+          }
+        },
+        "required": [
+          "acknowledgement_status"
+        ]
+      },
+      "then": {
+        "required": [
+          "rejection_code"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "acknowledgement_status": {
+            "const": "ACCEPTED"
+          }
+        },
+        "required": [
+          "acknowledgement_status"
+        ]
+      },
+      "then": {
+        "not": {
+          "required": [
+            "rejection_code"
+          ]
+        }
+      }
+    }
+  ]
+}

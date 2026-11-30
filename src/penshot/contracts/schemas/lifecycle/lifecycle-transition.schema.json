@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/lifecycle/lifecycle-transition.schema.json",
+  "title": "生命周期转换",
+  "description": "描述预期生命周期状态转换的请求或记录。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "transition_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "subject_type": {
+      "type": "string",
+      "enum": [
+        "WORKFLOW",
+        "WORKFLOW_RUN",
+        "WORKFLOW_NODE",
+        "TASK",
+        "EXECUTION",
+        "WORKER"
+      ]
+    },
+    "subject_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "from_state": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Z][A-Z0-9_]*$"
+    },
+    "to_state": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Z][A-Z0-9_]*$"
+    },
+    "expected_state_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "发起状态转换所依据的状态版本。"
+    },
+    "requested_by": {
+      "$ref": "../common/actor-reference.schema.json"
+    },
+    "reason": {
+      "type": "string",
+      "maxLength": 2048
+    },
+    "requested_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "correlation_id": {
+      "$ref": "../common/identifier.schema.json"
+    }
+  },
+  "required": [
+    "transition_id",
+    "subject_type",
+    "subject_id",
+    "from_state",
+    "to_state",
+    "expected_state_version",
+    "requested_at"
+  ]
+}

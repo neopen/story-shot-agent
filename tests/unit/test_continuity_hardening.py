@@ -1,6 +1,7 @@
 """连续性加固测试：快照、结构化锚点、seed、关键词误报与风格守护。"""
 
 import json
+from itertools import pairwise
 from types import SimpleNamespace
 
 import pytest
@@ -15,17 +16,15 @@ from penshot.neopen.agent.continuity_guardian.consistency_contract import (
 from penshot.neopen.agent.continuity_guardian.continuity_guardian_checker import (
     ContinuityGuardianChecker,
 )
-from penshot.neopen.agent.continuity_guardian.cross_chunk_validator import (
-    CrossChunkValidator,
-)
-from penshot.neopen.agent.continuity_guardian.long_script_chunker import (
-    LongScriptChunker,
-)
 from penshot.neopen.agent.continuity_guardian.continuity_guardian_models import (
     ContinuityCheckResult,
     ContinuityIssueType,
     StateSnapshot,
     StateTimeline,
+)
+from penshot.neopen.agent.continuity_guardian.continuity_windows import (
+    iter_continuity_windows,
+    summarize_window,
 )
 from penshot.neopen.agent.continuity_guardian.prompt_style_guardian import (
     PromptStyleGuardian,
@@ -515,7 +514,9 @@ def test_character_anchor_detects_first_fragment_conflict():
         {"instructions": instructions}, contract
     )
 
-    assert result.issues_by_type.get(ContinuityIssueType.CHARACTER_APPEARANCE_CHANGE.value)
+    assert result.issues_by_type.get(
+        ContinuityIssueType.CHARACTER_APPEARANCE_CHANGE.value
+    )
 
 
 def test_time_reverse_is_reported():
@@ -533,25 +534,115 @@ def test_time_reverse_is_reported():
     assert result.issues_by_type.get(ContinuityIssueType.TIME_REVERSE.value)
 
 
-def test_long_script_chunker_uses_scene_ids_for_boundaries():
-    scenes = [
-        SimpleNamespace(id=f"scene_{index:03d}", elements=[])
-        for index in range(1, 32)
-    ]
-    chunks = LongScriptChunker().chunk_script(SimpleNamespace(scenes=scenes))
-
-    assert len(chunks) >= 2
-    assert chunks[0].start_scene == 1
-    assert chunks[-1].end_scene == 31
-
-
-def test_cross_chunk_validator_flags_main_character_disappearing():
-    issues = CrossChunkValidator().validate_chunk_transition(
-        {"characters_in_chunk": ["小明", "小红"], "main_characters": ["小明"]},
-        {"characters_in_chunk": ["小红"], "main_characters": ["小明"]},
+def _window_scene(index, characters=(), location=None):
+    return SimpleNamespace(
+        id=f"scene_{index:03d}",
+        location=location or f"地点{index}",
+        elements=[SimpleNamespace(character=name) for name in characters],
     )
 
-    assert any(issue["type"] == "character_disappears" for issue in issues)
+
+def test_continuity_windows_empty_script_has_no_windows():
+    assert list(iter_continuity_windows([])) == []
+
+
+def test_continuity_windows_stop_at_thirty_scenes():
+    scenes = [_window_scene(index) for index in range(1, 31)]
+
+    windows = list(iter_continuity_windows(scenes))
+
+    assert [(window.start, window.end) for window in windows] == [(0, 30)]
+    assert windows[0].scenes == tuple(scenes)
+
+
+def test_continuity_windows_overlap_three_scenes_after_threshold():
+    scenes = [_window_scene(index) for index in range(1, 32)]
+
+    windows = list(iter_continuity_windows(scenes))
+
+    assert [(window.start, window.end) for window in windows] == [
+        (0, 30),
+        (27, 31),
+    ]
+    assert windows[0].scenes[-3:] == windows[1].scenes[:3]
+
+
+def test_continuity_windows_cover_long_script_in_order():
+    scenes = [_window_scene(index) for index in range(1, 62)]
+
+    windows = list(iter_continuity_windows(scenes))
+    covered_ids = {scene.id for window in windows for scene in window.scenes}
+
+    assert [(window.start, window.end) for window in windows] == [
+        (0, 30),
+        (27, 57),
+        (54, 61),
+    ]
+    assert covered_ids == {scene.id for scene in scenes}
+    assert all(
+        previous.scenes[-3:] == current.scenes[:3]
+        for previous, current in pairwise(windows)
+    )
+
+
+def test_continuity_window_summary_deduplicates_characters():
+    window = next(
+        iter_continuity_windows(
+            [
+                _window_scene(1, ["小明", "小红"], location="街道"),
+                _window_scene(2, ["小明"], location="室内"),
+                _window_scene(3, location="车站"),
+            ]
+        )
+    )
+
+    assert summarize_window(window) == {
+        "characters": ["小明", "小红"],
+        "first_location": "街道",
+        "last_location": "车站",
+        "first_scene_id": "scene_001",
+    }
+
+
+def test_continuity_window_flags_main_character_disappearing():
+    scenes = [_window_scene(index, ["小明", "小红"]) for index in range(1, 54)] + [
+        _window_scene(index, ["小红"]) for index in range(54, 62)
+    ]
+    result = ContinuityCheckResult()
+
+    ContinuityGuardianChecker()._check_window_transitions(
+        {"parsed_script": SimpleNamespace(scenes=scenes)}, result
+    )
+
+    issues = result.issues_by_type.get(ContinuityIssueType.CHARACTER_MISSING.value, [])
+    assert len(issues) == 1
+    assert "小明" in issues[0].description
+    assert issues[0].scene_id == "scene_055"
+
+
+def test_continuity_window_ignores_single_window_guest_character():
+    scenes = [_window_scene(1, ["客串", "小红"])] + [
+        _window_scene(index, ["小红"]) for index in range(2, 32)
+    ]
+    result = ContinuityCheckResult()
+
+    ContinuityGuardianChecker()._check_window_transitions(
+        {"parsed_script": SimpleNamespace(scenes=scenes)}, result
+    )
+
+    assert result.total_issues == 0
+
+
+def test_continuity_window_check_skips_short_scripts():
+    scenes = [_window_scene(index, ["小明"]) for index in range(1, 16)]
+    scenes += [_window_scene(index, ["小红"]) for index in range(16, 31)]
+    result = ContinuityCheckResult()
+
+    ContinuityGuardianChecker()._check_window_transitions(
+        {"parsed_script": SimpleNamespace(scenes=scenes)}, result
+    )
+
+    assert result.total_issues == 0
 
 
 # ============================ seed ============================

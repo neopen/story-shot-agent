@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/capability/capability-advertisement.schema.json",
+  "title": "能力声明",
+  "description": "Worker 实例当前提供的能力声明。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "advertisement_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "worker_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "worker_instance_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "agent_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "agent_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "edition": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "description": "可选产品版本元数据，例如 community 或 professional。不得作为能力匹配或调度输入。"
+    },
+    "advertisement_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "该 Worker 实例能力声明的单调递增版本。"
+    },
+    "capabilities": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "capability-definition.schema.json"
+      }
+    },
+    "reported_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "advertisement_id",
+    "worker_id",
+    "worker_instance_id",
+    "agent_id",
+    "agent_version",
+    "advertisement_version",
+    "capabilities",
+    "reported_at"
+  ]
+}

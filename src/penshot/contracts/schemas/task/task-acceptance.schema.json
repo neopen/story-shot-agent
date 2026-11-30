@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/task/task-acceptance.schema.json",
+  "title": "任务接受",
+  "description": "任务派发的标准化接受响应。",
+  "type": "object",
+  "properties": {
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "dispatch_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "worker_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "accepted_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  },
+  "required": [
+    "task_id",
+    "dispatch_id",
+    "worker_id",
+    "accepted_at",
+    "execution_id"
+  ],
+  "additionalProperties": false
+}

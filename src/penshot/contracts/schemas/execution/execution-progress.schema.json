@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/execution/execution-progress.schema.json",
+  "title": "执行进度",
+  "description": "运行中执行实例的观测进度信息。",
+  "type": "object",
+  "properties": {
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "progress_percent": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "progress_stage": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "progress_message": {
+      "type": "string",
+      "maxLength": 2048
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "execution_id",
+    "task_id",
+    "updated_at"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/heartbeat/heartbeat.schema.json",
+  "title": "心跳",
+  "description": "语言无关的心跳消息。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "heartbeat_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "subject_type": {
+      "type": "string",
+      "enum": [
+        "WORKER_INSTANCE"
+      ]
+    },
+    "subject_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "sent_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "observed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  },
+  "required": [
+    "heartbeat_id",
+    "subject_type",
+    "subject_id",
+    "sequence",
+    "sent_at"
+  ]
+}

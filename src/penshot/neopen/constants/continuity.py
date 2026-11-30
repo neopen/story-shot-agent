@@ -17,8 +17,9 @@ from typing import Dict, FrozenSet, Tuple
 # PROP_OBJECT_PATTERN_TEMPLATES 对应条目，检查逻辑无需改动。
 # 中文按子串匹配；英文等空格分词语言可在模板中改用单词边界。
 
-# 长剧本跨块校验阈值（与 LongScriptChunker 默认单块场景数保持一致）
-CROSS_CHUNK_SCENE_THRESHOLD: int = 30
+# 连续性滑动窗口：窗口上限与相邻窗口重叠场景数
+CONTINUITY_WINDOW_SCENES: int = 30
+CONTINUITY_WINDOW_OVERLAP: int = 3
 
 # 近义动作组：同一组内的动词视为同一动作状态，避免“走 -> 步行”被误报。
 # 顺序无关，匹配时组内按词长倒序尝试。

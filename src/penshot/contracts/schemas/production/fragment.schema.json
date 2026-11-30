@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/production/fragment.schema.json",
+  "title": "影片生成片段",
+  "description": "由源镜头切分出的可独立生成视频的连续片段；同时保留绝对时间表达和数值时间偏移。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "schema_version",
+    "fragment_id",
+    "shot_id",
+    "scene_id",
+    "start_time",
+    "start_seconds",
+    "duration_seconds",
+    "description",
+    "shot_type",
+    "main_character",
+    "source_shot_id",
+    "segment_index",
+    "total_segments",
+    "provenance"
+  ],
+  "properties": {
+    "schema": {
+      "const": "penshot.fragment",
+      "description": "固定契约标识。"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "description": "Fragment 结构版本，与仓库发布版本相互独立。"
+    },
+    "fragment_id": {
+      "$ref": "../common/identifier.schema.json",
+      "description": "片段稳定身份；重新切分必须使用新的 fragment_id。"
+    },
+    "shot_id": {
+      "$ref": "../common/identifier.schema.json",
+      "description": "当前生成片段的镜头身份。"
+    },
+    "scene_id": {
+      "$ref": "../common/identifier.schema.json",
+      "description": "片段所属场景身份。"
+    },
+    "start_time": {
+      "type": "string",
+      "format": "date-time",
+      "description": "片段起点的 ISO 8601 UTC 时间表达；与 start_seconds 描述同一时刻，使用 FilmPlan.timeline_origin 加偏移换算。"
+    },
+    "start_seconds": {
+      "type": "number",
+      "minimum": 0,
+      "description": "相对于 FilmPlan 时间轴原点的数值秒偏移，与 start_time 语义相同；兼容只消费数值时间或只消费 date-time 的调用方。"
+    },
+    "duration_seconds": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "片段持续秒数，必须大于 0；实际上限由 model_route_plan 中目标模型的能力画像决定。"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096
+    },
+    "shot_type": {
+      "$ref": "./shot.schema.json#/properties/shot_type"
+    },
+    "main_character": {
+      "anyOf": [
+        {
+          "$ref": "../common/identifier.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "主要角色 ID；空镜或无明确主体时必须为 null。"
+    },
+    "source_shot_id": {
+      "$ref": "../common/identifier.schema.json",
+      "description": "切分前的源镜头 ID；FilmPlan 中必须能在 shots 中解析，并与 scene_id 一致。"
+    },
+    "segment_index": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "源镜头内从 1 开始的连续片段序号。"
+    },
+    "total_segments": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "源镜头切分后的片段总数；同一 source_shot_id 的所有片段必须一致。"
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "producer",
+        "generated_at",
+        "source_shot_revision"
+      ],
+      "properties": {
+        "producer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "generated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "source_shot_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "生成片段时使用的源镜头内容修订号。"
+        }
+      }
+    }
+  }
+}

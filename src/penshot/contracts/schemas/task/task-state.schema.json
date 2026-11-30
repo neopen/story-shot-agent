@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/task/task-state.schema.json",
+  "title": "任务状态",
+  "description": "执行层观测到的逻辑任务运行时快照或报告。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "contract_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "task_status": {
+      "type": "string",
+      "enum": [
+        "PENDING",
+        "RUNNING",
+        "WAITING",
+        "PAUSED",
+        "SUCCEEDED",
+        "FAILED",
+        "CANCELLED",
+        "SCHEDULED"
+      ]
+    },
+    "priority": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "规范优先级。0 最高，100 最低。"
+    },
+    "progress_percent": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "progress_message": {
+      "type": "string",
+      "maxLength": 2048
+    },
+    "retry_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "max_retries": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "failure_reason": {
+      "type": "string",
+      "maxLength": 512,
+      "description": "业务失败原因。为空或缺省表示没有明确的业务失败原因。"
+    },
+    "checkpoint_version": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "执行层观测到的最新检查点版本。0 表示没有检查点。"
+    },
+    "parent_task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "worker_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "worker_instance_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "node_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "queue_wait_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "duration_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "completed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "cost": {
+      "$ref": "./cost-tracking.schema.json"
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  },
+  "required": [
+    "task_id",
+    "contract_version",
+    "task_status",
+    "progress_percent",
+    "retry_count",
+    "checkpoint_version",
+    "created_at"
+  ]
+}

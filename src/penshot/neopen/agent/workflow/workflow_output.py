@@ -13,13 +13,14 @@ See the LICENSE and NOTICE files for details.
 import asyncio
 import threading
 from datetime import datetime
-from typing import Dict, Optional, List, Any
+from typing import Any, Dict, List, Optional
 
 from penshot.logger import debug, error, info, warning
 from penshot.neopen.agent.continuity_guardian.continuity_report import (
     build_continuity_report,
     build_repair_history,
 )
+from penshot.neopen.agent.workflow.workflow_film_plan import QUALITY_NAMESPACE
 from penshot.neopen.agent.workflow.workflow_models import PipelineNode
 from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
 from penshot.neopen.knowledge.memory.memory_manager import MemoryManager
@@ -115,20 +116,21 @@ class WorkflowOutputWriter:
         Returns:
             后台保存任务的 Future（调用方可等待落盘完成）；提交失败时返回 None
         """
+        snapshot = state.snapshot()
         continuity_report = None
         repair_history = None
         try:
-            continuity_report = self._build_continuity_report(state)
+            continuity_report = self._build_continuity_report(snapshot)
         except Exception as e:
             error(f"构建连续性报告快照失败: {e}")
         try:
-            repair_history = self._build_repair_history(state)
+            repair_history = self._build_repair_history(snapshot)
         except Exception as e:
             error(f"构建修复历史快照失败: {e}")
 
         return self._run_async(
             self._save_all_reports_async(
-                state,
+                snapshot,
                 continuity_report=continuity_report,
                 repair_history=repair_history,
             )
@@ -164,14 +166,15 @@ class WorkflowOutputWriter:
     async def _save_execution_summary(self, state: WorkflowState):
         """保存执行摘要"""
         try:
-            # 计算总时长
-            total_duration = 0
-            if state.domain.instructions:
-                total_duration = sum(f.duration for f in state.domain.instructions.fragments)
-
-            # 获取审查分数
-            audit_score = state.domain.audit_report.score if state.domain.audit_report else 0
-            audit_status = state.domain.audit_report.status.value if state.domain.audit_report else "unknown"
+            plan = state.domain.film_plan
+            quality = plan.quality_report
+            quality_details = plan.extensions.get(QUALITY_NAMESPACE) or {}
+            audit_status = getattr(
+                quality_details.get("status"), "value", quality_details.get("status")
+            ) or quality.verdict.lower()
+            total_duration = sum(
+                fragment.duration_seconds for fragment in plan.fragments
+            )
 
             summary = {
                 "task_id": state.input.task_id,
@@ -180,16 +183,16 @@ class WorkflowOutputWriter:
                 "created_at": state.output.final_output.get("created_at") if state.output.final_output else datetime.now().isoformat(),
                 "completed_at": state.output.final_output.get("completed_at") if state.output.final_output else datetime.now().isoformat(),
                 "statistics": {
-                    "total_fragments": len(state.domain.instructions.fragments) if state.domain.instructions else 0,
+                    "total_fragments": len(plan.fragments),
                     "total_duration": total_duration,
-                    "shot_count": len(state.domain.shot_sequence.shots) if state.domain.shot_sequence else 0,
-                    "scene_count": len(state.domain.parsed_script.scenes) if state.domain.parsed_script else 0,
-                    "character_count": len(state.domain.parsed_script.characters) if state.domain.parsed_script else 0
+                    "shot_count": len(plan.shots),
+                    "scene_count": len(plan.scenes),
+                    "character_count": len(plan.characters)
                 },
                 "audit_summary": {
                     "status": audit_status,
-                    "score": audit_score,
-                    "violations_count": len(state.domain.audit_report.violations) if state.domain.audit_report else 0
+                    "score": quality.overall_score,
+                    "violations_count": len(quality.findings)
                 }
             }
 
@@ -340,10 +343,12 @@ class WorkflowOutputWriter:
         state: WorkflowState,
     ) -> Optional[Dict[str, Any]]:
         """提取质量审查阶段的修复汇总，供 repair_history 统一呈现"""
-        report = state.domain.audit_report
-        if report is None:
+        report = (
+            state.domain.film_plan.extensions.get(QUALITY_NAMESPACE) or {}
+        )
+        if not report:
             return None
-        metadata = getattr(report, "metadata", None) or {}
+        metadata = report.get("metadata") or {}
         issue_count = int(metadata.get("repair_issue_count") or 0)
         action_count = int(metadata.get("repair_action_count") or 0)
         status = metadata.get("repair_status")
@@ -354,8 +359,8 @@ class WorkflowOutputWriter:
             "action_count": action_count,
             "status": status,
             "stage_statuses": list(metadata.get("stage_repair_statuses") or []),
-            "detection_score": getattr(report, "detection_score", None),
-            "post_repair_score": getattr(report, "post_repair_score", None),
+            "detection_score": report.get("detection_score"),
+            "post_repair_score": report.get("post_repair_score"),
         }
 
     async def _save_repair_history(
@@ -406,12 +411,15 @@ class WorkflowOutputWriter:
                     "timestamp": audit.get("timestamp") if isinstance(audit, dict) else None
                 })
 
-            audit_report = state.domain.audit_report
-            audit_metadata = (
-                getattr(audit_report, "metadata", None) or {}
-                if audit_report is not None
-                else {}
-            )
+            plan = state.domain.film_plan
+            quality = plan.quality_report
+            quality_details = plan.extensions.get(QUALITY_NAMESPACE) or {}
+            audit_metadata = quality_details.get("metadata") or {}
+            final_status = getattr(
+                quality_details.get("status"),
+                "value",
+                quality_details.get("status"),
+            ) or quality.verdict.lower()
             quality_report = {
                 "task_id": state.input.task_id,
                 "script_id": state.input.script_id,
@@ -419,16 +427,12 @@ class WorkflowOutputWriter:
                 "latest_audit": latest_audit,
                 "audit_history": audit_history,
                 "quality_score_trend": quality_trend,
-                "final_score": audit_report.score if audit_report else 0,
-                "post_repair_score": (
-                    getattr(audit_report, "post_repair_score", None)
-                    if audit_report
-                    else None
-                ),
+                "final_score": quality.overall_score,
+                "post_repair_score": quality_details.get("post_repair_score"),
                 "repair_status": audit_metadata.get("repair_status"),
                 "repair_issue_count": audit_metadata.get("repair_issue_count", 0),
                 "repair_action_count": audit_metadata.get("repair_action_count", 0),
-                "final_status": audit_report.status.value if audit_report else "unknown"
+                "final_status": final_status
             }
 
             await self._save_json_async(state.input.script_id, state.input.task_id, quality_report, "quality_report.json")

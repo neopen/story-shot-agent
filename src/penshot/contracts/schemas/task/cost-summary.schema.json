@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/task/cost-summary.schema.json",
+  "title": "成本汇总",
+  "description": "一个或多个任务的聚合成本数据。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "task_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "tasks_with_cost": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "tokens_in": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "tokens_out": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "api_calls": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "estimated_cost": {
+      "type": "number",
+      "minimum": 0
+    },
+    "currency": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8,
+      "description": "聚合币种。混合币种使用 MIXED 表示。"
+    }
+  },
+  "required": [
+    "task_count",
+    "tasks_with_cost",
+    "tokens_in",
+    "tokens_out",
+    "api_calls",
+    "estimated_cost",
+    "currency"
+  ]
+}

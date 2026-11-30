@@ -18,6 +18,7 @@ from typing import Dict, Any, List, Optional, Tuple
 
 from penshot.config.config import settings
 from penshot.logger import error, debug, info, warning
+from penshot.plugins import PluginError, PluginRegistry
 from penshot.neopen.agent.continuity_guardian.anchor_recall import (
     build_fragment_anchor_query,
     build_issue_anchor_query,
@@ -71,6 +72,7 @@ from penshot.neopen.agent.workflow.workflow_memory import (
 )
 from penshot.neopen.agent.workflow.workflow_models import AgentStage, PipelineNode
 from penshot.neopen.agent.workflow.workflow_output import WorkflowOutputWriter
+from penshot.neopen.agent.workflow.workflow_plugin_host import apply_after_workflow
 from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
 from penshot.neopen.knowledge.memory.memory_manager import MemoryManager
 from penshot.neopen.knowledge.memory.memory_models import MemoryConfig, MemoryLevel
@@ -151,6 +153,7 @@ class WorkflowNodes:
         llm,
         embeddings,
         task_manager,
+        plugin_registry: Optional[PluginRegistry] = None,
     ):
         """
         初始化工作流节点集合
@@ -170,6 +173,7 @@ class WorkflowNodes:
         self.llm = llm
         self.embeddings = embeddings
         self.task_manager = task_manager
+        self.plugin_registry = plugin_registry
 
         # 初始化底层记忆管理器（仅供 WorkflowMemory 内部使用）
         self._memory = MemoryManager(
@@ -1188,6 +1192,7 @@ class WorkflowNodes:
             instructions.route_plan = plan.model_dump(mode="json")
             instructions.asset_plan = asset_plan
             instructions.asset_manifest = state.domain.asset_manifest
+            state.domain.instructions = instructions
 
             self.storage.save_obj_result(
                 state.input.script_id,
@@ -1206,6 +1211,7 @@ class WorkflowNodes:
             warning(f"目标模型路由失败（不影响主流程）: {e}")
             if instructions is not None:
                 instructions.route_plan = None
+                state.domain.instructions = instructions
         finally:
             state.execution.current_node = PipelineNode.ROUTE_MODEL
             state.execution.current_stage = AgentStage.CONVERTER
@@ -2189,37 +2195,49 @@ class WorkflowNodes:
         self._update_task_progress(state.input.task_id, TaskStage.OUTPUT_START, 0)
 
         try:
+            registry = getattr(self, "plugin_registry", None)
+            if registry is not None and registry.has_enhancers("after"):
+                state.snapshot()
+                apply_after_workflow(registry, state)
+            snapshot = state.snapshot()
+            domain = snapshot.domain
             quality_gate = None
-            if state.domain.audit_report:
-                quality_gate = state.domain.audit_report.metadata.get("quality_gate")
-            warnings = self._build_output_warnings(state)
+            if domain.audit_report:
+                quality_gate = domain.audit_report.metadata.get("quality_gate")
+            warnings = self._build_output_warnings(snapshot)
+            film_plan = domain.film_plan.model_dump(mode="json", by_alias=True)
 
             output_data = {
-                "task_id": state.input.task_id,
-                "script_analysis": state.domain.parsed_script.model_dump()
-                if state.domain.parsed_script
+                "task_id": snapshot.input.task_id,
+                "film_plan": film_plan,
+                "script_analysis": domain.parsed_script.model_dump(mode="json")
+                if domain.parsed_script
                 else None,
-                "shot_sequence": state.domain.shot_sequence.model_dump()
-                if state.domain.shot_sequence
+                "shot_sequence": domain.shot_sequence.model_dump(mode="json")
+                if domain.shot_sequence
                 else None,
-                "fragment_sequence": state.domain.fragment_sequence.model_dump()
-                if state.domain.fragment_sequence
+                "fragment_sequence": domain.fragment_sequence.model_dump(mode="json")
+                if domain.fragment_sequence
                 else None,
-                "instructions": state.domain.instructions.model_dump()
-                if state.domain.instructions
+                "instructions": domain.instructions.model_dump(mode="json")
+                if domain.instructions
                 else None,
-                "audit_report": state.domain.audit_report.model_dump()
-                if state.domain.audit_report
+                "audit_report": domain.audit_report.model_dump(mode="json")
+                if domain.audit_report
                 else None,
-                "continuity_issues": state.domain.continuity_issues,
-                "consistency_contract": state.domain.contract.to_dict()
-                if state.domain.contract
+                "continuity_issues": domain.continuity_issues,
+                "consistency_contract": domain.contract.to_dict()
+                if domain.contract
                 else None,
-                "asset_generation": state.domain.asset_report,
-                "asset_plan": state.domain.asset_plan,
-                "asset_manifest": state.domain.asset_manifest,
+                "asset_generation": domain.asset_report,
+                "asset_plan": domain.asset_plan,
+                "asset_manifest": domain.asset_manifest,
                 "warnings": warnings,
-                "metadata": {"quality_gate": quality_gate},
+                "metadata": {
+                    "quality_gate": quality_gate,
+                    "domain_schema": "film-plan-v1",
+                    "film_plan_revision": domain.film_plan.revision,
+                },
                 "created_at": datetime.now().isoformat(),
                 "completed_at": datetime.now().isoformat(),
                 "status": "completed",
@@ -2255,6 +2273,14 @@ class WorkflowNodes:
                 f"生成输出完成，数据大小: {len(str(output_data))} 字符，阶段更新为 END"
             )
 
+        except PluginError as e:
+            error(f"插件增强输出失败: {str(e)}")
+            state.output.set_failed(str(e))
+            state.errors.error_messages.append(f"插件增强输出失败: {str(e)}")
+            state.execution.current_stage = AgentStage.ERROR_HANDLER
+            state.execution.current_node = PipelineNode.GENERATE_OUTPUT
+            state.errors.error_source = PipelineNode.GENERATE_OUTPUT
+            raise
         except Exception as e:
             error(f"生成输出时出错: {str(e)}")
             print_log_exception()

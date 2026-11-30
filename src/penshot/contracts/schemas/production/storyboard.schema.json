@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/production/storyboard.schema.json",
+  "title": "分镜板",
+  "description": "同一剧本可对应多个分镜板（不同导演、版本或时长），因此必须以 storyboard_id 区分身份。",
+  "type": "object",
+  "properties": {
+    "storyboard_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "script_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 4096
+    },
+    "sequence_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "../common/identifier.schema.json"
+      },
+      "uniqueItems": true
+    },
+    "total_duration_seconds": {
+      "type": "number",
+      "minimum": 0
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "storyboard_id",
+    "script_id"
+  ],
+  "additionalProperties": false
+}

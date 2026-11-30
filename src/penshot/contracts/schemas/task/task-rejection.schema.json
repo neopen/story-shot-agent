@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/task/task-rejection.schema.json",
+  "title": "任务拒绝",
+  "description": "任务派发的标准化拒绝响应。",
+  "type": "object",
+  "properties": {
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "dispatch_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "worker_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "rejection_code": {
+      "type": "string",
+      "enum": [
+        "INVALID_TASK",
+        "UNSUPPORTED_TASK_TYPE",
+        "CAPABILITY_MISMATCH",
+        "WORKER_UNAVAILABLE",
+        "CAPACITY_EXCEEDED",
+        "DUPLICATE_CONFLICT",
+        "TASK_EXPIRED",
+        "POLICY_REJECTED",
+        "INTERNAL_ERROR"
+      ]
+    },
+    "rejection_message": {
+      "type": "string",
+      "maxLength": 2048
+    },
+    "rejected_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  },
+  "required": [
+    "task_id",
+    "dispatch_id",
+    "worker_id",
+    "rejection_code",
+    "rejected_at"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/production/script.schema.json",
+  "title": "剧本",
+  "description": "创作流程的输入剧本。原始文本必须保留，不得用摘要覆盖。",
+  "type": "object",
+  "properties": {
+    "script_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "content": {
+      "type": "string",
+      "minLength": 1
+    },
+    "format": {
+      "type": "string",
+      "enum": [
+        "plain_text",
+        "markdown",
+        "structured"
+      ]
+    },
+    "language": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 16
+    },
+    "target_duration_seconds": {
+      "type": "number",
+      "minimum": 0
+    },
+    "chapter_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "../common/identifier.schema.json"
+      },
+      "uniqueItems": true
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "script_id",
+    "title",
+    "content",
+    "format",
+    "language"
+  ],
+  "additionalProperties": false
+}

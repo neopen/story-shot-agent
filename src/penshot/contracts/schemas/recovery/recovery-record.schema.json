@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/recovery/recovery-record.schema.json",
+  "title": "恢复记录",
+  "description": "恢复决策及其替代的授权代际的可审计记录。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "recovery_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "node_execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "reason": {
+      "type": "string",
+      "enum": [
+        "WORKER_UNREACHABLE",
+        "LEASE_EXPIRED",
+        "ASSIGNMENT_TIMEOUT",
+        "EXECUTION_TIMEOUT",
+        "CHECKPOINT_UNAVAILABLE",
+        "MANUAL",
+        "OTHER"
+      ]
+    },
+    "recovery_status": {
+      "type": "string",
+      "enum": [
+        "PLANNED",
+        "IN_PROGRESS",
+        "COMPLETED",
+        "FAILED",
+        "ABORTED"
+      ]
+    },
+    "previous_assignment_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "new_assignment_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "previous_worker_instance_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "new_worker_instance_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "checkpoint_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "previous_fencing_token": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "new_fencing_token": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "completed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  },
+  "required": [
+    "recovery_id",
+    "execution_id",
+    "node_execution_id",
+    "reason",
+    "recovery_status",
+    "previous_assignment_id",
+    "previous_fencing_token",
+    "created_at"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "recovery_status": {
+            "const": "COMPLETED"
+          }
+        },
+        "required": [
+          "recovery_status"
+        ]
+      },
+      "then": {
+        "required": [
+          "new_assignment_id",
+          "new_fencing_token",
+          "completed_at"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/assignment/assignment.schema.json",
+  "title": "执行授权",
+  "description": "NeoFlow 向 NeoTask 实例下发的控制面执行授权。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "assignment_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "contract_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "workflow_run_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "node_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "node_execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "agent_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "agent_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "capability_requirements": {
+      "type": "array",
+      "items": {
+        "$ref": "../capability/capability-requirement.schema.json"
+      },
+      "description": "被分配 Worker 必须满足的能力。缺省表示除任务契约外没有额外要求。"
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "预期接受该执行授权的具体执行实例。",
+      "properties": {
+        "worker_id": {
+          "$ref": "../common/identifier.schema.json"
+        },
+        "worker_instance_id": {
+          "$ref": "../common/identifier.schema.json"
+        },
+        "neotask_instance_id": {
+          "$ref": "../common/identifier.schema.json"
+        }
+      },
+      "required": [
+        "worker_id",
+        "worker_instance_id"
+      ]
+    },
+    "lease": {
+      "$ref": "./lease.schema.json"
+    },
+    "priority": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "dispatched_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "accept_deadline_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  },
+  "required": [
+    "assignment_id",
+    "contract_version",
+    "workflow_run_id",
+    "node_id",
+    "node_execution_id",
+    "task_id",
+    "execution_id",
+    "agent_id",
+    "agent_version",
+    "target",
+    "lease",
+    "attempt",
+    "dispatched_at",
+    "accept_deadline_at"
+  ]
+}

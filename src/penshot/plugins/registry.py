@@ -1,0 +1,388 @@
+"""插件注册、能力调用与受控 FilmPlan 增强。"""
+
+from __future__ import annotations
+
+import copy
+import inspect
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
+from importlib.metadata import entry_points
+from types import MappingProxyType
+from typing import Any, get_args
+
+from jsonschema import ValidationError
+
+from penshot.contracts import FilmPlan, require_valid_film_plan
+from penshot.contracts.registry import validator_for
+
+from .models import (
+    PLUGIN_API_VERSION,
+    PLUGIN_NAMESPACE,
+    Capability,
+    CapabilityNotFoundError,
+    CapabilityRequest,
+    FilmPlanEnhancer,
+    FilmPlanPhase,
+    Plugin,
+    PluginCapabilityDeclaration,
+    PluginCompatibilityError,
+    PluginConfigurationError,
+    PluginContext,
+    PluginManifest,
+    PluginPermission,
+    PluginPermissionError,
+)
+
+_VALID_PERMISSIONS = frozenset(get_args(PluginPermission))
+
+
+@dataclass(frozen=True)
+class _Registration:
+    """一个已激活插件的运行时索引。"""
+
+    plugin: Plugin
+    capabilities: Mapping[str, Capability]
+    enhancers: tuple[FilmPlanEnhancer, ...]
+
+
+class PluginRegistry:
+    """显式注册插件并执行最小权限检查。"""
+
+    def __init__(
+        self,
+        plugins: Sequence[Plugin] = (),
+        *,
+        configuration: Mapping[str, Mapping[str, Any]] | None = None,
+        granted_permissions: Collection[str] = (),
+    ) -> None:
+        unknown = set(granted_permissions) - _VALID_PERMISSIONS
+        if unknown:
+            raise PluginConfigurationError(
+                f"未知宿主权限: {', '.join(sorted(unknown))}"
+            )
+        self._configuration = copy.deepcopy(dict(configuration or {}))
+        self._granted_permissions = frozenset(granted_permissions)
+        self._registrations: dict[str, _Registration] = {}
+        self._capabilities: dict[str, tuple[str, Capability]] = {}
+        for plugin in plugins:
+            self.register(plugin)
+
+    def register(self, plugin: Plugin) -> PluginRegistry:
+        """验证并激活一个插件，失败时不保留部分注册状态。"""
+        self._validate_plugin_shape(plugin)
+        manifest = plugin.manifest
+        try:
+            validator_for("plugin/plugin-manifest.schema.json").validate(
+                manifest.model_dump(mode="json", by_alias=True, exclude_none=True)
+            )
+        except ValidationError as exc:
+            location = "/".join(map(str, exc.absolute_path)) or "manifest"
+            raise PluginConfigurationError(
+                f"插件清单无效 {location}: {exc.message}"
+            ) from exc
+        compatibility = manifest.compatibility
+        if (
+            compatibility
+            and compatibility.api_version
+            and compatibility.api_version != PLUGIN_API_VERSION
+        ):
+            raise PluginCompatibilityError(
+                f"插件 {manifest.plugin.plugin_id} 需要 API "
+                f"{compatibility.api_version}，当前为 {PLUGIN_API_VERSION}"
+            )
+        plugin_id = manifest.plugin.plugin_id
+        if plugin_id in self._registrations:
+            raise PluginConfigurationError(f"插件重复注册: {plugin_id}")
+        if not self._enabled(plugin_id):
+            return self
+
+        declared = self._declared_capabilities(manifest, plugin_id)
+        capabilities = self._runtime_capabilities(plugin, manifest, declared)
+        enhancers = self._runtime_enhancers(plugin, manifest)
+        for capability_id in capabilities:
+            existing = self._capabilities.get(capability_id)
+            if existing is not None:
+                raise PluginConfigurationError(
+                    f"能力 {capability_id} 已由 {existing[0]} 提供"
+                )
+
+        registration = _Registration(plugin, capabilities, enhancers)
+        self._registrations[plugin_id] = registration
+        self._capabilities.update(
+            (capability_id, (plugin_id, capability))
+            for capability_id, capability in capabilities.items()
+        )
+        return self
+
+    async def invoke(
+        self,
+        capability_id: str,
+        payload: Mapping[str, Any] | None = None,
+        *,
+        capability_version: str | None = None,
+        task_id: str | None = None,
+        script_id: str | None = None,
+    ) -> Any:
+        """调用能力并保留同步或异步插件实现。"""
+        provider = self._capabilities.get(capability_id)
+        if provider is None:
+            raise CapabilityNotFoundError(f"能力不存在: {capability_id}")
+        plugin_id, capability = provider
+        if (
+            capability_version is not None
+            and capability.capability_version != capability_version
+        ):
+            raise CapabilityNotFoundError(
+                f"能力版本不存在: {capability_id}@{capability_version}"
+            )
+        context = self._context(
+            plugin_id,
+            capability.permissions,
+            task_id=task_id,
+            script_id=script_id,
+        )
+        request = CapabilityRequest(
+            capability_id=capability_id,
+            capability_version=capability.capability_version,
+            payload=MappingProxyType(copy.deepcopy(dict(payload or {}))),
+            task_id=task_id,
+            script_id=script_id,
+        )
+        result = capability.handler(request, context)
+        return await result if inspect.isawaitable(result) else result
+
+    async def enhance_film_plan(
+        self,
+        plan: FilmPlan,
+        phase: FilmPlanPhase,
+        *,
+        task_id: str | None = None,
+        script_id: str | None = None,
+    ) -> FilmPlan:
+        """在深拷贝候选计划上执行增强，并由宿主统一校验和修订。"""
+        if phase not in ("before", "after"):
+            raise PluginConfigurationError("增强阶段必须是 before 或 after")
+        hooks = [
+            (plugin_id, enhancer)
+            for plugin_id, registration in self._registrations.items()
+            for enhancer in registration.enhancers
+            if enhancer.phase == phase
+        ]
+        if not hooks:
+            return plan
+
+        original_revision = plan.revision
+        original_data = plan.model_dump(mode="json", by_alias=True)
+        current = plan
+        applied: list[dict[str, str]] = []
+        for plugin_id, enhancer in hooks:
+            context = self._context(
+                plugin_id,
+                enhancer.permissions,
+                task_id=task_id,
+                script_id=script_id,
+                phase=phase,
+            )
+            candidate = enhancer.handler(current.model_copy(deep=True), context)
+            candidate = await candidate if inspect.isawaitable(candidate) else candidate
+            if candidate is None:
+                continue
+            current = self._validate_candidate(
+                candidate, current, original_revision, plugin_id
+            )
+            applied.append(
+                {
+                    "plugin_id": plugin_id,
+                    "plugin_version": self._registrations[
+                        plugin_id
+                    ].plugin.manifest.plugin.plugin_version,
+                    "phase": phase,
+                }
+            )
+
+        if not applied:
+            return plan
+        data = current.model_dump(mode="json", by_alias=True)
+        if data == original_data:
+            return plan
+        data["revision"] = original_revision + 1
+        namespace = data.setdefault("extensions", {}).setdefault(PLUGIN_NAMESPACE, {})
+        history = list(namespace.get("applied") or [])
+        namespace["api_version"] = PLUGIN_API_VERSION
+        namespace["applied"] = history + applied
+        enhanced = FilmPlan.model_validate(data)
+        require_valid_film_plan(enhanced)
+        return enhanced
+
+    def has_enhancers(self, phase: FilmPlanPhase) -> bool:
+        """判断指定阶段是否存在已激活增强钩子。"""
+        return any(
+            enhancer.phase == phase
+            for registration in self._registrations.values()
+            for enhancer in registration.enhancers
+        )
+
+    @staticmethod
+    def _validate_plugin_shape(plugin: Plugin) -> None:
+        if not isinstance(getattr(plugin, "manifest", None), PluginManifest):
+            raise PluginConfigurationError("插件必须提供 PluginManifest")
+        if not callable(getattr(plugin, "capabilities", None)):
+            raise PluginConfigurationError("插件必须提供 capabilities()")
+        if not callable(getattr(plugin, "enhancers", None)):
+            raise PluginConfigurationError("插件必须提供 enhancers()")
+
+    def _enabled(self, plugin_id: str) -> bool:
+        config = self._configuration.get(plugin_id) or {}
+        return bool(config.get("enabled", True))
+
+    def _context(
+        self,
+        plugin_id: str,
+        required: Collection[str],
+        *,
+        task_id: str | None,
+        script_id: str | None,
+        phase: FilmPlanPhase | None = None,
+    ) -> PluginContext:
+        missing = set(required) - self._granted_permissions
+        if missing:
+            raise PluginPermissionError(
+                f"插件 {plugin_id} 缺少权限: {', '.join(sorted(missing))}"
+            )
+        registration = self._registrations[plugin_id]
+        defaults = registration.plugin.manifest.configuration
+        config = {**defaults, **self._configuration.get(plugin_id, {})}
+        return PluginContext(
+            plugin_id=plugin_id,
+            config=MappingProxyType(copy.deepcopy(config)),
+            permissions=frozenset(required),
+            task_id=task_id,
+            script_id=script_id,
+            phase=phase,
+        )
+
+    @staticmethod
+    def _declared_capabilities(
+        manifest: PluginManifest, plugin_id: str
+    ) -> dict[str, PluginCapabilityDeclaration]:
+        declared: dict[str, PluginCapabilityDeclaration] = {}
+        for item in manifest.plugin.capabilities:
+            if item.capability_id in declared:
+                raise PluginConfigurationError(
+                    f"插件 {plugin_id} 重复声明能力 {item.capability_id}"
+                )
+            if item.plugin_id is not None and item.plugin_id != plugin_id:
+                raise PluginConfigurationError(
+                    f"能力 {item.capability_id} 的 plugin_id 与清单不一致"
+                )
+            declared[item.capability_id] = item
+        return declared
+
+    @staticmethod
+    def _runtime_capabilities(
+        plugin: Plugin,
+        manifest: PluginManifest,
+        declared: Mapping[str, PluginCapabilityDeclaration],
+    ) -> dict[str, Capability]:
+        capabilities: dict[str, Capability] = {}
+        declared_permissions = set(manifest.permissions)
+        for capability in plugin.capabilities():
+            if not isinstance(capability, Capability):
+                raise PluginConfigurationError("capabilities() 必须返回 Capability")
+            if not callable(capability.handler):
+                raise PluginConfigurationError("能力 handler 必须可调用")
+            if (
+                not isinstance(capability.capability_version, str)
+                or not 1 <= len(capability.capability_version) <= 64
+            ):
+                raise PluginConfigurationError("能力版本长度必须为 1–64")
+            declaration = declared.get(capability.capability_id)
+            if declaration is None:
+                raise PluginConfigurationError(
+                    f"能力未在清单声明: {capability.capability_id}"
+                )
+            if (
+                declaration.version is not None
+                and declaration.version != capability.capability_version
+            ):
+                raise PluginConfigurationError(
+                    f"能力版本与清单不一致: {capability.capability_id}"
+                )
+            if capability.capability_id in capabilities:
+                raise PluginConfigurationError(
+                    f"插件重复提供能力: {capability.capability_id}"
+                )
+            undeclared = set(capability.permissions) - declared_permissions
+            if undeclared:
+                raise PluginConfigurationError(
+                    f"能力权限未在清单声明: {', '.join(sorted(undeclared))}"
+                )
+            capabilities[capability.capability_id] = capability
+        return capabilities
+
+    @staticmethod
+    def _runtime_enhancers(
+        plugin: Plugin, manifest: PluginManifest
+    ) -> tuple[FilmPlanEnhancer, ...]:
+        enhancers = tuple(plugin.enhancers())
+        declared_permissions = set(manifest.permissions)
+        for enhancer in enhancers:
+            if not isinstance(enhancer, FilmPlanEnhancer):
+                raise PluginConfigurationError("enhancers() 必须返回 FilmPlanEnhancer")
+            if enhancer.phase not in ("before", "after"):
+                raise PluginConfigurationError("增强阶段必须是 before 或 after")
+            if not callable(enhancer.handler):
+                raise PluginConfigurationError("增强 handler 必须可调用")
+            undeclared = set(enhancer.permissions) - declared_permissions
+            if undeclared:
+                raise PluginConfigurationError(
+                    f"增强权限未在清单声明: {', '.join(sorted(undeclared))}"
+                )
+        return enhancers
+
+    @staticmethod
+    def _validate_candidate(
+        candidate: FilmPlan,
+        current: FilmPlan,
+        expected_revision: int,
+        plugin_id: str,
+    ) -> FilmPlan:
+        if not isinstance(candidate, FilmPlan):
+            raise PluginConfigurationError("增强钩子必须返回 FilmPlan 或 None")
+        if candidate.plan_id != current.plan_id:
+            raise PluginConfigurationError("插件不得修改 plan_id")
+        if candidate.script.script_id != current.script.script_id:
+            raise PluginConfigurationError("插件不得修改 script.script_id")
+        if candidate.revision != expected_revision:
+            raise PluginConfigurationError("插件不得直接修改 FilmPlan revision")
+        if candidate.extensions.get(PLUGIN_NAMESPACE) != current.extensions.get(
+            PLUGIN_NAMESPACE
+        ):
+            raise PluginConfigurationError("插件不得修改宿主插件审计命名空间")
+        try:
+            require_valid_film_plan(candidate)
+        except ValueError as exc:
+            raise PluginConfigurationError(
+                f"插件 {plugin_id} 返回无效 FilmPlan: {exc}"
+            ) from exc
+        return candidate
+
+
+def discover_plugins(group: str = "penshot.plugins") -> list[Plugin]:
+    """发现 Entry Point 指向的插件，不自动注册或授权。"""
+    discovered: list[Plugin] = []
+    for entry_point in entry_points(group=group):
+        loaded = entry_point.load()
+        try:
+            plugin = (
+                loaded()
+                if inspect.isclass(loaded) or not hasattr(loaded, "manifest")
+                else loaded
+            )
+            PluginRegistry._validate_plugin_shape(plugin)
+        except (TypeError, AttributeError) as exc:
+            raise PluginConfigurationError(
+                f"Entry Point {entry_point.name} 未返回 Plugin"
+            ) from exc
+        discovered.append(plugin)
+    return discovered

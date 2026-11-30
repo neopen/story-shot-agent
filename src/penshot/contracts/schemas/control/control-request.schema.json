@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/control/control-request.schema.json",
+  "title": "控制请求",
+  "description": "与传输方式无关的控制命令请求。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "control_id",
+    "contract_version",
+    "command_type",
+    "target",
+    "requested_at",
+    "idempotency_key"
+  ],
+  "properties": {
+    "control_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "contract_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "command_type": {
+      "type": "string",
+      "enum": [
+        "CANCEL",
+        "PAUSE",
+        "RESUME",
+        "RETRY",
+        "DRAIN",
+        "STOP"
+      ]
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "subject_type",
+        "subject_id"
+      ],
+      "properties": {
+        "subject_type": {
+          "type": "string",
+          "enum": [
+            "WORKFLOW_RUN",
+            "WORKFLOW_NODE",
+            "TASK",
+            "EXECUTION",
+            "WORKER_INSTANCE",
+            "TASK_SCHEDULE"
+          ]
+        },
+        "subject_id": {
+          "$ref": "../common/identifier.schema.json"
+        },
+        "workflow_id": {
+          "$ref": "../common/identifier.schema.json"
+        },
+        "workflow_run_id": {
+          "$ref": "../common/identifier.schema.json"
+        },
+        "node_id": {
+          "$ref": "../common/identifier.schema.json"
+        },
+        "task_id": {
+          "$ref": "../common/identifier.schema.json"
+        },
+        "execution_id": {
+          "$ref": "../common/identifier.schema.json"
+        },
+        "worker_id": {
+          "$ref": "../common/identifier.schema.json"
+        },
+        "worker_instance_id": {
+          "$ref": "../common/identifier.schema.json"
+        },
+        "schedule_id": {
+          "$ref": "../common/identifier.schema.json"
+        }
+      }
+    },
+    "requested_by": {
+      "$ref": "../common/actor-reference.schema.json"
+    },
+    "reason": {
+      "type": "string",
+      "maxLength": 2048
+    },
+    "parameters": {
+      "type": "object"
+    },
+    "requested_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  }
+}

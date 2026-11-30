@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/capability/capability-requirement.schema.json",
+  "title": "能力要求",
+  "description": "执行任务所需一项能力的语言无关描述。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "capability_type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9_.-]*$"
+    },
+    "version_constraint": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "按能力版本策略解释的版本约束表达式。"
+    },
+    "required_attributes": {
+      "type": "object",
+      "description": "提供方必须满足的属性。",
+      "additionalProperties": true
+    },
+    "optional": {
+      "type": "boolean",
+      "default": false,
+      "description": "该能力缺失时是否仍可保持提供方资格。"
+    }
+  },
+  "required": [
+    "capability_type"
+  ]
+}

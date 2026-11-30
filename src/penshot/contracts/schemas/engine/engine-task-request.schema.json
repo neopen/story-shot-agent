@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/engine/engine-task-request.schema.json",
+  "title": "引擎任务请求",
+  "description": "Application 向专业 Agent 引擎提交一次任务执行的请求。",
+  "type": "object",
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "task_type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.-]{0,127}$"
+    },
+    "task_input": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "options": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "requirements": {
+      "type": "object",
+      "properties": {
+        "required_capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "uniqueItems": true
+        },
+        "max_budget": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    },
+    "requested_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "contract_version",
+    "task_id",
+    "task_type",
+    "task_input",
+    "requested_at"
+  ],
+  "additionalProperties": false
+}

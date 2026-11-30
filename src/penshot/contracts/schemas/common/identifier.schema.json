@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/common/identifier.schema.json",
+  "title": "标识符",
+  "description": "在 HelpenX 契约中通用的不透明稳定标识符。",
+  "type": "string",
+  "minLength": 1,
+  "maxLength": 256
+}

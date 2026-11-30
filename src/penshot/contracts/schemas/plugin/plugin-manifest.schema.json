@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/plugin/plugin-manifest.schema.json",
+  "title": "插件清单",
+  "description": "插件分发物的自描述清单；Entry Points 仅用于发现，不构成安全边界。",
+  "type": "object",
+  "properties": {
+    "manifest_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 16
+    },
+    "plugin": {
+      "$ref": "./plugin-metadata.schema.json"
+    },
+    "entrypoint": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "compatibility": {
+      "type": "object",
+      "properties": {
+        "api_version": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "penshot_version": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "python_version": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "additionalProperties": false
+    },
+    "permissions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "model.invoke",
+          "tool.execute",
+          "filesystem.read",
+          "filesystem.write",
+          "network.connect",
+          "storage.read",
+          "storage.write",
+          "memory.read",
+          "memory.write",
+          "event.subscribe",
+          "workflow.extend",
+          "secret.read"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "uniqueItems": true
+    },
+    "configuration": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "license": {
+      "type": "string",
+      "maxLength": 128
+    }
+  },
+  "required": [
+    "manifest_version",
+    "plugin",
+    "entrypoint"
+  ],
+  "additionalProperties": false
+}

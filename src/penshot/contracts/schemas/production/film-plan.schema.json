@@ -1,0 +1,643 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/production/film-plan.schema.json",
+  "title": "影片创作计划",
+  "description": "PenShot 产出、供多个创作下游消费的版本化影片计划聚合；复用 production 基础实体，并承载风格、分析、音频、路由、连续性和溯源信息。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "schema_version",
+    "plan_id",
+    "revision",
+    "timeline_origin",
+    "project_id",
+    "status",
+    "script",
+    "storyboard",
+    "characters",
+    "scenes",
+    "shots",
+    "fragments",
+    "prompts",
+    "assets",
+    "style_profile",
+    "story_analysis",
+    "audio_plan",
+    "model_route_plan",
+    "continuity",
+    "quality_report",
+    "provenance",
+    "extensions"
+  ],
+  "properties": {
+    "schema": {
+      "const": "penshot.film_plan",
+      "description": "固定契约标识。"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "description": "FilmPlan 结构版本，与仓库发布版本相互独立。"
+    },
+    "plan_id": {
+      "$ref": "../common/identifier.schema.json",
+      "description": "影片计划的稳定身份；内容修订使用 revision。"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "同一 plan_id 下从 1 开始单调递增的内容修订号。"
+    },
+    "timeline_origin": {
+      "type": "string",
+      "format": "date-time",
+      "description": "影片计划时间轴的 ISO 8601 UTC 原点；片段 start_time 必须等于本字段加 start_seconds。"
+    },
+    "project_id": {
+      "anyOf": [
+        {
+          "$ref": "../common/identifier.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "可选的 Platform 项目关联；未关联项目时必须为 null。"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "DRAFT",
+        "READY",
+        "NEEDS_MANUAL",
+        "FAILED"
+      ],
+      "description": "DRAFT=草稿，READY=可供下游执行，NEEDS_MANUAL=需要人工处理，FAILED=生成失败。"
+    },
+    "script": {
+      "$ref": "./script.schema.json"
+    },
+    "storyboard": {
+      "$ref": "./storyboard.schema.json"
+    },
+    "characters": {
+      "type": "array",
+      "items": {
+        "$ref": "./character.schema.json"
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "items": {
+        "$ref": "./scene.schema.json"
+      }
+    },
+    "shots": {
+      "type": "array",
+      "items": {
+        "$ref": "./shot.schema.json"
+      }
+    },
+    "fragments": {
+      "type": "array",
+      "items": {
+        "$ref": "./fragment.schema.json"
+      }
+    },
+    "prompts": {
+      "type": "array",
+      "items": {
+        "$ref": "./prompt.schema.json"
+      }
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "$ref": "../resource/resource-reference.schema.json"
+      },
+      "description": "计划引用的资源；只包含引用，不内联二进制内容或凭据。"
+    },
+    "style_profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "style_id",
+        "name",
+        "description",
+        "reference_asset_ids"
+      ],
+      "properties": {
+        "style_id": {
+          "$ref": "../common/identifier.schema.json"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "reference_asset_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "../common/identifier.schema.json"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "story_analysis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "logline",
+        "genres",
+        "themes",
+        "character_arcs",
+        "narrative_beats"
+      ],
+      "properties": {
+        "logline": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "genres": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "uniqueItems": true
+        },
+        "themes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "uniqueItems": true
+        },
+        "character_arcs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "character_id",
+              "arc"
+            ],
+            "properties": {
+              "character_id": {
+                "$ref": "../common/identifier.schema.json"
+              },
+              "arc": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              }
+            }
+          }
+        },
+        "narrative_beats": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "beat_id",
+              "sequence",
+              "summary"
+            ],
+            "properties": {
+              "beat_id": {
+                "$ref": "../common/identifier.schema.json"
+              },
+              "sequence": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "summary": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2048
+              }
+            }
+          }
+        }
+      }
+    },
+    "audio_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "total_duration_seconds",
+        "tracks"
+      ],
+      "properties": {
+        "total_duration_seconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "tracks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "track_id",
+              "track_type",
+              "start_seconds",
+              "duration_seconds",
+              "description",
+              "asset_id"
+            ],
+            "properties": {
+              "track_id": {
+                "$ref": "../common/identifier.schema.json"
+              },
+              "track_type": {
+                "type": "string",
+                "enum": [
+                  "DIALOGUE",
+                  "MUSIC",
+                  "AMBIENCE",
+                  "SFX"
+                ]
+              },
+              "start_seconds": {
+                "type": "number",
+                "minimum": 0
+              },
+              "duration_seconds": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "asset_id": {
+                "anyOf": [
+                  {
+                    "$ref": "../common/identifier.schema.json"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "可选的 assets 资源引用；尚未生成音频时为 null。"
+              }
+            }
+          }
+        }
+      }
+    },
+    "model_route_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "routes"
+      ],
+      "properties": {
+        "routes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "target_type",
+              "target_id",
+              "provider",
+              "model",
+              "parameters"
+            ],
+            "properties": {
+              "target_type": {
+                "type": "string",
+                "enum": [
+                  "SHOT",
+                  "FRAGMENT",
+                  "CHARACTER",
+                  "SCENE",
+                  "AUDIO"
+                ]
+              },
+              "target_id": {
+                "$ref": "../common/identifier.schema.json"
+              },
+              "provider": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "模型供应方标识，不限定具体供应商。"
+              },
+              "model": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "parameters": {
+                "type": "object",
+                "additionalProperties": true,
+                "description": "供应商或模型特定参数；不得包含凭据。"
+              }
+            }
+          }
+        }
+      }
+    },
+    "continuity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "score",
+        "character_states",
+        "scene_states",
+        "issues"
+      ],
+      "properties": {
+        "score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "character_states": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "character_id",
+              "shot_id",
+              "appearance",
+              "prop_ids"
+            ],
+            "properties": {
+              "character_id": {
+                "$ref": "../common/identifier.schema.json"
+              },
+              "shot_id": {
+                "$ref": "../common/identifier.schema.json"
+              },
+              "appearance": {
+                "type": "string",
+                "maxLength": 4096
+              },
+              "prop_ids": {
+                "type": "array",
+                "items": {
+                  "$ref": "../common/identifier.schema.json"
+                },
+                "uniqueItems": true
+              }
+            }
+          }
+        },
+        "scene_states": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scene_id",
+              "shot_id",
+              "time_of_day",
+              "lighting",
+              "prop_ids"
+            ],
+            "properties": {
+              "scene_id": {
+                "$ref": "../common/identifier.schema.json"
+              },
+              "shot_id": {
+                "$ref": "../common/identifier.schema.json"
+              },
+              "time_of_day": {
+                "type": "string",
+                "maxLength": 128
+              },
+              "lighting": {
+                "type": "string",
+                "maxLength": 512
+              },
+              "prop_ids": {
+                "type": "array",
+                "items": {
+                  "$ref": "../common/identifier.schema.json"
+                },
+                "uniqueItems": true
+              }
+            }
+          }
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "severity",
+              "message",
+              "scene_ids",
+              "shot_ids"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+              },
+              "severity": {
+                "type": "string",
+                "enum": [
+                  "INFO",
+                  "WARNING",
+                  "ERROR"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2048
+              },
+              "scene_ids": {
+                "type": "array",
+                "items": {
+                  "$ref": "../common/identifier.schema.json"
+                },
+                "uniqueItems": true
+              },
+              "shot_ids": {
+                "type": "array",
+                "items": {
+                  "$ref": "../common/identifier.schema.json"
+                },
+                "uniqueItems": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "quality_report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "report_id",
+        "script_id",
+        "generated_at",
+        "overall_score",
+        "verdict",
+        "dimensions",
+        "findings"
+      ],
+      "properties": {
+        "report_id": {
+          "$ref": "../common/identifier.schema.json"
+        },
+        "script_id": {
+          "$ref": "../common/identifier.schema.json"
+        },
+        "generated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "overall_score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "PASS",
+            "WARN",
+            "FAIL",
+            "INCONCLUSIVE"
+          ]
+        },
+        "dimensions": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "structure": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "completeness": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "consistency": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "efficiency": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            }
+          }
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "severity",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+              },
+              "severity": {
+                "type": "string",
+                "enum": [
+                  "INFO",
+                  "WARNING",
+                  "ERROR"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2048
+              }
+            }
+          }
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_kind",
+        "producer",
+        "generated_at",
+        "source_script_ids",
+        "input_artifact_ids",
+        "tool_versions"
+      ],
+      "properties": {
+        "source_kind": {
+          "type": "string",
+          "enum": [
+            "SCRIPT",
+            "IMPORT",
+            "AGENT",
+            "MANUAL"
+          ]
+        },
+        "producer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "generated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "source_script_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "../common/identifier.schema.json"
+          },
+          "uniqueItems": true
+        },
+        "input_artifact_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "../common/identifier.schema.json"
+          },
+          "uniqueItems": true
+        },
+        "tool_versions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      }
+    },
+    "extensions": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "命名空间化的可选扩展；核心字段不得迁移到此处。"
+    }
+  }
+}

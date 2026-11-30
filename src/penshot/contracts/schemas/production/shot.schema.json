@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/production/shot.schema.json",
+  "title": "镜头",
+  "description": "分镜序列中的单个镜头，必须关联有效的分镜板、序列与场景。",
+  "type": "object",
+  "properties": {
+    "shot_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "storyboard_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "sequence_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "scene_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "shot_number": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "duration_seconds": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "shot_type": {
+      "type": "string",
+      "enum": [
+        "extreme_wide",
+        "wide",
+        "full",
+        "medium",
+        "medium_close_up",
+        "close_up",
+        "extreme_close_up"
+      ]
+    },
+    "camera": {
+      "type": "object",
+      "properties": {
+        "angle": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "movement": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "lens": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "focus": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "composition": {
+          "type": "string",
+          "maxLength": 256
+        }
+      },
+      "additionalProperties": false
+    },
+    "action": {
+      "type": "object",
+      "properties": {
+        "subject": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "action_description": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "emotion": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "timing": {
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "additionalProperties": false
+    },
+    "visual_description": {
+      "type": "object",
+      "properties": {
+        "environment": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "lighting": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "color_palette": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "composition": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "visual_style": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "atmosphere": {
+          "type": "string",
+          "maxLength": 512
+        }
+      },
+      "additionalProperties": false
+    },
+    "character_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "../common/identifier.schema.json"
+      },
+      "uniqueItems": true
+    },
+    "prop_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "../common/identifier.schema.json"
+      },
+      "uniqueItems": true
+    },
+    "prompt_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "../common/identifier.schema.json"
+      },
+      "uniqueItems": true
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "shot_id",
+    "storyboard_id",
+    "sequence_id",
+    "scene_id",
+    "shot_number",
+    "duration_seconds",
+    "shot_type"
+  ],
+  "additionalProperties": false
+}

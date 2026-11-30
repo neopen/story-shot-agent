@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/lifecycle/lifecycle-state.schema.json",
+  "title": "生命周期状态",
+  "description": "HelpenX 实体生命周期状态的语言无关快照。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "subject_type": {
+      "type": "string",
+      "enum": [
+        "WORKFLOW",
+        "WORKFLOW_RUN",
+        "WORKFLOW_NODE",
+        "TASK",
+        "EXECUTION",
+        "WORKER"
+      ]
+    },
+    "subject_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "state": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Z][A-Z0-9_]*$"
+    },
+    "state_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "生命周期状态的单调递增版本。"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "owner": {
+      "type": "string",
+      "enum": [
+        "NEOFLOW",
+        "NEOTASK"
+      ],
+      "description": "负责该实体生命周期状态的权威项目。"
+    },
+    "reason": {
+      "type": "string",
+      "maxLength": 2048
+    }
+  },
+  "required": [
+    "subject_type",
+    "subject_id",
+    "state",
+    "state_version",
+    "updated_at",
+    "owner"
+  ]
+}

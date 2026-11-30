@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/step/step-definition.schema.json",
+  "title": "步骤定义",
+  "description": "Workflow 中一个逻辑步骤的不可变定义；执行时按版本解析，重试不得视为新步骤。",
+  "type": "object",
+  "properties": {
+    "step_definition_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "step_definition_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "step_type": {
+      "type": "string",
+      "enum": [
+        "FUNCTION",
+        "LLM",
+        "TOOL",
+        "CONDITION",
+        "TRANSFORM",
+        "VALIDATION",
+        "SUB_AGENT",
+        "WAIT",
+        "TERMINAL"
+      ]
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "input_contract_id": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "output_contract_id": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "required_capabilities": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "uniqueItems": true
+    },
+    "timeout_ms": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "retry_policy": {
+      "type": "object",
+      "properties": {
+        "max_attempts": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "strategy": {
+          "type": "string",
+          "enum": [
+            "FIXED_DELAY",
+            "EXPONENTIAL_BACKOFF",
+            "EXPONENTIAL_BACKOFF_WITH_JITTER"
+          ]
+        },
+        "max_delay_ms": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "step_definition_id",
+    "step_definition_version",
+    "step_type",
+    "name"
+  ],
+  "additionalProperties": false
+}

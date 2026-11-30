@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/task/task.schema.json",
+  "title": "任务",
+  "description": "派发到执行层的逻辑工作单元。",
+  "type": "object",
+  "properties": {
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "contract_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "task_type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "workflow_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "workflow_run_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "node_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "task_input": {
+      "type": "object",
+      "description": "任务专属输入载荷。其结构由任务类型定义。",
+      "additionalProperties": true
+    },
+    "required_capabilities": {
+      "type": "array",
+      "description": "执行该任务所需的能力。",
+      "items": {
+        "$ref": "../capability/capability-requirement.schema.json"
+      },
+      "uniqueItems": true
+    },
+    "priority": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "规范优先级。0 最高，100 最低。"
+    },
+    "parent_task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "timeout_ms": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "dispatch_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  },
+  "required": [
+    "task_id",
+    "contract_version",
+    "task_type",
+    "workflow_id",
+    "workflow_run_id",
+    "node_id",
+    "task_input",
+    "required_capabilities",
+    "priority",
+    "timeout_ms",
+    "dispatch_id",
+    "idempotency_key",
+    "created_at"
+  ],
+  "additionalProperties": false
+}

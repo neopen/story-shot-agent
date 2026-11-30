@@ -12,14 +12,139 @@ See the LICENSE and NOTICE files for details.
 """
 
 import asyncio
+import copy
 import time
-from typing import Dict, Any, Optional, List
+from collections.abc import Mapping
+from typing import Any, Dict, List, Optional
 
-from penshot.logger import info, warning, error, debug
+from pydantic import ValidationError
+
+from penshot.contracts import FilmPlan
+from penshot.logger import debug, error, info, warning
 from penshot.neopen.agent.video_splitter.video_splitter_models import FragmentSequence
+from penshot.neopen.agent.workflow.workflow_film_plan import (
+    PARSER_NAMESPACE,
+    PROMPT_NAMESPACE,
+    QUALITY_NAMESPACE,
+    SEGMENTER_NAMESPACE,
+    SPLITTER_NAMESPACE,
+    fragment_sequence_from_film_plan,
+    instructions_from_film_plan,
+    parsed_script_from_film_plan,
+    quality_report_from_film_plan,
+    shot_sequence_from_film_plan,
+)
 from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
 from penshot.utils.log_utils import print_log_exception
 from penshot.utils.obj_utils import convert_data_dict_safe, to_dict
+
+_PLAN_VIEW_READERS = {
+    "parsed_script": parsed_script_from_film_plan,
+    "shot_sequence": shot_sequence_from_film_plan,
+    "fragment_sequence": fragment_sequence_from_film_plan,
+    "instructions": instructions_from_film_plan,
+    "audit_report": quality_report_from_film_plan,
+}
+
+
+def _film_plan_data(value: Any) -> dict[str, Any] | None:
+    """读取 FilmPlan 标准字段，不要求旧统计场景提供完整契约。"""
+    if isinstance(value, FilmPlan):
+        return value.model_dump(mode="json", by_alias=True)
+    if isinstance(value, Mapping):
+        return dict(value)
+    data = to_dict(value)
+    return data or None
+
+
+def _get_canonical_film_plan(state_dict: dict[str, Any]) -> Any:
+    """优先读取嵌套 domain 中的规范聚合根，并兼容旧的扁平状态。"""
+    domain = to_dict(state_dict.get("domain"))
+    return domain.get("film_plan") or state_dict.get("film_plan")
+
+
+def _get_canonical_view(state_dict: dict[str, Any], name: str) -> Any:
+    """仅对完整 FilmPlan 使用现有适配器，避免用不完整字典伪造状态。"""
+    value = _get_canonical_film_plan(state_dict)
+    if value is None:
+        return None
+    try:
+        plan = value if isinstance(value, FilmPlan) else FilmPlan.model_validate(value)
+        return _PLAN_VIEW_READERS[name](plan)
+    except (ValidationError, KeyError, TypeError, ValueError) as e:
+        debug(f"读取 FilmPlan.{name} 兼容视图失败: {e}")
+        return None
+
+
+def _get_domain_value(state_dict: dict[str, Any], key: str) -> Any:
+    """领域字段优先从 FilmPlan 还原，缺失时回退旧 checkpoint 字段。"""
+    canonical = _get_canonical_view(state_dict, key)
+    if canonical is not None:
+        return canonical
+    domain = to_dict(state_dict.get("domain"))
+    value = domain.get(key)
+    return state_dict.get(key) if value is None else value
+
+
+def _canonical_split_stats(value: Any) -> dict[str, Any] | None:
+    """从标准 Fragment 与 splitter 元数据计算镜头切分数，不改写聚合根。"""
+    data = _film_plan_data(value)
+    if data is None:
+        return None
+    fragments = data.get("fragments")
+    if not isinstance(fragments, list):
+        return None
+    extensions = data.get("extensions") or {}
+    splitter = extensions.get(SPLITTER_NAMESPACE) or {}
+    details = splitter.get("fragment_details") or {}
+    source_info = splitter.get("source_info") or {}
+
+    split_shots = set()
+    for fragment in fragments:
+        if not isinstance(fragment, Mapping):
+            continue
+        fragment_id = fragment.get("fragment_id")
+        metadata = (details.get(fragment_id) or {}).get("metadata") or {}
+        source_shot_id = (
+            fragment.get("source_shot_id")
+            or fragment.get("shot_id")
+            or metadata.get("original_shot")
+        )
+        if (
+            fragment.get("total_segments", 1) > 1 or metadata.get("is_split")
+        ) and source_shot_id:
+            split_shots.add(source_shot_id)
+
+    shot_count = source_info.get("shot_count") or len(data.get("shots") or [])
+    actual_split = len(split_shots)
+    return {
+        "fragments_split": actual_split,
+        "split_ratio": round(actual_split / shot_count, 2) if shot_count else 0,
+    }
+
+
+def fix_canonical_fragment_stats(value: Any) -> Any:
+    """返回仅修正 splitter.stats 的 FilmPlan 副本，保持标准实体形态。"""
+    if isinstance(value, FilmPlan):
+        data = value.model_dump(mode="json", by_alias=True)
+    elif isinstance(value, Mapping):
+        data = copy.deepcopy(dict(value))
+    else:
+        return value
+
+    split_stats = _canonical_split_stats(data)
+    if split_stats is None:
+        return value
+    extensions = data.get("extensions") or {}
+    splitter = extensions.get(SPLITTER_NAMESPACE) or {}
+    stats = splitter.get("stats") or {}
+    stats.update(split_stats)
+    splitter["stats"] = stats
+    extensions[SPLITTER_NAMESPACE] = splitter
+    data["extensions"] = extensions
+    if isinstance(value, FilmPlan):
+        return FilmPlan.model_validate(data)
+    return data
 
 
 class WorkflowOutputFixer:
@@ -162,6 +287,14 @@ class WorkflowOutputFixer:
         关键：查找来自fragment_for_ai_node的片段数据
         """
         try:
+            # 规范状态只持久化 FilmPlan，优先通过现有适配器还原切片视图
+            canonical = _get_canonical_view(state_dict, "fragment_sequence")
+            if canonical is not None:
+                debug(
+                    f"从 FilmPlan 找到有效片段序列，片段数: {len(canonical.fragments)}"
+                )
+                return canonical
+
             # 尝试从多个可能的键中查找
             search_keys = [
                 # 直接键名
@@ -379,17 +512,18 @@ class WorkflowOutputFixer:
         try:
             # 状态为嵌套结构（input/domain/execution/errors/output），统一取子状态
             state_dict = to_dict(state_dict)
-            domain = to_dict(state_dict.get("domain"))
 
-            # 提取需要的数据
-            inner_data = {}
+            # 保留最终输出中的兼容字段，避免重建 envelope 时丢失下游数据
+            inner_data = dict(to_dict(state_dict.get("output")).get("final_output") or {})
+
+            # FilmPlan 是规范领域数据，修复兼容 DTO 时不得将其替换或丢弃
+            film_plan = _get_canonical_film_plan(state_dict)
+            if film_plan is not None:
+                inner_data["film_plan"] = film_plan
 
             # instructions 及各阶段数据始终保留：
             # 修复器不能因为 is_debug=False 就丢失最终输出的核心业务数据
-            instructions = domain.get("instructions")
-            if instructions is None:
-                # 兼容旧的扁平状态结构
-                instructions = state_dict.get("instructions")
+            instructions = _get_domain_value(state_dict, "instructions")
             if instructions is not None:
                 inner_data["instructions"] = instructions
 
@@ -407,8 +541,17 @@ class WorkflowOutputFixer:
                     state_dict, correct_fragment_sequence
                 )
 
-            # 4. 只有拿到 instructions 才认为修复成功，避免返回空 data 却宣称成功
-            success = "instructions" in inner_data
+            # 4. 只有拿到非空 instructions 才认为修复成功，避免返回空 data 却宣称成功
+            final_instructions = inner_data.get("instructions")
+            if isinstance(final_instructions, dict):
+                instruction_fragments = final_instructions.get("fragments")
+            else:
+                instruction_fragments = getattr(
+                    final_instructions, "fragments", None
+                )
+            success = isinstance(instruction_fragments, list) and bool(
+                instruction_fragments
+            )
 
             # 5. 构建结果
             result = {
@@ -488,18 +631,18 @@ class WorkflowOutputFixer:
                 value = domain.get(key)
                 return state_dict.get(key) if value is None else value
 
-            # 添加shot_sequence
-            shot_sequence = _pick("shot_sequence")
+            # 添加shot_sequence（优先从 FilmPlan 还原）
+            shot_sequence = _get_domain_value(state_dict, "shot_sequence")
             if shot_sequence is not None:
                 inner_data["shot_sequence"] = shot_sequence
 
             # 添加script_analysis
-            parsed_script = _pick("parsed_script")
+            parsed_script = _get_domain_value(state_dict, "parsed_script")
             if parsed_script is not None:
                 inner_data["script_analysis"] = parsed_script
 
             # 添加audit_report（如果存在）
-            audit_report = _pick("audit_report")
+            audit_report = _get_domain_value(state_dict, "audit_report")
             if audit_report is not None:
                 inner_data["audit_report"] = audit_report
 
@@ -545,12 +688,34 @@ class WorkflowOutputFixer:
                 "error_count": len(errors.get("error_messages") or []),
             }
 
-            # 添加审计信息
+            # 添加审计信息：规范质量报告优先，旧审计 DTO 作为回退
+            plan_data = _film_plan_data(_get_canonical_film_plan(state_dict))
+            quality_report = (plan_data or {}).get("quality_report") or {}
+            quality_details = (
+                (plan_data or {}).get("extensions", {}).get(QUALITY_NAMESPACE)
+                or {}
+            )
+            quality_stats = quality_details.get("stats") or {}
             audit_report = domain.get("audit_report")
             if audit_report is None:
-                # 兼容旧的扁平状态结构
                 audit_report = state_dict.get("audit_report")
-            if isinstance(audit_report, dict):
+            has_canonical_audit = bool(
+                quality_details
+                or quality_report.get("findings")
+                or domain.get("audit_executed")
+            )
+            if has_canonical_audit:
+                audit_status = (
+                    quality_details.get("status")
+                    or quality_report.get("verdict", "passed")
+                )
+                stats["audit"] = {
+                    "score": quality_report.get("overall_score", 100),
+                    "status": getattr(audit_status, "value", audit_status),
+                    "passed_checks": quality_stats.get("passed_checks", 0),
+                    "total_checks": quality_stats.get("total_checks", 0),
+                }
+            elif isinstance(audit_report, dict):
                 stats["audit"] = {
                     "score": audit_report.get("score", 100),
                     "status": audit_report.get("status", "passed"),
@@ -558,12 +723,20 @@ class WorkflowOutputFixer:
                     "total_checks": audit_report.get("total_checks", 0),
                 }
 
-            # 添加片段统计（兼容 FragmentSequence 对象与字典两种形态）
-            fs = to_dict(fragment_sequence) if fragment_sequence is not None else {}
-            fragments = fs.get("fragments") or []
+            # 规范片段统计直接读取标准字段与 splitter 元数据，不转换聚合根
+            if plan_data is not None and isinstance(plan_data.get("fragments"), list):
+                fragments = plan_data["fragments"]
+                splitter = (plan_data.get("extensions") or {}).get(
+                    SPLITTER_NAMESPACE
+                ) or {}
+                avg_duration = (splitter.get("stats") or {}).get("avg_duration", 0)
+            else:
+                fs = to_dict(fragment_sequence) if fragment_sequence is not None else {}
+                fragments = fs.get("fragments") or []
+                avg_duration = (fs.get("stats") or {}).get("avg_duration", 0)
             stats["fragment_stats"] = {
                 "total_fragments": len(fragments),
-                "avg_duration": (fs.get("stats") or {}).get("avg_duration", 0),
+                "avg_duration": avg_duration,
                 "fixed_by_output_fixer": True,
             }
 
@@ -580,19 +753,36 @@ class WorkflowOutputFixer:
         # 兼容字典/对象输入，统一取 domain 子状态
         state_dict = to_dict(state_dict)
         domain = to_dict(state_dict.get("domain"))
+        plan_data = _film_plan_data(_get_canonical_film_plan(state_dict))
 
-        if domain.get("parsed_script"):
-            stages.append("PARSER")
-        if domain.get("shot_sequence"):
-            stages.append("SEGMENTER")
-        if domain.get("fragment_sequence"):
-            stages.append("SPLITTER")
-        if domain.get("instructions"):
-            stages.append("CONVERTER")
-        if domain.get("audit_report"):
-            stages.append("AUDITOR")
-        if domain.get("continuity_issues") is not None:
-            stages.append("CONTINUITY")
+        if plan_data is not None:
+            extensions = plan_data.get("extensions") or {}
+            if extensions.get(PARSER_NAMESPACE) or plan_data.get("scenes"):
+                stages.append("PARSER")
+            if extensions.get(SEGMENTER_NAMESPACE) or plan_data.get("shots"):
+                stages.append("SEGMENTER")
+            if extensions.get(SPLITTER_NAMESPACE) or plan_data.get("fragments"):
+                stages.append("SPLITTER")
+            if extensions.get(PROMPT_NAMESPACE) or plan_data.get("prompts"):
+                stages.append("CONVERTER")
+            if extensions.get(QUALITY_NAMESPACE):
+                stages.append("AUDITOR")
+            continuity = plan_data.get("continuity") or {}
+            if continuity.get("issues") or domain.get("continuity_passed"):
+                stages.append("CONTINUITY")
+        else:
+            if domain.get("parsed_script"):
+                stages.append("PARSER")
+            if domain.get("shot_sequence"):
+                stages.append("SEGMENTER")
+            if domain.get("fragment_sequence"):
+                stages.append("SPLITTER")
+            if domain.get("instructions"):
+                stages.append("CONVERTER")
+            if domain.get("audit_report"):
+                stages.append("AUDITOR")
+            if domain.get("continuity_issues") is not None:
+                stages.append("CONTINUITY")
 
         return stages
 
@@ -604,14 +794,21 @@ class WorkflowOutputFixer:
             success = False
 
             # 从新状态结构中提取信息（处理嵌套对象）
-            domain = to_dict(state_dict.get("domain"))
             output = to_dict(state_dict.get("output"))
             execution = to_dict(state_dict.get("execution"))
             errors = to_dict(state_dict.get("errors"))
             input_data = to_dict(state_dict.get("input"))
 
-            # 提取最终输出
+            # 提取最终输出，并确保规范聚合根与指令不会在兼容回退中丢失
             data = output.get("final_output")
+            film_plan = _get_canonical_film_plan(state_dict)
+            instructions = _get_domain_value(state_dict, "instructions")
+            if isinstance(data, dict):
+                data = dict(data)
+                if film_plan is not None:
+                    data["film_plan"] = film_plan
+                if instructions is not None:
+                    data["instructions"] = instructions
 
             if data is not None:
                 success = True
@@ -633,18 +830,22 @@ class WorkflowOutputFixer:
                         "task_id": input_data.get(
                             "task_id", initial_state.input.task_id
                         ),
-                        "instructions": domain.get("instructions"),
-                        "fragment_sequence": domain.get("fragment_sequence"),
-                        "audit_report": domain.get("audit_report"),
+                        "instructions": instructions,
+                        "fragment_sequence": _get_domain_value(
+                            state_dict, "fragment_sequence"
+                        ),
+                        "audit_report": _get_domain_value(state_dict, "audit_report"),
                         "status": "completed",
                     }
+                    if film_plan is not None:
+                        data["film_plan"] = film_plan
 
             # 构建结果：processing_stats 统一为 dict 结构（与 _build_processing_stats 一致）
             fragment_sequence = None
             if isinstance(data, dict):
                 fragment_sequence = data.get("fragment_sequence")
             if fragment_sequence is None:
-                fragment_sequence = domain.get("fragment_sequence")
+                fragment_sequence = _get_domain_value(state_dict, "fragment_sequence")
 
             result = {
                 "success": success,

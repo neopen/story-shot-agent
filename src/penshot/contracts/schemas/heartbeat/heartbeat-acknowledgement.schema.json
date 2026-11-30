@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/heartbeat/heartbeat-acknowledgement.schema.json",
+  "title": "心跳确认",
+  "description": "对已接收心跳的确认。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "acknowledgement_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "heartbeat_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "worker_instance_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "acknowledgement_status": {
+      "type": "string",
+      "enum": [
+        "RECEIVED",
+        "REJECTED"
+      ]
+    },
+    "acknowledged_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "rejection_reason": {
+      "type": "string",
+      "maxLength": 1024
+    }
+  },
+  "required": [
+    "acknowledgement_id",
+    "heartbeat_id",
+    "worker_instance_id",
+    "sequence",
+    "acknowledgement_status",
+    "acknowledged_at"
+  ]
+}

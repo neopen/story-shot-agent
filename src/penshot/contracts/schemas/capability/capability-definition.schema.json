@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/capability/capability-definition.schema.json",
+  "title": "能力定义",
+  "description": "HelpenX 组件所支持能力的语言无关定义。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "capability_type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9_.-]*$",
+      "description": "稳定的逻辑能力标识。"
+    },
+    "capability_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "能力契约版本。"
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 2048
+    },
+    "category": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "attributes": {
+      "type": "object",
+      "description": "能力专属的描述属性。",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "capability_type",
+    "capability_version"
+  ]
+}

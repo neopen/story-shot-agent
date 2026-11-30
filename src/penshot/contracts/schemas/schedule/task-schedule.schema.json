@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/schedule/task-schedule.schema.json",
+  "title": "任务调度",
+  "description": "由 NeoTask 执行的延时、固定间隔或 Cron 任务调度的控制面定义。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schedule_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "contract_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "schedule_type": {
+      "type": "string",
+      "enum": [
+        "ONE_TIME",
+        "DELAYED",
+        "INTERVAL",
+        "CRON"
+      ]
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "timezone": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "INTERVAL 和 CRON 调度使用的 IANA 时区名，例如 UTC 或 Asia/Shanghai。"
+    },
+    "run_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "delay_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "interval_ms": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "cron_expression": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "starts_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "ends_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "max_runs": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "task_template": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "task_type",
+        "task_input",
+        "timeout_ms"
+      ],
+      "properties": {
+        "task_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "task_input": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "required_capabilities": {
+          "type": "array",
+          "items": {
+            "$ref": "../capability/capability-requirement.schema.json"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  },
+  "required": [
+    "schedule_id",
+    "contract_version",
+    "schedule_type",
+    "enabled",
+    "task_template",
+    "created_at"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "schedule_type": {
+            "const": "ONE_TIME"
+          }
+        },
+        "required": [
+          "schedule_type"
+        ]
+      },
+      "then": {
+        "required": [
+          "run_at"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "schedule_type": {
+            "const": "DELAYED"
+          }
+        },
+        "required": [
+          "schedule_type"
+        ]
+      },
+      "then": {
+        "required": [
+          "delay_ms"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "schedule_type": {
+            "const": "INTERVAL"
+          }
+        },
+        "required": [
+          "schedule_type"
+        ]
+      },
+      "then": {
+        "required": [
+          "interval_ms"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "schedule_type": {
+            "const": "CRON"
+          }
+        },
+        "required": [
+          "schedule_type"
+        ]
+      },
+      "then": {
+        "required": [
+          "cron_expression"
+        ]
+      }
+    }
+  ]
+}

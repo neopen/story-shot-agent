@@ -5,12 +5,20 @@ import os
 import time
 from pathlib import Path
 
+import pytest
+from langgraph.graph import END, START, StateGraph
+
+from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
 from penshot.neopen.agent.workflow.workflow_checkpointer import (
-    CheckpointMode,
     CheckpointerFactory,
+    CheckpointMode,
     WorkflowCheckpointer,
     create_checkpointer,
 )
+from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
 from penshot.neopen.shot_config import ShotConfig
 from penshot.neopen.task.task_lifecycle_service import TaskLifecycleService
 from penshot.neopen.task.task_repository import TaskRepository
@@ -91,6 +99,58 @@ def test_workflow_key_isolated_by_task_id():
 
     assert key_a != key_b
     assert key_a == service._workflow_key(ShotConfig(), task_id="TSK_A")
+
+
+def _mutate_prompt(state: WorkflowState) -> WorkflowState:
+    state.domain.instructions.fragments[0].prompt = "检查点中的提示词"
+    return state
+
+
+def _graph(saver):
+    builder = StateGraph(WorkflowState)
+    builder.add_node("mutate", _mutate_prompt)
+    builder.add_edge(START, "mutate")
+    builder.add_edge("mutate", END)
+    return builder.compile(checkpointer=saver)
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [CheckpointMode.MEMORY, CheckpointMode.SQLITE],
+)
+def test_real_saver_roundtrips_canonical_state(tmp_path: Path, mode):
+    """真实 LangGraph saver 恢复缓存视图修改与对应 FilmPrompt。"""
+    cp = _make(tmp_path, f"TSK_{mode.value}", mode.value)
+    try:
+        state = WorkflowState.from_raw_script(
+            "测试剧本", script_id="SN_TEST", task_id="TSK_CANONICAL"
+        )
+        state.domain.instructions = AIVideoInstructions(
+            fragments=[
+                AIVideoPrompt(
+                    fragment_id="frag_001",
+                    prompt="原始提示词",
+                    duration=3.0,
+                )
+            ]
+        )
+        graph = _graph(cp.get_saver())
+        graph.invoke(state, config=cp.get_config())
+        checkpoint = graph.get_state(cp.get_config()).values
+
+        if mode == CheckpointMode.SQLITE:
+            cp.close()
+            cp = _make(tmp_path, f"TSK_{mode.value}", mode.value)
+            graph = _graph(cp.get_saver())
+            checkpoint = graph.get_state(cp.get_config()).values
+
+        restored = WorkflowState.model_validate(checkpoint)
+
+        assert restored.domain.instructions.fragments[0].prompt == "检查点中的提示词"
+        assert restored.domain.film_plan.prompts[0].content == "检查点中的提示词"
+        assert restored.domain.film_plan.schema_ == "penshot.film_plan"
+    finally:
+        cp.close()
 
 
 def test_factory_release_closes_connection(tmp_path):

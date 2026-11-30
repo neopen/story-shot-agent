@@ -1,0 +1,3 @@
+[submodule "third_party/helpenx-shared-contracts"]
+	path = third_party/helpenx-shared-contracts
+	url = git@github.com:HelpenX/helpenx-shared-contracts.git
