@@ -559,11 +559,28 @@ class StoryboardWorkflowNodes:
 | `prompt_length_max`     | 200    | 提示词最大单词数   |
 | `prompt_length_min`     | 20     | 提示词最单词数     |
 
+## Professional 插件接入
+
+社区版通过 `penshot.plugins` 提供稳定 SPI。Professional 和第三方插件可注册能力或 FilmPlan 前后增强，不得导入社区内部工作流、任务管理器或检查点器。
+
+```python
+from penshot.api.function_calls import create_penshot_agent
+from penshot.plugins import PluginRegistry, discover_plugins
+
+registry = PluginRegistry(granted_permissions={"workflow.extend"})
+for plugin in discover_plugins():
+    registry.register(plugin)
+
+agent = create_penshot_agent(plugin_registry=registry)
+```
+
+Entry Point 只负责发现，不自动注册或授权。增强在深拷贝的 FilmPlan 上执行；宿主校验身份、revision 和完整契约后统一递增 revision，并将审计记录写入 `extensions["penshot.plugins"]`。
+
 ## 系统要求
 
 - Python 3.10 或更高版本
 - 稳定的网络连接（用于调用 LLM API）
-- 可选的 Redis（用于任务持久化）
+- NeoTask 原生存储可选 memory、SQLite 或 Redis；LangGraph 检查点独立管理工作流恢复
 
 ## 相关链接
 

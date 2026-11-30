@@ -182,7 +182,15 @@ DialogueCue
 6. 边界测试必须覆盖字段归属、默认路径导入、交接清单结构
 7. `dialogue_cues` / `audio_context` 只承载意图与时间信息，禁止携带 TTS 执行参数
 
-## 9. 非目标
+## 9. 社区版与 Professional 边界
+
+- 社区版保留 LangGraph 多节点、自纠查、人工介入、检查点恢复、FilmPlan v1、NeoTask 和滑动窗口连续性。
+- Professional 通过 `penshot.plugins` 的能力调用与 FilmPlan 前后增强扩展社区版。
+- Professional 只依赖 `penshot`、`penshot.contracts` 和 `penshot.plugins`，不导入 `penshot.neopen` 等社区内部实现。
+- 插件不得直接修改 LangGraph 节点、任务管理器或检查点器；注册、配置和权限由宿主显式控制。
+- 插件增强结果必须保持 FilmPlan 身份与契约有效，由宿主统一递增 revision 并记录审计。
+
+## 10. 非目标
 
 - 多租户与计费
 - 分布式任务调度

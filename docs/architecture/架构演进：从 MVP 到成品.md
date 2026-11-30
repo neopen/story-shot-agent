@@ -1,5 +1,10 @@
 # PenShot 架构演进：从 MVP 到成品
 
+> 历史架构资料：本文记录改造前的演进设想，不是当前能力清单。
+> 当前实现请以 `AGENTS.md`、`docs/architecture/任务层拆分设计与实现文档.md` 和
+> `docs/architecture/工作流职责拆分设计与实现文档.md` 为准。社区版已使用 NeoTask、
+> FilmPlan v1、滑动窗口连续性和公共插件 SPI，不再包含长剧本块式链路。
+
 ## 1. 文档目标
 
 本文以 `PenShot` 当前项目为基础，梳理它从最初 MVP 到最终成品形态的一条可落地架构演进路线。

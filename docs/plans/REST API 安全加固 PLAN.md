@@ -56,11 +56,10 @@
         v
 任务生命周期层  src/penshot/neopen/task/
   ├─ TaskLifecycleService.set_callback：SDK 直接调用时再次校验
-  ├─ TaskLifecycleService._trigger_callback_async：委托统一安全发送器
-  └─ CallbackHandler.notify_callback：委托同一安全发送器
+  └─ TaskLifecycleService._trigger_callback_async：唯一回调发送入口
         |
         v
-安全基础设施层  src/penshot/neopen/task/callback_security.py
+安全基础设施层  src/penshot/security/ssrf.py
   ├─ URL 解析与规范化
   ├─ DNS 解析（超时、并发上限、资源控制）
   ├─ IP 分类与白名单精确匹配
@@ -82,8 +81,7 @@
 | `config_security.py`（可选独立模块） | 识别和拒绝受保护配置覆盖 | 直接读取或展开请求中的环境变量 |
 | `task_factory.py` | 在任务创建前执行回调目标校验 | 实现 URL/IP/TLS 细节 |
 | `task_lifecycle_service.py` | 生命周期入口复验、触发回调 | 自行实现 HTTP 请求 |
-| `task_handler.py` | 兼容原有公共通知出口 | 保留第二套未受保护的发送逻辑 |
-| `callback_security.py` | 统一校验、解析、pinning 和发送 | 处理任务状态或业务编排 |
+| `security/ssrf.py` | 统一校验、解析、pinning 和发送 | 处理任务状态或业务编排 |
 | `config_loader.py` | 按目标字段类型解析环境变量叶子值 | 改变配置源优先级 |
 
 ---
@@ -144,14 +142,11 @@ REST 层将 `ConfigOverrideError` 映射为 HTTP 400。不要在 Pydantic `model
 
 必须通过测试证明：非法 callback_url 被拒绝时，`create_task` 未被调用，数据库中也没有新增任务。
 
-### D-3：新增统一 `callback_security.py`，所有 Webhook 出口共用
+### D-3：统一安全发送模块，所有 Webhook 出口共用
 
 **结论：保留单一安全发送实现；HTTPX pinning 必须经版本级源码确认和真实网络集成测试。**
 
-`callback_security.py` 是 URL 校验、DNS 解析、IP 分类、白名单匹配和 HTTP 发送的唯一实现。以下出口均委托它：
-
-- `TaskLifecycleService._trigger_callback_async`
-- `CallbackHandler.notify_callback`
+`security/ssrf.py` 是 URL 校验、DNS 解析、IP 分类、白名单匹配和 HTTP 发送的唯一实现。任务回调统一由 `TaskLifecycleService._trigger_callback_async` 委托它。
 
 禁止任何其他模块直接对用户提供的 callback_url 发起 HTTP 请求。
 
@@ -364,7 +359,7 @@ HTTPX 可能默认读取 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 等环境变
 
 | 文件 | 职责 |
 |---|---|
-| `src/penshot/neopen/task/callback_security.py` | 回调 URL 校验、DNS/IP 安全、白名单、pinning 和唯一发送实现 |
+| `src/penshot/security/ssrf.py` | 回调 URL 校验、DNS/IP 安全、白名单、pinning 和唯一发送实现 |
 | `src/penshot/api/schemas/public_config.py`（或项目现有 schema 目录） | `PublicConfigResponse` 公共配置响应白名单模型 |
 | `src/penshot/api/config_security.py`（如有必要） | REST 原始配置字段检查与 `ConfigOverrideError` |
 | `tests/api/test_rest_config_hardening.py` | REST 敏感覆盖拒绝、环境变量不展开、`/config` 脱敏 |
@@ -382,7 +377,7 @@ HTTPX 可能默认读取 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 等环境变
 | `src/penshot/api/rest_api.py` | REST 原始输入安全校验；`GET /config` 映射 PublicConfigResponse |
 | `src/penshot/neopen/task/task_factory.py` | `submit()` 在 `create_task` 前校验 callback_url |
 | `src/penshot/neopen/task/task_lifecycle_service.py` | `set_callback` 入口复验；异步派发委托统一发送器 |
-| `src/penshot/neopen/task/task_handler.py` | `notify_callback` 委托统一发送器 |
+| `src/penshot/security/ssrf.py` | 统一校验、解析、pinning 和发送 |
 | `src/penshot/config/config_models.py` | 仅 `APIConfig` 新增 `callback_allowed_hosts` 字段 |
 | `src/penshot/config/config.py` | 新增 `Settings.get_callback_allowed_hosts()`，返回副本 |
 | `src/penshot/config/config_loader.py` | D-7：按目标字段类型解析复杂类型环境变量 |
@@ -587,7 +582,7 @@ def get_callback_allowed_hosts(self) -> List[str]:
 - 非法 URL 时 `create_task` 未被调用。
 - `batch` / `batch_async` / `batch_submit` 均受保护。
 - `TaskLifecycleService.set_callback()` 直接调用也受保护。
-- `TaskLifecycleService` 和 `CallbackHandler` 均委托唯一发送器。
+- `TaskLifecycleService` 委托唯一发送器，不保留第二套回调出口。
 - 回调发送失败不改变既有任务状态和任务结果。
 - 无 callback_url 的任务不触发 DNS 解析。
 
@@ -689,7 +684,7 @@ PENSHOT_API__CALLBACK_ALLOWED_HOSTS='[]'
 4. **T-004：Webhook URL 解析、DNS/IP 分类与白名单规则**。
 5. **T-005：DNS 资源上限和超时控制**。
 6. **T-006：HTTPX/httpcore pinning Transport 实现与 HTTPS 集成测试**。
-7. **T-007：TaskFactory / Lifecycle / CallbackHandler 统一接入安全模块**。
+7. **T-007：TaskFactory / TaskLifecycleService 统一接入安全模块**。
 8. **T-008：全量安全回归、文档、CHANGELOG 和发布检查**。
 
 如果 T-006 的版本级验证证明现有 HTTPX/httpcore 无法满足安全要求，应暂停后续发送器接入，先更新设计并重新审核，不得用不完整的 pinning 实现继续推进。
