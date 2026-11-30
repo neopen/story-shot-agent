@@ -34,7 +34,7 @@
 **目标**：解决跨镜头的视觉与叙事连贯性问题，让生成的片段能真正拼成一部戏。
 
 *   **[P0] 多级记忆与视觉锚点生成**
-    *   **功能**：在原有的 RAG 文本记忆基础上，增加**“角色/场景视觉指纹”**输出。PenShot 自动为频繁出场的角色输出一段固定的 `character_prompt_block`（特征描述块），并结合首帧图生成接口，确保不同镜头里的角色长相稳定。
+    *   **功能**：在本地 JSON 记忆与词法召回基础上，增加**“角色/场景视觉指纹”**输出。PenShot 自动为频繁出场的角色输出一段固定的 `character_prompt_block`（特征描述块），并结合首帧图生成接口，确保不同镜头里的角色长相稳定；LlamaIndex/RAG 增强由 Professional 提供。
 *   **[P0] 智能长镜头拆分与动作连贯**
     *   **功能**：对于复杂的连续动作，自动拆解为“起始帧-发展帧-结束帧”的连贯 Prompt，确保分镜之间（Fragment A 与 Fragment B）的物理逻辑不断裂（如角色服装未变、道具位置连贯）。
 *   **[P1] 情感与节奏推演**
@@ -54,7 +54,7 @@
 
 ## 三、 面向 HelpEnX Studio 的系统集成建议
 
-*   **微服务独立部署**：由于集成了较重的 LangChain / LlamaIndex / Chroma 等库，强烈建议在 Studio 架构中，将 PenShot 作为独立的微服务（Docker）运行，通过 REST API 或 MCP Server 被 NeoTask 调用。
+*   **微服务独立部署**：社区版保持 LangGraph 工作流与本地检索依赖精简，适合作为独立微服务（Docker）运行，通过 REST API 或 MCP Server 被 NeoTask 调用；Professional 的 LlamaIndex/RAG 依赖按可选能力隔离安装。
 *   **数据格式强约束**：PenShot 输出的 `JSON Schema` 应在 NeoTask 和 Studio API 层进行强校验，一旦 PenShot 升级了 Schema，下游可平滑兼容（遵循向后兼容原则）。
 
 ---

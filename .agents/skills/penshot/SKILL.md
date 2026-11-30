@@ -1,6 +1,6 @@
 ---
 name: penshot
-description: PenShot 项目开发 Skill。用于修改或审查 Agent、LangGraph 工作流、任务生命周期、记忆/RAG、配置、REST、MCP、CLI、测试和项目文档；先核实源码与工具配置，再按现有架构实施并验证。
+description: PenShot 项目开发 Skill。用于修改或审查 Agent、LangGraph 工作流、任务生命周期、本地记忆/检索、配置、REST、MCP、CLI、测试和项目文档；先核实源码与工具配置，再按现有架构实施并验证。
 ---
 
 # PenShot 项目开发 Skill
@@ -9,9 +9,9 @@ description: PenShot 项目开发 Skill。用于修改或审查 Agent、LangGrap
 
 使用本 Skill 处理以下任务：
 
-- 修改 Agent、工作流节点、任务生命周期、记忆/RAG、配置、REST、MCP 或 CLI。
+- 修改 Agent、工作流节点、任务生命周期、本地记忆/检索、配置、REST、MCP 或 CLI。
 - 新增或调整测试、开发文档和质量检查。
-- 排查 LangGraph 状态流转、任务恢复、外部 LLM/Redis/Chroma 集成问题。
+- 排查 LangGraph 状态流转、任务恢复、外部 LLM/Redis 集成问题。
 
 ## 工作流程
 
@@ -40,7 +40,7 @@ description: PenShot 项目开发 Skill。用于修改或审查 Agent、LangGrap
 - 任务层：`src/penshot/neopen/task/`，负责提交、排队、生命周期、仓储和工作流实例注册。
 - 工作流层：`src/penshot/neopen/agent/workflow/`，负责状态、节点、条件路由、检查点和输出。
 - Agent 层：`src/penshot/neopen/agent/`，遵循现有基类、rule/llm 实现、factory 和 wrapper 结构。
-- 知识与记忆层：`src/penshot/neopen/knowledge/`，负责记忆、向量检索和模板知识。
+- 知识与记忆层：`src/penshot/neopen/knowledge/`，负责 JSON 持久化、本地词法检索和模板知识；LlamaIndex/RAG 属于 Professional。
 - 测试：`tests/`，按当前测试目录和 `pyproject.toml` 配置选择范围。
 
 需要详细模块导航时，按需读取 `references/project_understanding.md`。该文件是有时效性的参考资料，不替代当前源码、测试和项目配置。
@@ -65,7 +65,7 @@ description: PenShot 项目开发 Skill。用于修改或审查 Agent、LangGrap
 
 - 不在共享文件、日志、测试输出或文档中写入 API key、token、Authorization header、真实 `.env` 内容或私有凭据。
 - 不把设计目标、历史报告、示例配置或未执行的检查写成当前能力或测试结果。
-- 涉及真实 LLM、Redis、Chroma、部署、数据清理或其他外部副作用时，先核实环境和操作范围。
+- 涉及真实 LLM、Redis、部署、数据清理或其他外部副作用时，先核实环境和操作范围。
 - 只修改完成需求所需的范围，不创建未经仓库支持的配置 schema、自动化 hook 或兼容性层。
 
 ## 规范职责边界

@@ -6,7 +6,6 @@
 <p align="center">
   <!-- 第一行：技术栈与生态依赖 -->
   <a href="https://langchain-ai.github.io/langgraph/"><img src="https://img.shields.io/badge/LangGraph-1C3C3C.svg?style=flat-square&logo=langchain&logoColor=white" alt="LangGraph"></a>
-  <a href="https://www.llamaindex.ai/"><img src="https://img.shields.io/badge/LlamaIndex-000000.svg?style=flat-square&logo=llamaindex&logoColor=white" alt="LlamaIndex"></a>
   <a href="https://github.com/neopen/story-shot-agent"><img src="https://img.shields.io/badge/LLMs-DeepSeek%20%7C%20OpenAI%20%7C%20Qwen-4E6BFF.svg?style=flat-square" alt="LLMs"></a>
   <a href="https://redis.io/"><img src="https://img.shields.io/badge/Redis-DC382D.svg?style=flat-square&logo=redis&logoColor=white" alt="Redis"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.10+-3776AB.svg?style=flat-square&logo=python&logoColor=white" alt="Python"></a>
@@ -31,7 +30,7 @@
 
 - 🚀 **One-Click Conversion**: Short-drama and short-film scripts → Shot-level descriptions → **Sora / Veo / Runway /
   Kling-ready prompts**
-- 🧠 **Continuity Guaranteed**: Multi-view references + RAG Knowledge + Multi-level memory + Chroma vector retrieval + Snapshotting + Multi-dimensional recall ensure character/scene/plot consistency across shots
+- 🧠 **Continuity Guaranteed**: Multi-view references + local template/script recall + multi-level memory + JSON persistence + snapshots + multi-dimensional consistency checks keep characters, scenes, and plots consistent across shots
 
 - 🔌 **Multi-Ecosystem Support**: Out-of-the-box support for **Python SDK, MCP Service, Function Calling, REST API, and LangGraph Nodes**
 
@@ -43,12 +42,12 @@
 
 A multi-agent collaborative short-drama storyboarding system built on **LangChain** and **LangGraph**. It parses scripts
 for videos of about two minutes, segments them into AI video prompt fragments, and enforces visual/narrative consistency
-using Chroma vector retrieval and multi-level memory.
+using local JSON-backed lexical retrieval and multi-level memory.
 
 | Pain Point                                       | PenShot Solution                                                           |
 | :----------------------------------------------- | :------------------------------------------------------------------------- |
 | **Shot duration is hard to control**             | Smart splitting + precise duration planning tailored for model constraints |
-| **Character outfits/scenes jump out of context** | Multi-level memory + Chroma vector retrieval auto-maintains continuity     |
+| **Character outfits/scenes jump out of context** | Multi-level memory + local lexical recall auto-maintains continuity     |
 | **Time-consuming manual prompt engineering**     | Auto-generates bilingual descriptions + negative prompts + audio cues      |
 | **Complex multi-model setup**                    | One codebase supporting OpenAI, Qwen, DeepSeek, Ollama & more              |
 
@@ -61,6 +60,8 @@ using Chroma vector retrieval and multi-level memory.
 - ⏱️ **Precise Temporal Planning:** Segments content at the shot level, allocating optimal durations for AI video generation.
 - 🛡️ **Continuity Guard:** Task pool priority queuing + short/mid/long-term memory Ensures consistency in character states, props, and plot across adjacent shots.
 - 🎨 **High-Quality Prompt Output:** Generates detailed bilingual (ZH/EN) visual descriptions, negative prompts, and audio prompts.
+
+Community uses only local JSON persistence and deterministic lexical recall. It does not initialize embeddings, vector databases, or LlamaIndex; Professional provides LlamaIndex/RAG enhancements through the public plugin SPI.
 - 🔌 **Multi-Protocol & Agent Integration:** Supports Python SDK, REST API, LangGraph nodes, A2A collaboration, and standard **MCP Service**.
 
 
@@ -397,4 +398,4 @@ does not grant trademark rights.
 - HelpenX: https://helpenx.com/
 - Tool: https://helpoke.com/
 
-Special thanks to LangChain, LangGraph, Chroma, Ollama, and the open-source community for their technical support. If this project has been helpful to your work, please consider starring the repository and sharing your feedback.
+Special thanks to LangChain, LangGraph, Ollama, and the open-source community for their technical support. If this project has been helpful to your work, please consider starring the repository and sharing your feedback.

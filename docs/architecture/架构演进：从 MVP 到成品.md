@@ -412,10 +412,10 @@ flowchart TD
 - `knowledge/memory/short_term_memory.py`
 - `knowledge/memory/medium_term_memory.py`
 - `knowledge/memory/long_term_memory.py`
-- `knowledge/llamaIndex/...`
-- `long_script_chunker.py`
+- `knowledge/script_knowledge.py`
+- `knowledge/lexical.py`
 
-这意味着架构上已经留好了继续向长剧本演进的地基。
+社区版保留本地记忆与轻量检索，不包含长剧本分块、LlamaIndex 或向量数据库；长剧本与 RAG 增强属于 Professional 边界。
 
 ### 9.3 长剧本增强架构图
 
@@ -435,8 +435,8 @@ flowchart TD
     D3 --> E
 
     E --> F[Medium/Long-Term Memory]
-    F --> G[Vector Retrieval / Knowledge]
-    G --> H[Cross-Chunk Merger]
+    F --> G[Local Lexical Retrieval / Knowledge]
+    G --> H[Continuity Window Merger]
     H --> I[Unified Storyboard Output]
 ```
 

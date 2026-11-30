@@ -5,7 +5,7 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: 05_custom_config.py
-@Description: SDK 直调示例：运行时自定义配置（ShotConfig / LLM / 嵌入模型）
+@Description: SDK 直调示例：运行时自定义配置（ShotConfig / LLM）
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/9/6 09:10
@@ -17,7 +17,7 @@ from pydantic import SecretStr
 
 from penshot import ShotConfig, ShotLanguage
 from penshot.api import PenshotFunction
-from penshot.config import EmbeddingBaseConfig, LLMBaseConfig
+from penshot.config import LLMBaseConfig
 
 SAMPLE_SCRIPT = "雨夜，街角的咖啡店门外，女孩蹲在长椅旁擦拭被雨水浸湿的诗集。"
 
@@ -38,12 +38,6 @@ def build_custom_config() -> ShotConfig:
             temperature=0.3,
             timeout=60,
             max_tokens=4000,
-        ),
-        embed=EmbeddingBaseConfig(
-            base_url=os.getenv("PENSHOT_EMBED__DEFAULT__BASE_URL", "http://localhost:11434"),
-            model_name=os.getenv("PENSHOT_EMBED__DEFAULT__MODEL_NAME", "text-embedding-3-small"),
-            api_key=SecretStr(os.getenv("PENSHOT_EMBED__DEFAULT__API_KEY", "")),
-            timeout=60,
         ),
         # 以下为 ShotConfig 的运行时业务参数
         video_model="runway_gen2",      # 视频模型（字符串，非枚举）

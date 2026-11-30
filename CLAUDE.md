@@ -12,7 +12,7 @@ Naming — all refer to the same project:
 - `penshot` — PyPI package name AND Python package (`src/penshot`)
 - `neopen` — core domain module (`src/penshot/neopen`), also the org name
 
-Stack: Python 3.10+, LangChain/LangGraph (StateGraph workflow + SQLite checkpointer), ChromaDB + llama-index for RAG, FastAPI/uvicorn for REST, Redis (optional) for task persistence, pydantic v2 + pydantic-settings for config.
+Stack: Python 3.10+, LangChain/LangGraph (StateGraph workflow + SQLite checkpointer), local JSON/lexical retrieval, FastAPI/uvicorn for REST, Redis (optional) for task persistence, pydantic v2 + pydantic-settings for config.
 
 ## Commands
 
@@ -93,7 +93,7 @@ Base classes: `BaseAgent → BaseLLMAgent → BaseRepairableAgent` (`neopen/agen
 
 **Knowledge & memory layer** (`neopen/knowledge/`)
 - `MemoryManager` + `memory/` (short/medium/long-term) — the basis of continuity. Unified access via `WorkflowMemory.after_stage_completion()`.
-- `llamaIndex/` + ChromaDB vector retrieval, local reranker at `data/models/bge-reranker-large`. `data/` is gitignored — on a fresh clone download the reranker once via `python scripts/download_reranker.py`.
+- `PromptTemplateManager` + `ScriptKnowledgeBase` provide JSON-backed local lexical recall; `LongTermMemory` stores bounded JSON records. Community does not initialize embeddings, Chroma, or LlamaIndex. Professional provides RAG through `penshot.plugins`.
 
 **Infrastructure** (`neopen/client/`, `neopen/cache/`, `neopen/config/`, `neopen/tools/`, `utils/`)
 - `client/` — LLM client factory per provider (openai/qwen/deepseek/ollama/huggingface), `default` + `fallback` configs.

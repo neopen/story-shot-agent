@@ -15,8 +15,8 @@ Naming:
 - `neopen` — internal domain package under `src/penshot/neopen`
 
 Stack: Python 3.10+, LangChain/LangGraph, NeoTask, Pydantic v2,
-`helpenx-shared-contracts`, ChromaDB and llama-index for retrieval, and
-FastAPI/uvicorn for REST.
+`helpenx-shared-contracts`, local JSON/lexical retrieval, and FastAPI/uvicorn
+for REST.
 
 ## Commands
 
@@ -131,10 +131,11 @@ Control nodes include `LOOP_CHECK`, `ERROR_HANDLER`, `HUMAN_INTERVENTION` and
 
 - `MemoryManager` and short/medium/long-term memory support continuity.
 - `WorkflowMemory.after_stage_completion()` is the unified stage-memory entry.
-- llama-index and ChromaDB provide retrieval. Sentence-level retrieval chunking
-  and sentence-window parsing remain supported.
-- The optional local reranker lives under gitignored `data/models/`; download it
-  with `python scripts/download_reranker.py` when required.
+- `PromptTemplateManager` and `ScriptKnowledgeBase` use JSON persistence and
+  deterministic lexical ranking; no embeddings or vector database are created.
+- `LongTermMemory` persists key values and bounded text records as JSON.
+- Professional owns LlamaIndex/RAG enhancements and integrates only through the
+  public `penshot.plugins` SPI.
 
 **Continuity windows**
 

@@ -40,7 +40,7 @@ flowchart TD
         M1[(短期记忆)]
         M2[(中期记忆)]
         M3[(长期记忆)]
-        M4[(向量数据库<br/>Chroma)]
+        M4[(本地 JSON 知识<br/>模板 / 剧本 / 长期记忆)]
         
         M1 <--> Core
         M2 <--> Core

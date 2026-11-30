@@ -16,7 +16,6 @@ ____  _____ _   _ ____  _  _  ___  _____
   <p align="center">
   <!-- 第一行：技术栈与生态依赖 -->
   <a href="https://langchain-ai.github.io/langgraph/"><img src="https://img.shields.io/badge/LangGraph-1C3C3C.svg?style=flat-square&logo=langchain&logoColor=white" alt="LangGraph"></a>
-  <a href="https://www.llamaindex.ai/"><img src="https://img.shields.io/badge/LlamaIndex-000000.svg?style=flat-square&logo=llamaindex&logoColor=white" alt="LlamaIndex"></a>
   <a href="https://github.com/neopen/story-shot-agent"><img src="https://img.shields.io/badge/LLMs-DeepSeek%20%7C%20OpenAI%20%7C%20Qwen-4E6BFF.svg?style=flat-square" alt="LLMs"></a>
   <a href="https://redis.io/"><img src="https://img.shields.io/badge/Redis-DC382D.svg?style=flat-square&logo=redis&logoColor=white" alt="Redis"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.10+-3776AB.svg?style=flat-square&logo=python&logoColor=white" alt="Python"></a>
@@ -41,7 +40,7 @@ ____  _____ _   _ ____  _  _  ___  _____
 
 ---
 - 🚀 **一键转换**：支持短剧、短片等剧本格式 → 镜头级描述 → **Sora / Veo / Runway / 可灵 等 Prompt**
-- 🧠 **连续性保障**：三视图 + RAG 知识库 + 三级记忆 + Chroma 向量检索 + 快照机制 + 多维召回，确保角色/场景/剧情跨片段一致  
+- 🧠 **连续性保障**：三视图 + 本地模板/剧本召回 + 三级记忆 + JSON 持久化 + 快照机制 + 多维一致性检查，确保角色/场景/剧情跨片段一致
 - 🔌 **多端生态支持**：开箱即用 **Python SDK、MCP、Function Calling、REST API、LangGraph 以及 Docker**  
 - ⚡ **5 分钟上手**：`pip install penshot` + 3 行代码集成。或者 `docker pull neotems/penshot` 启动服务
 
@@ -52,7 +51,7 @@ ____  _____ _   _ ____  _  _  ___  _____
 | 痛点                          | PenShot 解决方案                                      |
 | ----------------------------- | ----------------------------------------------------- |
 | 单镜头时长难控制              | 智能切分 + 时长精准规划，输出模型友好型片段           |
-| 角色换装/场景跳变，视频不连贯 | 多级记忆池 + Chroma 向量检索，自动维持上下文一致性    |
+| 角色换装/场景跳变，视频不连贯 | 多级记忆池 + 本地 JSON/词法召回，自动维持上下文一致性    |
 | 手动写 Prompt 费时费力        | 自动生成中英双语视觉描述 + 负面词 + 音频提示词        |
 | 多模型适配复杂                | 一套代码，支持 OpenAI/Qwen/DeepSeek/Ollama 等主流 LLM |
 
@@ -64,11 +63,15 @@ ____  _____ _   _ ____  _  _  ___  _____
 | ---------------- | ---------------------------------------------------------------------------------------------------------------- |
 | 智能剧本解析     | 面向约两分钟短剧，自动识别场景、对话和动作指令并理解故事结构                                                     |
 | 精准时序规划     | 按镜头粒度智能切分内容，分配合理时长，严格适配 AI 视频生成模型的时长限制                                         |
-| 连续性守护       | 基于任务池优先级排队、多层级记忆（短期/中期/长期）与 Chroma 向量检索，确保相邻分镜间角色状态、场景和情节高度一致 |
+| 连续性守护       | 基于任务池优先级排队、多层级记忆（短期/中期/长期）与本地词法召回，确保相邻分镜间角色状态、场景和情节高度一致 |
 | 高质量提示词输出 | 生成详细的中英双语画面描述、负面提示词及音频提示词，开箱即用                                                     |
 | 多模型兼容       | 支持 OpenAI、Qwen、DeepSeek、Ollama 等主流 LLM 提供商，可插拔切换                                                |
 | 多协议集成       | 提供 Python SDK、REST API、LangGraph 节点、A2A 协作协议与 MCP 标准接口                                           |
 | 健壮性与可追溯   | 内置自动重试、错误降级机制，每个分镜片段均可双向追溯至原剧本位置                                                 |
+
+
+
+社区版只依赖本地 JSON 持久化与确定性词法召回，不初始化 embedding、向量数据库或 LlamaIndex；LlamaIndex/RAG 等知识增强能力由 PenShot Professional 通过公开插件 SPI 提供。
 
 
 
@@ -120,7 +123,7 @@ flowchart TD
         M1[(短期记忆)]
         M2[(中期记忆)]
         M3[(长期记忆)]
-        M4[(向量数据库<br/>Chroma)]
+        M4[(本地 JSON 知识<br/>模板 / 剧本 / 长期记忆)]
         
         M1 <--> Core
         M2 <--> Core
@@ -531,4 +534,4 @@ pytest tests/
 
 
 
-感谢 LangChain、LangGraph、Chroma、Ollama 及开源社区的技术支持。如本项目对您的工作有帮助，欢迎 Star 关注与反馈。
+感谢 LangChain、LangGraph、Ollama 及开源社区的技术支持。如本项目对您的工作有帮助，欢迎 Star 关注与反馈。
