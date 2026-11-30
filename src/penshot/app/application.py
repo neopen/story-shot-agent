@@ -12,13 +12,12 @@ See the LICENSE and NOTICE files for details.
 """
 import os
 import time
+import traceback
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-import traceback
-
 
 #
 # 导入模型API路由器
@@ -27,9 +26,10 @@ from penshot.api.rest_api import router as rest_router
 from penshot.config.config import settings
 from penshot.logger import error
 from penshot.neopen.shot_context import RequestContextMiddleware
-from .proxy import router as proxy_router
+
 from ..neopen.task.task_init import startup_with_recovery
 from ..utils.path_utils import PathResolver
+from .proxy import router as proxy_router
 
 
 async def app_startup():
@@ -42,12 +42,11 @@ async def app_startup():
     os.makedirs(output_dir, exist_ok=True)
     memory_dir = os.path.join(PathResolver.get_project_root(), data_paths["data_memory"])
     os.makedirs(memory_dir, exist_ok=True)
-    embedding_dir = os.path.join(PathResolver.get_project_root(), data_paths["data_embedding"])
-    os.makedirs(embedding_dir, exist_ok=True)
+    knowledge_dir = os.path.join(PathResolver.get_project_root(), data_paths["data_knowledge"])
+    os.makedirs(knowledge_dir, exist_ok=True)
     template_dir = os.path.join(PathResolver.get_project_root(), data_paths["data_model"])
     os.makedirs(template_dir, exist_ok=True)
 
-    pass
 
 
 @asynccontextmanager
@@ -58,8 +57,10 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         # 关闭任务工厂，并兜底释放所有检查点 SQLite 连接
+        from ..neopen.agent.workflow.workflow_checkpointer import (
+            close_all_checkpointers,
+        )
         from ..neopen.task.task_init import shutdown_event
-        from ..neopen.agent.workflow.workflow_checkpointer import close_all_checkpointers
 
         await shutdown_event()
         close_all_checkpointers()
@@ -126,7 +127,7 @@ async def http_exception_handler(request: Request, exc: HTTPException):
 @app.exception_handler(Exception)
 async def general_exception_handler(request: Request, exc: Exception):
     """全局异常处理器"""
-    error(f"[ERROR] Unhandled exception: {str(exc)}")
+    error(f"[ERROR] Unhandled exception: {exc!s}")
     traceback.print_exc()
     return JSONResponse(
         status_code=500,

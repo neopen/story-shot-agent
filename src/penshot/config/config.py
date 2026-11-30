@@ -10,12 +10,15 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/01
 """
-import json
 import os
-from typing import Any, Dict
+from typing import Any
 
 from pydantic import Field
-from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
 
 from penshot.config.config_loader import ConfigLoader
 from penshot.config.config_models import (
@@ -29,7 +32,6 @@ from penshot.config.config_models import (
     LLMConfig,
     PathsConfig,
     PromptTemplatesConfig,
-    RetrieverConfig,
     RoutingConfig,
     StoryboardConfig,
 )
@@ -65,8 +67,6 @@ class Settings(BaseSettings):
     embed: EmbeddingConfig = Field(default_factory=EmbeddingConfig)
     # 文生图配置（M0.4.2 角色资产锚点）
     image: ImageConfig = Field(default_factory=ImageConfig)
-    # 检索器配置
-    retriever: RetrieverConfig = Field(default_factory=RetrieverConfig)
     # 提示词模板召回配置（0.4.4）
     prompt_templates: PromptTemplatesConfig = Field(
         default_factory=PromptTemplatesConfig
@@ -127,7 +127,7 @@ class Settings(BaseSettings):
             return self.image.fallback or self.image.default
         return self.image.default
 
-    def get_config_summary(self) -> Dict[str, Any]:
+    def get_config_summary(self) -> dict[str, Any]:
         """获取当前配置摘要（用于日志/调试）"""
         return {
             "environment": self.app.environment,
@@ -157,7 +157,7 @@ class Settings(BaseSettings):
         """
         return self.storyboard.generation.supported_styles
 
-    def _resolve_path_group(self, model, prefix: str) -> Dict[str, str]:
+    def _resolve_path_group(self, model, prefix: str) -> dict[str, str]:
         """
         将嵌套路径模型展平为 {prefix}_{name} 键，并把相对路径转为项目根目录下的绝对路径。
         """
@@ -173,7 +173,7 @@ class Settings(BaseSettings):
 
         return resolved
 
-    def get_data_paths(self) -> Dict[str, str]:
+    def get_data_paths(self) -> dict[str, str]:
         """
         获取数据路径配置
 
@@ -182,7 +182,7 @@ class Settings(BaseSettings):
         """
         return self._resolve_path_group(self.paths.data, "data")
 
-    def get_log_paths(self) -> Dict[str, str]:
+    def get_log_paths(self) -> dict[str, str]:
         """
         获取日志路径配置
 
@@ -191,7 +191,7 @@ class Settings(BaseSettings):
         """
         return self._resolve_path_group(self.paths.logs, "log")
 
-    def get_temp_paths(self) -> Dict[str, str]:
+    def get_temp_paths(self) -> dict[str, str]:
         """
         获取临时路径配置
 
@@ -199,9 +199,6 @@ class Settings(BaseSettings):
         相对路径统一转为项目根目录下的绝对路径。
         """
         return self._resolve_path_group(self.paths.temp, "temp")
-
-    def get_retriever_config(self) -> RetrieverConfig:
-        return self.retriever
 
 
 # ==================== 全局配置实例 ====================
@@ -239,7 +236,3 @@ if __name__ == "__main__":
     print(f"🧠 Embedding fallback: {settings.embed.fallback.device}")
     # print("\n📋 完整配置摘要:")
     # print(json.dumps(settings.get_config_summary(), indent=2, ensure_ascii=False))
-
-    print("\n🔍 检索器配置:")
-    retriever_config = settings.get_retriever_config()
-    print(json.dumps(retriever_config.model_dump(), indent=2, ensure_ascii=False))

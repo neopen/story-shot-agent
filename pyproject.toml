@@ -51,13 +51,8 @@ dependencies = [
     "langchain>=1.2.14",
     "langchain-community",
     "langchain-openai>=1.0.0",
-    "langchain-chroma>=1.0.0",
     "langgraph>=1.1.4",
     "langgraph-checkpoint-sqlite",
-
-    # RAG/向量存储
-    "chromadb>=1.5.6",
-    "llama-index-core>=0.14.20",
 
     # HTTP 客户端
     "httpx>=0.25.0",
@@ -114,7 +109,7 @@ docker = [
 
 
 # ============================================================================
-# full：核心依赖之外的可选能力（可选 LLM provider + 本地重排序）
+# full：核心依赖之外的可选能力（可选 LLM provider）
 # 均由代码内的 _check_packages / try-except 做能力探测，缺失时降级而非报错
 # ============================================================================
 full = [
@@ -122,8 +117,6 @@ full = [
     "dashscope>=1.0.0",
     "langchain-ollama>=1.0.0",
 
-    # 本地重排序模型（rerank_enabled 默认关闭；体积较大，故不进入核心依赖）
-    "sentence-transformers>=2.2.0",
 ]
 
 [project.urls]
@@ -188,8 +181,6 @@ module = [
     "langchain.*",
     "langchain_community.*",
     "langgraph.*",
-    "chromadb.*",
-    "llama_index.*",
 ]
 ignore_missing_imports = true
 

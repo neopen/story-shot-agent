@@ -30,7 +30,7 @@ def test_settings_loads_nested_yaml_paths():
     """settings.yaml 中 paths 的嵌套配置应能正确加载"""
     assert settings.paths.data.input == "./data/input"
     assert settings.paths.data.output == "./data/output"
-    assert settings.paths.data.embedding == "./data/embedding"
+    assert settings.paths.data.knowledge == "./data/knowledge"
     assert settings.paths.data.cache == "./data/cache"
     assert settings.paths.logs.errors == "./logs/errors"
     assert settings.paths.temp.processed == "./tmp/processed"
@@ -52,7 +52,7 @@ def test_get_data_paths_keeps_flat_keys_and_absolute_paths():
         "data_input",
         "data_output",
         "data_memory",
-        "data_embedding",
+        "data_knowledge",
         "data_template",
         "data_model",
         "data_checkpoint",

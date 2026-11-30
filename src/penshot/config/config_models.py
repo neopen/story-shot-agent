@@ -16,7 +16,7 @@ from typing import Any, List, Literal, Optional
 from pydantic import BaseModel, Field, SecretStr, field_validator
 
 from penshot.neopen.agent.base_models import VideoStyle
-from penshot.neopen.constants.rag import (
+from penshot.neopen.constants.recall import (
     PROMPT_TEMPLATE_MIN_SIMILARITY,
     PROMPT_TEMPLATE_RECALL_MAX_INJECTED,
     PROMPT_TEMPLATE_RECALL_TOP_K,
@@ -133,15 +133,6 @@ class PromptTemplatesConfig(BaseModel):
     max_injected_patterns: int = Field(
         default=PROMPT_TEMPLATE_RECALL_MAX_INJECTED, ge=1
     )
-
-
-class RetrieverConfig(BaseModel):
-    """检索器配置类"""
-    rerank_enabled: bool = Field(default=False)
-    rerank_model_name: str = Field(default="BAAI/bge-reranker-large")
-    rerank_model_local_path: str = Field(default="data/models")
-    search_type: str = Field(default="similarity")
-    similarity_top_k: int = Field(default=5)
 
 
 class APIConfig(BaseModel):
@@ -261,7 +252,7 @@ class DataPathsConfig(BaseModel):
     input: str = Field(default="./data/input")
     output: str = Field(default="./data/output")
     memory: str = Field(default="./data/memory")
-    embedding: str = Field(default="./data/embedding")
+    knowledge: str = Field(default="./data/knowledge")
     template: str = Field(default="./data/template")
     model: str = Field(default="./data/models")
     checkpoint: str = Field(default="./data/checkpoints")
