@@ -5,10 +5,10 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "penshot"
 version = "0.4.9"
-description = "剧本分镜,动漫分镜,电影分镜,短剧分镜,视频分镜,剧本解析,文生视频提示词。AI agent that converts screenplays to consistent Text-to-Video prompts. Supports Sora, Runway, Kling, Veo via LangGraph & LLMs."
+description = "PenShot Community: convert short screenplays into validated, AI-video-ready FilmPlan shot and prompt fragments."
 
 keywords = [
-    "text-to-video", "script-to-prompt", "langgraph", "llm-agent",
+    "text-to-video", "script-to-prompt", "community", "filmplan", "llm-agent",
     "prompt-engineering", "video-consistency", "ai-video-generation",
     "screenplay-parser", "mcp-protocol", "rest-api", "function-calling",
     "sora", "runway", "kling", "stable-video-diffusion",
@@ -31,92 +31,116 @@ classifiers = [
     "Topic :: Multimedia :: Video",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Software Development :: Libraries :: Python Modules",
-        "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Operating System :: OS Independent",
-    "Framework :: FastAPI",
 ]
 
 # ============================================================================
-# 核心依赖（必须）
+# 社区版最小依赖（必须）
 # ============================================================================
 dependencies = [
-    # Web框架
-    "fastapi>=0.104.0",
-    "uvicorn[standard]>=0.24.0",
-
-    # 核心AI/LLM
-    "langchain>=1.2.14",
-    "langchain-community",
-    "langchain-openai>=1.0.0",
-    "langgraph>=1.1.4",
-    "langgraph-checkpoint-sqlite",
-
-    # HTTP 客户端
-    "httpx>=0.25.0",
-    "aiohttp>=3.9.0",
-    "requests>=2.31.0",
-
-    # 任务队列
-    "neotask>=1.3.1,<2",
-
-    # 配置与数据验证
     "pydantic>=2.11.10",
     "pydantic-settings>=2.10.1",
     "jsonschema[format]>=4.23,<5",
     "referencing>=0.36",
     "python-dotenv>=1.0.0",
     "pyyaml",
-
-    # 数据处理
     "numpy>=1.24.0",
-
-    # pip install git+https://github.com/fxsjy/jieba.git@master
-    # git -c http.proxy=http://127.0.0.1:7890 clone https://github.com/fxsjy/jieba.git
     "jieba>=0.42.1",
-
-    "redis",
-
-    # 工具库
     "colorama",
 ]
 
 # ============================================================================
 # 可选依赖分组
 # ============================================================================
-
-# 开发工具（pytest + pre-commit 实际使用的 lint/类型检查工具）
 [project.optional-dependencies]
-dev = [
-    "dashscope>=1.0.0",
+llm = [
+    "httpx>=0.25.0",
+    "requests>=2.31.0",
+    "aiohttp>=3.9.0",
+    "langchain>=1.2.14",
+    "langchain-community",
+    "langchain-openai>=1.0.0",
     "langchain-ollama>=1.0.0",
+    "dashscope>=1.0.0",
+]
+
+workflow = [
+    "langgraph>=1.1.4",
+    "langgraph-checkpoint-sqlite",
+]
+
+task = [
+    "neotask>=1.3.1,<2",
+]
+
+rest = [
+    "fastapi>=0.104.0",
+    "uvicorn[standard]>=0.24.0",
+]
+
+redis = [
+    "redis",
+]
+
+dev = [
     "pytest>=7.4.0",
     "pytest-asyncio>=0.21.0",
     "ruff>=0.9.10",
     "mypy>=1.7.0",
     "datamodel-code-generator==0.105.0",
-    "flake8>=6.1.0",
     "pre-commit>=3.5.0",
+    "httpx>=0.25.0",
+    "requests>=2.31.0",
+    "aiohttp>=3.9.0",
+    "fastapi>=0.104.0",
+    "uvicorn[standard]>=0.24.0",
+    "langchain>=1.2.14",
+    "langchain-community",
+    "langchain-openai>=1.0.0",
+    "langchain-ollama>=1.0.0",
+    "langgraph>=1.1.4",
+    "langgraph-checkpoint-sqlite",
+    "neotask>=1.3.1,<2",
+    "redis",
+    "dashscope>=1.0.0",
 ]
 
 docker = [
-    # 可选 LLM provider
+    "httpx>=0.25.0",
+    "requests>=2.31.0",
+    "aiohttp>=3.9.0",
+    "fastapi>=0.104.0",
+    "uvicorn[standard]>=0.24.0",
+    "langchain>=1.2.14",
+    "langchain-community",
+    "langchain-openai>=1.0.0",
     "langchain-ollama>=1.0.0",
+    "langgraph>=1.1.4",
+    "langgraph-checkpoint-sqlite",
+    "neotask>=1.3.1,<2",
+    "redis",
     "dashscope>=1.0.0",
 ]
 
-
-# ============================================================================
-# full：核心依赖之外的可选能力（可选 LLM provider）
-# 均由代码内的 _check_packages / try-except 做能力探测，缺失时降级而非报错
-# ============================================================================
 full = [
-    # 可选 LLM provider
-    "dashscope>=1.0.0",
+    "httpx>=0.25.0",
+    "requests>=2.31.0",
+    "aiohttp>=3.9.0",
+    "fastapi>=0.104.0",
+    "uvicorn[standard]>=0.24.0",
+    "langchain>=1.2.14",
+    "langchain-community",
+    "langchain-openai>=1.0.0",
     "langchain-ollama>=1.0.0",
-
+    "langgraph>=1.1.4",
+    "langgraph-checkpoint-sqlite",
+    "neotask>=1.3.1,<2",
+    "redis",
+    "dashscope>=1.0.0",
 ]
 
 [project.urls]
@@ -128,6 +152,7 @@ Issues = "https://github.com/neopen/story-shot-agent/issues"
 
 # 注意：这里引用的是内部 Python 包名 penshot
 [project.scripts]
+penshot = "penshot.cli:main"
 story-shot-agent = "penshot.cli:main"
 vs-agent = "penshot.cli:main"
 

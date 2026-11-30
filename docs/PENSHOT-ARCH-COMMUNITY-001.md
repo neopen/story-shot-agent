@@ -1,0 +1,1191 @@
+# PenShot Community Edition
+# 短时剧本多智能体架构设计规范
+
+> 文档编号：PENSHOT-ARCH-COMMUNITY-001  
+> 文档版本：1.0.0  
+> 文档状态：Architecture Proposal  
+> 适用版本：PenShot Community  
+> 目标内容规模：单次任务、目标不超过 2 分钟  
+> 核心定位：轻量、可扩展、支持多种协作模式的短剧本智能镜头规划引擎
+
+---
+
+## 1. 文档目的
+
+本文定义 PenShot Community 的总体架构、模块职责、Agent 协作机制、执行治理、扩展接口、数据模型、质量控制和工程实现要求。
+
+Community 并非单 Agent 的简单剧本解析器，而是一个完整的短时剧本多智能体执行系统。
+
+系统应能够将用户提供的剧本转换为结构化镜头规划，并通过多个专业 Agent 完成解析、分镜、镜头设计、视觉一致性检查、质量评估和修订。
+
+Community 必须提供以下基础能力：
+
+1. 剧本结构化解析。
+2. Scene / Beat / Shot 分层规划。
+3. 多 Agent 协作。
+4. Supervisor / Workers 协作模式。
+5. Sequential Pipeline 顺序执行模式。
+6. Parallel Agents 并行执行模式。
+7. Generator / Critic / Revision 自检自纠模式。
+8. Reflection Loop 有界反思循环。
+9. Human-in-the-loop 人工介入。
+10. 基础角色、场景、道具和视觉设定管理。
+11. 基础连续性检查。
+12. 结构化输出和质量门禁。
+13. 执行状态管理、暂停、恢复、取消和检查点。
+14. 可替换 LLM Provider、Agent Runtime 和 Workflow Runtime。
+
+Community 的核心目标是让一个短剧本任务能够在有限上下文、有限预算和有限执行时间内可靠完成。
+
+这里的 2 分钟是产品设计容量目标，不应直接等同于固定字符数。实际限制应由剧本内容长度、Token 预算、镜头数量、模型上下文窗口和执行预算共同决定。
+
+## 2. 核心设计原则
+
+### 2.1 One Core, Multiple Editions
+
+Community 是 PenShot 的公共领域核心。
+
+Pro 必须依赖 Community，通过稳定扩展接口增强能力，而不是复制 Community 内部实现。
+
+Community 不得依赖 Pro，也不得因为 Pro 的存在而引入 Pro 专属数据库、服务或运行框架。
+
+### 2.2 Contract-first
+
+所有公共输入、输出、执行状态和扩展交互都必须遵循版本化契约。
+
+契约由独立的 `penshot-contracts` 维护。
+
+Community 与 Pro 必须使用相同版本的公共 FilmPlan Contract。
+
+JSON Schema 负责数据结构验证，Protocol Specification 负责行为、状态转换、错误语义、幂等性和兼容规则。
+
+### 2.3 Runtime-neutral
+
+业务领域不依赖具体 Agent 框架。
+
+Community 应提供自己的 Native Runtime，并允许通过 Adapter 接入：
+
+- LangGraph
+- AutoGen
+- CrewAI
+- 其他符合 PenShot Runtime Adapter Protocol 的实现
+
+这些框架属于可选执行实现，不属于 PenShot Domain。
+
+### 2.4 Deterministic Core, Probabilistic Agents
+
+确定性逻辑负责：
+
+- 数据结构验证。
+- 状态转换。
+- 引用完整性。
+- 任务预算。
+- 权限控制。
+- 连续性规则。
+- 执行结果合并。
+- 质量门禁。
+
+LLM Agent 负责：
+
+- 剧本理解。
+- 语义提取。
+- 创意判断。
+- 镜头候选生成。
+- 语义评估。
+- 自然语言修订。
+
+不得将所有业务判断都交给 LLM。
+
+### 2.5 Human has highest priority
+
+人工介入是基础执行能力。
+
+任何可中断节点均可请求人工输入、审批、纠正或选择。
+
+人工请求进入等待状态后，普通 Agent 工作不得覆盖人工决策。
+
+优先级建议：
+
+1. 安全停止和取消。
+2. 人工介入和人工响应。
+3. 超时与恢复策略。
+4. 普通 Agent 调度。
+
+### 2.6 Bounded Autonomy
+
+所有 Agent 自主循环都必须有明确上限：
+
+- 最大反思次数。
+- 最大模型调用次数。
+- 最大 Token。
+- 最大执行时间。
+- 最大并行 Agent 数量。
+- 最大工具调用次数。
+- 最大费用。
+
+不允许无限反思、无限辩论和无限再生成。
+
+---
+
+## 3. 产品范围
+
+### 3.1 Community 支持范围
+
+| 能力 | 支持情况 |
+|---|---|
+| 短剧本解析 | 支持 |
+| Scene / Beat 分解 | 支持 |
+| Shot Planning | 支持 |
+| Prompt 编译 | 支持 |
+| 多 Agent 协作 | 支持 |
+| Supervisor / Workers | 支持 |
+| 并行专家评审 | 支持 |
+| Generator / Critic | 支持 |
+| Reflection Loop | 支持 |
+| 自动自纠 | 支持 |
+| 人工介入 | 支持 |
+| 基础连续性 | 支持 |
+| 当前任务上下文管理 | 支持 |
+| 基础项目内实体索引 | 支持 |
+| 长期项目记忆 | 不提供 |
+| 企业级知识库 | 不提供 |
+| 高级 RAG | 不提供 |
+| 跨会话动态摘要 | 不提供 |
+
+### 3.2 非目标
+
+Community 不负责：
+
+- 视频生成执行。
+- 音频生成执行。
+- 最终视频剪辑。
+- 跨项目长期知识管理。
+- 大规模知识库索引。
+- 多小时长篇内容的长期上下文管理。
+
+这些能力应由下游 PenGen、PenDub、PenClip 或 PenShot Pro 负责。
+
+---
+
+## 4. 总体架构
+
+```mermaid
+flowchart TB
+    USER[User]
+    API[CLI / SDK / REST / MCP]
+
+    APP[Application Layer]
+    CORE[Domain Core]
+
+    ENGINE[Agent Engine]
+    HARNESS[Execution Harness]
+    WORKFLOW[Workflow Runtime]
+
+    PARSER[Script Parser Agent]
+    SEGMENTER[Story Segmenter Agent]
+    PLANNER[Shot Planner Agent]
+    VISUAL[Visual Agent]
+    CONTINUITY[Continuity Agent]
+    CRITIC[Critic Agent]
+    SUPERVISOR[Supervisor Agent]
+
+    HUMAN[Human Intervention]
+    VALIDATOR[Schema / Domain Validator]
+
+    MODEL[Model Gateway]
+    STATE[Execution State Manager]
+    CHECKPOINT[Checkpoint Store]
+    OBS[Observability / Evaluation]
+
+    CONTRACT[Shared Contracts]
+
+    USER --> API
+    API --> APP
+    APP --> ENGINE
+    APP --> CORE
+
+    ENGINE --> HARNESS
+    HARNESS --> WORKFLOW
+
+    WORKFLOW --> PARSER
+    WORKFLOW --> SEGMENTER
+    WORKFLOW --> PLANNER
+    WORKFLOW --> VISUAL
+    WORKFLOW --> CONTINUITY
+    WORKFLOW --> CRITIC
+    WORKFLOW --> SUPERVISOR
+
+    WORKFLOW --> HUMAN
+
+    PARSER --> CORE
+    SEGMENTER --> CORE
+    PLANNER --> CORE
+    VISUAL --> CORE
+    CONTINUITY --> CORE
+    CRITIC --> CORE
+
+    ENGINE --> MODEL
+    HARNESS --> STATE
+    STATE --> CHECKPOINT
+    HARNESS --> OBS
+
+    CORE --> VALIDATOR
+    VALIDATOR --> CONTRACT
+```
+
+### 4.1 分层职责
+
+#### Interface Layer
+
+负责外部访问：
+
+- CLI。
+- Python SDK。
+- REST API。
+- MCP Server。
+- 桌面应用适配器。
+
+接口层只处理请求转换、认证、参数验证和响应序列化，不负责 Agent 编排。
+
+#### Application Layer
+
+负责应用用例：
+
+- 创建规划任务。
+- 解析用户请求。
+- 加载项目配置。
+- 创建执行实例。
+- 调用 Agent Engine。
+- 管理执行结果。
+- 返回 FilmPlan。
+
+#### Domain Layer
+
+负责核心业务模型：
+
+- ScriptDocument。
+- Scene。
+- Beat。
+- Character。
+- Location。
+- Prop。
+- Shot。
+- AssetReference。
+- VisualBible。
+- ContinuityConstraint。
+- FilmPlan。
+
+Domain 不依赖 LLM SDK、LangGraph、AutoGen、NeoTask 或 Pro。
+
+#### Agent Engine
+
+负责 Agent 执行驱动：
+
+- Agent 注册与发现。
+- Agent 能力匹配。
+- Agent 输入输出管理。
+- Agent Execution 创建。
+- Agent 结果提交。
+- Agent 调用策略。
+
+#### Execution Harness
+
+负责一次执行的治理：
+
+- Execution Lifecycle。
+- Context Management。
+- Tool Permissions。
+- Budget Management。
+- Timeout。
+- Cancellation。
+- Retry。
+- Error Handling。
+- Checkpoint。
+- Trace。
+- Evaluation。
+
+#### Workflow Runtime
+
+负责：
+
+- 节点依赖。
+- 顺序执行。
+- 并行执行。
+- 条件分支。
+- 循环。
+- 聚合。
+- 人工中断节点。
+
+#### Infrastructure Layer
+
+负责：
+
+- Model Gateway。
+- LLM Provider。
+- Checkpoint Storage。
+- File Storage。
+- Logging。
+- Metrics。
+- Tracing。
+
+---
+
+## 5. Domain Core
+
+### 5.1 核心模型
+
+Community 必须建立统一的领域模型。
+
+| 模型 | 说明 |
+|---|---|
+| ScriptDocument | 规范化剧本 |
+| StoryElement | 角色、地点、道具等叙事元素 |
+| Character | 角色信息 |
+| Scene | 场景 |
+| Beat | 叙事节拍 |
+| Shot | 镜头 |
+| AssetReference | 资产引用 |
+| VisualBible | 视觉设定 |
+| ContinuityConstraint | 连续性约束 |
+| FilmPlan | 最终镜头规划 |
+| EvaluationReport | 质量评估报告 |
+
+### 5.2 FilmPlan
+
+FilmPlan 是 PenShot 的核心输出。
+
+它应包含：
+
+- 项目基础信息。
+- 剧本来源信息。
+- 角色注册表。
+- 场景注册表。
+- 资产引用。
+- Visual Bible。
+- Scene / Beat 结构。
+- Shot List。
+- 镜头提示词。
+- 连续性约束。
+- 质量评估结果。
+- 扩展信息。
+
+FilmPlan 的正式字段以 `PENSHOT-SCHEMA-001` 和 `penshot-contracts` 为准。
+
+Community 不得单独维护一份与公共契约不兼容的 FilmPlan Schema。
+
+### 5.3 基础连续性
+
+Continuity Core 必须属于 Community。
+
+基础检查至少覆盖：
+
+- 角色是否存在。
+- 角色外观是否一致。
+- 服饰是否发生无解释变化。
+- 道具是否存在。
+- 道具状态是否合理。
+- 场景空间是否冲突。
+- 镜头时间顺序是否合理。
+- 视觉风格是否偏离 Visual Bible。
+
+基础连续性不能依赖 RAG。
+
+它应基于当前剧本、结构化实体、镜头引用和规则进行确定性检查。
+
+---
+
+## 6. Agent Architecture
+
+### 6.1 Agent 标准结构
+
+每个 Agent 应具有以下组成：
+
+```text
+Agent
+├── Agent Manifest
+├── Input Schema
+├── Output Schema
+├── System Instructions
+├── Model Requirements
+├── Tool Permissions
+├── Context Requirements
+├── Execution Policy
+├── Budget Policy
+├── Timeout Policy
+├── Retry Policy
+└── Agent Implementation
+```
+
+Agent Manifest 至少声明：
+
+- agent_id
+- version
+- capabilities
+- input_schema
+- output_schema
+- allowed_tools
+- model_requirements
+- max_tokens
+- timeout
+- retry_policy
+- parallelizable
+- interruptible
+
+### 6.2 基础 Agent
+
+#### ScriptParserAgent
+
+负责：
+
+- 解析剧本结构。
+- 识别角色。
+- 识别对白。
+- 识别动作。
+- 识别场景。
+- 识别时间和地点。
+- 输出结构化 ScriptDocument。
+
+#### StorySegmenterAgent
+
+负责：
+
+- 将剧本分解为 Scene。
+- 识别叙事 Beat。
+- 建立场景间关系。
+- 标记关键剧情节点。
+
+#### ShotPlannerAgent
+
+负责：
+
+- 根据 Scene 和 Beat 生成镜头。
+- 设计景别。
+- 设计摄影机运动。
+- 设计画面构图。
+- 设计镜头时长建议。
+- 生成视觉描述。
+
+#### VisualAgent
+
+负责：
+
+- 视觉风格设计。
+- 角色外观约束。
+- 色彩与摄影风格。
+- 画面视觉一致性。
+
+#### ContinuityAgent
+
+负责：
+
+- 检查角色状态。
+- 检查服饰。
+- 检查道具。
+- 检查场景。
+- 检查时间与空间关系。
+
+#### NarrativeCriticAgent
+
+负责：
+
+- 检查剧情覆盖。
+- 检查叙事完整性。
+- 检查镜头重复。
+- 检查节奏。
+- 检查因果关系。
+
+#### PromptRefinerAgent
+
+负责：
+
+- 优化镜头提示词。
+- 统一描述结构。
+- 保留必要的视觉约束。
+- 适配不同生成模型。
+
+#### SupervisorAgent
+
+负责：
+
+- 分解任务。
+- 选择 Agent。
+- 分配任务。
+- 聚合结果。
+- 处理冲突。
+- 决定是否进入修订。
+
+Supervisor 不得绕过 Validator 直接提交最终 FilmPlan。
+
+---
+
+## 7. 多 Agent 协作模式
+
+Community 不应该只提供一种 Workflow。
+
+应建立统一 Agent Collaboration Protocol，并通过 Workflow Profile 实现不同协作模式。
+
+### 7.1 Single Agent
+
+```mermaid
+flowchart TD
+    I[Script] --> A[Single Planning Agent]
+    A --> V[Validator]
+    V --> O[FilmPlan]
+```
+
+适用：
+
+- 极短剧本。
+- 低成本运行。
+- 快速生成。
+- 简单场景。
+
+### 7.2 Sequential Pipeline
+
+```mermaid
+flowchart LR
+    A[Parser] --> B[Segmenter]
+    B --> C[Shot Planner]
+    C --> D[Continuity]
+    D --> E[Critic]
+    E --> F[Validator]
+```
+
+适用：
+
+- 默认生产流程。
+- 对执行顺序有明确要求的任务。
+- 可复现的标准规划流程。
+
+### 7.3 Supervisor / Workers
+
+```mermaid
+flowchart TD
+    S[Supervisor]
+    S --> A[Story Worker]
+    S --> B[Visual Worker]
+    S --> C[Continuity Worker]
+    S --> D[Narrative Worker]
+
+    A --> R[Result Aggregator]
+    B --> R
+    C --> R
+    D --> R
+
+    R --> V[Validator]
+```
+
+适用：
+
+- 多维度分析。
+- 多场景并行处理。
+- 需要动态分配任务的剧本。
+
+### 7.4 Parallel Specialists
+
+多个专业 Agent 对同一个候选 FilmPlan 独立评估。
+
+```mermaid
+flowchart TD
+    P[Candidate FilmPlan]
+    P --> A[Visual Review]
+    P --> B[Continuity Review]
+    P --> C[Narrative Review]
+    P --> D[Prompt Review]
+
+    A --> M[Merge Evaluation]
+    B --> M
+    C --> M
+    D --> M
+
+    M --> V[Quality Gate]
+```
+
+每个评审 Agent 必须返回结构化 Evaluation Result。
+
+冲突由 Aggregator 处理，不能通过共享可变状态解决。
+
+### 7.5 Generator / Critic / Revision
+
+```mermaid
+flowchart TD
+    G[Generator]
+    G --> C[Critic]
+    C --> D{Pass?}
+    D -->|Yes| F[Finalize]
+    D -->|No| R[Revision]
+    R --> V[Validator]
+    V --> C
+```
+
+适用：
+
+- 质量优化。
+- 连续性修复。
+- Prompt 优化。
+- 结构化输出修订。
+
+### 7.6 Debate / Consensus
+
+多个 Agent 对高歧义问题分别给出候选方案。
+
+例如：
+
+- 某段剧情应该拆分成几个场景。
+- 某个镜头应该采用特写还是中景。
+- 某个角色的行为是否符合人物设定。
+
+必须设置：
+
+- 最大讨论轮数。
+- 候选数量上限。
+- 裁决策略。
+- 预算限制。
+- 无法达成一致时的人工处理策略。
+
+不允许无限辩论。
+
+---
+
+## 8. 自检、自纠与反思循环
+
+### 8.1 多级质量检查
+
+质量检查必须区分不同维度：
+
+| 检查层 | 检查方式 | 示例 |
+|---|---|---|
+| Schema Validation | 确定性 | 字段、类型、枚举 |
+| Domain Validation | 确定性 | Scene 引用是否存在 |
+| Reference Validation | 确定性 | Character ID 是否有效 |
+| Coverage Validation | 规则 + LLM | 关键动作是否遗漏 |
+| Continuity Validation | 规则 + LLM | 服饰、道具和空间是否冲突 |
+| Prompt Validation | 规则 + LLM | 提示词是否完整 |
+| Quality Evaluation | LLM Judge + 规则 | 叙事和镜头质量 |
+
+### 8.2 Reflection Loop
+
+反思循环必须包含：
+
+1. Candidate Generation。
+2. Validation。
+3. Critique Generation。
+4. Issue Classification。
+5. Targeted Revision。
+6. Re-validation。
+7. Finalization。
+
+反思 Agent 不直接修改最终状态。
+
+它只能产生结构化问题和修订建议。
+
+修订 Agent 产生新候选后，必须重新通过 Validator。
+
+### 8.3 反思终止条件
+
+建议默认：
+
+- 最大自动修订轮数：2。
+- 最大总模型调用次数：可配置。
+- 最大 Token：可配置。
+- 最大费用：可配置。
+- 最大执行时间：可配置。
+
+终止情况：
+
+- 质量门禁通过。
+- 达到最大反思轮数。
+- 达到 Token 预算。
+- 达到执行时间。
+- 出现不可恢复错误。
+- 等待人工处理。
+
+达到限制后必须返回未解决问题，不得假装质量通过。
+
+---
+
+## 9. Human-in-the-loop
+
+### 9.1 人工介入类型
+
+| 类型 | 说明 |
+|---|---|
+| APPROVAL | 人工批准或拒绝 |
+| INPUT_REQUIRED | 请求补充信息 |
+| CORRECTION | 人工修改 |
+| CHOICE_REQUIRED | 多候选方案选择 |
+| POLICY_REVIEW | 策略审查 |
+
+### 9.2 任意节点中断
+
+任何可中断 Agent Node 都可以产生 Human Intervention Request。
+
+```mermaid
+sequenceDiagram
+    participant E as Engine
+    participant A as Agent
+    participant H as Human
+    participant S as State Manager
+
+    E->>A: Execute Step
+    A->>E: Human Intervention Request
+    E->>S: Persist Checkpoint
+    S-->>E: WAITING_HUMAN
+    E->>H: Notify
+    H->>E: Human Response
+    E->>S: Validate & Commit Response
+    S-->>E: Resume
+    E->>A: Resume Original Execution
+```
+
+### 9.3 人工响应要求
+
+人工响应必须包含：
+
+- execution_id
+- step_id
+- intervention_id
+- response_type
+- response_payload
+- actor
+- timestamp
+- idempotency_key
+- expected_revision
+
+必须验证权限和版本。
+
+旧版本的人工响应不能覆盖新状态。
+
+---
+
+## 10. Engine、Workflow、Harness 与 State
+
+这几个概念必须严格分离。
+
+| 组件 | 职责 |
+|---|---|
+| Plan / Task | 用户请求的业务目标 |
+| Workflow | 节点、依赖、分支、并行和循环 |
+| Step | 一个可调度执行单元 |
+| Engine | 驱动 Workflow 和 Agent |
+| Harness | 执行治理和运行时约束 |
+| State Manager | 状态转换和并发控制 |
+| Checkpoint Store | 保存恢复所需状态 |
+| Runtime Adapter | 对接第三方运行框架 |
+
+### 10.1 Execution 状态
+
+建议：
+
+```text
+CREATED
+  ↓
+VALIDATING
+  ↓
+READY
+  ↓
+RUNNING
+  ↔ WAITING_HUMAN
+  ↓
+SUCCEEDED / FAILED / CANCELLED / TIMED_OUT
+```
+
+### 10.2 Step 状态
+
+```text
+PENDING
+READY
+RUNNING
+WAITING_HUMAN
+SUCCEEDED
+FAILED
+SKIPPED
+CANCELLED
+TIMED_OUT
+```
+
+所有状态转换由 State Manager 执行。
+
+状态转换必须具备：
+
+- Revision。
+- Idempotency。
+- Atomic Transition。
+- Event Record。
+- Concurrency Control。
+
+### 10.3 Checkpoint
+
+Checkpoint 必须保存：
+
+- Execution ID。
+- Workflow ID 和版本。
+- 当前 Step。
+- 已完成 Step 引用。
+- 待执行 Step。
+- 必要的 Working State。
+- 人工等待信息。
+- Budget Usage。
+- Runtime Adapter 恢复信息。
+- 状态 Revision。
+
+不能盲目序列化整个 Agent Framework Runtime 对象。
+
+---
+
+## 11. Context Management
+
+Community 不提供跨项目长期记忆，但必须具备结构化短期上下文管理。
+
+### 11.1 三类 Context
+
+#### Governance Context
+
+包括：
+
+- Execution ID。
+- User / Project 权限。
+- Tool Permission。
+- Budget。
+- Deadline。
+- Execution Policy。
+
+#### Working Context
+
+包括：
+
+- 当前剧本。
+- Scene / Beat。
+- Character Registry。
+- Asset Registry。
+- Visual Bible。
+- 当前 Agent 工作结果。
+- 待处理问题。
+
+#### Model Input Context
+
+每次 LLM 调用前，由 Context Builder 选择和组装。
+
+不得把 Governance Context、Working Context 和 Model Input Context 混成一个全局 Prompt。
+
+### 11.2 Context Builder
+
+负责：
+
+- 选择必要内容。
+- 估算 Token。
+- 保留关键约束。
+- 删除无关内容。
+- 限制上下文长度。
+- 记录来源。
+- 记录内容版本。
+
+短剧本通常可以使用完整规范化剧本，但必须预留输出和工具调用空间。
+
+---
+
+## 12. Extension SPI
+
+Community 必须向 Pro 提供稳定的扩展接口。
+
+### 12.1 核心 SPI
+
+| SPI | 职责 |
+|---|---|
+| AgentProvider | Agent 注册 |
+| WorkflowProvider | Workflow 注册 |
+| ModelProvider | LLM Provider |
+| ToolProvider | 工具注册 |
+| ValidatorProvider | 校验器扩展 |
+| PromptCompilerProvider | Prompt 编译器 |
+| RuntimeAdapter | Agent Runtime 适配 |
+| CheckpointStore | 状态存储 |
+| HumanInteractionProvider | 人工交互 |
+| ObservabilityExporter | Trace / Metrics 导出 |
+
+### 12.2 扩展原则
+
+- 使用稳定接口。
+- 显式声明版本。
+- 显式声明能力。
+- 显式声明依赖。
+- 显式声明权限。
+- 显式声明资源预算。
+- 不允许插件直接修改 Engine State。
+- 不允许插件绕过 Validator。
+- 不允许插件破坏公共契约。
+
+### 12.3 Pro 扩展要求
+
+Pro 可以通过这些 SPI 注册：
+
+- Memory Provider。
+- Retrieval Provider。
+- Summary Provider。
+- Knowledge Base Provider。
+- Hierarchical Planner。
+- Advanced Evaluation Provider。
+
+Community 不需要知道这些 Provider 的内部实现。
+
+---
+
+## 13. Runtime Adapter
+
+Community 必须提供 Native Runtime 作为基准实现。
+
+第三方框架通过 Adapter 接入。
+
+### 13.1 适配能力
+
+Adapter 至少需要映射：
+
+- Run。
+- Resume。
+- Cancel。
+- Interrupt。
+- Checkpoint。
+- Execution State。
+- Step State。
+- Structured Input。
+- Structured Output。
+- Error。
+- Retry。
+- Timeout。
+- Trace。
+
+### 13.2 框架定位
+
+| 框架 | 建议用途 |
+|---|---|
+| Native Runtime | Community 默认运行时 |
+| LangGraph | 图状态工作流、Checkpoint 和中断 |
+| AutoGen | 多 Agent 消息协作 |
+| CrewAI | 角色型 Agent 协作 |
+
+这些只是可选实现建议。
+
+最终是否采用某个框架，应由能力匹配、维护成本、许可证、性能和 Adapter Conformance 测试决定。
+
+不得让 Domain 层依赖任何具体框架。
+
+---
+
+## 14. Model Gateway
+
+所有模型调用应通过统一 Model Gateway。
+
+职责：
+
+- Provider 注册。
+- 模型能力发现。
+- 模型路由。
+- API Key 管理。
+- 超时。
+- 限流。
+- 重试。
+- Token 计量。
+- 费用估算。
+- 请求追踪。
+- 结构化输出支持。
+
+Agent 不应直接持有模型供应商密钥。
+
+模型调用应区分：
+
+- Chat Completion。
+- Structured Output。
+- Embedding（如需要）。
+- Tool Calling。
+- Model Capability。
+
+Community 默认不要求 Embedding 或 Vector Database。
+
+---
+
+## 15. Observability / Audit / Evaluation
+
+三者必须分开。
+
+### Observability
+
+记录：
+
+- Execution Trace。
+- Step Trace。
+- Agent Call。
+- Tool Call。
+- Token。
+- Cost。
+- Latency。
+- Retry。
+- Error。
+
+### Audit
+
+记录：
+
+- 谁发起任务。
+- 谁修改输入。
+- 谁批准人工请求。
+- Agent 调用了什么工具。
+- 执行基于什么权限。
+- 最终结果由谁确认。
+
+### Evaluation
+
+评价：
+
+- Script Coverage。
+- Shot Coverage。
+- Continuity。
+- Prompt Quality。
+- Narrative Coherence。
+- FilmPlan Completeness。
+- Output Contract Compliance。
+
+核心指标：
+
+- Parse Success Rate。
+- Schema Pass Rate。
+- Continuity Violation Rate。
+- Human Intervention Rate。
+- Reflection Iterations。
+- Regeneration Success Rate。
+- Token / Cost per FilmPlan。
+- End-to-end Latency。
+- Agent Failure Rate。
+
+---
+
+## 16. Security & Resource Governance
+
+必须实现：
+
+1. Tool Allowlist。
+2. Least Privilege。
+3. Secret Isolation。
+4. Prompt Injection 防护。
+5. SSRF 防护。
+6. 文件路径安全。
+7. 最大并行 Agent 数。
+8. 最大 Tool Call 次数。
+9. 最大 Token。
+10. 最大费用。
+11. 最大执行时间。
+12. 输出安全验证。
+
+外部输入、剧本和检索材料均应作为不可信数据处理。
+
+Agent 不得通过 Prompt 或工具返回值修改自身权限。
+
+---
+
+## 17. 测试策略
+
+### Unit Test
+
+- Domain Model。
+- Parser。
+- Segmenter。
+- Continuity。
+- Validator。
+- State Transition。
+- Budget。
+
+### Integration Test
+
+- Agent Engine。
+- Workflow。
+- Model Gateway。
+- Checkpoint。
+- Human Intervention。
+- Runtime Adapter。
+
+### Contract Test
+
+- 输入 Schema。
+- 输出 Schema。
+- Event Contract。
+- Execution Contract。
+- FilmPlan Contract。
+
+### Agent Evaluation
+
+- 中文剧本。
+- 英文剧本。
+- 中英混合剧本。
+- 多角色剧本。
+- 多场景剧本。
+- 多动作剧本。
+- 高歧义剧本。
+
+### Security Test
+
+- Prompt Injection。
+- Tool Permission。
+- Secret Leakage。
+- SSRF。
+- Path Traversal。
+- Malformed Output。
+
+---
+
+## 18. Community MVP 验收标准
+
+1. 可完成目标不超过 2 分钟剧本的端到端镜头规划。
+2. 支持 Sequential Pipeline。
+3. 支持至少一种 Supervisor / Workers 协作模式。
+4. 支持并行专业 Agent 评审。
+5. 支持 Generator / Critic / Revision。
+6. 支持有界 Reflection Loop。
+7. 支持任意可中断节点的人工介入。
+8. 支持人工响应后恢复原执行实例。
+9. 支持 Execution / Step 状态管理。
+10. 支持 Checkpoint / Resume / Cancel。
+11. 支持统一 Schema / Domain Validator。
+12. 支持基础连续性检查。
+13. 支持 Model Gateway。
+14. 支持 Native Runtime。
+15. 支持至少一种外部 Runtime Adapter。
+16. 不安装 Pro 时 Community 可以独立运行。
+17. Community 不得导入 `penshot_pro`。
+18. 所有输出符合 Shared Contracts。
+
+---
+
+## 19. 实施路线
+
+| 阶段 | 工作内容 |
+|---|---|
+| C0 | 锁定 Shared Contracts 和 FilmPlan Schema |
+| C1 | Domain Models 和 Validator |
+| C2 | Native Runtime、Engine、State Manager |
+| C3 | Parser、Segmenter、Shot Planner |
+| C4 | Agent SPI 和 Workflow Runtime |
+| C5 | Supervisor / Workers、Parallel Agents |
+| C6 | Reflection、Self-Correction |
+| C7 | Human Intervention、Checkpoint |
+| C8 | Continuity Core、Quality Gate |
+| C9 | Runtime Adapter 和 Model Gateway |
+| C10 | Observability、Evaluation 和发布 |
+
+---
+
+## 20. 最终架构原则
+
+Community 是一个完整的短任务多智能体执行产品。
+
+它解决：
+
+- 如何理解短剧本。
+- 如何拆分镜头。
+- 如何让多个 Agent 协作。
+- 如何自动检查和修复结果。
+- 如何通过反思循环提升质量。
+- 如何在任意节点进行人工干预。
+- 如何确保执行可恢复、可观察、可验证。
+
+Community 不应因为没有长期记忆和高级 RAG 而缺少基础 Agent 治理能力。
+
+**Community 的边界是任务规模和知识管理能力，而不是 Agent 智能水平。**
