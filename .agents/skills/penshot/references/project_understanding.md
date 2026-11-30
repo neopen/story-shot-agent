@@ -118,7 +118,7 @@
 - `consistency_contract.py`：全局一致性契约（Planner 前置约束）
 - `continuity_guardian_checker.py`：连续性检查（Validator）
 - `continuity_repair_generator.py`：修复建议生成（Repairer）
-- `long_script_chunker.py` + `cross_chunk_validator.py`：长剧本分块与跨块校验
+- `continuity_windows.py`：超过 30 场景时使用 30 场景窗口、3 场景重叠的滑动连续性检查；社区版不提供长剧本分块或跨块校验
 - `prompt_style_guardian.py`：风格漂移守护
 
 **时长估计器**（`shot_segmenter/estimator/`）：`action_estimator` / `dialogue_estimator` / `scene_estimator` + `estimator_enhancer` + `estimator_factory`，规则与 AI 混合估算镜头时长。

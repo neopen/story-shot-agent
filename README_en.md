@@ -29,7 +29,8 @@
 
 
 
-- 🚀 **One-Click Conversion**: Any screenplay format (Film, Short Drama, Anime, Novel, etc.) → Shot-level descriptions → **Sora / Veo / Runway / Kling-ready prompts**
+- 🚀 **One-Click Conversion**: Short-drama and short-film scripts → Shot-level descriptions → **Sora / Veo / Runway /
+  Kling-ready prompts**
 - 🧠 **Continuity Guaranteed**: Multi-view references + RAG Knowledge + Multi-level memory + Chroma vector retrieval + Snapshotting + Multi-dimensional recall ensure character/scene/plot consistency across shots
 
 - 🔌 **Multi-Ecosystem Support**: Out-of-the-box support for **Python SDK, MCP Service, Function Calling, REST API, and LangGraph Nodes**
@@ -40,20 +41,23 @@
 
 ## 💡 Why PenShot?
 
-A multi-agent collaborative screenplay storyboarding system built on **LangChain** and **LangGraph**. It automatically parses long scripts, segments them into optimal AI text-to-video prompt fragments, and enforces visual/narrative consistency using Chroma vector retrieval and multi-level memory.
+A multi-agent collaborative short-drama storyboarding system built on **LangChain** and **LangGraph**. It parses scripts
+for videos of about two minutes, segments them into AI video prompt fragments, and enforces visual/narrative consistency
+using Chroma vector retrieval and multi-level memory.
 
-| Pain Point | PenShot Solution |
-| :--- | :--- |
-| **Scripts too long for AI video models** | Smart chunking + precise duration planning tailored for model constraints |
-| **Character outfits/scenes jump out of context** | Multi-level memory + Chroma vector retrieval auto-maintains continuity |
-| **Time-consuming manual prompt engineering** | Auto-generates bilingual descriptions + negative prompts + audio cues |
-| **Complex multi-model setup** | One codebase supporting OpenAI, Qwen, DeepSeek, Ollama & more |
+| Pain Point                                       | PenShot Solution                                                           |
+| :----------------------------------------------- | :------------------------------------------------------------------------- |
+| **Shot duration is hard to control**             | Smart splitting + precise duration planning tailored for model constraints |
+| **Character outfits/scenes jump out of context** | Multi-level memory + Chroma vector retrieval auto-maintains continuity     |
+| **Time-consuming manual prompt engineering**     | Auto-generates bilingual descriptions + negative prompts + audio cues      |
+| **Complex multi-model setup**                    | One codebase supporting OpenAI, Qwen, DeepSeek, Ollama & more              |
 
 
 
 ## 🌟 Core Features
 
-- 🎯 **Intelligent Script Parsing:** Auto-identifies scenes, dialogue, and action cues; supports long-text chunking.
+- 🎯 **Intelligent Script Parsing:** Auto-identifies scenes, dialogue, and action cues in short dramas of about two
+  minutes.
 - ⏱️ **Precise Temporal Planning:** Segments content at the shot level, allocating optimal durations for AI video generation.
 - 🛡️ **Continuity Guard:** Task pool priority queuing + short/mid/long-term memory Ensures consistency in character states, props, and plot across adjacent shots.
 - 🎨 **High-Quality Prompt Output:** Generates detailed bilingual (ZH/EN) visual descriptions, negative prompts, and audio prompts.
@@ -335,14 +339,15 @@ Edit the `.env` file to configure the required LLM and Embedding parameters：`v
 
 ## System Notes & Considerations
 
-| Category              | Description                                                  |
-| --------------------- | ------------------------------------------------------------ |
-| Network Dependency    | Requires stable access to external LLM APIs. Proxy or domestic mirrors are recommended. |
-| Long Text Processing  | For extremely long scripts, segmented input is advised. The system includes built-in context memory and RAG mechanisms. |
-| Generation Duration   | AI video models may output clips with ±10% duration variance, which is industry-standard. |
-| Multilingual Support  | Currently optimized for Chinese scripts. Support for other languages is under active iteration. |
-| Audio Synchronization | Audio prompts are provided. Lip-sync and environmental sound fusion require downstream tooling. |
-| Error Handling        | Auto-retry and fallback mechanisms are built-in. Extreme edge cases may require manual intervention. |
+| Category              | Description                                                                                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Network Dependency    | Requires stable access to external LLM APIs. Proxy or domestic mirrors are recommended.                                                                 |
+| Script Scope          | Community Edition targets short dramas of about two minutes and provides no long-script chunking. Long-script analysis belongs to Professional Edition. |
+| Continuity Window     | Scenes above 30 are checked with a 30-scene window and a 3-scene overlap.                                                                               |
+| Generation Duration   | AI video models may output clips with ±10% duration variance, which is industry-standard.                                                               |
+| Multilingual Support  | Currently optimized for Chinese scripts. Support for other languages is under active iteration.                                                         |
+| Audio Synchronization | Audio prompts are provided. Lip-sync and environmental sound fusion require downstream tooling.                                                        |
+| Error Handling        | Auto-retry and fallback mechanisms are built-in. Extreme edge cases may require manual intervention.                                                    |
 
 
 
