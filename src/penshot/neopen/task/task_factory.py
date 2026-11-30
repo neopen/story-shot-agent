@@ -416,14 +416,16 @@ class TaskFactory:
         priority: TaskPriority = TaskPriority.NORMAL,
         callback_url: Optional[str] = None,
         asset_manifests: Optional[List[Optional[Dict[str, Any]]]] = None,
+        batch_id: str | None = None,
     ) -> BatchTaskResponse:
         """
         批量提交（不等待完成）
 
         Args:
             asset_manifests: 与 scripts 按下标对应的资产回填清单，可选
+            batch_id: 客户端批次ID，缺省时自动生成
         """
-        batch_id = self._generate_batch_id()
+        batch_id = batch_id or self._generate_batch_id()
         task_ids = []
 
         for index, script in enumerate(scripts):

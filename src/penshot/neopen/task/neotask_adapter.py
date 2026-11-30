@@ -445,20 +445,23 @@ class NeoTaskAdapter:
         """判断原生任务是否已经存在。"""
         return self.pool.task_exists(task_id)
 
-    def list_task_details(self) -> list[dict[str, Any]]:
+    def list_task_details(
+        self, limit: int | None = None, offset: int = 0
+    ) -> list[dict[str, Any]]:
         """分页读取原生任务并叠加 PenShot 阶段投影。"""
         tasks = []
-        offset = 0
-        while True:
-            batch = self.pool.list_tasks(limit=100, offset=offset)
+        while limit is None or len(tasks) < limit:
+            page_size = 100 if limit is None else min(100, limit - len(tasks))
+            batch = self.pool.list_tasks(limit=page_size, offset=offset)
             tasks.extend(
                 merged
                 for item in batch
                 if (merged := self._merge_native(item["task_id"], item)) is not None
             )
-            if len(batch) < 100:
-                return tasks
+            if len(batch) < page_size:
+                break
             offset += len(batch)
+        return tasks
 
     def get_result(self, task_id: str) -> TaskResponse | None:
         """读取兼容任务响应。"""

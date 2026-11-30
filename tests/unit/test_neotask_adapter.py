@@ -418,7 +418,8 @@ async def test_batch_metadata_survives_restart(tmp_path, monkeypatch):
         first.processor.pool.create_pending_task,
     )
     try:
-        batch = first.batch_submit(["one", "two"])
+        batch = first.batch_submit(["one", "two"], batch_id="client-batch")
+        assert batch.batch_id == "client-batch"
         native = first.processor.pool.get_task(batch.task_ids[0])
         native_data = json.loads(native["data"])
         assert native_data["batch_id"] == batch.batch_id
@@ -441,6 +442,25 @@ async def test_batch_metadata_survives_restart(tmp_path, monkeypatch):
         assert len(second.batch_get_results(batch.batch_id)) == 2
     finally:
         await second.shutdown(wait_for_completion=False, timeout=2)
+
+
+async def test_list_task_details_applies_pagination(factory, monkeypatch):
+    """任务列表按 limit/offset 读取原生任务并保留阶段投影。"""
+    instance, _ = factory
+    monkeypatch.setattr(
+        instance.processor.pool,
+        "submit",
+        instance.processor.pool.create_pending_task,
+    )
+    task_ids = [instance.submit(script)[1] for script in ("one", "two", "three")]
+
+    page = instance.task_manager.list_task_details(limit=2, offset=1)
+
+    assert len(page) == 2
+    assert len({task["task_id"] for task in page}) == 2
+    assert {task["task_id"] for task in page} <= set(task_ids)
+    assert all(task["status"] == TaskStatus.PENDING.value for task in page)
+    assert len(instance.task_manager.list_task_details()) == 3
 
 
 async def test_dynamic_concurrency_is_not_faked(factory):

@@ -157,6 +157,12 @@ class TaskManager:
         """获取所有任务ID"""
         return self._require_adapter().list_tasks()
 
+    def list_task_details(
+        self, limit: int | None = None, offset: int = 0
+    ) -> List[Dict[str, Any]]:
+        """分页读取原生任务与 PenShot 阶段投影。"""
+        return self._require_adapter().list_task_details(limit, offset)
+
     # ==================== 任务删除 ====================
     def delete_task(self, task_id: str, cleanup_workflow: bool = True) -> bool:
         """删除任务"""

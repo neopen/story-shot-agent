@@ -16,7 +16,7 @@ import uuid
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator
 
 from penshot.logger import info, error, log_with_context
@@ -356,6 +356,7 @@ def batch_process_scripts(
             config=request.config,
             language=request.language,
             asset_manifests=request.asset_manifests,
+            batch_id=batch_id,
         )
 
         # 返回批次状态，包含已创建的任务信息
@@ -698,30 +699,24 @@ def cancel_task(task_id: str):
 
 @router.get("/tasks", response_model=TaskListResponse)
 def list_tasks(
-        limit: int = 20,
-        offset: int = 0
+        limit: int = Query(default=20, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
 ):
     """
     列出任务列表
 
-    - **status_filter**: 可选，按状态筛选 (pending/processing/completed/failed)
-    - **limit**: 返回数量限制
-    - **offset**: 偏移量
+    - **limit**: 返回数量限制（1-100）
+    - **offset**: 分页偏移量
     """
     factory = get_task_factory()
-
-    # 获取任务列表（需要扩展 factory 支持）
-    # 简化实现
-    tasks = []
-
-    # 如果有统计信息，可以获取
+    tasks = factory.task_manager.list_task_details(limit=limit, offset=offset)
     stats = factory.get_stats()
 
     return TaskListResponse(
         tasks=tasks,
         total=stats.get("total_submitted", 0),
-        page=offset // limit + 1 if limit > 0 else 1,
-        page_size=limit
+        page=offset // limit + 1,
+        page_size=limit,
     )
 
 
