@@ -11,12 +11,12 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/5/4 23:38
 """
 
-from typing import Dict, Any, List, Optional
 import json
 from collections import Counter
 from datetime import datetime
+from typing import Any
 
-from penshot.logger import error, debug, info, warning
+from penshot.logger import debug, error, info, warning
 from penshot.neopen.knowledge.memory.memory_models import MemoryLevel
 from penshot.neopen.prompts.ingestion_policy import decide_ingestion
 from penshot.utils.log_utils import print_log_exception
@@ -47,7 +47,7 @@ def successful_patterns_key(stage_key: str) -> str:
     return f"successful_{stage_key}_patterns"
 
 
-def unwrap_stage_stats(raw: Any) -> Dict[str, Any]:
+def unwrap_stage_stats(raw: Any) -> dict[str, Any]:
     """中期记忆存的是 {summary, history, latest_stats} 包装，下游只消费最新一次统计"""
     if not isinstance(raw, dict):
         return {}
@@ -83,7 +83,7 @@ class WorkflowMemory:
         # 启动时恢复长期记忆中的常见问题模式
         self._load_common_patterns()
 
-    def after_stage_completion(self, stage: str, result: Any, metadata: Optional[Dict[str, Any]] = None) -> None:
+    def after_stage_completion(self, stage: str, result: Any, metadata: dict[str, Any] | None = None) -> None:
         """
         阶段完成后保存记忆 - 优化版
 
@@ -133,10 +133,10 @@ class WorkflowMemory:
             info(f"阶段记忆保存完成: {stage_key}, 统计摘要: {json.dumps(stats, ensure_ascii=False, default=str)[:200]}")
 
         except Exception as e:
-            error(f"保存阶段记忆失败: {stage_key}, 错误: {str(e)}")
+            error(f"保存阶段记忆失败: {stage_key}, 错误: {e!s}")
             print_log_exception()
 
-    def restore_context_for_stage(self, stage_key: str) -> Dict[str, Any]:
+    def restore_context_for_stage(self, stage_key: str) -> dict[str, Any]:
         """
         恢复指定阶段的完整记忆上下文
 
@@ -174,7 +174,7 @@ class WorkflowMemory:
 
         return context
 
-    def store_short_term_value(self, key: str, value: Any, metadata: Optional[Dict] = None) -> None:
+    def store_short_term_value(self, key: str, value: Any, metadata: dict | None = None) -> None:
         """按指定 key 写入短期记忆（供审计结果等非阶段键使用）"""
         if not self.memory_manager:
             return
@@ -188,10 +188,10 @@ class WorkflowMemory:
     def append_memory_value(
         self,
         key: str,
-        entry: Dict[str, Any],
+        entry: dict[str, Any],
         level: MemoryLevel,
         limit: int = 50,
-    ) -> List[Any]:
+    ) -> list[Any]:
         """追加一条记录到指定 key 的列表，并截断到 limit"""
         if not self.memory_manager:
             return []
@@ -208,7 +208,7 @@ class WorkflowMemory:
         return items
 
     @staticmethod
-    def _issue_signature(item: Dict[str, Any]) -> tuple:
+    def _issue_signature(item: dict[str, Any]) -> tuple:
         """问题去重签名：同一问题跨重试轮次只保留一条"""
         return (
             str(item.get("source_node") or ""),
@@ -224,7 +224,7 @@ class WorkflowMemory:
             return
 
         issue_dicts = [self._issue_to_dict(issue) for issue in issues]
-        deduped: List[Dict[str, Any]] = []
+        deduped: list[dict[str, Any]] = []
         seen: set = set()
         for item in issue_dicts:
             signature = self._issue_signature(item)
@@ -279,7 +279,7 @@ class WorkflowMemory:
         )
 
     @staticmethod
-    def _issue_to_dict(issue: Any) -> Dict[str, Any]:
+    def _issue_to_dict(issue: Any) -> dict[str, Any]:
         """把问题对象归一为可序列化字典"""
         if isinstance(issue, dict):
             return dict(issue)
@@ -294,7 +294,7 @@ class WorkflowMemory:
                     continue
         return {"description": str(issue)}
 
-    def get_memory_dict(self, key: str, level: MemoryLevel, default: Optional[Dict] = None) -> Dict:
+    def get_memory_dict(self, key: str, level: MemoryLevel, default: dict | None = None) -> dict:
         """
         从记忆获取字典类型数据（自动反序列化）
 
@@ -324,7 +324,7 @@ class WorkflowMemory:
 
         return value
 
-    def get_memory_list(self, key: str, level: MemoryLevel, default: Optional[List] = None) -> List:
+    def get_memory_list(self, key: str, level: MemoryLevel, default: list | None = None) -> list:
         """
         从记忆获取列表类型数据（自动反序列化）
 
@@ -382,7 +382,7 @@ class WorkflowMemory:
         if successful_prompts:
             info(f"已加载 {len(successful_prompts)} 条成功提示词模式")
 
-    def _extract_stage_stats(self, stage_key: str, result: Any) -> Dict[str, Any]:
+    def _extract_stage_stats(self, stage_key: str, result: Any) -> dict[str, Any]:
         """
         从阶段结果中提取统计信息
 
@@ -482,7 +482,7 @@ class WorkflowMemory:
 
         return stats
 
-    def _extract_generic_stats(self, result: Any, stats: Dict[str, Any]) -> None:
+    def _extract_generic_stats(self, result: Any, stats: dict[str, Any]) -> None:
         """
         从结果中提取通用统计信息
 
@@ -499,7 +499,7 @@ class WorkflowMemory:
                 elif isinstance(result, dict) and attr in result:
                     stats[attr] = result[attr]
 
-    def store_short_term_memory(self, stage_key: str, result: Any, stats: Dict, timestamp: str) -> None:
+    def store_short_term_memory(self, stage_key: str, result: Any, stats: dict, timestamp: str) -> None:
         """
         存储短期记忆 - 缓存最近的阶段结果
 
@@ -577,7 +577,7 @@ class WorkflowMemory:
         except Exception as e:
             warning(f"存储短期记忆失败: {stage_key}, {e}")
 
-    def store_medium_term_memory(self, stage_key: str, stats: Dict, timestamp: str) -> None:
+    def store_medium_term_memory(self, stage_key: str, stats: dict, timestamp: str) -> None:
         """
         存储中期记忆 - 阶段统计摘要持久化
 
@@ -661,7 +661,7 @@ class WorkflowMemory:
         except Exception as e:
             warning(f"存储中期记忆失败: {stage_key}, {e}")
 
-    def _calculate_medium_term_summary(self, history: List[Dict]) -> Dict[str, Any]:
+    def _calculate_medium_term_summary(self, history: list[dict]) -> dict[str, Any]:
         """
         计算中期记忆的汇总统计
 
@@ -710,7 +710,7 @@ class WorkflowMemory:
 
         return summary
 
-    def store_long_term_memory(self, stage_key: str, result: Any, stats: Dict, timestamp: str) -> None:
+    def store_long_term_memory(self, stage_key: str, result: Any, stats: dict, timestamp: str) -> None:
         """
         存储长期记忆 - 成功模式和可复用知识
 
@@ -748,7 +748,7 @@ class WorkflowMemory:
                 }
             }
 
-            # 存储到长期记忆（用于语义检索）
+            # 存储到长期记忆（用于本地词法检索）
             self.memory_manager.add(
                 input_text=f"successful_{stage_key}_pattern",
                 output_text=memory_item,
@@ -798,7 +798,7 @@ class WorkflowMemory:
         except Exception as e:
             warning(f"存储长期记忆失败: {stage_key}, {e}")
 
-    def _is_successful_case(self, stage_key: str, stats: Dict) -> bool:
+    def _is_successful_case(self, stage_key: str, stats: dict) -> bool:
         """
         判断是否为成功案例（适合长期存储）
 
@@ -835,7 +835,7 @@ class WorkflowMemory:
 
         return True
 
-    def _extract_long_term_content(self, stage_key: str, result: Any, stats: Dict) -> str:
+    def _extract_long_term_content(self, stage_key: str, result: Any, stats: dict) -> str:
         """
         提取用于长期记忆存储的内容
 
@@ -896,7 +896,7 @@ class WorkflowMemory:
             warning(f"提取长期记忆内容失败: {stage_key}, {e}")
             return f"[{stage_key}] 执行完成，统计: {stats}"
 
-    def _update_knowledge_manager_with_success(self, result: Any, stats: Dict) -> None:
+    def _update_knowledge_manager_with_success(self, result: Any, stats: dict) -> None:
         """
         按统一入库策略处理成功提示词的持久化
 

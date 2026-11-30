@@ -1,14 +1,13 @@
 """提示词模板元数据裁剪测试。
 
-验证提示词原文只写入文档正文，metadata 仅保留索引字段，避免超过向量库块大小。
+验证提示词原文只写入本地文档正文，metadata 仅保留索引字段，避免无界膨胀。
 """
 
 from pathlib import Path
 
 import yaml
 
-import penshot.neopen.prompts.prompt_template_manager as manager_module
-from penshot.neopen.constants.rag import MAX_METADATA_LENGTH
+from penshot.neopen.constants.recall import MAX_METADATA_LENGTH
 from penshot.neopen.knowledge.metadata_policy import (
     PROMPT_TEMPLATE_METADATA_POLICY,
 )
@@ -50,32 +49,12 @@ def test_prompt_template_metadata_policy():
     assert len(safe["scene"]) <= MAX_METADATA_LENGTH
 
 
-def test_manager_doc_metadata_excludes_prompt(monkeypatch):
-    """管理器写入向量库的 metadata 不应包含完整提示词"""
-    captured = {}
-
-    class FakeDocument:
-        def __init__(self, text=None, metadata=None, **kwargs):
-            captured["text"] = text
-            captured["metadata"] = metadata
-
-    monkeypatch.setattr(manager_module, "Document", FakeDocument)
-
-    manager = object.__new__(PromptTemplateManager)
-    manager._current_script_id = "s1"
-    manager._processing_stack = set()
-    manager._caches = {"s1": []}
-    manager._cache_loaded = {"s1"}
-    manager._indices = {}
-    manager.max_metadata_length = 256
-    manager.memory_manager = None
-    manager.metadata_policy = PROMPT_TEMPLATE_METADATA_POLICY
-
-    monkeypatch.setattr(manager, "_is_duplicate", lambda *args, **kwargs: False)
-    monkeypatch.setattr(
-        manager, "_create_index_for_script", lambda *args, **kwargs: True
+def test_manager_doc_metadata_excludes_prompt(tmp_path):
+    """管理器写入本地召回条目的 metadata 不应包含完整提示词"""
+    manager = PromptTemplateManager(
+        script_id="s1",
+        storage_dir=str(tmp_path),
     )
-    monkeypatch.setattr(manager, "_save_cache_for_script", lambda *args, **kwargs: None)
 
     long_prompt = "cinematic shot, " * 60
     assert manager.add_template(
@@ -91,8 +70,9 @@ def test_manager_doc_metadata_excludes_prompt(monkeypatch):
         save_to_memory=False,
     )
 
-    metadata = captured["metadata"]
-    assert captured["text"] == long_prompt
+    document = manager._indices["s1"][0]
+    metadata = document["metadata"]
+    assert document["prompt"] == long_prompt
     assert "prompt" not in metadata
     assert "description" not in metadata
     assert metadata["type"] == "prompt_template"

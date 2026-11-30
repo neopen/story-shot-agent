@@ -1,6 +1,6 @@
 """
 @FileName: ingestion_policy.py
-@Description: 成功提示词入库统一策略（纯函数，无 I/O、无 llama-index 依赖）
+@Description: 成功提示词入库统一策略（纯函数，无 I/O、无外部检索依赖）
 @Author: HiPeng
 @Time: 2026/11/10
 
@@ -9,8 +9,8 @@
 并让首次运行的 cold_start_seed 例外只放宽分数门槛、不放宽严重缺陷。
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Iterable, Optional
 
 # 入库来源：必须与真实审计状态一致，禁止把 minor_issues 标为 quality_audit_passed
 SOURCE_QUALITY_AUDIT_PASSED = "quality_audit_passed"
@@ -62,8 +62,8 @@ def has_blocking_severity(severities: Iterable[str]) -> bool:
 
 
 def decide_ingestion(
-    audit_status: Optional[str],
-    quality_score: Optional[float],
+    audit_status: str | None,
+    quality_score: float | None,
     active_template_count: int,
     severities: Iterable[str] = (),
 ) -> IngestionDecision:

@@ -43,7 +43,7 @@ def _nodes(result: ContinuityCheckResult) -> WorkflowNodes:
     nodes = object.__new__(WorkflowNodes)
     nodes.checker = _FakeChecker(result)
     nodes.generator = ContinuityRepairGenerator()
-    nodes.style_guardian = PromptStyleGuardian(None, None)
+    nodes.style_guardian = PromptStyleGuardian(None)
     nodes.knowledge_manager = None
     nodes.task_manager = None
     return nodes

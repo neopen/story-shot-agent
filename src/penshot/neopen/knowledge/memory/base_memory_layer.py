@@ -14,7 +14,7 @@ See the LICENSE and NOTICE files for details.
 import json
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import Any, ClassVar, Dict, Optional
+from typing import Any, ClassVar
 
 from penshot.logger import warning
 
@@ -24,7 +24,7 @@ class BaseMemoryLayer(ABC):
 
     统一提供按 key 的 KV 存取、清理与统计骨架；各层只需实现：
     - ``_persist``：把 KV（或与其他数据一起）写入存储
-    - ``_clear_backend``：清理该层专有后端（消息缓冲 / 摘要 / 向量库）
+    - ``_clear_backend``：清理该层专有后端（消息缓冲 / 摘要 / 本地记录）
     - ``_delete_kv_file``：删除 KV 持久化文件
     - ``_extra_stats``：补充该层专有统计字段
 
@@ -36,7 +36,7 @@ class BaseMemoryLayer(ABC):
     def __init__(self, config: Any, script_id: str):
         self.config = config
         self.script_id = script_id
-        self._key_values: Dict[str, Any] = {}
+        self._key_values: dict[str, Any] = {}
 
     # ===================== KV 接口 =====================
 
@@ -61,7 +61,7 @@ class BaseMemoryLayer(ABC):
 
     # ===================== 统计接口 =====================
 
-    def get_stats(self) -> Dict[str, Any]:
+    def get_stats(self) -> dict[str, Any]:
         """统计骨架：公共字段 + 各层专有字段"""
         return {
             "type": self.backend_type,
@@ -70,7 +70,7 @@ class BaseMemoryLayer(ABC):
             **self._extra_stats(),
         }
 
-    def _extra_stats(self) -> Dict[str, Any]:
+    def _extra_stats(self) -> dict[str, Any]:
         """各层专有统计字段"""
         return {}
 
@@ -78,11 +78,11 @@ class BaseMemoryLayer(ABC):
 
     def _persist(self) -> None:
         """持久化 KV；默认仅保留在内存"""
-        return None
+        return
 
     def _delete_kv_file(self) -> None:
         """删除 KV 持久化文件；默认无文件"""
-        return None
+        return
 
     @abstractmethod
     def _clear_backend(self) -> None:
@@ -92,7 +92,7 @@ class BaseMemoryLayer(ABC):
     # ===================== 持久化辅助 =====================
 
     @staticmethod
-    def _load_json_dict(path: Optional[Path]) -> Dict[str, Any]:
+    def _load_json_dict(path: Path | None) -> dict[str, Any]:
         """从 JSON 文件加载字典，缺失或损坏时返回空字典"""
         if not path or not path.exists():
             return {}
@@ -105,7 +105,7 @@ class BaseMemoryLayer(ABC):
             return {}
 
     @staticmethod
-    def _save_json_dict(path: Optional[Path], data: Dict[str, Any]) -> None:
+    def _save_json_dict(path: Path | None, data: dict[str, Any]) -> None:
         """写入 JSON 字典，路径为空时跳过"""
         if not path:
             return
@@ -117,7 +117,7 @@ class BaseMemoryLayer(ABC):
             warning(f"保存记忆文件失败: {path}, {e}")
 
     @staticmethod
-    def _delete_file(path: Optional[Path]) -> None:
+    def _delete_file(path: Path | None) -> None:
         """删除文件，忽略不存在的场景"""
         if path and path.exists():
             try:

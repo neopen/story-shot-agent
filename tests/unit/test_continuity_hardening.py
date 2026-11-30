@@ -1,11 +1,11 @@
 """连续性加固测试：快照、结构化锚点、seed、关键词误报与风格守护。"""
 
 import json
+import os
 from itertools import pairwise
 from types import SimpleNamespace
 
 import pytest
-from llama_index.core.embeddings import MockEmbedding
 
 from penshot.neopen.agent.base_models import ElementType
 from penshot.neopen.agent.continuity_guardian.consistency_contract import (
@@ -48,7 +48,6 @@ from penshot.neopen.constants import (
 )
 from penshot.neopen.prompts.prompt_template_manager import PromptTemplateManager
 from penshot.neopen.shot_config import ShotConfig
-
 
 # ============================ 快照 ============================
 
@@ -697,7 +696,7 @@ class _KnowledgeWithoutStyleApi:
 
 
 def test_style_guardian_falls_back_to_anchor_and_detects_drift():
-    guardian = PromptStyleGuardian(_KnowledgeWithoutStyleApi(), None)
+    guardian = PromptStyleGuardian(_KnowledgeWithoutStyleApi())
     profile = guardian.initialize_style(
         SimpleNamespace(genre="drama"),
         {"lighting": "soft lighting", "palette": "warm palette"},
@@ -715,7 +714,6 @@ def test_style_guardian_falls_back_to_anchor_and_detects_drift():
 @pytest.fixture
 def template_manager(tmp_path):
     return PromptTemplateManager(
-        embedding_model=MockEmbedding(embed_dim=8),
         script_id="script_a",
         storage_dir=str(tmp_path),
         min_similarity_score=0.0,
@@ -732,7 +730,9 @@ def _write_cache(manager, script_id, prompts, legacy=False):
         }
         for prompt in prompts
     ]
-    with open(manager._get_cache_path(script_id), "w", encoding="utf-8") as fh:
+    path = manager._get_cache_path(script_id)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
         json.dump(entries, fh, ensure_ascii=False)
 
 

@@ -6,7 +6,7 @@
 """
 
 from penshot.config.config_models import PromptTemplatesConfig
-from penshot.neopen.constants.rag import (
+from penshot.neopen.constants.recall import (
     PROMPT_TEMPLATE_MIN_SIMILARITY,
     PROMPT_TEMPLATE_RECALL_MAX_INJECTED,
     PROMPT_TEMPLATE_RECALL_TOP_K,

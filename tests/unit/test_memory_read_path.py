@@ -5,11 +5,11 @@ from types import SimpleNamespace
 import pytest
 
 from penshot.neopen.agent.workflow.workflow_memory import WorkflowMemory
+from penshot.neopen.knowledge.memory import script_memory as script_memory_module
 from penshot.neopen.knowledge.memory.base_memory_layer import BaseMemoryLayer
 from penshot.neopen.knowledge.memory.long_term_memory import LongTermMemory
 from penshot.neopen.knowledge.memory.memory_manager import MemoryManager
 from penshot.neopen.knowledge.memory.memory_models import MemoryConfig, MemoryLevel
-from penshot.neopen.knowledge.memory import script_memory as script_memory_module
 
 
 class FakeLLM:
@@ -20,7 +20,7 @@ class FakeLLM:
 
 
 class StubLongTermMemory(BaseMemoryLayer):
-    """隔离向量库的长期记忆替身：复用基类 KV 契约，仅验证读写路由"""
+    """隔离本地长期记忆的替身：复用基类 KV 契约，仅验证读写路由"""
 
     backend_type = "long_term"
 
@@ -47,7 +47,6 @@ def memory_manager(tmp_path, monkeypatch):
         term_persist_path=str(tmp_path),
         short_term_redis_url=None,
         long_term_enabled=True,
-        embeddings=object(),
     )
     return MemoryManager("SN_MEM", FakeLLM(), config)
 
@@ -85,7 +84,6 @@ def test_medium_term_roundtrip_list_count_and_persistence(tmp_path, monkeypatch)
         term_persist_path=str(tmp_path),
         short_term_redis_url=None,
         long_term_enabled=True,
-        embeddings=object(),
     )
     manager = MemoryManager("SN_MEM", FakeLLM(), config)
 
@@ -171,57 +169,19 @@ def test_audit_keys_are_readable(memory_manager):
     ) == [{"score": 90, "status": "passed"}]
 
 
-class FakeVectorStore:
-    """只实现 prune 所需的 get/add_texts/delete 接口"""
-
-    def __init__(self):
-        self.entries = {}
-        self.deleted = []
-        self._counter = 0
-
-    def add_texts(self, texts, metadatas):
-        for text, metadata in zip(texts, metadatas):
-            self._counter += 1
-            memory_id = f"doc_{self._counter}"
-            self.entries[memory_id] = {"text": text, "timestamp": str(self._counter)}
-        return [f"doc_{self._counter}"]
-
-    def get(self, include=None):
-        ids = list(self.entries)
-        return {
-            "ids": ids,
-            "metadatas": [
-                {
-                    **(self.entries[memory_id]),
-                    "timestamp": self.entries[memory_id]["timestamp"],
-                }
-                for memory_id in ids
-            ],
-        }
-
-    def delete(self, ids):
-        for memory_id in ids:
-            self.entries.pop(memory_id, None)
-            self.deleted.append(memory_id)
-
-
-def test_long_term_prunes_oldest_documents():
+def test_long_term_persists_and_prunes_oldest_documents(tmp_path):
     config = MemoryConfig(
-        term_persist_path=None,
-        embeddings=object(),
+        term_persist_path=str(tmp_path),
         long_term_max_documents=2,
+        long_term_score_threshold=0.0,
     )
-    memory = object.__new__(LongTermMemory)
-    memory.config = config
-    memory.script_id = "SN_PRUNE"
-    memory.store_path = ""
-    memory._key_values = {}
-    memory._kv_path = None
-    memory.vectorstore = FakeVectorStore()
-    memory.retriever = None
+    memory = LongTermMemory(config, "SN_PRUNE")
 
     for index in range(4):
         memory.add(f"text_{index}")
 
-    assert len(memory.vectorstore.entries) == 2
-    assert set(memory.vectorstore.entries) == {"doc_3", "doc_4"}
+    reloaded = LongTermMemory(config, "SN_PRUNE")
+    results = reloaded.search("text", k=10)
+
+    assert reloaded.get_stats()["document_count"] == 2
+    assert {item["content"] for item in results} == {"text_2", "text_3"}

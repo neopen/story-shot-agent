@@ -8,11 +8,10 @@ See the LICENSE and NOTICE files for details.
 @Description: 短期记忆 Redis 会话历史测试（不再依赖 langchain_community）
 @Author: neopen
 """
+
 import json
-from typing import List
 
 import pytest
-from langchain_core.embeddings import Embeddings
 from langchain_core.messages import AIMessage, HumanMessage
 
 from penshot.neopen.knowledge.memory import redis_chat_history
@@ -32,11 +31,11 @@ class _FakeRedisClient:
         self.data.setdefault(key, []).insert(0, value)
         return len(self.data[key])
 
-    def lrange(self, key: str, start: int, end: int) -> List[str]:
+    def lrange(self, key: str, start: int, end: int) -> list[str]:
         values = self.data.get(key, [])
         if end == -1:
             return values[start:]
-        return values[start:end + 1]
+        return values[start : end + 1]
 
     def expire(self, key: str, ttl: int) -> bool:
         self.ttls[key] = ttl
@@ -48,26 +47,20 @@ class _FakeRedisClient:
         return 1
 
 
-class _StubEmbeddings(Embeddings):
-    """占位嵌入模型，避免构造 MemoryConfig 时初始化真实客户端"""
-
-    def embed_documents(self, texts: List[str]) -> List[List[float]]:
-        return [[0.0] for _ in texts]
-
-    def embed_query(self, text: str) -> List[float]:
-        return [0.0]
-
-
 @pytest.fixture
 def fake_redis(monkeypatch):
     client = _FakeRedisClient()
-    monkeypatch.setattr(redis_chat_history.redis, "from_url", lambda *args, **kwargs: client)
+    monkeypatch.setattr(
+        redis_chat_history.redis, "from_url", lambda *args, **kwargs: client
+    )
     return client
 
 
 def test_messages_keep_chronological_order(fake_redis):
     """lpush 写入后读取应还原为时间顺序，并刷新过期时间"""
-    history = RedisChatMessageHistory(session_id="penshot:memory:s1", url="redis://localhost:6379/0", ttl=60)
+    history = RedisChatMessageHistory(
+        session_id="penshot:memory:s1", url="redis://localhost:6379/0", ttl=60
+    )
     history.add_user_message("第一句")
     history.add_ai_message("第一答")
 
@@ -87,7 +80,11 @@ def test_legacy_bytes_payload_is_readable(fake_redis, monkeypatch):
         return json.dumps(
             {
                 "type": message_type,
-                "data": {"content": content, "additional_kwargs": {}, "response_metadata": {}},
+                "data": {
+                    "content": content,
+                    "additional_kwargs": {},
+                    "response_metadata": {},
+                },
             },
             ensure_ascii=False,
         ).encode("utf-8")
@@ -132,7 +129,6 @@ def test_short_term_memory_without_redis():
     config = MemoryConfig(
         short_term_redis_url=None,
         term_persist_path=None,
-        embeddings=_StubEmbeddings(),
     )
     memory = ShortTermMemory(config, "SN123456")
 

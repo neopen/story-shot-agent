@@ -84,7 +84,7 @@ def _build_nodes() -> WorkflowNodes:
     nodes = object.__new__(WorkflowNodes)
     nodes.checker = _SequencedChecker([_failed_result(), ContinuityCheckResult()])
     nodes.generator = ContinuityRepairGenerator()
-    nodes.style_guardian = PromptStyleGuardian(None, None)
+    nodes.style_guardian = PromptStyleGuardian(None)
     nodes.knowledge_manager = None
     nodes.task_manager = None
     return nodes

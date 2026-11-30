@@ -12,7 +12,7 @@ See the LICENSE and NOTICE files for details.
 """
 import asyncio
 import time
-from typing import Any, Dict, Optional
+from typing import Any
 
 from langgraph.graph import END
 
@@ -39,7 +39,6 @@ from .workflow_film_plan import (
 from .workflow_models import AgentStage, PipelineNode, PipelineState
 from .workflow_nodes import WorkflowNodes
 from .workflow_orchestrator import WorkflowOrchestrator
-from .workflow_plugin_host import apply_before_workflow
 from .workflow_output_fixer import (
     WorkflowOutputFixer,
     _film_plan_data,
@@ -48,6 +47,7 @@ from .workflow_output_fixer import (
     _get_domain_value,
     fix_canonical_fragment_stats,
 )
+from .workflow_plugin_host import apply_before_workflow
 from .workflow_state_types import ConfigState, InputState, WorkflowState
 
 
@@ -75,7 +75,6 @@ class MultiAgentPipeline:
         self.checkpointer = create_checkpointer(self.script_id, self.task_id, config)
         self.config = config or ShotConfig()
         self.llm = self.config.get_llm_by_config()
-        self.embeddings = self.config.get_embed_by_config()
         self.task_manager = task_manager
         self.plugin_registry = plugin_registry
         self._init_agents()
@@ -100,7 +99,6 @@ class MultiAgentPipeline:
             prompt_converter=self.prompt_converter,
             quality_auditor=self.quality_auditor,
             llm=self.llm,
-            embeddings=self.embeddings,
             task_manager=self.task_manager,
             plugin_registry=self.plugin_registry,
         )
@@ -350,8 +348,8 @@ class MultiAgentPipeline:
         self,
         raw_script: str,
         config: ShotConfig,
-        asset_manifest: Optional[Dict[str, Any]] = None,
-    ) -> Dict:
+        asset_manifest: dict[str, Any] | None = None,
+    ) -> dict:
         """执行完整的工作流
 
         Args:
@@ -426,7 +424,7 @@ class MultiAgentPipeline:
             return final_result
 
         except Exception as e:
-            error(f"执行工作流时出错: {str(e)}")
+            error(f"执行工作流时出错: {e!s}")
             import traceback
             traceback.print_exc()
 
@@ -446,7 +444,7 @@ class MultiAgentPipeline:
             # 任务收尾时按配置清理旧检查点文件（跳过仍在使用的实例）
             await self._cleanup_checkpoints(config)
 
-    def _has_resumable_state(self, workflow_config: Dict[str, Any]) -> bool:
+    def _has_resumable_state(self, workflow_config: dict[str, Any]) -> bool:
         """判断当前任务是否存在可续跑的检查点（最近快照仍有未执行的 next 节点）"""
         try:
             snapshot = self.workflow.get_state(workflow_config)
@@ -588,14 +586,14 @@ class MultiAgentPipeline:
             return stats
 
         except Exception as e:
-            error(f"获取完成阶段时出错: {str(e)}")
+            error(f"获取完成阶段时出错: {e!s}")
             return {
-                "error": f"无法获取阶段信息: {str(e)}",
+                "error": f"无法获取阶段信息: {e!s}",
                 "completed_stages": [],
                 "stage_count": 0
             }
 
-    def _validate_fixed_result(self, result: Dict[str, Any]) -> bool:
+    def _validate_fixed_result(self, result: dict[str, Any]) -> bool:
         """验证修复后的结果"""
         try:
             if not result.get("success", False):
@@ -670,11 +668,11 @@ class MultiAgentPipeline:
             return True
 
         except Exception as e:
-            error(f"验证结果时出错: {str(e)}")
+            error(f"验证结果时出错: {e!s}")
             print_log_exception()
             return False
 
-    def _validate_final_output(self, data: Dict[str, Any]) -> None:
+    def _validate_final_output(self, data: dict[str, Any]) -> None:
         """验证最终输出"""
         try:
             if not isinstance(data, dict):
@@ -696,9 +694,9 @@ class MultiAgentPipeline:
             if len(fragments) == shot_count and shot_count > 0:
                 info(f"片段数({len(fragments)})等于镜头数({shot_count})，没有分割记录")
         except Exception as e:
-            error(f"验证最终输出时出错: {str(e)}")
+            error(f"验证最终输出时出错: {e!s}")
 
-    def _convert_raw_state_to_result(self, raw_state: Any, initial_state: WorkflowState) -> Dict[str, Any]:
+    def _convert_raw_state_to_result(self, raw_state: Any, initial_state: WorkflowState) -> dict[str, Any]:
         """将原始状态转换为结果格式"""
         try:
             if isinstance(raw_state, dict):
@@ -763,14 +761,14 @@ class MultiAgentPipeline:
             }
 
         except Exception as e:
-            error(f"转换原始状态时出错: {str(e)}")
+            error(f"转换原始状态时出错: {e!s}")
             return {
                 "success": False,
                 "error": str(e),
                 "task_id": initial_state.input.task_id
             }
 
-    def _validate_and_fix_fragment_stats(self, data: Dict[str, Any]) -> Dict[str, Any]:
+    def _validate_and_fix_fragment_stats(self, data: dict[str, Any]) -> dict[str, Any]:
         """验证并修复片段统计"""
         try:
             film_plan = data.get("film_plan")
@@ -837,15 +835,15 @@ class MultiAgentPipeline:
             return data
 
         except Exception as e:
-            error(f"验证片段统计时出错: {str(e)}")
+            error(f"验证片段统计时出错: {e!s}")
             return data
 
     async def _enhanced_workflow_execution(
         self,
         initial_state: WorkflowState,
-        workflow_config: Optional[Dict[str, Any]] = None,
+        workflow_config: dict[str, Any] | None = None,
         resume: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """增强的工作流执行方法（添加统计修复）"""
         debug("开始增强的工作流执行...")
 
@@ -891,7 +889,7 @@ class MultiAgentPipeline:
                 "workflow_status": "timeout"
             }
         except Exception as e:
-            error(f"增强工作流执行失败: {str(e)}")
+            error(f"增强工作流执行失败: {e!s}")
 
             warning("尝试原始workflow调用作为回退...")
             try:
@@ -908,10 +906,10 @@ class MultiAgentPipeline:
                 return result
 
             except Exception as e2:
-                error(f"原始调用也失败: {str(e2)}")
+                error(f"原始调用也失败: {e2!s}")
                 raise e
 
-    def health_check(self) -> Dict[str, Any]:
+    def health_check(self) -> dict[str, Any]:
         """检查工作流健康状态"""
         return {
             "status": "healthy",

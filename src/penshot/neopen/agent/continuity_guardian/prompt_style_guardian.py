@@ -13,20 +13,20 @@ See the LICENSE and NOTICE files for details.
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 
 @dataclass
 class StyleProfile:
     """风格画像"""
     visual_style: str = ""  # 视觉风格: cinematic, anime, realistic
-    color_palette: List[str] = field(default_factory=list)  # 主色调
+    color_palette: list[str] = field(default_factory=list)  # 主色调
     lighting_style: str = ""  # 光照风格: natural, dramatic, soft
     camera_movement: str = ""  # 运镜风格: steady, dynamic, handheld
     atmosphere: str = ""  # 氛围: tense, warm, mysterious
 
     # 关键词集合
-    keywords: List[str] = field(default_factory=list)
+    keywords: list[str] = field(default_factory=list)
 
     def to_prompt_enhancement(self) -> str:
         """转换为提示词增强前缀"""
@@ -46,13 +46,12 @@ class StyleProfile:
 class PromptStyleGuardian:
     """提示词风格守护者"""
 
-    def __init__(self, knowledge_manager: Any, embedding_model: Any) -> None:
+    def __init__(self, knowledge_manager: Any) -> None:
         self.knowledge_manager = knowledge_manager
-        self.embedding_model = embedding_model
-        self.current_style: Optional[StyleProfile] = None
-        self.style_history: List[StyleProfile] = []
+        self.current_style: StyleProfile | None = None
+        self.style_history: list[StyleProfile] = []
 
-    def initialize_style(self, parsed_script: Any, style_anchor: Optional[Dict[str, Any]] = None) -> StyleProfile:
+    def initialize_style(self, parsed_script: Any, style_anchor: dict[str, Any] | None = None) -> StyleProfile:
         """
         从剧本内容初始化风格画像
 
@@ -86,7 +85,7 @@ class PromptStyleGuardian:
         self.style_history.append(self.current_style)
         return self.current_style
 
-    def _search_similar_style(self, genre: str) -> Optional[Dict[str, Any]]:
+    def _search_similar_style(self, genre: str) -> dict[str, Any] | None:
         """知识库可选能力：不存在或调用失败时返回 None，回退默认风格"""
         search = getattr(self.knowledge_manager, "search_similar_style", None)
         if not callable(search):
@@ -98,7 +97,7 @@ class PromptStyleGuardian:
         return result if isinstance(result, dict) else None
 
     @staticmethod
-    def _profile_from_anchor(anchor: Dict[str, Any]) -> StyleProfile:
+    def _profile_from_anchor(anchor: dict[str, Any]) -> StyleProfile:
         """把契约风格锚点映射为风格画像"""
         palette = anchor.get("palette")
         return StyleProfile(
@@ -110,7 +109,7 @@ class PromptStyleGuardian:
         )
 
     @staticmethod
-    def _collect_keywords(profile: StyleProfile, style_desc: str) -> List[str]:
+    def _collect_keywords(profile: StyleProfile, style_desc: str) -> list[str]:
         """从画像字段与剧本风格描述中抽取英文关键词基线"""
         text = " ".join(
             [
@@ -128,7 +127,7 @@ class PromptStyleGuardian:
 
 
     def enhance_prompt_with_style(self, prompt: str,
-                                  style: Optional[StyleProfile] = None) -> str:
+                                  style: StyleProfile | None = None) -> str:
         """
         用风格信息增强提示词
         """
@@ -144,7 +143,7 @@ class PromptStyleGuardian:
 
         return prompt
 
-    def detect_style_drift(self, prompts: List[str]) -> List[Dict]:
+    def detect_style_drift(self, prompts: list[str]) -> list[dict]:
         """
         检测提示词风格漂移
 
@@ -154,7 +153,7 @@ class PromptStyleGuardian:
         if not self.current_style:
             return []
 
-        issues: List[Dict[str, Any]] = []
+        issues: list[dict[str, Any]] = []
         base_keywords = set(self.current_style.keywords)
         if not base_keywords:
             # 无基线关键词时无法计算相似度，避免把全部片段误判为漂移

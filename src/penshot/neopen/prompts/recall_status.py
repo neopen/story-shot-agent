@@ -1,16 +1,17 @@
 """
 @FileName: recall_status.py
-@Description: 提示词模板召回状态判定纯策略（无 I/O、无 llama-index 依赖）
+@Description: 提示词模板召回状态判定纯策略（无 I/O、无外部检索依赖）
 @Author: HiPeng
 @Time: 2026/11/9
 
 本模块只负责把「事实 + 分数 + 命中数」映射为 FR-041 规定的状态字符串，
-并按 FR-040 汇总 anchor_recall 元数据；不含 I/O 与 llama-index 依赖，
+并按 FR-040 汇总 anchor_recall 元数据；不含 I/O 与外部检索依赖，
 便于用确定性断言锁定阈值与统计口径。
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any, Dict, Optional, Sequence
+from typing import Any
 
 STATUS_HIT = "hit"
 STATUS_HIT_GLOBAL = "hit_global"
@@ -51,7 +52,7 @@ class RecallFacts:
     cache_index_mismatch: bool = False
     embeddings_available: bool = True
     retrieval_error: str = ""
-    global_scripts: Dict[str, str] = field(default_factory=dict)
+    global_scripts: dict[str, str] = field(default_factory=dict)
 
 
 def count_hits(scores: Sequence[float], threshold: float) -> int:
@@ -59,7 +60,7 @@ def count_hits(scores: Sequence[float], threshold: float) -> int:
     return sum(1 for score in scores if float(score) >= threshold)
 
 
-def summarize_scores(scores: Sequence[float], top_k: int) -> Dict[str, Any]:
+def summarize_scores(scores: Sequence[float], top_k: int) -> dict[str, Any]:
     """生成可直接并入 `anchor_recall` 的分数摘要"""
     values = [float(score) for score in scores]
     return {
@@ -95,6 +96,9 @@ def derive_status(
     if not facts.embeddings_available:
         return STATUS_EMBEDDINGS_UNAVAILABLE
 
+    if facts.index_load_failed and not facts.has_index:
+        return STATUS_INDEX_LOAD_FAILED
+
     # 活跃模板为 0 时区分“有历史但全被排除”与“真正首次运行”
     if facts.active_template_count == 0:
         if facts.template_count > 0:
@@ -102,9 +106,6 @@ def derive_status(
         if include_global and global_hits > 0:
             return STATUS_FIRST_RUN_GLOBAL_HIT
         return STATUS_FIRST_RUN_NO_HISTORY
-
-    if facts.index_load_failed and not facts.has_index:
-        return STATUS_INDEX_LOAD_FAILED
 
     if not facts.has_index:
         return STATUS_INDEX_UNAVAILABLE
@@ -166,10 +167,10 @@ def build_anchor_recall(
     queries_skipped: int,
     hits: int,
     injected: int,
-    diagnostics: Sequence[Dict[str, Any]],
+    diagnostics: Sequence[dict[str, Any]],
     top_k: int,
-    kb: Optional[Dict[str, Any]] = None,
-) -> Dict[str, Any]:
+    kb: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """按 FR-040 汇总 `metadata.anchor_recall`（纯函数，不做 I/O）
 
     所有计数来自调用方实际执行的查询构造与检索结果，分数取各次查询的
@@ -189,7 +190,7 @@ def build_anchor_recall(
         anchor_recall 字典
     """
     snapshots = [item for item in diagnostics if isinstance(item, dict)]
-    kb_snapshot: Dict[str, Any] = dict(kb or {})
+    kb_snapshot: dict[str, Any] = dict(kb or {})
     for item in snapshots:
         if item.get("kb"):
             kb_snapshot = dict(item["kb"])
@@ -219,7 +220,7 @@ def build_anchor_recall(
     )
     statuses = [str(item["status"]) for item in snapshots if item.get("status")]
 
-    anchor_recall: Dict[str, Any] = {
+    anchor_recall: dict[str, Any] = {
         "fragments": fragments,
         "queries": queries,
         "queries_skipped": queries_skipped,

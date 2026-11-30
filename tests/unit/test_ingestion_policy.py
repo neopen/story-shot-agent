@@ -3,11 +3,11 @@
 覆盖：
 - ``decide_ingestion`` 的整批判定：PASSED / 分数门槛 / 首次运行 cold_start_seed /
   major·critical 阻断 / 审计前拒绝（FR-045、AC-049、AC-043D）；
-- ``add_template`` 写入 ``schema_version`` / ``audit_status``，且缓存与索引两侧一致（FR-045）；
+- ``add_template`` 写入 ``schema_version`` / ``audit_status``，且本地缓存与召回条目一致（FR-045）；
 - ``save_successful_prompt`` 不再自行标注 ``quality_audit_passed``（AC-049）；
 - ``quality_audit_node`` 与 ``WorkflowMemory`` 两个入库点共用同一策略（pre-audit 不入库）。
 
-全部用例使用 MockEmbedding 与临时目录，不触网、不读写真实 data/。
+全部用例使用临时目录，不触网、不读写真实 data/。
 """
 
 import json
@@ -15,7 +15,6 @@ import os
 from types import SimpleNamespace
 
 import pytest
-from llama_index.core.embeddings import MockEmbedding
 
 from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
     AIVideoInstructions,
@@ -46,7 +45,6 @@ from penshot.neopen.prompts.ingestion_policy import (
     decide_ingestion,
 )
 from penshot.neopen.prompts.prompt_template_manager import PromptTemplateManager
-
 
 # ---------------------------------------------------------------------------
 # 策略判定（FR-045 / AC-043D）
@@ -174,7 +172,6 @@ def test_pre_audit_rejected():
 def manager(tmp_path):
     """隔离存储的模板管理器"""
     return PromptTemplateManager(
-        embedding_model=MockEmbedding(embed_dim=8),
         script_id="script_a",
         storage_dir=str(tmp_path),
         min_similarity_score=0.0,
@@ -188,7 +185,7 @@ def _cache_entries(manager, script_id):
 
 
 def test_add_template_writes_schema_version_and_audit_status(manager):
-    """入库 metadata 在缓存与索引两侧都带 schema_version / audit_status"""
+    """入库 metadata 在缓存与本地召回条目两侧都带 schema_version / audit_status"""
     assert manager.add_template(
         "雨夜咖啡店外的长镜头，人物缓慢回头。",
         {"fragment_id": "frag_001"},
@@ -199,10 +196,10 @@ def test_add_template_writes_schema_version_and_audit_status(manager):
     assert entry["metadata"]["schema_version"] == CONTRACT_SCHEMA_VERSION
     assert entry["metadata"]["audit_status"] == AUDIT_STATUS_UNKNOWN
 
-    documents = list(manager._indices["script_a"].docstore.docs.values())
+    documents = manager._indices["script_a"]
     assert len(documents) == 1
-    assert documents[0].metadata["schema_version"] == CONTRACT_SCHEMA_VERSION
-    assert documents[0].metadata["audit_status"] == AUDIT_STATUS_UNKNOWN
+    assert documents[0]["metadata"]["schema_version"] == CONTRACT_SCHEMA_VERSION
+    assert documents[0]["metadata"]["audit_status"] == AUDIT_STATUS_UNKNOWN
 
 
 def test_add_template_keeps_explicit_legacy_marker(manager):
@@ -238,7 +235,6 @@ def test_save_successful_prompt_does_not_fabricate_passed(manager):
 def test_count_active_templates_is_readonly(tmp_path):
     """统计活跃模板不索引、不创建剧本目录"""
     manager = PromptTemplateManager(
-        embedding_model=MockEmbedding(embed_dim=8),
         script_id="script_a",
         storage_dir=str(tmp_path),
     )

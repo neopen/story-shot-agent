@@ -5,16 +5,16 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: anchor_recall.py
-@Description: 锚点召回 - 用一致性契约的角色/场景锚点构建向量检索查询
+@Description: 锚点召回 - 用一致性契约的角色/场景锚点构建本地检索查询
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/11/3
 """
 
-from typing import Any, List, Optional
+from typing import Any
 
 
-def _scene_num_from_id(scene_id: Any) -> Optional[int]:
+def _scene_num_from_id(scene_id: Any) -> int | None:
     """从 scene_id（如 scene_003）提取场景序号"""
     if not isinstance(scene_id, str):
         return None
@@ -42,7 +42,7 @@ def _find_fragment(fragment_id: Any, fragment_sequence: Any) -> Any:
     return None
 
 
-def _character_parts(character: Any, contract: Any) -> List[str]:
+def _character_parts(character: Any, contract: Any) -> list[str]:
     """构建角色名 + 契约外观锚点的查询片段"""
     if not isinstance(character, str) or not character.strip():
         return []
@@ -60,7 +60,7 @@ def _character_parts(character: Any, contract: Any) -> List[str]:
     return parts
 
 
-def _scene_parts(scene_num: Optional[int], contract: Any) -> List[str]:
+def _scene_parts(scene_num: int | None, contract: Any) -> list[str]:
     """构建场景地点/时间的查询片段"""
     if scene_num is None:
         return []
@@ -76,9 +76,9 @@ def _scene_parts(scene_num: Optional[int], contract: Any) -> List[str]:
     return [f"场景: {label}"]
 
 
-def _dedupe(parts: List[str]) -> List[str]:
+def _dedupe(parts: list[str]) -> list[str]:
     """按出现顺序去重查询片段"""
-    deduped: List[str] = []
+    deduped: list[str] = []
     for part in parts:
         if part and part not in deduped:
             deduped.append(part)
@@ -107,7 +107,7 @@ def build_fragment_anchor_query(
     notes = getattr(fragment, "continuity_notes", {}) or {}
     character = notes.get("main_character") if isinstance(notes, dict) else None
 
-    parts: List[str] = []
+    parts: list[str] = []
     parts.extend(_character_parts(character, contract))
 
     shot = _find_shot(getattr(fragment, "shot_id", None), shot_sequence)
@@ -145,7 +145,7 @@ def build_issue_anchor_query(
         锚点查询文本；问题描述本身始终保留
     """
     description = (getattr(issue, "description", "") or str(issue)).strip()
-    parts: List[str] = [f"问题: {description[:200]}"] if description else []
+    parts: list[str] = [f"问题: {description[:200]}"] if description else []
 
     if contract is not None:
         fragment = _find_fragment(

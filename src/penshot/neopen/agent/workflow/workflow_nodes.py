@@ -14,14 +14,34 @@ See the LICENSE and NOTICE files for details.
 import time
 import traceback
 from datetime import datetime
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Any
 
 from penshot.config.config import settings
-from penshot.logger import error, debug, info, warning
-from penshot.plugins import PluginError, PluginRegistry
+from penshot.logger import debug, error, info, warning
+from penshot.neopen.agent.asset_generator import (
+    AssetGeneratorAgent,
+    backfill_outfits,
+    backfill_usage,
+)
 from penshot.neopen.agent.continuity_guardian.anchor_recall import (
     build_fragment_anchor_query,
     build_issue_anchor_query,
+)
+from penshot.neopen.agent.continuity_guardian.continuity_guardian_checker import (
+    ContinuityGuardianChecker,
+)
+from penshot.neopen.agent.continuity_guardian.continuity_guardian_models import (
+    ContinuityCheckResult,
+    ContinuityIssue,
+    ContinuityIssueType,
+)
+from penshot.neopen.agent.continuity_guardian.continuity_repair_generator import (
+    ContinuityRepairGenerator,
+)
+from penshot.neopen.agent.continuity_guardian.continuity_report import (
+    MAX_REPORT_ROUNDS,
+    build_repair_entries,
+    build_round_record,
 )
 from penshot.neopen.agent.continuity_guardian.contract_repair import (
     build_contract_repair_params,
@@ -34,64 +54,12 @@ from penshot.neopen.agent.continuity_guardian.contract_validator import (
     validate_fragment_sequence,
     validate_shot_sequence,
 )
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_checker import (
-    ContinuityGuardianChecker,
-)
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_models import (
-    ContinuityCheckResult,
-    ContinuityIssueType,
-    ContinuityIssue,
-)
-from penshot.neopen.agent.continuity_guardian.continuity_repair_generator import (
-    ContinuityRepairGenerator,
-)
 from penshot.neopen.agent.continuity_guardian.prompt_style_guardian import (
     PromptStyleGuardian,
-)
-from penshot.neopen.agent.continuity_guardian.continuity_report import (
-    MAX_REPORT_ROUNDS,
-    build_repair_entries,
-    build_round_record,
 )
 from penshot.neopen.agent.human_decision.human_decision_intervention import (
     HumanIntervention,
 )
-from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
-    AuditStatus,
-    QualityAuditReport,
-    SeverityLevel,
-    QualityRepairParams,
-)
-from penshot.neopen.agent.workflow.workflow_error_handler import (
-    WorkflowErrorHandler,
-    ErrorHandlerMiddleware,
-)
-from penshot.neopen.agent.workflow.workflow_memory import (
-    WorkflowMemory,
-    unwrap_stage_stats,
-)
-from penshot.neopen.agent.workflow.workflow_models import AgentStage, PipelineNode
-from penshot.neopen.agent.workflow.workflow_output import WorkflowOutputWriter
-from penshot.neopen.agent.workflow.workflow_plugin_host import apply_after_workflow
-from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
-from penshot.neopen.knowledge.memory.memory_manager import MemoryManager
-from penshot.neopen.knowledge.memory.memory_models import MemoryConfig, MemoryLevel
-from penshot.neopen.agent.repair_outcome import (
-    REPAIR_STATUS_MANUAL,
-    REPAIR_STATUS_NO_ACTION,
-    REPAIR_STATUS_PARTIAL,
-    REPAIR_STATUS_REPAIRED,
-    manual_fix_entry,
-)
-from penshot.neopen.prompts.ingestion_policy import (
-    REASON_BELOW_THRESHOLD,
-    decide_ingestion,
-)
-from penshot.neopen.prompts.prompt_template_manager import PromptTemplateManager
-from penshot.neopen.prompts.recall_status import build_anchor_recall
-from penshot.neopen.task.task_models import TaskStage, TaskStatus
-from penshot.neopen.tools.result_storage_tool import create_result_storage
-from penshot.utils.log_utils import print_log_exception
 from penshot.neopen.agent.model_adapter import (
     adapt_instructions,
     apply_image_to_video_routing,
@@ -103,16 +71,48 @@ from penshot.neopen.agent.model_adapter.quality_gate import (
     apply_asset_attention_constraints,
     apply_quality_gate,
 )
-from penshot.neopen.agent.asset_generator import (
-    AssetGeneratorAgent,
-    backfill_outfits,
-    backfill_usage,
+from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
+    AuditStatus,
+    QualityAuditReport,
+    QualityRepairParams,
+    SeverityLevel,
+)
+from penshot.neopen.agent.repair_outcome import (
+    REPAIR_STATUS_MANUAL,
+    REPAIR_STATUS_NO_ACTION,
+    REPAIR_STATUS_PARTIAL,
+    REPAIR_STATUS_REPAIRED,
+    manual_fix_entry,
 )
 from penshot.neopen.agent.shot_segmenter.shot_segmenter_models import ShotSequence
 from penshot.neopen.agent.video_splitter.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
+from penshot.neopen.agent.workflow.workflow_error_handler import (
+    ErrorHandlerMiddleware,
+    WorkflowErrorHandler,
+)
+from penshot.neopen.agent.workflow.workflow_memory import (
+    WorkflowMemory,
+    unwrap_stage_stats,
+)
+from penshot.neopen.agent.workflow.workflow_models import AgentStage, PipelineNode
+from penshot.neopen.agent.workflow.workflow_output import WorkflowOutputWriter
+from penshot.neopen.agent.workflow.workflow_plugin_host import apply_after_workflow
+from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
+from penshot.neopen.knowledge.memory.memory_manager import MemoryManager
+from penshot.neopen.knowledge.memory.memory_models import MemoryConfig, MemoryLevel
+from penshot.neopen.prompts.ingestion_policy import (
+    REASON_BELOW_THRESHOLD,
+    decide_ingestion,
+)
+from penshot.neopen.prompts.prompt_template_manager import PromptTemplateManager
+from penshot.neopen.prompts.recall_status import build_anchor_recall
+from penshot.neopen.task.task_models import TaskStage, TaskStatus
+from penshot.neopen.tools.result_storage_tool import create_result_storage
+from penshot.plugins import PluginError, PluginRegistry
+from penshot.utils.log_utils import print_log_exception
 
 
 class WorkflowNodes:
@@ -151,9 +151,8 @@ class WorkflowNodes:
         prompt_converter,
         quality_auditor,
         llm,
-        embeddings,
         task_manager,
-        plugin_registry: Optional[PluginRegistry] = None,
+        plugin_registry: PluginRegistry | None = None,
     ):
         """
         初始化工作流节点集合
@@ -166,12 +165,10 @@ class WorkflowNodes:
             prompt_converter: 提示词转换器实例
             quality_auditor: 质量审查实例
             llm: 语言模型实例
-            embeddings: 嵌入模型实例
             task_manager: 任务管理器实例
         """
         self.script_id = script_id
         self.llm = llm
-        self.embeddings = embeddings
         self.task_manager = task_manager
         self.plugin_registry = plugin_registry
 
@@ -180,7 +177,6 @@ class WorkflowNodes:
             llm=self.llm,
             script_id=self.script_id,
             config=MemoryConfig(
-                embeddings=self.embeddings,
                 short_term_size=20,
                 short_term_ttl=3600,
                 medium_term_max_tokens=500,
@@ -192,9 +188,9 @@ class WorkflowNodes:
         # 初始化提示词模板管理器（召回参数统一取自配置，0.4.4 实测校准）
         prompt_template_config = settings.prompt_templates
         self.knowledge_manager = PromptTemplateManager(
-            embedding_model=self.embeddings,
+            embedding_model=None,
             script_id=self.script_id,
-            storage_dir=settings.get_data_paths().get("data_embedding"),
+            storage_dir=settings.get_data_paths().get("data_knowledge"),
             memory_manager=self._memory,
             min_similarity_score=prompt_template_config.min_similarity_score,
             top_k=prompt_template_config.top_k,
@@ -220,9 +216,7 @@ class WorkflowNodes:
         self.generator = ContinuityRepairGenerator()
         self.checker = ContinuityGuardianChecker()
         # 风格守护：知识库缺少风格召回能力时自动回退到契约锚点/默认风格
-        self.style_guardian = PromptStyleGuardian(
-            self.knowledge_manager, self.embeddings
-        )
+        self.style_guardian = PromptStyleGuardian(self.knowledge_manager)
 
         # 初始化资产锚点生成智能体（M0.4.2：默认只产出声明式计划，不调用生图接口）
         self.asset_generator = AssetGeneratorAgent()
@@ -372,7 +366,7 @@ class WorkflowNodes:
 
         except Exception as e:
             print_log_exception()
-            error_msg = f"剧本解析失败: {str(e)}"
+            error_msg = f"剧本解析失败: {e!s}"
             error(error_msg)
             state.errors.error = error_msg
             state.errors.error_messages.append(error_msg)
@@ -606,7 +600,7 @@ class WorkflowNodes:
 
         except Exception as e:
             print_log_exception()
-            error_msg = f"分镜解析节点异常: {str(e)}"
+            error_msg = f"分镜解析节点异常: {e!s}"
             error(error_msg)
             state.errors.error = error_msg
             state.errors.error_messages.append(error_msg)
@@ -619,7 +613,7 @@ class WorkflowNodes:
 
     @staticmethod
     def _clamp_fragments_timeline(
-        fragments: List[VideoFragment], max_duration: float
+        fragments: list[VideoFragment], max_duration: float
     ) -> bool:
         """收敛超长片段时长并按实际时长重建时间轴。
 
@@ -783,7 +777,7 @@ class WorkflowNodes:
 
         except Exception as e:
             print_log_exception()
-            error_msg = f"视频分段异常: {str(e)}"
+            error_msg = f"视频分段异常: {e!s}"
             error(error_msg)
             state.errors.error = error_msg
             state.errors.error_messages.append(error_msg)
@@ -840,7 +834,7 @@ class WorkflowNodes:
                 default=[],
             )
 
-            # 2.1 按角色/场景锚点召回历史成功提示词（向量检索）
+            # 2.1 按角色/场景锚点召回历史成功提示词（本地词法检索）
             recalled_patterns, anchor_recall = self._recall_patterns_by_anchors(state)
             # 锚点命中的提示词与本片段最相关，优先作为历史成功模式参考
             merged_patterns = list(recalled_patterns)
@@ -998,7 +992,7 @@ class WorkflowNodes:
 
         except Exception as e:
             print_log_exception()
-            error_msg = f"片段指令转换异常: {str(e)}"
+            error_msg = f"片段指令转换异常: {e!s}"
             error(error_msg)
             state.errors.error = error_msg
             state.errors.error_messages.append(error_msg)
@@ -1011,9 +1005,9 @@ class WorkflowNodes:
 
     @staticmethod
     def _build_duration_report(
-        fragment_sequence: Optional[FragmentSequence],
-        shot_sequence: Optional[ShotSequence],
-    ) -> Dict[str, Any]:
+        fragment_sequence: FragmentSequence | None,
+        shot_sequence: ShotSequence | None,
+    ) -> dict[str, Any]:
         """构造总时长报告（FR-078/079）
 
         三个时长字段语义不同，报告内附 ``semantics`` 说明，避免被当成同一口径
@@ -1141,7 +1135,7 @@ class WorkflowNodes:
                 fragment.fragment_id: fragment
                 for fragment in instructions.fragments
             }
-            pending_asset_decisions: List[str] = []
+            pending_asset_decisions: list[str] = []
             for decision in plan.decisions:
                 decision.warnings = list(package_warnings.get(decision.fragment_id, []))
                 decision.status = package_status.get(decision.fragment_id, "ready")
@@ -1222,9 +1216,9 @@ class WorkflowNodes:
         self,
         state: WorkflowState,
         route_plan: Any,
-        fragments: Optional[List[Any]] = None,
-        shots: Optional[List[Any]] = None,
-    ) -> Optional[Dict[str, Any]]:
+        fragments: list[Any] | None = None,
+        shots: list[Any] | None = None,
+    ) -> dict[str, Any] | None:
         """路由后回填资产使用范围并重写 asset_plan.json（FR-014/AC-017）
 
         两份资产计划共用同一份回填结果：``asset_plan.json`` 与
@@ -1265,8 +1259,8 @@ class WorkflowNodes:
 
     def _recall_patterns_by_anchors(
         self, state: WorkflowState
-    ) -> Tuple[List[str], Dict[str, Any]]:
-        """按角色/场景锚点召回历史成功提示词（向量检索）
+    ) -> tuple[list[str], dict[str, Any]]:
+        """按角色/场景锚点召回历史成功提示词（本地词法检索）
 
         用一致性契约中的角色外观与场景地点/时间构建查询（而非整段 prompt 文本），
         从剧本级提示词模板知识库召回相似的历史成功提示词，作为提示词转换阶段
@@ -1298,8 +1292,8 @@ class WorkflowNodes:
                 top_k=config.top_k,
             )
 
-        patterns: List[str] = []
-        diagnostics: List[Dict[str, Any]] = []
+        patterns: list[str] = []
+        diagnostics: list[dict[str, Any]] = []
         queries = 0
         queries_skipped = 0
         for fragment in fragments:
@@ -1622,7 +1616,7 @@ class WorkflowNodes:
             # 调用各阶段修复器
             repair_issue_count = 0
             repair_actions_total = 0
-            repaired_nodes: List[PipelineNode] = []
+            repaired_nodes: list[PipelineNode] = []
             # 修复前快照：动作数与状态序列都只统计本轮新增，避免历史轮次重复聚合
             history_before = self._repair_history_sizes(state)
             status_history_before = self._repair_status_history_sizes(state)
@@ -1682,10 +1676,10 @@ class WorkflowNodes:
                         if node in self._STAGE_REPAIR_NODES:
                             repaired_nodes.append(node)
                     except Exception as e:
-                        error(f"修复阶段 {node.value} 时出错: {str(e)}")
+                        error(f"修复阶段 {node.value} 时出错: {e!s}")
                         print_log_exception()
                         state.errors.error_messages.append(
-                            f"修复{node.value}失败: {str(e)}"
+                            f"修复{node.value}失败: {e!s}"
                         )
 
                 # 修复后重算阶段问题，避免已修复问题残留在记忆中被下一轮审计反复消费
@@ -1805,7 +1799,7 @@ class WorkflowNodes:
 
         except Exception as e:
             print_log_exception()
-            error_msg = f"质量审查异常: {str(e)}"
+            error_msg = f"质量审查异常: {e!s}"
             error(error_msg)
             state.errors.error = error_msg
             state.errors.error_messages.append(error_msg)
@@ -2104,7 +2098,7 @@ class WorkflowNodes:
         except Exception as e:
             error(f"连续性守护节点异常: {e}")
             print_log_exception()
-            error_msg = f"连续性检查失败: {str(e)}"
+            error_msg = f"连续性检查失败: {e!s}"
             error(error_msg)
             state.errors.error = error_msg
             state.errors.error_messages.append(error_msg)
@@ -2274,17 +2268,17 @@ class WorkflowNodes:
             )
 
         except PluginError as e:
-            error(f"插件增强输出失败: {str(e)}")
+            error(f"插件增强输出失败: {e!s}")
             state.output.set_failed(str(e))
-            state.errors.error_messages.append(f"插件增强输出失败: {str(e)}")
+            state.errors.error_messages.append(f"插件增强输出失败: {e!s}")
             state.execution.current_stage = AgentStage.ERROR_HANDLER
             state.execution.current_node = PipelineNode.GENERATE_OUTPUT
             state.errors.error_source = PipelineNode.GENERATE_OUTPUT
             raise
         except Exception as e:
-            error(f"生成输出时出错: {str(e)}")
+            error(f"生成输出时出错: {e!s}")
             print_log_exception()
-            state.errors.error_messages.append(f"生成输出失败: {str(e)}")
+            state.errors.error_messages.append(f"生成输出失败: {e!s}")
             state.execution.current_stage = AgentStage.ERROR_HANDLER
             state.execution.current_node = PipelineNode.GENERATE_OUTPUT
             state.errors.error_source = PipelineNode.GENERATE_OUTPUT
@@ -2339,7 +2333,7 @@ class WorkflowNodes:
                         "decision": "CONTINUE",
                         "timeout": True,
                         "auto_decision": True,
-                        "reason": f"error: {str(e)}",
+                        "reason": f"error: {e!s}",
                         "timestamp": time.time(),
                         "raw_input": "AUTO_CONTINUE",
                     }
@@ -2431,7 +2425,7 @@ class WorkflowNodes:
 
     # =============================================== 私有方法 ===============================================
 
-    async def _wait_for_human_with_timeout(self, timeout: int) -> Optional[Dict]:
+    async def _wait_for_human_with_timeout(self, timeout: int) -> dict | None:
         """
         等待人工输入（带超时）- 保留作为备用接口
 
@@ -2478,7 +2472,7 @@ class WorkflowNodes:
             score=0.0,
         )
 
-    def _analyze_errors(self, error_list: List[str]) -> Dict[str, Any]:
+    def _analyze_errors(self, error_list: list[str]) -> dict[str, Any]:
         """
         分析错误列表，分类错误类型
 
@@ -2527,7 +2521,7 @@ class WorkflowNodes:
             "unknown": ["unknown", "未定义", "不明"],
         }
 
-        type_counts = {category: 0 for category in error_categories.keys()}
+        type_counts = {category: 0 for category in error_categories}
 
         for error_msg in error_list:
             error_msg_lower = error_msg.lower()
@@ -2553,10 +2547,7 @@ class WorkflowNodes:
         if type_counts.get("system", 0) > 0 or type_counts.get("fatal", 0) > 0:
             analysis["suggested_action"] = "abort"
             analysis["can_recover"] = False
-        elif type_counts.get("auth", 0) > 0:
-            analysis["suggested_action"] = "human_intervention"
-            analysis["can_recover"] = False
-        elif type_counts.get("loop", 0) > 0:
+        elif type_counts.get("auth", 0) > 0 or type_counts.get("loop", 0) > 0:
             analysis["suggested_action"] = "human_intervention"
             analysis["can_recover"] = False
         elif type_counts.get("resource", 0) > 0:
@@ -2571,7 +2562,7 @@ class WorkflowNodes:
         return analysis
 
     def _determine_recovery_action(
-        self, error_analysis: Dict[str, Any], state: WorkflowState
+        self, error_analysis: dict[str, Any], state: WorkflowState
     ) -> str:
         """
         根据错误分析和当前状态确定恢复行动
@@ -2627,7 +2618,7 @@ class WorkflowNodes:
             return "retry_with_delay"
 
     def _execute_recovery_action(
-        self, action: str, state: WorkflowState, error_analysis: Dict[str, Any]
+        self, action: str, state: WorkflowState, error_analysis: dict[str, Any]
     ) -> None:
         """
         执行具体的恢复行动
@@ -2724,7 +2715,7 @@ class WorkflowNodes:
     # ======================== 连续性节点私有方法 ========================
 
     def _check_continuity(
-        self, context: Dict[str, Any], contract: Any = None
+        self, context: dict[str, Any], contract: Any = None
     ) -> ContinuityCheckResult:
         """
         执行连续性检查
@@ -2766,8 +2757,8 @@ class WorkflowNodes:
         return result
 
     def _analyze_continuity_issues(
-        self, issues: List[ContinuityIssue], context: Dict
-    ) -> Dict[PipelineNode, List[ContinuityIssue]]:
+        self, issues: list[ContinuityIssue], context: dict
+    ) -> dict[PipelineNode, list[ContinuityIssue]]:
         """
         分析连续性问题的来源阶段
 
@@ -2778,7 +2769,7 @@ class WorkflowNodes:
         Returns:
             按阶段分组的问题字典
         """
-        issues_by_stage: Dict[PipelineNode, List[ContinuityIssue]] = {
+        issues_by_stage: dict[PipelineNode, list[ContinuityIssue]] = {
             PipelineNode.PARSE_SCRIPT: [],
             PipelineNode.SEGMENT_SHOT: [],
             PipelineNode.SPLIT_VIDEO: [],
@@ -2833,7 +2824,7 @@ class WorkflowNodes:
 
     def _create_continuity_repair_params(
         self,
-        issues: List[ContinuityIssue],
+        issues: list[ContinuityIssue],
         stage: PipelineNode,
         contract: Any = None,
     ) -> QualityRepairParams:
@@ -2851,7 +2842,7 @@ class WorkflowNodes:
         return self.generator.generate_repair_params(issues, stage, contract=contract)
 
     def _record_continuity_round(
-        self, state: WorkflowState, record: Dict[str, Any]
+        self, state: WorkflowState, record: dict[str, Any]
     ) -> None:
         """记录单轮连续性检查结果
 
@@ -2866,7 +2857,7 @@ class WorkflowNodes:
     def _route_to_fix_stage(
         self,
         state: WorkflowState,
-        issues_by_stage: Dict[PipelineNode, List[ContinuityIssue]],
+        issues_by_stage: dict[PipelineNode, list[ContinuityIssue]],
     ) -> WorkflowState:
         """
         路由到需要修复的阶段
@@ -2908,7 +2899,7 @@ class WorkflowNodes:
     # ============================= 修复结果核算 =============================
 
     @staticmethod
-    def _artifact_metadata(state: WorkflowState) -> Dict[str, Dict[str, Any]]:
+    def _artifact_metadata(state: WorkflowState) -> dict[str, dict[str, Any]]:
         """收集可修复产物的 metadata，按产物名索引"""
         artifacts = {
             "script": state.domain.parsed_script,
@@ -2923,14 +2914,14 @@ class WorkflowNodes:
             and isinstance(getattr(artifact, "metadata", None), dict)
         }
 
-    def _repair_history_sizes(self, state: WorkflowState) -> Dict[str, int]:
+    def _repair_history_sizes(self, state: WorkflowState) -> dict[str, int]:
         """记录各产物 repair_history 的当前长度，用于统计本轮新增动作"""
         return {
             name: len(metadata.get("repair_history") or [])
             for name, metadata in self._artifact_metadata(state).items()
         }
 
-    def _repair_status_history_sizes(self, state: WorkflowState) -> Dict[str, int]:
+    def _repair_status_history_sizes(self, state: WorkflowState) -> dict[str, int]:
         """记录各产物 repair_status_history 的当前长度，用于按轮切片"""
         return {
             name: len(metadata.get("repair_status_history") or [])
@@ -2938,7 +2929,7 @@ class WorkflowNodes:
         }
 
     def _refresh_stage_issues(
-        self, state: WorkflowState, nodes: List[PipelineNode]
+        self, state: WorkflowState, nodes: list[PipelineNode]
     ) -> None:
         """修复后对已重算产物重新检测问题并覆盖阶段问题记忆
 
@@ -2984,7 +2975,7 @@ class WorkflowNodes:
                 warning(f"修复后重算阶段问题失败: {stage_key}, {e}")
 
     def _count_new_repair_actions(
-        self, state: WorkflowState, history_before: Dict[str, int]
+        self, state: WorkflowState, history_before: dict[str, int]
     ) -> int:
         """统计本轮修复真实执行的动作数（仅新增 repair_history 的 fixed_issues）"""
         total = 0
@@ -3000,16 +2991,16 @@ class WorkflowNodes:
     def _collect_round_repair_statuses(
         self,
         state: WorkflowState,
-        history_before: Dict[str, int],
-        status_history_before: Optional[Dict[str, int]] = None,
-    ) -> List[str]:
+        history_before: dict[str, int],
+        status_history_before: dict[str, int] | None = None,
+    ) -> list[str]:
         """收集本轮新增的修复状态序列
 
         同轮多次记录时保留全部状态，交由聚合按优先级取最严重结论；
         兼容只写 ``repair_status`` 未写状态序列的旧路径。
         """
         status_history_before = status_history_before or {}
-        statuses: List[str] = []
+        statuses: list[str] = []
         for name, metadata in self._artifact_metadata(state).items():
             history_entries = metadata.get("repair_status_history") or []
             new_statuses = [
@@ -3029,9 +3020,9 @@ class WorkflowNodes:
         return statuses
 
     @staticmethod
-    def _collect_repair_param_manual_items(report: Any) -> List[Dict[str, Any]]:
+    def _collect_repair_param_manual_items(report: Any) -> list[dict[str, Any]]:
         """从修复参数重建人工项，用于 manual_required 缺少人工项时兜底"""
-        items: List[Dict[str, Any]] = []
+        items: list[dict[str, Any]] = []
         for node, params in (report.repair_params or {}).items():
             if not getattr(params, "fix_needed", False):
                 continue
@@ -3041,9 +3032,9 @@ class WorkflowNodes:
                     items.append(entry)
         return items
 
-    def _collect_manual_fix_items(self, state: WorkflowState) -> List[Dict[str, Any]]:
+    def _collect_manual_fix_items(self, state: WorkflowState) -> list[dict[str, Any]]:
         """汇总各产物中不可自动修复、需人工处理的问题项"""
-        items: List[Dict[str, Any]] = []
+        items: list[dict[str, Any]] = []
         for metadata in self._artifact_metadata(state).values():
             for item in metadata.get("requires_manual_fix") or []:
                 if item not in items:
@@ -3059,9 +3050,9 @@ class WorkflowNodes:
                 return True
         return False
 
-    def _build_output_warnings(self, state: WorkflowState) -> List[Dict[str, Any]]:
+    def _build_output_warnings(self, state: WorkflowState) -> list[dict[str, Any]]:
         """组装最终输出 warnings：人工处理项、阻断片段与质量门声明"""
-        warnings: List[Dict[str, Any]] = list(self._collect_manual_fix_items(state))
+        warnings: list[dict[str, Any]] = list(self._collect_manual_fix_items(state))
 
         instructions = state.domain.instructions
         route_plan = getattr(instructions, "route_plan", None) if instructions else None
@@ -3148,7 +3139,7 @@ class WorkflowNodes:
         task_id: str,
         stage: TaskStage,
         progress: float = None,
-        details: Dict = None,
+        details: dict = None,
     ) -> None:
         """
         更新任务进度
@@ -3167,7 +3158,7 @@ class WorkflowNodes:
             print_log_exception()
 
     def _complete_stage(
-        self, task_id: str, stage: TaskStage, result: Dict = None
+        self, task_id: str, stage: TaskStage, result: dict = None
     ) -> None:
         """
         完成阶段

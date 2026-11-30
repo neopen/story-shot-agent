@@ -1,4 +1,4 @@
-"""M0.4.1 P1 回归测试：英文风格前缀生效 + 向量检索按角色/场景锚点召回。
+"""M0.4.1 P1 回归测试：英文风格前缀生效 + 本地检索按角色/场景锚点召回。
 
 覆盖：
 - `infer_style_anchor` 从显式元数据 / 关键词 / 音频氛围推断英文风格；
@@ -38,7 +38,6 @@ from penshot.neopen.agent.video_splitter.video_splitter_models import (
 )
 from penshot.neopen.agent.workflow.workflow_nodes import WorkflowNodes
 from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
-
 
 # ---------------------------------------------------------------------------
 # 风格锚点（英文前缀）
@@ -778,7 +777,7 @@ def test_workflow_recall_records_retrieval_exception():
     manager = _FakeKnowledgeManager()
 
     def _boom(query, script_id=None, top_k=None, include_global=True):
-        raise RuntimeError("向量检索不可用")
+        raise RuntimeError("本地检索不可用")
 
     manager.search_similar_detailed = _boom
     nodes.knowledge_manager = manager
@@ -794,7 +793,7 @@ def test_workflow_recall_records_retrieval_exception():
     assert anchor_recall["status"] == "retrieval_error"
     assert anchor_recall["queries"] == 1
     assert anchor_recall["attempted"] == 1
-    assert anchor_recall["error"] == "向量检索不可用"
+    assert anchor_recall["error"] == "本地检索不可用"
 
 
 def test_workflow_recall_patterns_without_contract():

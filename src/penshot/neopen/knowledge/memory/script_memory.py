@@ -11,11 +11,11 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/3/30 13:10
 """
 from datetime import datetime
-from typing import Optional, Any, Dict, List
+from typing import Any
 
 from langchain_core.language_models import BaseLanguageModel
 
-from penshot.logger import info, debug
+from penshot.logger import debug, info
 from penshot.neopen.knowledge.memory.long_term_memory import LongTermMemory
 from penshot.neopen.knowledge.memory.medium_term_memory import MediumTermMemory
 from penshot.neopen.knowledge.memory.memory_context import MemoryContext
@@ -53,7 +53,7 @@ class ScriptMemory:
                 debug(f"检查长期记忆数据失败: {e}")
 
         # 元数据
-        self.metadata: Dict[str, Any] = {
+        self.metadata: dict[str, Any] = {
             "created_at": datetime.now().isoformat(),
             "last_accessed": datetime.now().isoformat()
         }
@@ -61,7 +61,7 @@ class ScriptMemory:
         info(f"初始化任务记忆: script_id={script_id}")
 
     def add(self, input_text: str, output_text: str, level: MemoryLevel = MemoryLevel.SHORT_TERM,
-            metadata: Optional[Dict] = None):
+            metadata: dict | None = None):
         """添加记忆"""
         self.metadata["last_accessed"] = datetime.now().isoformat()
 
@@ -72,7 +72,7 @@ class ScriptMemory:
         if level == MemoryLevel.MEDIUM_TERM:
             self.medium_term.add(input_text, output_text, metadata)
         elif level == MemoryLevel.LONG_TERM and self.long_term:
-            # 先写入按 key 的 KV，再写向量库；向量库失败也不影响按 key 读取
+            # KV 精确读取与本地词法检索互为补充
             self.long_term.set_value(input_text, output_text)
             combined = f"问题: {input_text}\n回答: {output_text}"
             self.long_term.add(combined, {**(metadata or {}), "memory_key": input_text})
@@ -89,7 +89,7 @@ class ScriptMemory:
                 summary_content = "\n".join([f"Q: {m['content']}\nA: {m.get('output', '')}" for m in recent])
                 self.medium_term.add("short_term_summary", summary_content, {"auto_summary": True})
 
-    def add_stage(self, stage_name: str, content: str, metadata: Optional[Dict] = None):
+    def add_stage(self, stage_name: str, content: str, metadata: dict | None = None):
         """添加阶段记忆（特殊处理）"""
         self.metadata["last_accessed"] = datetime.now().isoformat()
 
@@ -104,7 +104,7 @@ class ScriptMemory:
                 {**metadata, "memory_key": stage_name},
             )
 
-    def recall(self, query: str, level: Optional[MemoryLevel] = None,
+    def recall(self, query: str, level: MemoryLevel | None = None,
                k: int = 3) -> MemoryContext:
         """回忆记忆，返回融合上下文"""
         context = MemoryContext()
@@ -132,7 +132,7 @@ class ScriptMemory:
                 context.medium_term = self.medium_term.get_summary()
 
         if (level is None or level == MemoryLevel.LONG_TERM) and self.long_term:
-            # 按 key 精确命中优先，再补充语义检索结果
+            # 按 key 精确命中优先，再补充本地词法检索结果
             memories = []
             if self.long_term.has_value(query):
                 memories.append(
@@ -150,8 +150,8 @@ class ScriptMemory:
 
         return context
 
-    def search(self, query: str, k: int = 3, level: MemoryLevel = MemoryLevel.LONG_TERM) -> List[Dict]:
-        """语义搜索"""
+    def search(self, query: str, k: int = 3, level: MemoryLevel = MemoryLevel.LONG_TERM) -> list[dict]:
+        """本地词法搜索"""
         if level == MemoryLevel.LONG_TERM and self.long_term:
             results = []
             if self.long_term.has_value(query):
@@ -173,7 +173,7 @@ class ScriptMemory:
                    ][:k]
         return []
 
-    def get_stats(self) -> Dict[str, Any]:
+    def get_stats(self) -> dict[str, Any]:
         """获取统计信息"""
         return {
             "script_id": self.script_id,
