@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import penshot
-from penshot.community.pipeline import apply_continuity_result
+from penshot.engine.community.pipeline import apply_continuity_result
 from penshot.neopen.agent.continuity_guardian.continuity_guardian_models import (
     ContinuityCheckResult,
     ContinuityIssue,

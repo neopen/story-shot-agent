@@ -5,7 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
-from penshot.contracts import validate_film_plan
+from penshot.core.contracts import validate_film_plan
 from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
     AIAudioPrompt,
     AIVideoInstructions,

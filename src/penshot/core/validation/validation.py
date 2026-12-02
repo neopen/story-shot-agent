@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any
 
-from .registry import (
+from penshot.core.contracts.shared.registry import (
     FILM_PLAN_SCHEMA,
     FRAGMENT_SCHEMA,
     validator_for,

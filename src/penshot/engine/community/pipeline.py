@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
-from penshot.contracts import FilmPlan
+from penshot.core.contracts import FilmPlan
 from penshot.neopen.agent.continuity_guardian.continuity_guardian_checker import (
     ContinuityGuardianChecker,
 )
@@ -33,7 +33,7 @@ from .continuity import build_continuity_state, build_cross_window_issues
 from .engine import CommunityEngine
 
 if TYPE_CHECKING:
-    from penshot.domain.planning import SceneRange
+    from penshot.core.domain.planning import SceneRange
     from penshot.plugins import FilmPlanPhase, PluginRegistry
 
 

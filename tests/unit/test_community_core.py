@@ -1,6 +1,6 @@
-from penshot.application import CreateShotPlan, Stage, run_stages
-from penshot.adapters.execution import InlineExecutionAdapter
-from penshot.domain import PlanningPolicy, PlanningRequest
+from penshot.engine.execution import CreateShotPlan, Stage, run_stages
+from penshot.engine.execution import InlineExecutionAdapter
+from penshot.core.domain import PlanningPolicy, PlanningRequest
 
 
 def test_planning_policy_rejects_invalid_duration_range():
@@ -47,7 +47,7 @@ def test_create_shot_plan_validates_engine_output(monkeypatch):
     def validate(value):
         validated.append(value)
 
-    monkeypatch.setattr("penshot.contracts.validation.require_valid_film_plan", validate)
+    monkeypatch.setattr("penshot.core.validation.require_valid_film_plan", validate)
 
     result = CreateShotPlan(Engine(), InlineExecutionAdapter()).execute(request)
 

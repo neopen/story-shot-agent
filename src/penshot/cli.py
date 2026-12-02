@@ -237,7 +237,7 @@ def cmd_breakdown(args):
 
     if args.sync:
         # 同步模式：社区版原生流水线，不依赖任务队列或工作流适配器
-        from penshot.community.response import plan_to_breakdown
+        from penshot.engine.community.response import plan_to_breakdown
 
         try:
             outcome = plan_to_breakdown(script, language=args.language)

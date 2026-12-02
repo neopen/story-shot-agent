@@ -11,8 +11,8 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from penshot.contracts import FilmPlan
-from penshot.contracts.generated import Track
+from penshot.core.contracts import FilmPlan
+from penshot.core.contracts.shared.generated import Track
 from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
     AIAudioPrompt,
     AIVideoInstructions,

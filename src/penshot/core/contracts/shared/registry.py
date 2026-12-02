@@ -11,7 +11,9 @@ from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
 
-SCHEMA_ROOT = Path(__file__).with_name("schemas")
+from ._source import CONTRACT_REPOSITORY_VERSION
+
+SCHEMA_ROOT = Path(__file__).with_name("snapshots") / CONTRACT_REPOSITORY_VERSION
 FILM_PLAN_SCHEMA = "production/film-plan.schema.json"
 FRAGMENT_SCHEMA = "production/fragment.schema.json"
 

@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from penshot.contracts import FilmPlan
+from penshot.core.contracts import FilmPlan
 from penshot.plugins import (
     PLUGIN_API_VERSION,
     PLUGIN_NAMESPACE,
@@ -531,7 +531,7 @@ def test_entry_point_discovery_does_not_register_or_authorize(monkeypatch):
 
     groups: list[str] = []
     monkeypatch.setattr(
-        "penshot.plugins.registry.entry_points",
+        "penshot.plugins.registry.registry.entry_points",
         lambda group: groups.append(group) or [EntryPoint()],
     )
 

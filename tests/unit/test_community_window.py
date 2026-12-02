@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 
 import penshot
-from penshot.community import CommunityPlanningError
-from penshot.domain.planning import SceneRange
+from penshot.engine.community import CommunityPlanningError
+from penshot.core.domain.planning import SceneRange
 
 SCRIPT = """INT. 咖啡馆 - 日
 林夏坐在窗边读书，阳光落在书页上。

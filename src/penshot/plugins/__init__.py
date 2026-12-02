@@ -1,6 +1,6 @@
 """PenShot Community 的稳定公共插件 SPI。"""
 
-from .models import (
+from .api.models import (
     PLUGIN_API_VERSION,
     PLUGIN_NAMESPACE,
     Capability,

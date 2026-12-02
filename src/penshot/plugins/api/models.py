@@ -8,7 +8,7 @@ from typing import Any, Literal, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from penshot.contracts import FilmPlan
+from penshot.core.contracts import FilmPlan
 
 PLUGIN_API_VERSION = "1.0"
 PLUGIN_NAMESPACE = "penshot.plugins"

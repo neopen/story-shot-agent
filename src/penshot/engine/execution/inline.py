@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from typing import TypeVar
 
-from penshot.domain.planning import PlanningRequest
+from penshot.core.domain.planning import PlanningRequest
 
 T = TypeVar("T")
 

@@ -14,8 +14,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
-from penshot.contracts import FilmPlan
-from penshot.domain.planning import PlanningPolicy
+from penshot.core.contracts import FilmPlan
+from penshot.core.domain.planning import PlanningPolicy
 from penshot.neopen.agent.workflow.workflow_film_plan import (
     fragment_sequence_from_film_plan,
     instructions_from_film_plan,
@@ -27,10 +27,10 @@ from penshot.neopen.agent.workflow.workflow_film_plan import (
 from .runtime import CommunityRuntime
 
 if TYPE_CHECKING:
-    from penshot.domain.planning import SceneRange
+    from penshot.core.domain.planning import SceneRange
     from penshot.plugins import PluginRegistry
-    from penshot.ports.execution import ExecutionPort
-    from penshot.ports.planning import PlanningEngine
+    from penshot.engine.ports.execution import ExecutionPort
+    from penshot.engine.ports.planning import PlanningEngine
 
 
 @dataclass(frozen=True)

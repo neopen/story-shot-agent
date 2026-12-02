@@ -148,7 +148,7 @@ class PenshotMCPServer:
 
         if wait:
             # 同步等待：走社区版原生流水线，不经过任务队列
-            from penshot.community.response import plan_to_breakdown
+            from penshot.engine.community.response import plan_to_breakdown
 
             outcome = plan_to_breakdown(
                 script,

@@ -27,7 +27,7 @@ from pydantic import (
     model_validator,
 )
 
-from penshot.contracts import FilmPlan
+from penshot.core.contracts import FilmPlan
 from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
     AIVideoInstructions,
 )

@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 
 SOURCE_ROOT = Path(__file__).resolve().parents[2] / "src" / "penshot"
-CLEAN_PACKAGES = ("domain", "ports", "application")
-CONTRACT_PACKAGES = ("contracts", "plugins")
+CLEAN_PACKAGES = ("core", "engine/ports", "engine/execution")
+CONTRACT_PACKAGES = ("core/contracts", "core/validation", "plugins")
 FORBIDDEN_IMPORTS = {
     "fastapi",
     "langchain",
@@ -50,7 +50,7 @@ def test_core_packages_do_not_import_frameworks_or_legacy_internals(package):
 @pytest.mark.parametrize("package", CONTRACT_PACKAGES)
 def test_contract_packages_do_not_import_frameworks_or_internal_layers(package):
     """契约与插件是公开扩展面，不得依赖遗留实现或入口装配层。"""
-    forbidden = FORBIDDEN_IMPORTS | {"penshot.community"}
+    forbidden = FORBIDDEN_IMPORTS | {"penshot.engine.community"}
     for path in (SOURCE_ROOT / package).rglob("*.py"):
         for imported in _import_roots(path):
             assert not _is_forbidden(imported, forbidden), (
@@ -61,7 +61,7 @@ def test_contract_packages_do_not_import_frameworks_or_internal_layers(package):
 def test_community_runtime_does_not_import_agent_frameworks_or_entry_layers():
     """社区版默认运行时不得依赖 LangGraph、任务队列或 API 装配层。"""
     forbidden = FORBIDDEN_IMPORTS - {"penshot.neopen"}
-    for path in (SOURCE_ROOT / "community").rglob("*.py"):
+    for path in (SOURCE_ROOT / "engine" / "community").rglob("*.py"):
         for imported in _import_roots(path):
             assert not _is_forbidden(imported, forbidden), (
                 f"{path} imports {imported}"

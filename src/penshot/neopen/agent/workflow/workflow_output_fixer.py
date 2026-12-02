@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import ValidationError
 
-from penshot.contracts import FilmPlan
+from penshot.core.contracts import FilmPlan
 from penshot.logger import debug, error, info, warning
 from penshot.neopen.agent.video_splitter.video_splitter_models import FragmentSequence
 from penshot.neopen.agent.workflow.workflow_film_plan import (

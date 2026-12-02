@@ -6,7 +6,7 @@ import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from penshot.contracts import FilmPlan
+from penshot.core.contracts import FilmPlan
 from penshot.plugins import (
     FilmPlanPhase,
     PluginConfigurationError,

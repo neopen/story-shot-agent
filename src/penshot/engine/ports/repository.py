@@ -1,7 +1,7 @@
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
-    from penshot.contracts.generated import FilmPlan
+    from penshot.core.contracts.shared.generated import FilmPlan
 
 
 class FilmPlanRepository(Protocol):

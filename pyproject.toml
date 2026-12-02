@@ -180,7 +180,7 @@ penshot = [
     "templates/*/*",
     "config/*.yaml",
     "config/**/*.yaml",
-    "contracts/schemas/**/*.json",
+    "core/contracts/shared/snapshots/**/*.json",
     "neopen/prompts/**/*.yaml",
     "neopen/config/**/*.yaml",
     ".env.example",

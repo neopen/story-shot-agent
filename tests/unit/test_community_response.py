@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import penshot
 from penshot.cli import _extract_summary
-from penshot.community.response import (
+from penshot.engine.community.response import (
     film_plan_to_breakdown_data,
     plan_to_breakdown,
 )

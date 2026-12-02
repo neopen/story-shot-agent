@@ -276,7 +276,7 @@ async def generate_storyboard_sync(
         )
 
         # 社区版同步入口：原生流水线，不依赖任务队列
-        from penshot.community.response import plan_to_breakdown
+        from penshot.engine.community.response import plan_to_breakdown
 
         outcome = await asyncio.to_thread(
             plan_to_breakdown,

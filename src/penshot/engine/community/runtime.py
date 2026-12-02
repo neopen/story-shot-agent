@@ -6,19 +6,19 @@ import hashlib
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from penshot.adapters.execution import InlineExecutionAdapter
-from penshot.application import CreateShotPlan
-from penshot.domain.planning import PlanningPolicy, PlanningRequest, SceneRange
+from penshot.engine.execution import InlineExecutionAdapter
+from penshot.engine.execution import CreateShotPlan
+from penshot.core.domain.planning import PlanningPolicy, PlanningRequest, SceneRange
 from penshot.neopen.shot_config import ShotConfig
 from penshot.neopen.shot_language import ShotLanguage, set_language
-from penshot.ports.execution import ExecutionPort
-from penshot.ports.planning import PlanningEngine
+from penshot.engine.ports.execution import ExecutionPort
+from penshot.engine.ports.planning import PlanningEngine
 
 from .engine import CommunityEngine
 from .pipeline import NativeCommunityPipeline
 
 if TYPE_CHECKING:
-    from penshot.contracts import FilmPlan
+    from penshot.core.contracts import FilmPlan
     from penshot.plugins import PluginRegistry
 
 

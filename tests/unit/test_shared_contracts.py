@@ -5,13 +5,13 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from penshot.contracts import (
+from penshot.core.contracts import (
     FilmPlan,
     Fragment,
     validate_film_plan,
     validate_fragment,
 )
-from penshot.contracts._source import (
+from penshot.core.contracts.shared._source import (
     CONTRACT_COMMIT,
     CONTRACT_REPOSITORY_VERSION,
 )

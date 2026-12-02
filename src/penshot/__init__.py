@@ -6,11 +6,11 @@ from typing import TYPE_CHECKING, Any
 from penshot.version import __version__
 
 if TYPE_CHECKING:
-    from penshot.contracts.generated import FilmPlan
-    from penshot.domain.planning import PlanningPolicy, SceneRange
+    from penshot.core.contracts.shared.generated import FilmPlan
+    from penshot.core.domain.planning import PlanningPolicy, SceneRange
     from penshot.plugins import PluginRegistry
-    from penshot.ports.execution import ExecutionPort
-    from penshot.ports.planning import PlanningEngine
+    from penshot.engine.ports.execution import ExecutionPort
+    from penshot.engine.ports.planning import PlanningEngine
 
 __author__ = "neopen"
 
@@ -46,7 +46,7 @@ def plan(
     asset_manifest: "Mapping[str, object] | None" = None,
 ) -> "FilmPlan":
     """执行一次社区版同步分镜规划。"""
-    from penshot.community.runtime import CommunityRuntime
+    from penshot.engine.community.runtime import CommunityRuntime
 
     return CommunityRuntime(
         engine=engine,

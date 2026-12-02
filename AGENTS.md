@@ -76,15 +76,15 @@ deterministic processors will live in `agents/`.
 
 **Public core**
 
-- `domain/` — framework-independent planning requests and policies.
-- `contracts/` — Shared Contracts snapshots, generated models, JSON Schema and
-  production semantic validation.
-- `ports/` — stable `LLMPort`, `PlanningEngine`, `ExecutionPort`, and
+- `core/domain/` — framework-independent planning requests and policies.
+- `core/contracts/` — Shared Contracts bindings, pinned snapshots and PenShot
+  domain schemas; validation lives in `core/validation/`.
+- `engine/ports/` — stable `LLMPort`, `PlanningEngine`, `ExecutionPort`, and
   `FilmPlanRepository` protocols.
-- `application/` — use cases and the lightweight stage runner.
-- `adapters/` — inline execution and optional LLM, storage, REST, MCP, NeoTask,
-  and Redis integrations.
-- `community/` — default Community runtime assembly.
+- `engine/execution/` — use cases, execution adapters and the lightweight stage
+  runner.
+- `engine/community/` — default Community runtime assembly.
+- `adapters/` — REST, MCP, CLI, NeoTask, and other inbound integrations.
 - `plugins/` — stable public plugin SPI.
 
 `FilmPlan` is the only serialized domain aggregate. Every public planning entry
@@ -105,7 +105,8 @@ FastAPI. `penshot.plan()` is the unified synchronous entry point.
 
 `neopen/` contains the mature parser, planner, workflow, memory, task, and client
 implementations. New public code must not expose `penshot.neopen.*` as a stable
-API. Migrate reusable capabilities into `engines/` and `adapters/` incrementally;
+API. Migrate reusable capabilities into `core/services/` and `adapters/`
+incrementally;
 do not move the entire namespace just to match a directory diagram.
 
 The legacy LangGraph workflow remains available through the optional
@@ -146,21 +147,23 @@ discovery does not register or authorize a plugin. Enhancement runs on deep
 copies; the host validates identity, revision, and the complete `FilmPlan`
 contract.
 
-Professional may import `penshot`, `penshot.contracts`, `penshot.domain`,
-`penshot.ports`, and `penshot.plugins`, but must not import `penshot.neopen.*`,
-`penshot.app.*`, or other private implementation modules.
+Professional may import `penshot`, `penshot.core.contracts`,
+`penshot.core.domain`, `penshot.engine.ports`, and `penshot.plugins`, but must
+not import `penshot.neopen.*`, `penshot.app.*`, `penshot.engine.community.*`,
+`penshot.agents.*`, or other private implementation modules.
 
 ### Config system
 
 Priority: **env vars > YAML > defaults**. Nested keys use `__` and the
 `PENSHOT_` prefix. Runtime request settings are represented by
-`domain.planning.PlanningPolicy` and mapped to legacy `ShotConfig` only at the
-engine boundary.
+`core.domain.planning.PlanningPolicy` and mapped to legacy `ShotConfig` only at
+the engine boundary.
 
 ## Conventions
 
 - Code comments and docstrings are written in **Chinese**; follow that convention.
-- Preserve `domain → application → ports/contracts` dependency direction.
+- Preserve `core → engine.ports → engine.execution → adapters` dependency
+  direction.
 - Treat current source and tests as implementation truth; historical design
   documents are context only.
 - Serialize `FilmPlan` with JSON aliases and validate both schema and production
