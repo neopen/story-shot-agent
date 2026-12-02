@@ -68,6 +68,12 @@ The current architecture baseline is
 `docs/PENSHOT-ARCH-COMMUNITY-001.md`. Historical documents under `docs/` are
 context only.
 
+The target structure for the ongoing restructuring is defined in
+`docs/architecture/PENSHOT-MIGRATION-001.md` (Draft, pending approval). The code
+is currently in a transitional layout; new code should follow the target package
+boundaries described there. The empty `engines/` placeholder has been removed;
+deterministic processors will live in `agents/`.
+
 **Public core**
 
 - `domain/` — framework-independent planning requests and policies.
@@ -76,8 +82,6 @@ context only.
 - `ports/` — stable `LLMPort`, `PlanningEngine`, `ExecutionPort`, and
   `FilmPlanRepository` protocols.
 - `application/` — use cases and the lightweight stage runner.
-- `engines/` — parser, shot planner, fragment planner, prompt renderer, quality
-  and continuity processors.
 - `adapters/` — inline execution and optional LLM, storage, REST, MCP, NeoTask,
   and Redis integrations.
 - `community/` — default Community runtime assembly.

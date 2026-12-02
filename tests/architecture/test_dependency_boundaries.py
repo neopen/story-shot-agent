@@ -4,7 +4,8 @@ from pathlib import Path
 import pytest
 
 SOURCE_ROOT = Path(__file__).resolve().parents[2] / "src" / "penshot"
-CORE_PACKAGES = ("domain", "ports", "application")
+CLEAN_PACKAGES = ("domain", "ports", "application")
+CONTRACT_PACKAGES = ("contracts", "plugins")
 FORBIDDEN_IMPORTS = {
     "fastapi",
     "langchain",
@@ -29,11 +30,32 @@ def _import_roots(path: Path):
             yield node.module
 
 
-@pytest.mark.parametrize("package", CORE_PACKAGES)
+def _is_forbidden(imported: str, forbidden: set[str]) -> bool:
+    """按模块前缀判断，覆盖 `penshot.neopen.agent` 这类子模块导入。"""
+    return any(
+        imported == name or imported.startswith(f"{name}.")
+        for name in forbidden
+    )
+
+
+@pytest.mark.parametrize("package", CLEAN_PACKAGES)
 def test_core_packages_do_not_import_frameworks_or_legacy_internals(package):
     for path in (SOURCE_ROOT / package).rglob("*.py"):
         for imported in _import_roots(path):
-            assert imported not in FORBIDDEN_IMPORTS, f"{path} imports {imported}"
+            assert not _is_forbidden(imported, FORBIDDEN_IMPORTS), (
+                f"{path} imports {imported}"
+            )
+
+
+@pytest.mark.parametrize("package", CONTRACT_PACKAGES)
+def test_contract_packages_do_not_import_frameworks_or_internal_layers(package):
+    """契约与插件是公开扩展面，不得依赖遗留实现或入口装配层。"""
+    forbidden = FORBIDDEN_IMPORTS | {"penshot.community"}
+    for path in (SOURCE_ROOT / package).rglob("*.py"):
+        for imported in _import_roots(path):
+            assert not _is_forbidden(imported, forbidden), (
+                f"{path} imports {imported}"
+            )
 
 
 def test_community_runtime_does_not_import_agent_frameworks_or_entry_layers():
@@ -41,4 +63,6 @@ def test_community_runtime_does_not_import_agent_frameworks_or_entry_layers():
     forbidden = FORBIDDEN_IMPORTS - {"penshot.neopen"}
     for path in (SOURCE_ROOT / "community").rglob("*.py"):
         for imported in _import_roots(path):
-            assert imported not in forbidden, f"{path} imports {imported}"
+            assert not _is_forbidden(imported, forbidden), (
+                f"{path} imports {imported}"
+            )

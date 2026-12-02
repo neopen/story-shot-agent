@@ -21,7 +21,7 @@ _TEMPLATE_ROOT = (
     / "penshot"
     / "neopen"
     / "prompts"
-    / "v1.x"
+    / "v1"
 )
 _CONVERTER_FILE = "prompt_converter_prompt.yaml"
 
