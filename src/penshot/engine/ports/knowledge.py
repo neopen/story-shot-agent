@@ -1,0 +1,70 @@
+"""知识检索端口：定义 KnowledgePort 协议与社区版空实现。
+
+Pro 版可提供基于 LlamaIndex 的完整 RAG 实现，
+Community 默认使用 EmptyKnowledge 作为无操作占位。
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from typing import Any, Protocol
+
+
+class KnowledgePort(Protocol):
+    """知识检索的最小契约。
+
+    Community 用 EmptyKnowledge 作为空实现；
+    Professional 可注入基于 LlamaIndex 的 RAG 实现。
+    """
+
+    def query(
+        self, query: str, *, limit: int = 5, metadata_filter: Mapping[str, Any] | None = None
+    ) -> Sequence[Mapping[str, Any]]:
+        """根据查询文本返回知识条目序列，每个条目至少包含 `text` 字段。
+
+        社区版空实现返回空序列；Pro 版实现可能返回包含 source、score、metadata 等字段的条目。
+        """
+        ...
+
+    def store(
+        self, items: Sequence[Mapping[str, Any]], *, namespace: str = "default"
+    ) -> None:
+        """将知识条目持久化到指定命名空间。
+
+        每个条目至少应包含 `text` 字段。社区版空实现为 no-op。
+        """
+        ...
+
+    def has(self, *, namespace: str = "default") -> bool:
+        """判断指定命名空间是否已有持久化知识。"""
+        ...
+
+
+class EmptyKnowledge:
+    """社区版默认的空知识实现：永不存储、永不返回。
+
+    Pro 版通过插件机制替换此实现。构造时接受可选配置 dict 供 Pro 子类复用。
+    """
+
+    def __init__(self, config: Mapping[str, Any] | None = None) -> None:
+        self._config = dict(config or {})
+
+    def query(
+        self,
+        query: str,
+        *,
+        limit: int = 5,
+        metadata_filter: Mapping[str, Any] | None = None,
+    ) -> tuple[Mapping[str, Any], ...]:
+        return ()
+
+    def store(
+        self, items: Sequence[Mapping[str, Any]], *, namespace: str = "default"
+    ) -> None:
+        return None
+
+    def has(self, *, namespace: str = "default") -> bool:
+        return False
+
+
+__all__ = ["EmptyKnowledge", "KnowledgePort"]
