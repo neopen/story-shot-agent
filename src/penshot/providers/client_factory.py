@@ -13,9 +13,12 @@ See the LICENSE and NOTICE files for details.
 from __future__ import annotations
 
 import hashlib
+import json
 import threading
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
+
+from penshot.engine.ports.cache import CachePort, make_cache_key
 
 if TYPE_CHECKING:
     from langchain_core.embeddings import Embeddings
@@ -222,6 +225,40 @@ def _fill_default_config(config: AIConfig, **kwargs) -> AIConfig:
     return config
 
 
+_LLM_CACHE_PORT: CachePort | None = None
+_LLM_CACHE_LOCK = threading.Lock()
+
+
+def set_llm_cache(port: CachePort | None) -> None:
+    """设置 LLM 调用的缓存端口；传 None 则关闭缓存。"""
+    global _LLM_CACHE_PORT
+    with _LLM_CACHE_LOCK:
+        _LLM_CACHE_PORT = port
+
+
+def clear_llm_cache() -> None:
+    """清空当前 LLM 缓存的 default 命名空间。"""
+    with _LLM_CACHE_LOCK:
+        port = _LLM_CACHE_PORT
+    if port is not None:
+        try:
+            port.clear(namespace="llm")
+        except Exception:
+            pass
+
+
+def _compute_llm_cache_key(
+    llm: Any, messages: list[dict[str, str]], **kwargs: Any
+) -> str:
+    """基于模型、消息和覆盖参数生成确定性 MD5 缓存键。"""
+    model_name = getattr(llm, "model_name", None) or getattr(llm, "model", "unknown")
+    messages_json = json.dumps(messages, ensure_ascii=False, sort_keys=True, default=str)
+    kwargs_json = json.dumps(
+        {k: str(v) for k, v in sorted(kwargs.items())}, ensure_ascii=False
+    )
+    return make_cache_key(str(model_name), messages_json, kwargs_json)
+
+
 def llm_chat_complete(llm: BaseLanguageModel, messages: list[dict[str, str]], **kwargs) -> str:
     """ LLM 聊天接口封装 """
     content, _ = llm_chat_complete_with_metadata(llm, messages, **kwargs)
@@ -233,7 +270,20 @@ def llm_chat_complete_with_metadata(
     messages: list[dict[str, str]],
     **kwargs
 ) -> tuple[str, dict[str, Any]]:
-    """ LLM 聊天接口封装，同时返回响应元数据（含 finish_reason / token 用量） """
+    """ LLM 聊天接口封装，同时返回响应元数据（含 finish_reason / token 用量）
+
+    若已通过 ``set_llm_cache`` 注册 CachePort，先查缓存。命中直接返回，
+    未命中时调 LLM.invoke，成功后写入缓存（TTL 来自 kwargs.cache_ttl_seconds）。
+    """
+    cache_key: str | None = None
+    with _LLM_CACHE_LOCK:
+        port = _LLM_CACHE_PORT
+    if port is not None:
+        cache_key = _compute_llm_cache_key(llm, messages, **kwargs)
+        cached = port.get(cache_key, namespace="llm")
+        if cached is not None and isinstance(cached, dict):
+            return str(cached.get("content", "")), dict(cached.get("metadata", {}))
+
     response = llm.invoke(_convert_messages(messages), **kwargs)
     metadata = dict(getattr(response, "response_metadata", {}) or {})
     if metadata.get("finish_reason") == "length":
@@ -241,6 +291,21 @@ def llm_chat_complete_with_metadata(
             "LLM 响应被截断（finish_reason=length），JSON 可能不完整；"
             "请增大 max_tokens 或在配置中设置 enable_thinking=false"
         )
+
+    # 写入缓存（仅当缓存可用且非流式 / 非截断响应时）
+    if port is not None and cache_key is not None and metadata.get("finish_reason") != "length":
+        ttl = kwargs.pop("cache_ttl_seconds", None)
+        try:
+            port.set(
+                cache_key,
+                {"content": response.content, "metadata": metadata},
+                namespace="llm",
+                ttl_seconds=int(ttl) if ttl is not None else None,
+            )
+        except Exception:
+            # 缓存写入失败不影响主流程
+            pass
+
     return response.content, metadata
 
 
