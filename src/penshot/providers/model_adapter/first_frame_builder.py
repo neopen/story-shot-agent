@@ -13,21 +13,21 @@ See the LICENSE and NOTICE files for details.
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from penshot.agents.base.character_names import normalize_character_name
+from penshot.agents.base.prop_usage import should_reference_prop
+from penshot.agents.prompt_generator.prompt_converter_models import (
+    AIVideoPrompt,
+)
 from penshot.agents.quality_validator.continuity.appearance_anchors import (
     APPEARANCE_FIELDS,
 )
 from penshot.agents.quality_validator.continuity.style_anchors import build_style_text
 from penshot.providers.model_adapter.model_models import PromptReference
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoPrompt,
-)
-from penshot.agents.base.prop_usage import should_reference_prop
 
 # 景别短语：键与 CameraControl.shot_type / ShotType.value 归一值一致
-SHOT_PHRASES: Dict[str, str] = {
+SHOT_PHRASES: dict[str, str] = {
     "close_up": "close-up shot",
     "extreme_close_up": "extreme close-up shot",
     "wide_shot": "wide shot",
@@ -249,7 +249,7 @@ SCENE_ASSET_TYPE = "scene"
 PROP_ASSET_TYPE = "prop"
 
 # 场景地点双语词表：剧本地点是中文、最终提示词常为英文，直接子串匹配会漏检
-_SCENE_LOCATION_GLOSSARY: Dict[str, tuple[str, ...]] = {
+_SCENE_LOCATION_GLOSSARY: dict[str, tuple[str, ...]] = {
     "教室": ("classroom", "class room"),
     "走廊": ("corridor", "hallway", "hall"),
     "记忆墙": ("memory wall",),
@@ -282,14 +282,14 @@ _SCENE_LOCATION_GLOSSARY: Dict[str, tuple[str, ...]] = {
 }
 
 # 同一地点的中文别称：场景资产写“楼道”时，提示词里的“走廊”不应算作另一个场景
-_SCENE_LOCATION_SYNONYMS: Dict[str, tuple[str, ...]] = {
+_SCENE_LOCATION_SYNONYMS: dict[str, tuple[str, ...]] = {
     "走廊": ("楼道", "过道", "通道"),
 }
 
 
-def _scene_location_terms(location: str) -> List[str]:
+def _scene_location_terms(location: str) -> list[str]:
     """把场景地点展开为可直接在文本中检索的词（中文原词 + 英文别名 + 同义别称）"""
-    terms: List[str] = []
+    terms: list[str] = []
     for token in re.split(r"[/、·,，]", str(location or "")):
         token = token.strip()
         if not token:
@@ -357,7 +357,7 @@ class SceneAnchorResolution:
     target_asset_id: str = ""
     target_name: str = ""
     reason: str = ""
-    candidates: List[str] = field(default_factory=list)
+    candidates: list[str] = field(default_factory=list)
     message: str = ""
     scene_anchor_source: str = ""
 
@@ -369,7 +369,7 @@ def resolve_scene_anchor(
     fragment: Any = None,
     first_frame_asset_id: str = "",
     plan_scene_asset_id: str = "",
-) -> Optional[SceneAnchorResolution]:
+) -> SceneAnchorResolution | None:
     """判定片段场景与首帧场景资产是否一致，并给出替换/阻断结论
 
     仅当片段文本明确提到其他场景、且未提到当前首帧场景时触发：
@@ -516,7 +516,7 @@ def _attr(source: Any, name: str, default: str = "") -> str:
     return text or default
 
 
-def _contract_assets(contract: Any, asset_type: str) -> List[Any]:
+def _contract_assets(contract: Any, asset_type: str) -> list[Any]:
     """按类型筛选契约中的资产锚点"""
     assets = getattr(contract, "assets", None) or {}
     values = assets.values() if isinstance(assets, dict) else assets
@@ -527,7 +527,7 @@ def _contract_assets(contract: Any, asset_type: str) -> List[Any]:
     ]
 
 
-def _contract_scenes(contract: Any) -> List[Any]:
+def _contract_scenes(contract: Any) -> list[Any]:
     """读取契约中的场景（按场景号排序，保证结果稳定）"""
     scenes = getattr(contract, "scenes", None) or {}
     if isinstance(scenes, dict):
@@ -539,7 +539,7 @@ def _resolve_scene(
     contract: Any,
     prompt: AIVideoPrompt,
     scene: Any = None,
-) -> Optional[Any]:
+) -> Any | None:
     """解析片段所属场景
 
     优先使用调用方显式传入的场景（T-303 由镜头 -> 场景映射提供）；缺失时
@@ -612,10 +612,10 @@ def _has_visual_anchor(text: str, character_name: str, scene: Any) -> bool:
     return any(noun in lowered for noun in _VISUAL_NOUNS)
 
 
-def _split_clauses(text: str) -> List[str]:
+def _split_clauses(text: str) -> list[str]:
     """按标点切分子句，但不切开引号内的台词（避免引号配对残缺）"""
-    clauses: List[str] = []
-    buffer: List[str] = []
+    clauses: list[str] = []
+    buffer: list[str] = []
     closing = ""
     for char in text:
         if closing:
@@ -636,14 +636,14 @@ def _split_clauses(text: str) -> List[str]:
     return clauses
 
 
-def _clean_visual_clauses(text: str) -> List[str]:
+def _clean_visual_clauses(text: str) -> list[str]:
     """清洗片段动作文本并按子句返回，只保留可入画的视觉内容（FR-080/081）
 
     处理顺序：剔除 ``action:`` 标签 -> 按子句切分 -> 剥离中文镜头前缀 ->
     丢弃音频/画外子句与含“镜头”的运镜描述。
     """
     cleaned = _ACTION_LABEL_RE.sub(" ", _STYLE_PREFIX_PATTERN.sub("", str(text or "")))
-    clauses: List[str] = []
+    clauses: list[str] = []
     for clause in _split_clauses(cleaned):
         clause = _SHOT_PREFIX_RE.sub("", clause.strip())
         clause = clause.strip(_CLAUSE_TRIM_CHARS)
@@ -695,7 +695,7 @@ def _is_negated_motion_clause(clause: str) -> bool:
     return False
 
 
-def find_motion_clauses(text: str) -> List[str]:
+def find_motion_clauses(text: str) -> list[str]:
     """返回文本中命中动作线索的子句，供 Gate 1 首帧静态性检查复用"""
     return [
         clause
@@ -704,7 +704,7 @@ def find_motion_clauses(text: str) -> List[str]:
     ]
 
 
-def split_static_motion(text: str) -> Tuple[str, str]:
+def split_static_motion(text: str) -> tuple[str, str]:
     """把片段文本切分为「动作开始前的静态截面」与「后续动作序列」（P0-2）
 
     静态截面只保留第一个动作线索之前的子句；若首句即动作，静态部分为空，
@@ -735,7 +735,7 @@ def _fragment_visual_text(prompt: AIVideoPrompt, fragment: Any) -> str:
 
 
 def build_motion_prompt(
-    prompt: Optional[AIVideoPrompt] = None, fragment: Any = None
+    prompt: AIVideoPrompt | None = None, fragment: Any = None
 ) -> str:
     """构建图生视频的动作驱动提示词（P0-2）
 
@@ -788,7 +788,7 @@ def build_first_frame_prompt(
     if appearance:
         subject = f"{subject} ({appearance})"
     shot_phrase = _shot_phrase(prompt, fragment)
-    parts: List[str] = [f"{shot_phrase} of {subject}" if subject else shot_phrase]
+    parts: list[str] = [f"{shot_phrase} of {subject}" if subject else shot_phrase]
 
     # 场景地点独立声明：FR-011 要求首帧同时锚定角色与所处环境
     if location:
@@ -835,9 +835,9 @@ def build_package_references(
     contract: Any = None,
     scene: Any = None,
     fragment: Any = None,
-    prop_names: Optional[List[str]] = None,
-    prop_states: Optional[Dict[str, str]] = None,
-) -> List[PromptReference]:
+    prop_names: list[str] | None = None,
+    prop_states: dict[str, str] | None = None,
+) -> list[PromptReference]:
     """构建片段的声明式资产引用语义（FR-010/016、AC-010）
 
     - 角色三视图：``role="identity_reference"``、``as_first_frame=False``；
@@ -863,7 +863,7 @@ def build_package_references(
     if contract is None:
         return []
 
-    references: List[PromptReference] = []
+    references: list[PromptReference] = []
     main_character = _attr(prompt, "main_character")
 
     for asset in _contract_assets(contract, CHARACTER_SHEET_TYPE):

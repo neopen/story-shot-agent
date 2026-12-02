@@ -11,7 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/9/17
 """
 
-from typing import Any, Dict, List
+from typing import Any
 
 from penshot.agents.script_parser.script_parser_models import EmotionType
 from penshot.config.agents.keyword_config import get_keyword_config
@@ -21,7 +21,7 @@ from penshot.config.agents.script_parser_config import (
 )
 
 # 配置分类名 -> EmotionType 的映射，用于把配置中的中文分类统一成英文情绪值
-EMOTION_CATEGORY_MAP: Dict[str, str] = {
+EMOTION_CATEGORY_MAP: dict[str, str] = {
     "positive": EmotionType.HAPPY.value,
     "negative": EmotionType.SAD.value,
     "neutral": EmotionType.CALM.value,
@@ -55,9 +55,9 @@ def ensure_rule_config_loaded() -> None:
     _config_guarded = True
 
 
-def _merge_keywords(*sources: Dict[str, List[str]]) -> Dict[str, List[str]]:
+def _merge_keywords(*sources: dict[str, list[str]]) -> dict[str, list[str]]:
     """按顺序合并同键词表，靠后的来源追加到已有列表"""
-    merged: Dict[str, List[str]] = {}
+    merged: dict[str, list[str]] = {}
     for source in sources:
         for key, words in source.items():
             merged.setdefault(key, []).extend(words)
@@ -85,13 +85,13 @@ class RuleVocabulary:
 
     # ---------------------------- 分段模式 ----------------------------
     @property
-    def scene_start_patterns(self) -> List[str]:
+    def scene_start_patterns(self) -> list[str]:
         """场景标题起始模式"""
         patterns = script_parser_config.get_value("scene_recognition.start_patterns")
         return patterns or ScriptParserConfig.DEFAULT_SCENE_PATTERNS
 
     @property
-    def scene_transition_patterns(self) -> List[str]:
+    def scene_transition_patterns(self) -> list[str]:
         """转场模式"""
         return (
             script_parser_config.get_value("scene_recognition.transition_patterns")
@@ -99,12 +99,12 @@ class RuleVocabulary:
         )
 
     @property
-    def scene_end_patterns(self) -> List[str]:
+    def scene_end_patterns(self) -> list[str]:
         """剧本结束标记模式"""
         return script_parser_config.get_value("scene_recognition.end_patterns") or []
 
     @property
-    def dialogue_patterns(self) -> List[str]:
+    def dialogue_patterns(self) -> list[str]:
         """对话识别模式，直接引语与间接引语合并"""
         direct = (
             script_parser_config.get_value("dialogue_recognition.direct_patterns") or []
@@ -116,13 +116,13 @@ class RuleVocabulary:
         return (direct + indirect) or list(ScriptParserConfig.DEFAULT_DIALOGUE_PATTERNS)
 
     @property
-    def character_name_patterns(self) -> List[str]:
+    def character_name_patterns(self) -> list[str]:
         """角色名模式"""
         patterns = script_parser_config.get_value("character_recognition.name_patterns")
         return patterns or [ScriptParserConfig.DEFAULT_DIALOGUE_PATTERNS[0]]
 
     @property
-    def common_titles(self) -> List[str]:
+    def common_titles(self) -> list[str]:
         """常见称谓，用于角色名归一化"""
         return (
             script_parser_config.get_value("character_recognition.common_titles") or []
@@ -130,34 +130,34 @@ class RuleVocabulary:
 
     # ---------------------------- 场景属性词表 ----------------------------
     @property
-    def time_keywords(self) -> Dict[str, str]:
+    def time_keywords(self) -> dict[str, str]:
         """时间词 -> 标准化时间"""
         return ScriptParserConfig.DEFAULT_TIME_KEYWORDS
 
     @property
-    def location_keywords(self) -> Dict[str, str]:
+    def location_keywords(self) -> dict[str, str]:
         """地点词 -> 标准化地点"""
         configured = script_parser_config.get_value("location_keywords") or {}
         return configured or ScriptParserConfig.DEFAULT_LOCATION_KEYWORDS
 
     @property
-    def weather_keywords(self) -> Dict[str, str]:
+    def weather_keywords(self) -> dict[str, str]:
         """天气词 -> 标准化天气值（sunny/rainy/snowy/cloudy/foggy/stormy/windy）"""
         return self._keyword_config.get_weather_keywords() or {}
 
     @property
-    def atmosphere_keywords(self) -> Dict[str, List[str]]:
+    def atmosphere_keywords(self) -> dict[str, list[str]]:
         """氛围词 -> 氛围标签"""
         return ScriptParserConfig.DEFAULT_ATMOSPHERE_KEYWORDS
 
     # ---------------------------- 实体词表 ----------------------------
     @property
-    def prop_keywords(self) -> Dict[str, List[str]]:
+    def prop_keywords(self) -> dict[str, list[str]]:
         """道具分类 -> 道具词表"""
         return self._keyword_config.get_prop_keywords() or {}
 
     @property
-    def costume_keywords(self) -> Dict[str, str]:
+    def costume_keywords(self) -> dict[str, str]:
         """服装词 -> 标准化服装描述"""
         configured = self._keyword_config.get_costume_keywords() or {}
         if configured:
@@ -169,57 +169,57 @@ class RuleVocabulary:
         }
 
     @property
-    def state_keywords(self) -> Dict[str, str]:
+    def state_keywords(self) -> dict[str, str]:
         """状态词 -> 状态特征描述"""
         return self._keyword_config.get_state_keywords() or {}
 
     @property
-    def metadata_labels(self) -> List[str]:
+    def metadata_labels(self) -> list[str]:
         """元数据标签：后接冒号时属场记/说明行，不是角色名也不产生对话"""
         return self._script_rule("metadata_labels", [])
 
     @property
-    def color_words(self) -> List[str]:
+    def color_words(self) -> list[str]:
         """颜色词，用于抽取道具与服装颜色"""
         return self._script_rule("color_words", [])
 
     @property
-    def visual_cue_words(self) -> List[str]:
+    def visual_cue_words(self) -> list[str]:
         """视觉线索词，所在句子可作为地点或场景的视觉特征"""
         return self._script_rule("visual_cue_words", [])
 
     @property
-    def cue_emotion_map(self) -> Dict[str, str]:
+    def cue_emotion_map(self) -> dict[str, str]:
         """表演提示词 -> EmotionType 值"""
         return self._script_rule("cue_emotion_map", {})
 
     @property
-    def voiceover_markers(self) -> List[str]:
+    def voiceover_markers(self) -> list[str]:
         """画外音/旁白标记词"""
         return self._script_rule("voiceover_markers", [])
 
     @property
-    def costume_style_words(self) -> List[str]:
+    def costume_style_words(self) -> list[str]:
         """服装风格词"""
         return self._script_rule("costume_style_words", [])
 
     @property
-    def costume_material_words(self) -> List[str]:
+    def costume_material_words(self) -> list[str]:
         """服装材质词"""
         return self._script_rule("costume_material_words", [])
 
     @property
-    def recurring_sound_words(self) -> List[str]:
+    def recurring_sound_words(self) -> list[str]:
         """重复音效词"""
         return self._script_rule("recurring_sound_words", [])
 
     @property
-    def weather_exclusions(self) -> List[str]:
+    def weather_exclusions(self) -> list[str]:
         """天气词排除项，避免「风格」被判为 windy"""
         return self._script_rule("weather_exclusions", [])
 
     @property
-    def prop_appearance_markers(self) -> List[str]:
+    def prop_appearance_markers(self) -> list[str]:
         """道具出现标记"""
         return (
             script_parser_config.get_value("prop_tracking_rules.appearance_markers")
@@ -227,7 +227,7 @@ class RuleVocabulary:
         )
 
     @property
-    def prop_disappearance_markers(self) -> List[str]:
+    def prop_disappearance_markers(self) -> list[str]:
         """道具消失标记"""
         return (
             script_parser_config.get_value("prop_tracking_rules.disappearance_markers")
@@ -235,7 +235,7 @@ class RuleVocabulary:
         )
 
     @property
-    def prop_state_change_markers(self) -> List[str]:
+    def prop_state_change_markers(self) -> list[str]:
         """道具状态变化标记"""
         return (
             script_parser_config.get_value("prop_tracking_rules.state_change_markers")
@@ -244,7 +244,7 @@ class RuleVocabulary:
 
     # ---------------------------- 情绪与强度 ----------------------------
     @property
-    def emotion_keywords(self) -> Dict[str, List[str]]:
+    def emotion_keywords(self) -> dict[str, list[str]]:
         """EmotionType 值 -> 情绪词表"""
         keywords = script_parser_config.get_value("emotion_recognition.keywords") or {}
         expressions = (
@@ -253,7 +253,7 @@ class RuleVocabulary:
         )
         configured = _merge_keywords(keywords, expressions)
 
-        mapped: Dict[str, List[str]] = {}
+        mapped: dict[str, list[str]] = {}
         mapped.update(
             {
                 EMOTION_CATEGORY_MAP[category]: words
@@ -273,7 +273,7 @@ class RuleVocabulary:
         )
 
     @property
-    def intensity_high_keywords(self) -> List[str]:
+    def intensity_high_keywords(self) -> list[str]:
         """高强度词表"""
         action = self._keyword_config.get_action_keywords()
         speed = action.get("speed_keywords", {})
@@ -285,10 +285,10 @@ class RuleVocabulary:
         )
 
     @property
-    def subject_verbs(self) -> List[str]:
+    def subject_verbs(self) -> list[str]:
         """主语识别动词：动作类型词 + 补充动作词，长词优先"""
         action = self._keyword_config.get_action_keywords()
-        verbs: List[str] = []
+        verbs: list[str] = []
         for words in action.get("action_types", {}).values():
             verbs.extend(
                 word
@@ -299,7 +299,7 @@ class RuleVocabulary:
         return sorted(set(verbs), key=len, reverse=True)
 
     @property
-    def intensity_low_keywords(self) -> List[str]:
+    def intensity_low_keywords(self) -> list[str]:
         """低强度词表"""
         action = self._keyword_config.get_action_keywords()
         speed = action.get("speed_keywords", {})

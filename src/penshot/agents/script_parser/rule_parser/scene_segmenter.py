@@ -11,7 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/9/17
 """
 
-from typing import Dict, Iterator, List, Optional, Sequence, Set, Tuple
+from collections.abc import Iterator, Sequence
 
 from penshot.agents.script_parser.rule_parser.config_vocabulary import (
     RuleVocabulary,
@@ -49,15 +49,15 @@ _NOTE_FIELD = "field"
 _CONTENT_FIELD_LABELS = frozenset({"画面", "画面内容", "内容", "镜头内容"})
 
 
-def _note_regions(tokens: Sequence[LineToken]) -> Dict[int, str]:
+def _note_regions(tokens: Sequence[LineToken]) -> dict[int, str]:
     """行号 -> 所属场记区域类型
 
     章节标题开启文档区域，标签行开启字段区域；两者都被下一个场景标题终止，
     因此剧本正文里的场景标题是唯一能结束场记段落的结构。文档区域一旦开启就
     不会被其内部的标签行降级——附录里的「**光线运用：**」仍属于附录。
     """
-    regions: Dict[int, str] = {}
-    region: Optional[str] = None
+    regions: dict[int, str] = {}
+    region: str | None = None
     for token in tokens:
         if token.kind is LineKind.SCENE_HEADING:
             region = None
@@ -77,12 +77,12 @@ def _note_regions(tokens: Sequence[LineToken]) -> Dict[int, str]:
     return regions
 
 
-def metadata_spans(tokens: Sequence[LineToken]) -> Set[int]:
+def metadata_spans(tokens: Sequence[LineToken]) -> set[int]:
     """标记场记信息的行号，这些行不产生剧本元素"""
     return set(_note_regions(tokens))
 
 
-def _iter_speech(text: str, vocabulary: RuleVocabulary) -> Iterator[Tuple[int, str]]:
+def _iter_speech(text: str, vocabulary: RuleVocabulary) -> Iterator[tuple[int, str]]:
     """产出文本中每处引号对话的起始下标与台词内容"""
     for pattern in vocabulary.dialogue_patterns:
         compiled = compile_config_pattern(pattern)
@@ -96,7 +96,7 @@ def _iter_speech(text: str, vocabulary: RuleVocabulary) -> Iterator[Tuple[int, s
                 yield match.start(), content
 
 
-def _strip_speech(text: str, spans: Sequence[Tuple[int, str]]) -> str:
+def _strip_speech(text: str, spans: Sequence[tuple[int, str]]) -> str:
     """去掉引号台词后剩余的叙述文本"""
     if not spans:
         return text
@@ -117,11 +117,11 @@ class DialogueAssociator:
     def associate(
         self,
         tokens: Sequence[LineToken],
-        spans: Set[int],
+        spans: set[int],
         diagnostics: RuleDiagnostics,
-    ) -> List[ElementDraft]:
+    ) -> list[ElementDraft]:
         """逐行产出元素草稿，返回顺序即剧本顺序"""
-        drafts: List[ElementDraft] = []
+        drafts: list[ElementDraft] = []
         index = 0
         while index < len(tokens):
             token = tokens[index]
@@ -166,7 +166,7 @@ class DialogueAssociator:
 
     # ---------------------------- 单元元素 ----------------------------
     @staticmethod
-    def _content_field(token: LineToken) -> Optional[ElementDraft]:
+    def _content_field(token: LineToken) -> ElementDraft | None:
         """取「画面：」「内容：」这类字段的值作为动作元素，其余场记行返回 None"""
         if token.payload.get("role") != "metadata":
             return None
@@ -195,7 +195,7 @@ class DialogueAssociator:
         )
 
     @staticmethod
-    def _transition_draft(token: LineToken) -> Optional[ElementDraft]:
+    def _transition_draft(token: LineToken) -> ElementDraft | None:
         """转场描述保留为动作元素；分隔线与结束标记不产生元素"""
         if token.payload.get("kind") in ("rule", "end"):
             return None
@@ -216,7 +216,7 @@ class DialogueAssociator:
             confidence=0.85,
         )
 
-    def _action_drafts(self, token: LineToken) -> List[ElementDraft]:
+    def _action_drafts(self, token: LineToken) -> list[ElementDraft]:
         """动作行：整行是动作；行内引号对话且说话人可解析时拆出对话元素"""
         text = token.text
         speeches = list(_iter_speech(text, self._vocabulary))
@@ -234,7 +234,7 @@ class DialogueAssociator:
             # 没有可解析的说话人，说明引号内容多半是标语、字条而非台词
             return [self._plain_action(token)]
 
-        drafts: List[ElementDraft] = []
+        drafts: list[ElementDraft] = []
         outside = _strip_speech(text, speeches)
         if outside:
             drafts.append(
@@ -272,12 +272,12 @@ class DialogueAssociator:
         self,
         tokens: Sequence[LineToken],
         start: int,
-        spans: Set[int],
-    ) -> Tuple[List[ElementDraft], int]:
+        spans: set[int],
+    ) -> tuple[list[ElementDraft], int]:
         """角色提示行吸收后续的括号说明与台词，直到空行/新提示/标题/转场"""
         cue = tokens[start]
-        description: List[str] = []
-        content: List[str] = []
+        description: list[str] = []
+        content: list[str] = []
         index = start + 1
         while index < len(tokens):
             token = tokens[index]
@@ -328,7 +328,7 @@ class SceneSegmenter:
         self._associator = DialogueAssociator(vocabulary)
 
     def segment(
-        self, tokens: List[LineToken], diagnostics: RuleDiagnostics
+        self, tokens: list[LineToken], diagnostics: RuleDiagnostics
     ) -> SegmentResult:
         """切分场景并填充元素草稿"""
         title = self._extract_title(tokens)
@@ -346,12 +346,12 @@ class SceneSegmenter:
     def _build_from_headings(
         self,
         tokens: Sequence[LineToken],
-        spans: Set[int],
+        spans: set[int],
         diagnostics: RuleDiagnostics,
-    ) -> List[SceneDraft]:
-        scenes: List[SceneDraft] = []
-        heading: Optional[LineToken] = None
-        body: List[LineToken] = []
+    ) -> list[SceneDraft]:
+        scenes: list[SceneDraft] = []
+        heading: LineToken | None = None
+        body: list[LineToken] = []
         for token in tokens:
             if token.kind is LineKind.SCENE_HEADING:
                 self._flush(scenes, heading, body, spans, diagnostics)
@@ -363,10 +363,10 @@ class SceneSegmenter:
 
     def _flush(
         self,
-        scenes: List[SceneDraft],
-        heading: Optional[LineToken],
-        body: List[LineToken],
-        spans: Set[int],
+        scenes: list[SceneDraft],
+        heading: LineToken | None,
+        body: list[LineToken],
+        spans: set[int],
         diagnostics: RuleDiagnostics,
     ) -> None:
         """把一组标题+正文落成一个场景；无标题组需通过开场场景门槛"""
@@ -378,7 +378,7 @@ class SceneSegmenter:
             self._make_scene(len(scenes) + 1, heading, body, spans, diagnostics)
         )
 
-    def _qualifies_as_opening(self, body: Sequence[LineToken], spans: Set[int]) -> bool:
+    def _qualifies_as_opening(self, body: Sequence[LineToken], spans: set[int]) -> bool:
         """标题之前的正文只有含对话或足够长的动作描述时才成为开场场景"""
         for token in body:
             if token.is_blank or token.index in spans:
@@ -394,9 +394,9 @@ class SceneSegmenter:
     def _build_from_paragraphs(
         self,
         tokens: Sequence[LineToken],
-        spans: Set[int],
+        spans: set[int],
         diagnostics: RuleDiagnostics,
-    ) -> List[SceneDraft]:
+    ) -> list[SceneDraft]:
         paragraphs = self._paragraphs(tokens)
         substantial = [
             paragraph
@@ -412,10 +412,10 @@ class SceneSegmenter:
         ]
 
     @staticmethod
-    def _paragraphs(tokens: Sequence[LineToken]) -> List[List[LineToken]]:
+    def _paragraphs(tokens: Sequence[LineToken]) -> list[list[LineToken]]:
         """按空行切分出非空段落"""
-        paragraphs: List[List[LineToken]] = []
-        current: List[LineToken] = []
+        paragraphs: list[list[LineToken]] = []
+        current: list[LineToken] = []
         for token in tokens:
             if token.is_blank:
                 if current:
@@ -431,9 +431,9 @@ class SceneSegmenter:
     def _make_scene(
         self,
         index: int,
-        heading: Optional[LineToken],
+        heading: LineToken | None,
         body: Sequence[LineToken],
-        spans: Set[int],
+        spans: set[int],
         diagnostics: RuleDiagnostics,
     ) -> SceneDraft:
         scene = SceneDraft(
@@ -469,7 +469,7 @@ class SceneSegmenter:
 
     @staticmethod
     def _join_text(
-        tokens: Sequence[LineToken], spans: Optional[Set[int]] = None
+        tokens: Sequence[LineToken], spans: set[int] | None = None
     ) -> str:
         """拼接行文本，可选择排除场记行"""
         return " ".join(
@@ -479,7 +479,7 @@ class SceneSegmenter:
         )
 
     @staticmethod
-    def _extract_title(tokens: Sequence[LineToken]) -> Optional[str]:
+    def _extract_title(tokens: Sequence[LineToken]) -> str | None:
         """取剧本标题，来源于《…》标题行或「剧本名称：」标签"""
         for token in tokens:
             if token.payload.get("role") == "title":

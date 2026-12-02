@@ -11,7 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/11/3
 """
 
-from typing import Any, Dict, List
+from typing import Any
 
 from penshot.agents.base.character_names import (
     normalize_character_name,
@@ -27,7 +27,7 @@ def _known_characters(contract: Any) -> set[str]:
     return known
 
 
-def _unknown_characters(value: Any, known_characters: set[str]) -> List[str]:
+def _unknown_characters(value: Any, known_characters: set[str]) -> list[str]:
     """返回字段中未登记到契约的角色名
 
     复合值（如 "李明, 张晨"）按角色粒度拆分后逐个校验，只有真正未登记的
@@ -41,7 +41,7 @@ def _unknown_characters(value: Any, known_characters: set[str]) -> List[str]:
     ]
 
 
-def validate_shot_sequence(shot_sequence: Any, contract: Any) -> List[Dict[str, Any]]:
+def validate_shot_sequence(shot_sequence: Any, contract: Any) -> list[dict[str, Any]]:
     """校验镜头序列是否违反一致性契约
 
     当前校验项：镜头主角色必须属于契约已登记的角色集合，否则视为"未知角色"
@@ -54,7 +54,7 @@ def validate_shot_sequence(shot_sequence: Any, contract: Any) -> List[Dict[str, 
     Returns:
         违规项列表，每项为可序列化字典
     """
-    issues: List[Dict[str, Any]] = []
+    issues: list[dict[str, Any]] = []
     if contract is None or shot_sequence is None:
         return issues
 
@@ -79,7 +79,7 @@ def validate_shot_sequence(shot_sequence: Any, contract: Any) -> List[Dict[str, 
 
 def validate_fragment_sequence(
     fragment_sequence: Any, shot_sequence: Any, contract: Any
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """校验片段序列是否违反一致性契约
 
     校验项：
@@ -94,7 +94,7 @@ def validate_fragment_sequence(
     Returns:
         违规项列表
     """
-    issues: List[Dict[str, Any]] = []
+    issues: list[dict[str, Any]] = []
     if contract is None or fragment_sequence is None:
         return issues
 

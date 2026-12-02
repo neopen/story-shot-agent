@@ -13,7 +13,7 @@ See the LICENSE and NOTICE files for details.
 import bisect
 from datetime import datetime
 from enum import Enum
-from typing import List, Dict, Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -82,28 +82,28 @@ class ContinuityIssue(BaseModel):
     severity: ContinuitySeverity = Field(default=ContinuitySeverity.MODERATE, description="严重程度")
 
     # 位置信息
-    fragment_id: Optional[str] = Field(default=None, description="关联的片段ID")
-    shot_id: Optional[str] = Field(default=None, description="关联的镜头ID")
-    scene_id: Optional[str] = Field(default=None, description="关联的场景ID")
-    element_id: Optional[str] = Field(default=None, description="关联的剧本元素ID")
-    position: Optional[int] = Field(default=None, description="在序列中的位置索引")
+    fragment_id: str | None = Field(default=None, description="关联的片段ID")
+    shot_id: str | None = Field(default=None, description="关联的镜头ID")
+    scene_id: str | None = Field(default=None, description="关联的场景ID")
+    element_id: str | None = Field(default=None, description="关联的剧本元素ID")
+    position: int | None = Field(default=None, description="在序列中的位置索引")
 
     # 时间信息
     timestamp: float = Field(default_factory=lambda: datetime.now().timestamp(), description="检测时间戳")
-    start_time: Optional[float] = Field(default=None, description="问题开始时间（秒）")
-    end_time: Optional[float] = Field(default=None, description="问题结束时间（秒）")
+    start_time: float | None = Field(default=None, description="问题开始时间（秒）")
+    end_time: float | None = Field(default=None, description="问题结束时间（秒）")
 
     # 关联信息
-    related_ids: List[str] = Field(default_factory=list, description="关联的其他ID列表")
-    context: Dict[str, Any] = Field(default_factory=dict, description="上下文信息")
+    related_ids: list[str] = Field(default_factory=list, description="关联的其他ID列表")
+    context: dict[str, Any] = Field(default_factory=dict, description="上下文信息")
 
     # 修复信息
-    suggestion: Optional[str] = Field(default=None, description="修复建议", max_length=500)
+    suggestion: str | None = Field(default=None, description="修复建议", max_length=500)
     auto_fixable: bool = Field(default=True, description="是否可自动修复")
-    source_stage: Optional[PipelineNode] = Field(default=None, description="问题来源阶段")
+    source_stage: PipelineNode | None = Field(default=None, description="问题来源阶段")
 
     # 元数据
-    metadata: Dict[str, Any] = Field(default_factory=dict, description="扩展元数据")
+    metadata: dict[str, Any] = Field(default_factory=dict, description="扩展元数据")
 
     @field_validator('description')
     @classmethod
@@ -115,13 +115,13 @@ class ContinuityIssue(BaseModel):
 
     @field_validator('fragment_id', 'shot_id', 'scene_id', 'element_id', mode='before')
     @classmethod
-    def validate_id(cls, v: Optional[str]) -> Optional[str]:
+    def validate_id(cls, v: str | None) -> str | None:
         """验证ID格式"""
         if v is not None and not v.strip():
             return None
         return v
 
-    def model_dump(self, **kwargs) -> Dict[str, Any]:
+    def model_dump(self, **kwargs) -> dict[str, Any]:
         """序列化时排除空值"""
         kwargs.setdefault('exclude_none', True)
         return super().model_dump(**kwargs)
@@ -129,7 +129,9 @@ class ContinuityIssue(BaseModel):
     def to_basic_violation(self) -> 'BasicViolation':
         """转换为质量审查的 BasicViolation 格式"""
         from penshot.agents.quality_validator.quality_auditor_models import (
-            BasicViolation, SeverityLevel, IssueType
+            BasicViolation,
+            IssueType,
+            SeverityLevel,
         )
 
         # 严重程度映射
@@ -170,13 +172,13 @@ class CharacterState(BaseModel):
     character_name: str = Field(..., description="角色名")
 
     # 外观状态
-    appearance: Dict[str, Any] = Field(
+    appearance: dict[str, Any] = Field(
         default_factory=dict,
         description="外观状态：服装、发型、妆容等"
     )
 
     # 位置状态
-    position: Dict[str, Any] = Field(
+    position: dict[str, Any] = Field(
         default_factory=lambda: {
             "location": "unknown",
             "coordinates": None,
@@ -186,13 +188,13 @@ class CharacterState(BaseModel):
     )
 
     # 道具状态
-    props: Dict[str, Any] = Field(
+    props: dict[str, Any] = Field(
         default_factory=dict,
         description="持有道具状态"
     )
 
     # 情绪状态
-    emotion: Dict[str, Any] = Field(
+    emotion: dict[str, Any] = Field(
         default_factory=lambda: {
             "type": "neutral",
             "intensity": 0.5
@@ -201,13 +203,13 @@ class CharacterState(BaseModel):
     )
 
     # 动作状态
-    action_state: Dict[str, Any] = Field(
+    action_state: dict[str, Any] = Field(
         default_factory=dict,
         description="当前动作状态"
     )
 
     # 视觉状态
-    visual_state: Dict[str, Any] = Field(
+    visual_state: dict[str, Any] = Field(
         default_factory=lambda: {
             "in_frame": True,
             "focus_level": "primary"
@@ -222,7 +224,7 @@ class SceneState(BaseModel):
     scene_id: str = Field(..., description="场景ID")
 
     # 环境状态
-    environment: Dict[str, Any] = Field(
+    environment: dict[str, Any] = Field(
         default_factory=lambda: {
             "time_of_day": "day",
             "weather": "clear",
@@ -233,13 +235,13 @@ class SceneState(BaseModel):
     )
 
     # 道具状态
-    scene_props: Dict[str, Dict[str, Any]] = Field(
+    scene_props: dict[str, dict[str, Any]] = Field(
         default_factory=dict,
         description="场景道具状态"
     )
 
     # 背景状态
-    background: Dict[str, Any] = Field(
+    background: dict[str, Any] = Field(
         default_factory=lambda: {
             "details": "",
             "activity_level": "low",
@@ -249,7 +251,7 @@ class SceneState(BaseModel):
     )
 
     # 音效状态
-    audio_state: Dict[str, Any] = Field(
+    audio_state: dict[str, Any] = Field(
         default_factory=lambda: {
             "ambient_sound": "silence",
             "volume": 0.5
@@ -265,19 +267,19 @@ class StateSnapshot(BaseModel):
     snapshot_id: str = Field(..., description="快照ID")
 
     # 角色状态
-    character_states: Dict[str, CharacterState] = Field(
+    character_states: dict[str, CharacterState] = Field(
         default_factory=dict,
         description="所有角色状态"
     )
 
     # 场景状态
-    scene_state: Optional[SceneState] = Field(
+    scene_state: SceneState | None = Field(
         default=None,
         description="场景状态"
     )
 
     # 全局状态
-    global_state: Dict[str, Any] = Field(
+    global_state: dict[str, Any] = Field(
         default_factory=lambda: {
             "current_scene": "unknown",
             "time_elapsed": 0.0,
@@ -288,7 +290,7 @@ class StateSnapshot(BaseModel):
     )
 
     # 引用信息
-    references: Dict[str, Any] = Field(
+    references: dict[str, Any] = Field(
         default_factory=lambda: {
             "fragment_id": None,
             "shot_id": None,
@@ -297,7 +299,7 @@ class StateSnapshot(BaseModel):
         description="状态来源引用"
     )
 
-    def get_character_state(self, character_name: str) -> Optional[CharacterState]:
+    def get_character_state(self, character_name: str) -> CharacterState | None:
         """获取指定角色的状态"""
         return self.character_states.get(character_name)
 
@@ -310,25 +312,25 @@ class StateTimeline(BaseModel):
     """状态时间线 - 连续性管理核心"""
 
     # 时间线数据
-    snapshots: List[StateSnapshot] = Field(
+    snapshots: list[StateSnapshot] = Field(
         default_factory=list,
         description="状态快照列表，按时间顺序排列"
     )
 
     # 状态演化记录
-    state_evolution: Dict[str, List[Dict[str, Any]]] = Field(
+    state_evolution: dict[str, list[dict[str, Any]]] = Field(
         default_factory=dict,
         description="关键状态的演化历史"
     )
 
     # 锚点定义
-    continuity_anchors: Dict[str, Dict[str, Any]] = Field(
+    continuity_anchors: dict[str, dict[str, Any]] = Field(
         default_factory=dict,
         description="连续性锚点定义，用于约束生成"
     )
 
     # 容差设置
-    tolerance_settings: Dict[str, Any] = Field(
+    tolerance_settings: dict[str, Any] = Field(
         default_factory=lambda: {
             "position_tolerance": "medium",
             "appearance_tolerance": "low",
@@ -344,7 +346,7 @@ class StateTimeline(BaseModel):
         # 按时间排序
         self.snapshots.sort(key=lambda x: x.timestamp)
 
-    def get_snapshot_at_time(self, timestamp: float) -> Optional[StateSnapshot]:
+    def get_snapshot_at_time(self, timestamp: float) -> StateSnapshot | None:
         """获取与指定时间最近的状态快照
 
         快照按时间升序排列，使用二分定位插入点后比较左右两侧，
@@ -367,17 +369,17 @@ class StateTimeline(BaseModel):
             return before
         return after
 
-    def get_latest_snapshot(self) -> Optional[StateSnapshot]:
+    def get_latest_snapshot(self) -> StateSnapshot | None:
         """获取最新的快照"""
         return self.snapshots[-1] if self.snapshots else None
 
-    def get_character_evolution(self, character_name: str) -> List[Dict[str, Any]]:
+    def get_character_evolution(self, character_name: str) -> list[dict[str, Any]]:
         """获取角色的状态演化历史"""
         if character_name not in self.state_evolution:
             return []
         return self.state_evolution[character_name]
 
-    def record_evolution(self, key: str, value: Dict[str, Any]) -> None:
+    def record_evolution(self, key: str, value: dict[str, Any]) -> None:
         """记录状态演化"""
         if key not in self.state_evolution:
             self.state_evolution[key] = []
@@ -395,12 +397,12 @@ class ContinuityCheckResult(BaseModel):
     total_issues: int = Field(default=0, description="问题总数")
 
     # 问题分类
-    issues: List[ContinuityIssue] = Field(default_factory=list, description="问题列表")
-    issues_by_type: Dict[str, List[ContinuityIssue]] = Field(
+    issues: list[ContinuityIssue] = Field(default_factory=list, description="问题列表")
+    issues_by_type: dict[str, list[ContinuityIssue]] = Field(
         default_factory=dict,
         description="按类型分组的问题"
     )
-    issues_by_severity: Dict[str, List[ContinuityIssue]] = Field(
+    issues_by_severity: dict[str, list[ContinuityIssue]] = Field(
         default_factory=dict,
         description="按严重程度分组的问题"
     )
@@ -413,10 +415,10 @@ class ContinuityCheckResult(BaseModel):
 
     # 时间信息
     check_timestamp: float = Field(default_factory=lambda: datetime.now().timestamp(), description="检查时间")
-    check_duration: Optional[float] = Field(default=None, description="检查耗时（秒）")
+    check_duration: float | None = Field(default=None, description="检查耗时（秒）")
 
     # 元数据
-    metadata: Dict[str, Any] = Field(default_factory=dict, description="扩展元数据")
+    metadata: dict[str, Any] = Field(default_factory=dict, description="扩展元数据")
 
     def add_issue(self, issue: ContinuityIssue) -> None:
         """添加问题"""
@@ -449,7 +451,7 @@ class ContinuityCheckResult(BaseModel):
         if self.critical_count > 0 or self.major_count > 3:
             self.passed = False
 
-    def get_summary(self) -> Dict[str, Any]:
+    def get_summary(self) -> dict[str, Any]:
         """获取检查摘要"""
         return {
             "passed": self.passed,
@@ -466,7 +468,7 @@ class ContinuityCheckResult(BaseModel):
         }
 
 
-    def to_report(self, task_id: str, script_id: str) -> Dict[str, Any]:
+    def to_report(self, task_id: str, script_id: str) -> dict[str, Any]:
         """转换为标准报告格式"""
         # 统计问题类型
         issues_by_type = {}
@@ -525,19 +527,17 @@ class ContinuityAnchor(BaseModel):
 
     # 约束范围
     start_time: float = Field(default=0.0, description="生效开始时间")
-    end_time: Optional[float] = Field(default=None, description="生效结束时间")
-    fragment_range: Optional[List[int]] = Field(default=None, description="生效片段范围")
+    end_time: float | None = Field(default=None, description="生效结束时间")
+    fragment_range: list[int] | None = Field(default=None, description="生效片段范围")
 
     # 优先级
     priority: int = Field(default=1, description="优先级（越高越重要）")
 
     # 元数据
-    metadata: Dict[str, Any] = Field(default_factory=dict, description="扩展元数据")
+    metadata: dict[str, Any] = Field(default_factory=dict, description="扩展元数据")
 
     def is_active_at(self, time: float) -> bool:
         """检查锚点是否在指定时间生效"""
         if time < self.start_time:
             return False
-        if self.end_time is not None and time > self.end_time:
-            return False
-        return True
+        return not (self.end_time is not None and time > self.end_time)

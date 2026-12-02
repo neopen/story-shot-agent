@@ -13,7 +13,6 @@ See the LICENSE and NOTICE files for details.
 import hashlib
 import math
 import re
-from typing import List, Dict
 
 import numpy as np
 
@@ -161,7 +160,7 @@ class ComplexityAssessor:
         # 为每个句子标注主要视角
         sentence_perspectives = []
         for sentence in sentences:
-            perspective_counts = {key: 0 for key in perspective_indicators.keys()}
+            perspective_counts = {key: 0 for key in perspective_indicators}
 
             for persp_type, keywords in perspective_indicators.items():
                 for keyword in keywords:
@@ -445,7 +444,7 @@ class ComplexityAssessor:
         # 综合评分
         return length_score * 0.6 + dimension_score * 0.4
 
-    def _extract_character_description_segments(self, text: str) -> List[str]:
+    def _extract_character_description_segments(self, text: str) -> list[str]:
         """
         从文本中提取角色描述片段
         """
@@ -481,7 +480,7 @@ class ComplexityAssessor:
 
         return descriptions
 
-    def _count_description_dimensions(self, descriptions: List[str]) -> int:
+    def _count_description_dimensions(self, descriptions: list[str]) -> int:
         """
         计算角色描述的维度数量
         """
@@ -616,7 +615,7 @@ class ComplexityAssessor:
 
         return abstract_count / total
 
-    def _extract_character_names(self, text: str) -> List[str]:
+    def _extract_character_names(self, text: str) -> list[str]:
         """提取角色名"""
         # 中文名模式（2-4个汉字）
         name_pattern = r'([\u4e00-\u9fa5]{2,4})（[\u4e00-\u9fa5]+?）|([\u4e00-\u9fa5]{2,4})[：:]["「]'
@@ -635,7 +634,7 @@ class ComplexityAssessor:
 
         return list(names)
 
-    def _calculate_interaction_density(self, text: str, characters: List[str]) -> float:
+    def _calculate_interaction_density(self, text: str, characters: list[str]) -> float:
         """计算角色交互密度"""
         if len(characters) < 2:
             return 0.0
@@ -713,7 +712,7 @@ class ComplexityAssessor:
         # 限制在0-1范围内
         return min(1.0, jump_complexity)
 
-    def _calculate_time_change_frequency(self, text: str, time_indicators: Dict) -> float:
+    def _calculate_time_change_frequency(self, text: str, time_indicators: dict) -> float:
         """
         计算时间变化的频率
         """
@@ -752,7 +751,7 @@ class ComplexityAssessor:
         max_possible_changes = len(sentences) - 1
         return time_changes / max_possible_changes if max_possible_changes > 0 else 0.0
 
-    def _count_emotion_changes(self, text: str, emotion_keywords: Dict) -> int:
+    def _count_emotion_changes(self, text: str, emotion_keywords: dict) -> int:
         """
         计算情感变化的次数
         """

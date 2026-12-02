@@ -16,8 +16,8 @@ from typing import Any
 
 import yaml
 
-from penshot.logger import error, warning, debug
 from penshot.core.domain.shot_language import ShotLanguage, get_language
+from penshot.logger import debug, error, warning
 
 
 class BaseConfig:
@@ -46,17 +46,14 @@ class BaseConfig:
     @abstractmethod
     def _config_file_name(self) -> str:
         """配置文件名（子类必须实现）"""
-        pass
 
     @abstractmethod
     def _initialize_config(self, language: ShotLanguage = ShotLanguage.ZH):
         """初始化配置（子类必须实现）"""
-        pass
 
     # @abstractmethod
     def _load_config(self):
         """加载配置（子类如果有初始化需求）"""
-        pass
 
     def load_configuration(self):
         """
@@ -79,7 +76,7 @@ class BaseConfig:
             error(f"配置文件不存在: {self.config_path}")
             self._config_data = {}
         except Exception as e:
-            error(f"加载配置文件时发生错误: {str(e)}")
+            error(f"加载配置文件时发生错误: {e!s}")
             self._config_data = {}
 
     def set_language(self, language: ShotLanguage):

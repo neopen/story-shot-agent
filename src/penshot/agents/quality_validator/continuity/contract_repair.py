@@ -11,7 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/11/3
 """
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from penshot.agents.base.character_names import normalize_character_name
 from penshot.agents.quality_validator.continuity.anchor_recall import (
@@ -35,7 +35,7 @@ _MAX_VIOLATIONS = 50
 _MAX_LISTED_ITEMS = 8
 
 # Validator 违规项中的阶段名 -> 工作流节点
-_CONTRACT_STAGE_MAP: Dict[str, PipelineNode] = {
+_CONTRACT_STAGE_MAP: dict[str, PipelineNode] = {
     PipelineNode.PARSE_SCRIPT.value: PipelineNode.PARSE_SCRIPT,
     PipelineNode.SEGMENT_SHOT.value: PipelineNode.SEGMENT_SHOT,
     PipelineNode.SPLIT_VIDEO.value: PipelineNode.SPLIT_VIDEO,
@@ -48,13 +48,13 @@ def _text(value: Any) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
-def _known_characters(contract: Any) -> List[str]:
+def _known_characters(contract: Any) -> list[str]:
     """提取契约中已登记的角色名（保持稳定排序，便于提示词复现）"""
     characters = getattr(contract, "characters", {}) or {}
     return sorted(name for name in characters if _text(name))
 
 
-def _shot_ids(shot_sequence: Any) -> List[str]:
+def _shot_ids(shot_sequence: Any) -> list[str]:
     """提取镜头序列中的有效镜头 ID"""
     return [
         _text(getattr(shot, "id", None))
@@ -63,7 +63,7 @@ def _shot_ids(shot_sequence: Any) -> List[str]:
     ]
 
 
-def _violation_key(violation: Dict[str, Any]) -> tuple:
+def _violation_key(violation: dict[str, Any]) -> tuple:
     """契约违规项去重键"""
     return (
         _text(violation.get("type")),
@@ -104,7 +104,7 @@ def describe_character_anchors(contract: Any, character: Any) -> str:
             if asset_ref:
                 break
 
-    parts: List[str] = []
+    parts: list[str] = []
     if anchor_text:
         parts.append(f"外观：{anchor_text}")
     if asset_ref:
@@ -167,12 +167,12 @@ def describe_prop_anchors(contract: Any, description: Any) -> str:
 
 
 def merge_violations(
-    existing: Optional[List[Dict[str, Any]]],
-    new: Optional[List[Dict[str, Any]]],
+    existing: list[dict[str, Any]] | None,
+    new: list[dict[str, Any]] | None,
     max_items: int = _MAX_VIOLATIONS,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """合并契约违规项并去重（相同类型/镜头/片段/角色视为同一条）"""
-    merged: List[Dict[str, Any]] = list(existing or [])
+    merged: list[dict[str, Any]] = list(existing or [])
     seen = {_violation_key(violation) for violation in merged}
     for violation in new or []:
         key = _violation_key(violation)
@@ -184,10 +184,10 @@ def merge_violations(
 
 
 def group_violations_by_stage(
-    violations: Optional[List[Dict[str, Any]]],
-) -> Dict[PipelineNode, List[Dict[str, Any]]]:
+    violations: list[dict[str, Any]] | None,
+) -> dict[PipelineNode, list[dict[str, Any]]]:
     """按违规项中的 stage 字段分组，供各阶段消费修复参数"""
-    grouped: Dict[PipelineNode, List[Dict[str, Any]]] = {}
+    grouped: dict[PipelineNode, list[dict[str, Any]]] = {}
     for violation in violations or []:
         stage = _CONTRACT_STAGE_MAP.get(_text(violation.get("stage")))
         if stage is None:
@@ -196,9 +196,9 @@ def group_violations_by_stage(
     return grouped
 
 
-def _parsed_characters_by_name(parsed_script: Any) -> Dict[str, Any]:
+def _parsed_characters_by_name(parsed_script: Any) -> dict[str, Any]:
     """剧本角色表按规范化名字索引"""
-    parsed: Dict[str, Any] = {}
+    parsed: dict[str, Any] = {}
     for char in getattr(parsed_script, "characters", []) or []:
         name = normalize_character_name(getattr(char, "name", None))
         if name:
@@ -207,9 +207,9 @@ def _parsed_characters_by_name(parsed_script: Any) -> Dict[str, Any]:
 
 
 def split_script_character_violations(
-    violations: Optional[List[Dict[str, Any]]],
+    violations: list[dict[str, Any]] | None,
     parsed_script: Any,
-) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """把 unknown_character 违规拆成（剧本真实角色，其余违规）
 
     剧本真实角色重跑生成无法消除，应由契约补登记收敛，不进入分镜修复参数
@@ -220,8 +220,8 @@ def split_script_character_violations(
     if not parsed_by_name:
         return [], list(violations or [])
 
-    real_characters: List[Dict[str, Any]] = []
-    remaining: List[Dict[str, Any]] = []
+    real_characters: list[dict[str, Any]] = []
+    remaining: list[dict[str, Any]] = []
     for violation in violations or []:
         character = normalize_character_name(violation.get("character"))
         if _text(violation.get("type")) == "unknown_character" and (
@@ -236,8 +236,8 @@ def split_script_character_violations(
 def register_script_characters(
     contract: Any,
     parsed_script: Any,
-    violations: Optional[List[Dict[str, Any]]],
-) -> List[str]:
+    violations: list[dict[str, Any]] | None,
+) -> list[str]:
     """把违规项中属于剧本角色表的角色补登记进契约
 
     Returns:
@@ -249,7 +249,7 @@ def register_script_characters(
     if not isinstance(characters, dict):
         return []
 
-    registered: List[str] = []
+    registered: list[str] = []
     known_names = {normalize_character_name(name) for name in characters}
     parsed_by_name = _parsed_characters_by_name(parsed_script)
     for violation in violations or []:
@@ -273,17 +273,17 @@ def register_script_characters(
 
 
 def resolve_script_character_violations(
-    violations: Optional[List[Dict[str, Any]]],
+    violations: list[dict[str, Any]] | None,
     contract: Any,
     parsed_script: Any,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """补登记剧本真实角色后，返回只含幻觉角色的违规项"""
     register_script_characters(contract, parsed_script, violations)
     _, remaining = split_script_character_violations(violations, parsed_script)
     return remaining
 
 
-def _suggestion_key(violation: Dict[str, Any]) -> str:
+def _suggestion_key(violation: dict[str, Any]) -> str:
     """修复建议的键：优先片段 ID，其次镜头 ID，否则 global"""
     return (
         _text(violation.get("fragment_id"))
@@ -293,7 +293,7 @@ def _suggestion_key(violation: Dict[str, Any]) -> str:
 
 
 def _build_suggestion(
-    violation: Dict[str, Any],
+    violation: dict[str, Any],
     contract: Any,
     shot_sequence: Any,
     parsed_script: Any = None,
@@ -343,12 +343,12 @@ def _build_suggestion(
 
 
 def build_contract_repair_params(
-    violations: Optional[List[Dict[str, Any]]],
+    violations: list[dict[str, Any]] | None,
     stage: PipelineNode,
     contract: Any = None,
     shot_sequence: Any = None,
     parsed_script: Any = None,
-) -> Optional[QualityRepairParams]:
+) -> QualityRepairParams | None:
     """把契约违规项转换为 Repairer 可直接消费的修复参数
 
     Args:
@@ -364,9 +364,9 @@ def build_contract_repair_params(
     if not violations:
         return None
 
-    issue_types: List[str] = []
-    fragments: List[str] = []
-    suggestions: Dict[str, List[str]] = {}
+    issue_types: list[str] = []
+    fragments: list[str] = []
+    suggestions: dict[str, list[str]] = {}
 
     for violation in violations:
         issue_type = _text(violation.get("type")) or "contract_violation"
@@ -399,15 +399,15 @@ def build_contract_repair_params(
 
 
 def merge_repair_params(
-    base: Optional[QualityRepairParams], extra: Optional[QualityRepairParams]
-) -> Optional[QualityRepairParams]:
+    base: QualityRepairParams | None, extra: QualityRepairParams | None
+) -> QualityRepairParams | None:
     """合并两份修复参数（问题类型/片段/建议去重，计数累加）"""
     if base is None:
         return extra
     if extra is None:
         return base
 
-    suggestions: Dict[str, List[str]] = {}
+    suggestions: dict[str, list[str]] = {}
     for source in (base.suggestions or {}, extra.suggestions or {}):
         for key, values in source.items():
             bucket = suggestions.setdefault(key, [])
@@ -415,7 +415,7 @@ def merge_repair_params(
                 if value and value not in bucket:
                     bucket.append(value)
 
-    severity_summary: Dict[str, int] = {}
+    severity_summary: dict[str, int] = {}
     for source in (base.severity_summary or {}, extra.severity_summary or {}):
         for key, value in source.items():
             severity_summary[key] = severity_summary.get(key, 0) + (value or 0)

@@ -12,7 +12,11 @@ See the LICENSE and NOTICE files for details.
 """
 import re
 
-from penshot.agents.script_parser.script_parser_models import ParsedScript, CharacterType, EmotionType
+from penshot.agents.script_parser.script_parser_models import (
+    CharacterType,
+    EmotionType,
+    ParsedScript,
+)
 from penshot.agents.shot_planner.estimator.base_estimator import BaseDurationEstimator
 from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo, ShotType
 from penshot.logger import debug
@@ -115,7 +119,7 @@ class DialogueDurationEstimator(BaseDurationEstimator):
 
         # 7. 角色特征调整
         if shot.main_character:
-            character_type, traits = self._get_character_traits(shot.main_character, script)
+            character_type, _traits = self._get_character_traits(shot.main_character, script)
             # if "老人" in traits or "老年" in traits:
             #     base_duration *= 1.2
             # elif "小孩" in traits or "儿童" in traits:

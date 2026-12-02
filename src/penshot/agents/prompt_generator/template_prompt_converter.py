@@ -10,15 +10,21 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/26 23:41
 """
-from typing import Optional, Dict, Any
+from typing import Any
 
 from penshot.agents.prompt_generator.base_prompt_converter import BasePromptConverter
 from penshot.agents.prompt_generator.camera_builder import build_camera_control
-from penshot.agents.prompt_generator.prompt_converter_models import AIVideoInstructions, AIVideoPrompt
+from penshot.agents.prompt_generator.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
 from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
 from penshot.agents.script_parser.script_parser_models import ParsedScript
 from penshot.agents.shot_planner.shot_segmenter_models import ShotType
-from penshot.agents.storyboard_generator.video_splitter_models import FragmentSequence, VideoFragment
+from penshot.agents.storyboard_generator.video_splitter_models import (
+    FragmentSequence,
+    VideoFragment,
+)
 from penshot.config.shot_config import ShotConfig
 from penshot.logger import info
 
@@ -26,7 +32,7 @@ from penshot.logger import info
 class TemplatePromptConverter(BasePromptConverter):
     """基于模板的提示词转换器 - MVP版本"""
 
-    def __init__(self, config: Optional[ShotConfig]):
+    def __init__(self, config: ShotConfig | None):
         super().__init__(config)
         # 定义简单模板
         self.templates = {
@@ -36,7 +42,7 @@ class TemplatePromptConverter(BasePromptConverter):
         }
 
     def convert(self, fragment_sequence: FragmentSequence, parsed_script: ParsedScript,
-                repair_params: Optional[QualityRepairParams], historical_context: Optional[Dict[str, Any]]) -> AIVideoInstructions:
+                repair_params: QualityRepairParams | None, historical_context: dict[str, Any] | None) -> AIVideoInstructions:
         """使用模板将片段转换为提示词"""
         info(f"开始提示词转换，片段数: {len(fragment_sequence.fragments)}")
 

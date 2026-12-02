@@ -13,7 +13,6 @@ See the LICENSE and NOTICE files for details.
 
 import re
 import time
-from typing import Dict, List, Optional, Tuple
 
 from penshot.agents.base.base_models import AgentMode, ElementType, ScriptType
 from penshot.agents.base.base_repairable_agent import BaseRepairableAgent
@@ -53,9 +52,9 @@ def _scene_number(scene: SceneInfo, fallback: int) -> int:
     return int(digits) if digits else fallback
 
 
-def _scene_characters(scene: SceneInfo) -> List[str]:
+def _scene_characters(scene: SceneInfo) -> list[str]:
     """从场景元素的 character 字段提取出场角色（去重保序）"""
-    names: List[str] = []
+    names: list[str] = []
     for element in getattr(scene, "elements", []) or []:
         name = getattr(element, "character", None)
         if name and name not in names:
@@ -63,9 +62,9 @@ def _scene_characters(scene: SceneInfo) -> List[str]:
     return names
 
 
-def _scene_props_index(global_metadata: object) -> Dict[str, Dict[str, str]]:
+def _scene_props_index(global_metadata: object) -> dict[str, dict[str, str]]:
     """把 global_metadata.key_props 归一化为“场景ID -> {道具名: 状态}”"""
-    index: Dict[str, Dict[str, str]] = {}
+    index: dict[str, dict[str, str]] = {}
     for prop in getattr(global_metadata, "key_props", None) or []:
         name = str(getattr(prop, "name", "") or "").strip()
         if not name:
@@ -80,12 +79,12 @@ def _scene_props_index(global_metadata: object) -> Dict[str, Dict[str, str]]:
     return index
 
 
-def _character_outfit_index(global_metadata: object) -> Dict[str, Dict[str, str]]:
+def _character_outfit_index(global_metadata: object) -> dict[str, dict[str, str]]:
     """把 global_metadata.character_outfits 归一化为“角色名 -> 结构化服装”
 
     结构化服装是外观锚点的优先来源（FR-001），自由文本只在缺失时回退（FR-002）。
     """
-    index: Dict[str, Dict[str, str]] = {}
+    index: dict[str, dict[str, str]] = {}
     for outfit in getattr(global_metadata, "character_outfits", None) or []:
         name = str(getattr(outfit, "character", "") or "").strip()
         if not name:
@@ -102,8 +101,8 @@ def _character_outfit_index(global_metadata: object) -> Dict[str, Dict[str, str]
 
 def build_contract_from_parsed(
     parsed_script: ParsedScript,
-    script_id: Optional[str] = None,
-    contract: Optional[GlobalConsistencyContract] = None,
+    script_id: str | None = None,
+    contract: GlobalConsistencyContract | None = None,
 ) -> GlobalConsistencyContract:
     """从 ParsedScript 构建全局一致性契约（纯函数，不触发 LLM / 磁盘 IO）
 
@@ -194,7 +193,7 @@ def build_contract_from_parsed(
 class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
     """优化版剧本解析智能体 - 支持工作流联动和修复"""
 
-    def __init__(self, llm, config: Optional[ShotConfig]):
+    def __init__(self, llm, config: ShotConfig | None):
         """
         初始化剧本解析智能体
 
@@ -217,7 +216,7 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
 
     def process(
         self, script_text: str, knowledge_manager=None, script_id=None
-    ) -> Optional[ParsedScript]:
+    ) -> ParsedScript | None:
         """
         处理剧本解析
 
@@ -240,14 +239,14 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
     def repair_result(
         self,
         parsed_script: ParsedScript,
-        issues: List[BasicViolation],
-        original_text: str = None,
+        issues: list[BasicViolation],
+        original_text: str | None = None,
     ) -> ParsedScript:
         return self.repair_script(parsed_script, issues, original_text)
 
     def detect_issues(
         self, parsed_script: ParsedScript, original_text: str
-    ) -> List[BasicViolation]:
+    ) -> list[BasicViolation]:
         return self.detect_parse_issues(parsed_script, original_text)
 
     def _on_historical_context_applied(self) -> None:
@@ -297,7 +296,7 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
         if "character_missing" in issue_codes:
             self._focus_on_character_detection = True
 
-    def parser_process(self, script_text: str) -> Optional[ParsedScript]:
+    def parser_process(self, script_text: str) -> ParsedScript | None:
         """
         优化版剧本解析函数
         将整段中文剧本转换为结构化动作序列
@@ -346,7 +345,7 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
                     # parsed_script = self.script_parser.get(ParserType.RULE_PARSER).parser(script_text,format_type)
 
             except Exception as e:
-                warning(f"使用LLM 解析异常: {str(e)}，尝试使用本地规则方式解析")
+                warning(f"使用LLM 解析异常: {e!s}，尝试使用本地规则方式解析")
                 parsed_script = self.script_parser.get(AgentMode.RULE).parser(
                     script_text,
                     format_type,
@@ -390,7 +389,7 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
         knowledge_manager=None,
         script_id=None,
         contract: GlobalConsistencyContract = None,
-    ) -> Tuple[Optional[ParsedScript], GlobalConsistencyContract]:
+    ) -> tuple[ParsedScript | None, GlobalConsistencyContract]:
         """带契约的剧本解析
 
         解析剧本后，从 ParsedScript 的真实结构（SceneInfo.id / elements、
@@ -418,8 +417,8 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
     @staticmethod
     def build_contract_from_parsed(
         parsed_script: ParsedScript,
-        script_id: Optional[str] = None,
-        contract: Optional[GlobalConsistencyContract] = None,
+        script_id: str | None = None,
+        contract: GlobalConsistencyContract | None = None,
     ) -> GlobalConsistencyContract:
         """从解析结果构建契约（兼容入口，逻辑见模块级同名函数）"""
         return build_contract_from_parsed(parsed_script, script_id, contract)
@@ -430,13 +429,13 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
         return _scene_number(scene, fallback)
 
     @staticmethod
-    def _scene_characters(scene: SceneInfo) -> List[str]:
+    def _scene_characters(scene: SceneInfo) -> list[str]:
         """从场景元素的 character 字段提取出场角色（去重保序）"""
         return _scene_characters(scene)
 
     def detect_parse_issues(
         self, parsed_script: ParsedScript, original_text: str
-    ) -> List[BasicViolation]:
+    ) -> list[BasicViolation]:
         """
         检测解析问题 - 供质量审查节点调用
 
@@ -605,8 +604,8 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
     def repair_script(
         self,
         parsed_script: ParsedScript,
-        issues: List[BasicViolation],
-        original_text: str = None,
+        issues: list[BasicViolation],
+        original_text: str | None = None,
     ) -> ParsedScript:
         """
         根据问题列表修复剧本 - 供质量审查节点调用
@@ -947,7 +946,7 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
 
     def _evaluate_completeness(
         self, script: ParsedScript, original_text: str
-    ) -> Tuple[float, List[str], List[BasicViolation]]:
+    ) -> tuple[float, list[str], list[BasicViolation]]:
         """评估解析完整性，返回评分、警告和问题列表"""
         warnings = []
         issues = []
@@ -1080,7 +1079,7 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
 
         return round(completeness_score, 2), warnings, issues
 
-    def _calculate_confidence(self, script: ParsedScript) -> Dict[str, float]:
+    def _calculate_confidence(self, script: ParsedScript) -> dict[str, float]:
         """计算各部分的解析置信度"""
         confidence = {}
 

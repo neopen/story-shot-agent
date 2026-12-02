@@ -11,7 +11,6 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/9/17
 """
 
-from typing import Dict, List, Optional, Tuple
 
 from penshot.agents.script_parser.rule_parser.rule_contracts import EntityRule
 from penshot.agents.script_parser.rule_parser.rule_models import (
@@ -44,8 +43,8 @@ class CostumeRule(EntityRule[OutfitCandidate]):
     def entity_type(self) -> str:
         return "costume"
 
-    def extract(self, context: ParseContext) -> List[OutfitCandidate]:
-        candidates: List[OutfitCandidate] = []
+    def extract(self, context: ParseContext) -> list[OutfitCandidate]:
+        candidates: list[OutfitCandidate] = []
         for scene in context.scenes:
             speaker = self._primary_speaker(scene)
             for sentence in split_sentences(scene.body_text):
@@ -59,9 +58,9 @@ class CostumeRule(EntityRule[OutfitCandidate]):
         self,
         sentence: str,
         scene_id: str,
-        speaker: Optional[str],
+        speaker: str | None,
         context: ParseContext,
-    ) -> List[OutfitCandidate]:
+    ) -> list[OutfitCandidate]:
         keyword = self._match_keyword(sentence, context)
         wear_phrase = self._wear_phrase(sentence)
         if not keyword and not wear_phrase:
@@ -90,7 +89,7 @@ class CostumeRule(EntityRule[OutfitCandidate]):
             )
         ]
 
-    def _match_keyword(self, sentence: str, context: ParseContext) -> Optional[str]:
+    def _match_keyword(self, sentence: str, context: ParseContext) -> str | None:
         """命中服装词表，长词优先避免「校服」被「服」抢先"""
         keywords = context.vocabulary.costume_keywords
         for word in sorted(keywords, key=len, reverse=True):
@@ -109,30 +108,30 @@ class CostumeRule(EntityRule[OutfitCandidate]):
             return tail.split("，")[0].strip("。！？；")
         return ""
 
-    def _find_character(self, sentence: str, context: ParseContext) -> Optional[str]:
+    def _find_character(self, sentence: str, context: ParseContext) -> str | None:
         """穿着主体：回溯小句主语，如「张晨抱着篮球，校服敞开」"""
         return find_nearest_subject(
             sentence, len(sentence), context.vocabulary.subject_verbs, strict=False
         )
 
     @staticmethod
-    def _find_color(sentence: str, context: ParseContext) -> Optional[str]:
+    def _find_color(sentence: str, context: ParseContext) -> str | None:
         for color in context.vocabulary.color_words:
             if color and color in sentence:
                 return color
         return None
 
     @staticmethod
-    def _find_word(sentence: str, words: List[str]) -> Optional[str]:
+    def _find_word(sentence: str, words: list[str]) -> str | None:
         for word in words:
             if word and word in sentence:
                 return word
         return None
 
     @staticmethod
-    def _primary_speaker(scene) -> Optional[str]:
+    def _primary_speaker(scene) -> str | None:
         """场景里台词最多的角色"""
-        counts: Dict[str, int] = {}
+        counts: dict[str, int] = {}
         for draft in scene.drafts:
             if draft.character:
                 counts[draft.character] = counts.get(draft.character, 0) + 1
@@ -141,10 +140,10 @@ class CostumeRule(EntityRule[OutfitCandidate]):
         return max(counts.items(), key=lambda item: item[1])[0]
 
     @staticmethod
-    def _dedupe(candidates: List[OutfitCandidate]) -> List[OutfitCandidate]:
+    def _dedupe(candidates: list[OutfitCandidate]) -> list[OutfitCandidate]:
         """同一角色同一服装词只保留一条"""
-        seen: Dict[Tuple[str, str], OutfitCandidate] = {}
-        result: List[OutfitCandidate] = []
+        seen: dict[tuple[str, str], OutfitCandidate] = {}
+        result: list[OutfitCandidate] = []
         for candidate in candidates:
             key = (candidate.character, candidate.keyword or candidate.description)
             if key in seen:

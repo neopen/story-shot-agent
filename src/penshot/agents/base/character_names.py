@@ -12,7 +12,7 @@ See the LICENSE and NOTICE files for details.
 """
 
 import re
-from typing import Any, List, Optional
+from typing import Any
 
 from penshot.core.constants.character import NON_CHARACTER_NAMES
 
@@ -38,7 +38,7 @@ def normalize_character_name(value: Any) -> str:
     return "" if text.casefold() in NON_CHARACTER_NAMES else text
 
 
-def split_character_names(value: Any) -> List[str]:
+def split_character_names(value: Any) -> list[str]:
     """把复合角色字段拆成归一化名字列表
 
     分镜 LLM 偶尔把同框角色写成 ``"李明, 张晨"`` 这类复合值；按常见分隔符
@@ -57,6 +57,6 @@ def split_character_names(value: Any) -> List[str]:
     return list(dict.fromkeys(name for name in names if name))
 
 
-def optional_character_name(value: Any) -> Optional[str]:
+def optional_character_name(value: Any) -> str | None:
     """同 `normalize_character_name`，但空值返回 None，适配 Optional 字段"""
     return normalize_character_name(value) or None

@@ -12,8 +12,13 @@ See the LICENSE and NOTICE files for details.
 """
 
 import re
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
+from typing import Any
 
+from penshot.agents.base.prop_usage import mentions_prop
+from penshot.agents.prompt_generator.prompt_converter_models import (
+    AIVideoInstructions,
+)
 from penshot.providers.assets.asset_models import (
     AssetPlanDocument,
     AssetType,
@@ -29,13 +34,9 @@ from penshot.providers.model_adapter.model_models import (
     AdaptedPromptPackage,
     RouteMode,
 )
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-)
-from penshot.agents.base.prop_usage import mentions_prop
 
 # 景别别名归一：结构化字段可能是 medium/medium_shot 等形式
-_SHOT_ALIASES: Dict[str, str] = {
+_SHOT_ALIASES: dict[str, str] = {
     "close": "close_up",
     "closeup": "close_up",
     "close_up": "close_up",
@@ -68,7 +69,7 @@ def _canonical_shot(value: Any) -> str:
     return _SHOT_ALIASES.get(normalized, normalized)
 
 
-def _plan_model(asset_plan: Any) -> Optional[AssetPlanDocument]:
+def _plan_model(asset_plan: Any) -> AssetPlanDocument | None:
     """把 dict/Pydantic 资产计划统一为模型；无法解析时返回 None"""
     if asset_plan is None:
         return None
@@ -86,7 +87,7 @@ def _append(package: AdaptedPromptPackage, message: str) -> None:
         package.warnings.append(message)
 
 
-def _shot_type_warnings(prompt: Any) -> List[str]:
+def _shot_type_warnings(prompt: Any) -> list[str]:
     """景别一致性：结构化景别与来源镜头景别不一致（P1-1 的检测口径）"""
     camera = getattr(prompt, "camera", None)
     shot = _canonical_shot(getattr(camera, "shot_type", ""))
@@ -96,7 +97,7 @@ def _shot_type_warnings(prompt: Any) -> List[str]:
     return []
 
 
-def _duration_warnings(package: AdaptedPromptPackage, prompt: Any) -> List[str]:
+def _duration_warnings(package: AdaptedPromptPackage, prompt: Any) -> list[str]:
     """单片段时长口径：适配后时长被目标模型上限收敛时如实标注"""
     expected = float(getattr(prompt, "duration", 0.0) or 0.0)
     if expected and abs(package.duration - expected) > 0.05:
@@ -104,7 +105,7 @@ def _duration_warnings(package: AdaptedPromptPackage, prompt: Any) -> List[str]:
     return []
 
 
-def _first_frame_warnings(package: AdaptedPromptPackage) -> List[str]:
+def _first_frame_warnings(package: AdaptedPromptPackage) -> list[str]:
     """首帧静态性：image_prompt 不得混入动作序列（P0-2 验收）"""
     if package.mode != RouteMode.IMAGE_TO_VIDEO or not package.image_prompt:
         return []
@@ -114,7 +115,7 @@ def _first_frame_warnings(package: AdaptedPromptPackage) -> List[str]:
     return [f"首帧提示词包含动作序列：{'；'.join(clauses[:3])}"]
 
 
-def _critical_text_warnings(package: AdaptedPromptPackage, prompt: Any) -> List[str]:
+def _critical_text_warnings(package: AdaptedPromptPackage, prompt: Any) -> list[str]:
     """critical_text 路由证据：首帧必须要求呈现可读文字（P1-4）"""
     if package.mode != RouteMode.IMAGE_TO_VIDEO or not package.image_prompt:
         return []
@@ -125,7 +126,7 @@ def _critical_text_warnings(package: AdaptedPromptPackage, prompt: Any) -> List[
     return ["critical_text 路由缺少首帧文字证据：image_prompt 未要求呈现可读文字"]
 
 
-def _audio_language_warnings(prompt: Any) -> List[str]:
+def _audio_language_warnings(prompt: Any) -> list[str]:
     """视频提示词对白语言与台词语言一致性（P1-3 的检测口径）"""
     audio = getattr(prompt, "audio", None)
     language = str(getattr(audio, "dialogue_language", "") or "")
@@ -139,10 +140,10 @@ def _audio_language_warnings(prompt: Any) -> List[str]:
 
 def _prop_reference_warnings(
     packages: Sequence[AdaptedPromptPackage],
-    plan: Optional[AssetPlanDocument],
-    fragments: Optional[Sequence[Any]],
-    prompts: Dict[str, Any],
-) -> List[str]:
+    plan: AssetPlanDocument | None,
+    fragments: Sequence[Any] | None,
+    prompts: dict[str, Any],
+) -> list[str]:
     """道具引用完整性：使用范围与包内引用必须互为子集（P0-1/P0-4）"""
     if plan is None:
         return []
@@ -154,7 +155,7 @@ def _prop_reference_warnings(
         return []
 
     expected = {asset_id: set(spec.usage.fragments) for asset_id, spec in props.items()}
-    global_warnings: List[str] = []
+    global_warnings: list[str] = []
 
     for package in packages:
         if package.mode != RouteMode.IMAGE_TO_VIDEO:
@@ -195,13 +196,13 @@ def _prop_reference_warnings(
     return global_warnings
 
 
-def _global_warnings(instructions: AIVideoInstructions) -> List[str]:
+def _global_warnings(instructions: AIVideoInstructions) -> list[str]:
     """跨片段口径告警：交付偏差、打光证据来源（P1-2/P1-5 的检测口径）
 
     三个时长字段语义不同（实际交付 / 镜头计划 / 元素推算），不能互相比对；
     只在交付总时长实质性偏离镜头计划时告警。
     """
-    warnings: List[str] = []
+    warnings: list[str] = []
     metadata = getattr(instructions, "metadata", None) or {}
 
     report = metadata.get("duration_report") or {}
@@ -232,8 +233,8 @@ def apply_quality_gate(
     packages: Sequence[AdaptedPromptPackage],
     instructions: AIVideoInstructions,
     asset_plan: Any = None,
-    fragments: Optional[Sequence[Any]] = None,
-) -> List[str]:
+    fragments: Sequence[Any] | None = None,
+) -> list[str]:
     """执行 Gate 1 结构/逻辑检查，把发现的问题回写到片段告警
 
     检查项：首帧静态性、景别一致性、道具引用完整性、单片段时长收敛、
@@ -275,7 +276,7 @@ SILHOUETTE_CONSTRAINT = "silhouette / back view"
 def apply_asset_attention_constraints(
     packages: Sequence[AdaptedPromptPackage],
     asset_plan: Any = None,
-) -> Tuple[List[str], Dict[str, List[Dict[str, Any]]]]:
+) -> tuple[list[str], dict[str, list[dict[str, Any]]]]:
     """服装关键字段缺失的角色资产：引用片段必须降级为剪影/背影
 
     仅处理 ``requires_special_attention=True`` 且 ``outfit_missing_fields``
@@ -289,7 +290,7 @@ def apply_asset_attention_constraints(
     if plan is None:
         return [], {}
 
-    degraded: Dict[str, List[Dict[str, Any]]] = {}
+    degraded: dict[str, list[dict[str, Any]]] = {}
     for asset in plan.assets:
         if asset.asset_type != AssetType.CHARACTER_SHEET:
             continue

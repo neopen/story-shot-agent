@@ -12,13 +12,14 @@ See the LICENSE and NOTICE files for details.
 """
 import os
 import re
-from typing import Optional, Dict, List, Any
+from typing import Any, ClassVar
 
 import yaml
 
 from penshot.config.agents.base_config import BaseConfig
-from penshot.logger import debug, warning, error
 from penshot.core.domain.shot_language import ShotLanguage
+from penshot.logger import debug, error, warning
+
 
 class ScriptParserConfig(BaseConfig):
     """剧本解析器配置类"""
@@ -45,7 +46,7 @@ class ScriptParserConfig(BaseConfig):
         """配置文件名"""
         return 'script_parser_config.yaml'
 
-    def _get_cached_config(self, config_filename: str = 'script_parser_config.yaml') -> Dict[str, Any]:
+    def _get_cached_config(self, config_filename: str = 'script_parser_config.yaml') -> dict[str, Any]:
         """获取缓存的配置，如果缓存不存在或已过期则重新加载
         
         Args:
@@ -96,7 +97,7 @@ class ScriptParserConfig(BaseConfig):
         
         return config_data
     
-    def load_config(self, config_data: Dict[str, Any]):
+    def load_config(self, config_data: dict[str, Any]):
         """加载配置数据
         
         Args:
@@ -221,7 +222,7 @@ class ScriptParserConfig(BaseConfig):
         # 初始化所有默认配置项
         self.initialize_default_configs()
     
-    def get_scene_type(self, text: str) -> Optional[str]:
+    def get_scene_type(self, text: str) -> str | None:
         """根据文本内容识别场景类型
         
         Args:
@@ -236,7 +237,7 @@ class ScriptParserConfig(BaseConfig):
                 return scene_type
         return None
     
-    def get_scene_config(self, scene_type: str) -> Dict[str, Any]:
+    def get_scene_config(self, scene_type: str) -> dict[str, Any]:
         """
         获取特定场景类型的配置
         
@@ -317,7 +318,7 @@ class ScriptParserConfig(BaseConfig):
                 loc: loc for loc in scene_config.get('室内', []) + scene_config.get('室外', []) + scene_config.get('公共空间', [])
             }
     
-    def load_yaml_config(self, config_filename: str = 'script_parser_config.yaml') -> Dict[str, Any]:
+    def load_yaml_config(self, config_filename: str = 'script_parser_config.yaml') -> dict[str, Any]:
         """加载YAML配置文件的公共方法
         
         Args:
@@ -345,46 +346,46 @@ class ScriptParserConfig(BaseConfig):
             else:
                 debug(f"配置文件不存在: {config_path}")
         except Exception as e:
-            error(f"加载配置文件时出错: {str(e)}")
+            error(f"加载配置文件时出错: {e!s}")
         
         return {}
     
 
     
     # 默认场景模式
-    DEFAULT_SCENE_PATTERNS = [
+    DEFAULT_SCENE_PATTERNS: ClassVar[list[str]] = [
         r'场景[:：]\s*([^，。；\n]+)[，。；]\s*([^，。；\n]+)',
         r'地点[:：]\s*([^，。；\n]+)[，。；]\s*时间[:：]\s*([^，。；\n]+)',
         r'([^，。；\n]+)[，。；]\s*([^，。；\n]+)\s*[的]?场景',
     ]
     
     # 对话模式
-    DEFAULT_DIALOGUE_PATTERNS = [
+    DEFAULT_DIALOGUE_PATTERNS: ClassVar[list[str]] = [
         r'([^：]+)[:：]\s*(.+)',
         r'([^（）]+)[（(]([^)）]+)[)）][:：]\s*(.+)',
     ]
     
     # 动作情绪映射
-    DEFAULT_ACTION_EMOTION_MAP = {
+    DEFAULT_ACTION_EMOTION_MAP: ClassVar[dict[str, str]] = {
         "走": "平静", "行走": "平静", "漫步": "轻松", "散步": "悠闲",
         "笑": "开心", "微笑": "愉悦", "哭": "悲伤", "流泪": "伤心",
         "颤抖": "恐惧", "紧张": "紧张", "冷静": "平静", "思考": "专注",
     }
     
     # 时间关键词映射
-    DEFAULT_TIME_KEYWORDS = {
+    DEFAULT_TIME_KEYWORDS: ClassVar[dict[str, str]] = {
         "早上": "早晨", "早晨": "早晨", "上午": "上午", "中午": "中午",
         "下午": "下午", "晚上": "晚上", "深夜": "深夜", "凌晨": "凌晨",
     }
     
     # 外貌关键词
-    DEFAULT_APPEARANCE_KEYWORDS = {
+    DEFAULT_APPEARANCE_KEYWORDS: ClassVar[dict[str, str]] = {
         "西装": "穿着正式西装", "休闲装": "穿着休闲服装", "老人": "年长的",
         "年轻人": "年轻的", "男人": "男性", "女人": "女性",
     }
     
     # 地点关键词
-    DEFAULT_LOCATION_KEYWORDS = {
+    DEFAULT_LOCATION_KEYWORDS: ClassVar[dict[str, str]] = {
         "咖啡馆": "咖啡馆", "餐厅": "餐厅", "办公室": "办公室",
         "家": "家", "公园": "公园", "街道": "街道",
         "超市": "超市", "商场": "商场", "学校": "学校", 
@@ -396,7 +397,7 @@ class ScriptParserConfig(BaseConfig):
     }
     
     # 情绪关键词
-    DEFAULT_EMOTION_KEYWORDS = {
+    DEFAULT_EMOTION_KEYWORDS: ClassVar[dict[str, list[str]]] = {
         "高兴": ["开心", "高兴", "快乐", "愉快", "欢乐", "兴奋", "太好了", "真棒", "哈哈"],
         "悲伤": ["伤心", "难过", "悲伤", "难过", "哭", "流泪", "痛苦", "可怜", "惨"],
         "愤怒": ["生气", "愤怒", "恼火", "气死了", "混蛋", "该死", "讨厌", "烦"],
@@ -408,7 +409,7 @@ class ScriptParserConfig(BaseConfig):
     }
     
     # 氛围关键词
-    DEFAULT_ATMOSPHERE_KEYWORDS = {
+    DEFAULT_ATMOSPHERE_KEYWORDS: ClassVar[dict[str, list[str]]] = {
         "温馨": ["温暖", "舒适", "柔和", "愉悦", "快乐", "放松"],
         "正式": ["严肃", "庄重", "严谨", "认真"],
         "轻松": ["愉悦", "轻松", "休闲", "自在"],
@@ -420,7 +421,7 @@ class ScriptParserConfig(BaseConfig):
     }
     
     # 通用场景类型配置
-    DEFAULT_SCENE_TYPES = {
+    DEFAULT_SCENE_TYPES: ClassVar[dict[str, Any]] = {
         "phone": {
             "identifiers": ["电话", "手机", "接听", "来电", "通话", "拨号"],
             "action_patterns": [
@@ -489,7 +490,7 @@ class ScriptParserConfig(BaseConfig):
     
     # 地点正则模式
     @staticmethod
-    def get_location_patterns() -> List[re.Pattern]:
+    def get_location_patterns() -> list[re.Pattern]:
         """获取地点识别的正则模式"""
         return [
             re.compile(r'在([^，。；\n]+)[处里内]'),
@@ -575,7 +576,7 @@ class ScriptParserConfig(BaseConfig):
         return "下午3点"  # 默认时间
     
     @staticmethod
-    def extract_time_from_text(text: str) -> Optional[str]:
+    def extract_time_from_text(text: str) -> str | None:
         """从文本中提取时间信息
         
         Args:
@@ -649,7 +650,7 @@ class ScriptParserConfig(BaseConfig):
         return None
     
     @staticmethod
-    def initialize_patterns(config_path: Optional[str] = None) -> Dict[str, Any]:
+    def initialize_patterns(config_path: str | None = None) -> dict[str, Any]:
         """初始化中文剧本解析需要的模式和关键词
         
         Args:
@@ -815,7 +816,7 @@ class ScriptParserConfig(BaseConfig):
                             if required_dialogues:
                                 config_data["phone_scenario_required_dialogues"] = required_dialogues
                 
-                debug(f"成功从配置文件加载剧本解析配置")
+                debug("成功从配置文件加载剧本解析配置")
                 # 打印配置信息，用于调试
                 # print(f"配置加载成功: ")
                 # print(f"  - 场景识别模式: {len(config_data.get('scene_patterns', []))} 个")
@@ -830,7 +831,7 @@ class ScriptParserConfig(BaseConfig):
                 # print(f"  - 手机场景动作顺序权重: {len(config_data.get('phone_scenario_action_order_weights', {}))} 个")
                 # print(f"  - 场景类型配置: {len(config_data.get('scene_types', {}))} 个")
         except Exception as e:
-            warning(f"无法加载配置文件，使用默认配置: {str(e)}")
+            warning(f"无法加载配置文件，使用默认配置: {e!s}")
 
         # 编译正则表达式模式
         scene_patterns = []
@@ -839,7 +840,7 @@ class ScriptParserConfig(BaseConfig):
                 # 注意：这里需要添加r前缀以确保正则表达式中的转义字符正确处理
                 scene_patterns.append(re.compile(pattern_str))
             except re.error as e:
-                warning(f"正则表达式模式编译失败: {pattern_str}, 错误: {str(e)}")
+                warning(f"正则表达式模式编译失败: {pattern_str}, 错误: {e!s}")
 
         # 编译对话模式
         dialogue_patterns = []
@@ -847,7 +848,7 @@ class ScriptParserConfig(BaseConfig):
             try:
                 dialogue_patterns.append(re.compile(pattern_str))
             except re.error as e:
-                warning(f"对话模式编译失败: {pattern_str}, 错误: {str(e)}")
+                warning(f"对话模式编译失败: {pattern_str}, 错误: {e!s}")
 
         # 如果对话模式为空，使用默认模式
         if not dialogue_patterns:
@@ -872,7 +873,7 @@ class ScriptParserConfig(BaseConfig):
         }
     
     @staticmethod
-    def extract_location_from_text(text: str, location_keywords: Optional[Dict[str, str]] = None) -> Optional[str]:
+    def extract_location_from_text(text: str, location_keywords: dict[str, str] | None = None) -> str | None:
         """从文本中提取地点信息
         
         Args:

@@ -11,7 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/3/31 12:46
 """
 import random
-from typing import Any, List, Literal, Optional
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, SecretStr, field_validator
 
@@ -27,7 +27,7 @@ from penshot.harness.security.env_refs import resolve_api_key_value
 class LLMBaseConfig(BaseModel):
     """LLM提供商配置"""
     base_url: str = Field(default="")  # https://api.openai.com/v1
-    api_key: Optional[SecretStr] = Field(default=SecretStr(""))
+    api_key: SecretStr | None = Field(default=SecretStr(""))
     model_name: str = Field(default="")  # gpt-4o
     timeout: int = Field(default=60, ge=1)
     seed: int = Field(default=random.randint(1000000, 99999999999), ge=1)
@@ -37,7 +37,7 @@ class LLMBaseConfig(BaseModel):
     max_retries: int = Field(default=3, ge=0, le=10)
     retry_delay: int = Field(default=1, ge=0, le=60)
     # 思考模式开关（Qwen3 等支持该参数的模型有效）；默认关闭，避免思考内容占满 max_tokens 导致 JSON 被截断
-    enable_thinking: Optional[bool] = Field(default=False)
+    enable_thinking: bool | None = Field(default=False)
 
     @field_validator("base_url", "model_name", mode="before")
     @classmethod
@@ -56,7 +56,7 @@ class ImageBaseConfig(BaseModel):
 
     provider: str = Field(default="flux", description="文生图供应商：flux/openai")
     base_url: str = Field(default="", description="OpenAI 兼容的图片生成接口地址")
-    api_key: Optional[SecretStr] = Field(default=SecretStr(""))
+    api_key: SecretStr | None = Field(default=SecretStr(""))
     model_name: str = Field(default="flux-1.1-pro")
     size: str = Field(default="1024x1024", description="输出尺寸，如 1024x1024")
     timeout: int = Field(default=120, ge=1)
@@ -80,13 +80,13 @@ class ImageConfig(BaseModel):
     """文生图主配置（default + fallback）"""
 
     default: ImageBaseConfig = Field(default_factory=ImageBaseConfig)
-    fallback: Optional[ImageBaseConfig] = Field(default=None)
+    fallback: ImageBaseConfig | None = Field(default=None)
 
 
 class EmbeddingBaseConfig(BaseModel):
     """嵌入模型提供商配置"""
     base_url: str = Field(default="")  # https://api.openai.com/v1
-    api_key: Optional[SecretStr] = Field(default=SecretStr(""))
+    api_key: SecretStr | None = Field(default=SecretStr(""))
     model_name: str = Field(default="text-embedding-3-small")
     device: str = Field(default="gpu")
     normalize_embeddings: bool = Field(default=True)
@@ -109,13 +109,13 @@ class EmbeddingBaseConfig(BaseModel):
 class LLMConfig(BaseModel):
     """LLM主配置"""
     default: LLMBaseConfig = Field(default_factory=LLMBaseConfig)
-    fallback: Optional[LLMBaseConfig] = Field(default_factory=LLMBaseConfig)
+    fallback: LLMBaseConfig | None = Field(default_factory=LLMBaseConfig)
 
 
 class EmbeddingConfig(BaseModel):
     """嵌入模型主配置"""
     default: EmbeddingBaseConfig = Field(default_factory=EmbeddingBaseConfig)
-    fallback: Optional[EmbeddingBaseConfig] = Field(default_factory=EmbeddingBaseConfig)
+    fallback: EmbeddingBaseConfig | None = Field(default_factory=EmbeddingBaseConfig)
 
 
 class PromptTemplatesConfig(BaseModel):
@@ -141,7 +141,7 @@ class APIConfig(BaseModel):
     port: int = Field(default=8000, ge=5000, le=65535)
     workers: int = Field(default=1, ge=1, le=10)
     reload: bool = Field(default=False)  # 调试模式下启用热重载
-    cors_origins: List[str] = Field(
+    cors_origins: list[str] = Field(
         default_factory=lambda: [
             "http://localhost:3000",
             "http://127.0.0.1:3000",
@@ -160,7 +160,7 @@ class AppConfig(BaseModel):
     environment: Literal["development", "production"] = Field(default="development")
     language: Literal["zh", "en"] = Field(default="zh")
     hf_endpoint: str = Field(default="https://hf-mirror.com")
-    hf_token: Optional[str] = Field(default=None)
+    hf_token: str | None = Field(default=None)
 
 
 class StoryboardGenerationConfig(BaseModel):
@@ -169,7 +169,7 @@ class StoryboardGenerationConfig(BaseModel):
     max_duration_deviation: float = Field(default=0.5, ge=0.0)
     max_retries: int = Field(default=2, ge=0)
     default_style: VideoStyle = Field(default=VideoStyle.REALISTIC)
-    supported_styles: List[str] = Field(
+    supported_styles: list[str] = Field(
         default_factory=lambda: [
             "realistic", "anime", "cinematic", "cartoon", "fantasy", "sci-fi", "documentary"
         ]
@@ -206,19 +206,19 @@ class StoryboardConfig(BaseModel):
 class RoutingConditionConfig(BaseModel):
     """路由规则条件（字段为 None 表示不约束）"""
 
-    has_critical_text: Optional[bool] = Field(default=None)
-    character_consistency_need: Optional[Literal["low", "medium", "high"]] = Field(
+    has_critical_text: bool | None = Field(default=None)
+    character_consistency_need: Literal["low", "medium", "high"] | None = Field(
         default=None
     )
-    motion_complexity: Optional[Literal["low", "medium", "high"]] = Field(
+    motion_complexity: Literal["low", "medium", "high"] | None = Field(
         default=None
     )
-    style_bias: Optional[Literal["cinematic", "anime", "realistic"]] = Field(
+    style_bias: Literal["cinematic", "anime", "realistic"] | None = Field(
         default=None
     )
-    min_duration: Optional[float] = Field(default=None, ge=0)
-    max_duration: Optional[float] = Field(default=None, ge=0)
-    needs_first_last_frame: Optional[bool] = Field(default=None)
+    min_duration: float | None = Field(default=None, ge=0)
+    max_duration: float | None = Field(default=None, ge=0)
+    needs_first_last_frame: bool | None = Field(default=None)
 
 
 class RoutingRuleConfig(BaseModel):
@@ -242,7 +242,7 @@ class RoutingConfig(BaseModel):
     default_model: str = Field(
         default="kling_3", description="无规则命中且原模型不可用时的兜底模型"
     )
-    rules: List[RoutingRuleConfig] = Field(
+    rules: list[RoutingRuleConfig] = Field(
         default_factory=list, description="按优先级匹配的路由规则"
     )
 

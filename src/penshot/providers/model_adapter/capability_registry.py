@@ -11,7 +11,6 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/11/01
 """
 
-from typing import Dict, List, Optional
 
 from penshot.providers.model_adapter.model_models import (
     AestheticBias,
@@ -23,7 +22,7 @@ from penshot.providers.model_adapter.model_models import (
 # 字段含义见 ModelCapability；评分（text_rendering_score / character_consistency）
 # 为 0~1 的相对主观值，供 M0.4.3 智能路由使用，值可随评测结果调整。
 # ---------------------------------------------------------------------------
-_MODEL_CAPABILITIES: Dict[str, ModelCapability] = {
+_MODEL_CAPABILITIES: dict[str, ModelCapability] = {
     "runway_gen4": ModelCapability(
         model_name="runway_gen4",
         max_duration=10.0,
@@ -77,16 +76,16 @@ def register_model(capability: ModelCapability) -> None:
     _MODEL_CAPABILITIES[capability.model_name] = capability
 
 
-def get_capability(model_name: str) -> Optional[ModelCapability]:
+def get_capability(model_name: str) -> ModelCapability | None:
     """按模型名获取能力声明；未注册时返回 None"""
     return _MODEL_CAPABILITIES.get(model_name)
 
 
-def list_model_names() -> List[str]:
+def list_model_names() -> list[str]:
     """返回已注册模型的名称列表"""
     return list(_MODEL_CAPABILITIES.keys())
 
 
-def all_capabilities() -> Dict[str, ModelCapability]:
+def all_capabilities() -> dict[str, ModelCapability]:
     """返回全部模型能力声明的副本（避免调用方误改内部表）"""
     return dict(_MODEL_CAPABILITIES)

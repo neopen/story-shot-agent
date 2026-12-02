@@ -10,13 +10,20 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/26 22:30
 """
-from typing import List, Optional, Dict, Any
+from typing import Any
 
 from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
 from penshot.agents.script_parser.script_parser_models import ParsedScript
-from penshot.agents.shot_planner.shot_segmenter_models import ShotSequence, ShotInfo, ShotType
+from penshot.agents.shot_planner.shot_segmenter_models import (
+    ShotInfo,
+    ShotSequence,
+    ShotType,
+)
 from penshot.agents.storyboard_generator.base_video_splitter import BaseVideoSplitter
-from penshot.agents.storyboard_generator.video_splitter_models import FragmentSequence, VideoFragment
+from penshot.agents.storyboard_generator.video_splitter_models import (
+    FragmentSequence,
+    VideoFragment,
+)
 from penshot.config.shot_config import ShotConfig
 from penshot.logger import info
 
@@ -24,14 +31,14 @@ from penshot.logger import info
 class RuleVideoSplitter(BaseVideoSplitter):
     """简单规则视频分割器 - MVP版本"""
 
-    def __init__(self, config: Optional[ShotConfig]):
+    def __init__(self, config: ShotConfig | None):
         super().__init__(config)
         # 简单规则：镜头时长>5秒就拆分
         self.split_threshold = getattr(config, 'duration_split_threshold', 5.5)  # 超过5秒触发分割
 
     def cut(self, shot_sequence: ShotSequence, parsed_script: ParsedScript,
-            repair_params: Optional[QualityRepairParams],
-            historical_context: Optional[Dict[str, Any]]) -> FragmentSequence:
+            repair_params: QualityRepairParams | None,
+            historical_context: dict[str, Any] | None) -> FragmentSequence:
         """修复版：正确统计分割情况"""
         info(f"开始视频分割，镜头数: {len(shot_sequence.shots)}")
 
@@ -88,7 +95,7 @@ class RuleVideoSplitter(BaseVideoSplitter):
 
         return self.post_process(fragment_sequence, shot_sequence, parsed_script)
 
-    def split_shot(self, shot: ShotInfo, start_time: float, fragment_offset: int) -> List[VideoFragment]:
+    def split_shot(self, shot: ShotInfo, start_time: float, fragment_offset: int) -> list[VideoFragment]:
         """分割单个镜头（修复版）"""
         fragments = []
 

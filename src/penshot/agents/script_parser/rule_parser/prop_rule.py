@@ -12,12 +12,11 @@ See the LICENSE and NOTICE files for details.
 """
 
 import re
-from typing import Dict, List, Optional
 
 from penshot.agents.script_parser.rule_parser.rule_contracts import EntityRule
 from penshot.agents.script_parser.rule_parser.rule_models import (
-    PropCandidate,
     ParseContext,
+    PropCandidate,
 )
 from penshot.agents.script_parser.rule_parser.text_helpers import label_values
 
@@ -46,8 +45,8 @@ class PropRule(EntityRule[PropCandidate]):
     def entity_type(self) -> str:
         return "prop"
 
-    def extract(self, context: ParseContext) -> List[PropCandidate]:
-        candidates: Dict[str, PropCandidate] = {}
+    def extract(self, context: ParseContext) -> list[PropCandidate]:
+        candidates: dict[str, PropCandidate] = {}
         self._from_keywords(context, candidates)
         self._from_meta_labels(context, candidates)
         self._apply_markers(context, candidates)
@@ -55,7 +54,7 @@ class PropRule(EntityRule[PropCandidate]):
 
     # ---------------------------- 来源一：道具词表 ----------------------------
     def _from_keywords(
-        self, context: ParseContext, candidates: Dict[str, PropCandidate]
+        self, context: ParseContext, candidates: dict[str, PropCandidate]
     ) -> None:
         for category, words in context.vocabulary.prop_keywords.items():
             for word in words:
@@ -72,7 +71,7 @@ class PropRule(EntityRule[PropCandidate]):
 
     # ---------------------------- 来源二：场记标签 ----------------------------
     def _from_meta_labels(
-        self, context: ParseContext, candidates: Dict[str, PropCandidate]
+        self, context: ParseContext, candidates: dict[str, PropCandidate]
     ) -> None:
         """解析「关键道具：」后面列出的道具项"""
         for scene in context.scenes:
@@ -88,7 +87,7 @@ class PropRule(EntityRule[PropCandidate]):
 
     def _ensure(
         self,
-        candidates: Dict[str, PropCandidate],
+        candidates: dict[str, PropCandidate],
         name: str,
         scene_id: str,
         category: str,
@@ -104,7 +103,7 @@ class PropRule(EntityRule[PropCandidate]):
     # ---------------------------- 来源三：出现/消失标记 ----------------------------
     @staticmethod
     def _apply_markers(
-        context: ParseContext, candidates: Dict[str, PropCandidate]
+        context: ParseContext, candidates: dict[str, PropCandidate]
     ) -> None:
         markers = {
             "appear": context.vocabulary.prop_appearance_markers,
@@ -124,7 +123,7 @@ class PropRule(EntityRule[PropCandidate]):
                     break
 
     @staticmethod
-    def _find_color(context: ParseContext, word: str, text: str) -> Optional[str]:
+    def _find_color(context: ParseContext, word: str, text: str) -> str | None:
         """道具名前后 10 字内出现的颜色词"""
         position = text.find(word)
         if position < 0:

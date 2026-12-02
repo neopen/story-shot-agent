@@ -13,10 +13,11 @@ See the LICENSE and NOTICE files for details.
 
 import json
 import time
-from typing import Dict, Any, Optional, Union
 from enum import Enum
+from typing import Any
 
-from penshot.logger import logger as base_logger, warning, info, error
+from penshot.logger import error, info, warning
+from penshot.logger import logger as base_logger
 
 
 class LogLevel(Enum):
@@ -45,7 +46,7 @@ class LogType(Enum):
 class WorkflowLogger:
     """统一工作流日志记录器"""
 
-    def __init__(self, task_id: Optional[str] = None, script_id: Optional[str] = None):
+    def __init__(self, task_id: str | None = None, script_id: str | None = None):
         """
         初始化日志记录器
         
@@ -59,7 +60,7 @@ class WorkflowLogger:
         self._node_start_times = {}
 
     def _create_log_entry(self, log_type: LogType, level: LogLevel,
-                          message: str, **kwargs) -> Dict[str, Any]:
+                          message: str, **kwargs) -> dict[str, Any]:
         """
         创建结构化日志条目
         
@@ -87,7 +88,7 @@ class WorkflowLogger:
 
         return entry
 
-    def _log(self, level: LogLevel, entry: Dict[str, Any]):
+    def _log(self, level: LogLevel, entry: dict[str, Any]):
         """输出日志"""
         log_message = json.dumps(entry, ensure_ascii=False)
 
@@ -102,7 +103,7 @@ class WorkflowLogger:
         elif level == LogLevel.CRITICAL:
             base_logger.critical(log_message)
 
-    def log_workflow_start(self, initial_state: Dict = None):
+    def log_workflow_start(self, initial_state: dict | None = None):
         """记录工作流开始"""
         entry = self._create_log_entry(
             LogType.WORKFLOW_START,
@@ -113,7 +114,7 @@ class WorkflowLogger:
         )
         self._log(LogLevel.INFO, entry)
 
-    def log_workflow_end(self, success: bool, duration: float, result: Dict = None):
+    def log_workflow_end(self, success: bool, duration: float, result: dict | None = None):
         """记录工作流结束"""
         entry = self._create_log_entry(
             LogType.WORKFLOW_END,
@@ -125,7 +126,7 @@ class WorkflowLogger:
         )
         self._log(LogLevel.INFO, entry)
 
-    def log_node_enter(self, node_name: str, state: Dict = None):
+    def log_node_enter(self, node_name: str, state: dict | None = None):
         """记录进入节点"""
         self._node_start_times[node_name] = time.time()
 
@@ -138,7 +139,7 @@ class WorkflowLogger:
         )
         self._log(LogLevel.DEBUG, entry)
 
-    def log_node_exit(self, node_name: str, success: bool = True, result: Dict = None, error: str = None):
+    def log_node_exit(self, node_name: str, success: bool = True, result: dict | None = None, error: str | None = None):
         """记录离开节点"""
         duration = time.time() - self._node_start_times.get(node_name, time.time())
 
@@ -154,7 +155,7 @@ class WorkflowLogger:
         )
         self._log(LogLevel.DEBUG if success else LogLevel.WARNING, entry)
 
-    def log_decision(self, node_name: str, decision: str, reason: str = None):
+    def log_decision(self, node_name: str, decision: str, reason: str | None = None):
         """记录决策"""
         entry = self._create_log_entry(
             LogType.DECISION,
@@ -166,12 +167,12 @@ class WorkflowLogger:
         )
         self._log(LogLevel.INFO, entry)
 
-    def log_error(self, node_name: str, error: Union[str, Exception],
+    def log_error(self, node_name: str, error: str | Exception,
                   error_type: str = "unknown", severity: str = "medium"):
         """记录错误"""
         error_message = str(error)
         if isinstance(error, Exception):
-            error_message = f"{type(error).__name__}: {str(error)}"
+            error_message = f"{type(error).__name__}: {error!s}"
 
         entry = self._create_log_entry(
             LogType.ERROR,
@@ -184,7 +185,7 @@ class WorkflowLogger:
         )
         self._log(LogLevel.ERROR, entry)
 
-    def log_retry(self, node_name: str, retry_count: int, max_retries: int, reason: str = None):
+    def log_retry(self, node_name: str, retry_count: int, max_retries: int, reason: str | None = None):
         """记录重试"""
         entry = self._create_log_entry(
             LogType.RETRY,
@@ -197,7 +198,7 @@ class WorkflowLogger:
         )
         self._log(LogLevel.WARNING, entry)
 
-    def log_human_intervention(self, node_name: str, reason: str = None):
+    def log_human_intervention(self, node_name: str, reason: str | None = None):
         """记录人工干预"""
         entry = self._create_log_entry(
             LogType.HUMAN_INTERVENTION,
@@ -208,7 +209,7 @@ class WorkflowLogger:
         )
         self._log(LogLevel.WARNING, entry)
 
-    def log_performance(self, operation: str, duration: float, details: Dict = None):
+    def log_performance(self, operation: str, duration: float, details: dict | None = None):
         """记录性能指标"""
         entry = self._create_log_entry(
             LogType.PERFORMANCE,
@@ -220,7 +221,7 @@ class WorkflowLogger:
         )
         self._log(LogLevel.INFO, entry)
 
-    def log_metric(self, name: str, value: Union[int, float], unit: str = None, labels: Dict = None):
+    def log_metric(self, name: str, value: float, unit: str | None = None, labels: dict | None = None):
         """记录指标"""
         entry = self._create_log_entry(
             LogType.METRIC,
@@ -279,7 +280,7 @@ class WorkflowLogFormatter:
 
     @staticmethod
     def format_node_execution(node_name: str, start_time: float, end_time: float,
-                              success: bool, error: str = None) -> Dict[str, Any]:
+                              success: bool, error: str | None = None) -> dict[str, Any]:
         """格式化节点执行日志"""
         return {
             "node": node_name,
@@ -292,7 +293,7 @@ class WorkflowLogFormatter:
 
     @staticmethod
     def format_workflow_summary(task_id: str, script_id: str, start_time: float,
-                                end_time: float, success: bool, error: str = None) -> Dict[str, Any]:
+                                end_time: float, success: bool, error: str | None = None) -> dict[str, Any]:
         """格式化工作流摘要日志"""
         return {
             "task_id": task_id,
@@ -305,7 +306,7 @@ class WorkflowLogFormatter:
         }
 
     @staticmethod
-    def format_decision(node_name: str, decision: str, reason: str = None) -> Dict[str, Any]:
+    def format_decision(node_name: str, decision: str, reason: str | None = None) -> dict[str, Any]:
         """格式化决策日志"""
         return {
             "node": node_name,
@@ -319,8 +320,8 @@ class WarningAggregator:
     """警告聚合器，避免重复警告"""
 
     def __init__(self):
-        self._warning_counts: Dict[str, int] = {}
-        self._last_warning_time: Dict[str, float] = {}
+        self._warning_counts: dict[str, int] = {}
+        self._last_warning_time: dict[str, float] = {}
         self._cooldown_seconds = 60  # 相同警告60秒内只记录一次
 
     def warn_once(self, key: str, message: str, logger_func,
@@ -364,7 +365,7 @@ def warn_once(key: str, message: str, level: LogLevel = LogLevel.WARNING, **kwar
         _warning_aggregator.warn_once(key, message, error, **kwargs)
 
 
-def get_workflow_logger(task_id: Optional[str] = None, script_id: Optional[str] = None) -> WorkflowLogger:
+def get_workflow_logger(task_id: str | None = None, script_id: str | None = None) -> WorkflowLogger:
     """
     获取工作流日志记录器
     

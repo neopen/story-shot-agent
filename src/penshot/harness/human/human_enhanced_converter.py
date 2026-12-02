@@ -10,10 +10,10 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/2/5 17:47
 """
-from typing import Dict, Any
+from typing import Any
 
-from penshot.harness.human.human_decision_converter import HumanDecisionConverter
 from penshot.engine.community.workflow.workflow_models import PipelineState
+from penshot.harness.human.human_decision_converter import HumanDecisionConverter
 
 
 class EnhancedHumanDecisionConverter(HumanDecisionConverter):
@@ -44,7 +44,7 @@ class EnhancedHumanDecisionConverter(HumanDecisionConverter):
             "CANCEL": "ABORT",
         })
 
-    def suggest_decision(self, context: Dict[str, Any]) -> str:
+    def suggest_decision(self, context: dict[str, Any]) -> str:
         """根据上下文建议决策
 
         Args:
@@ -85,7 +85,7 @@ class EnhancedHumanDecisionConverter(HumanDecisionConverter):
         return "CONTINUE"
 
     def explain_decision(self, decision_state: PipelineState,
-                         input_str: str = None) -> Dict[str, str]:
+                         input_str: str | None = None) -> dict[str, str]:
         """解释决策
 
         Args:
@@ -150,7 +150,7 @@ class EnhancedHumanDecisionConverter(HumanDecisionConverter):
 
         return explanation
 
-    def get_context_analysis(self, context: Dict[str, Any]) -> Dict[str, Any]:
+    def get_context_analysis(self, context: dict[str, Any]) -> dict[str, Any]:
         """分析上下文并提供决策建议
 
         Args:
@@ -216,7 +216,7 @@ class EnhancedHumanDecisionConverter(HumanDecisionConverter):
         return analysis
 
     def validate_with_context(self, decision_state: PipelineState,
-                              context: Dict[str, Any]) -> Dict[str, Any]:
+                              context: dict[str, Any]) -> dict[str, Any]:
         """结合上下文验证决策
 
         Args:

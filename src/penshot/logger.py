@@ -18,12 +18,17 @@ import os
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Optional, Dict, Any, List
+from typing import Any
 
 import yaml
 
 # 导入自定义的控制台颜色处理模块
-from penshot.utils.console_colors import init_console_colors, IS_WINDOWS, HAS_COLORAMA, LevelOnlyColoredFormatter
+from penshot.utils.console_colors import (
+    HAS_COLORAMA,
+    IS_WINDOWS,
+    LevelOnlyColoredFormatter,
+    init_console_colors,
+)
 from penshot.utils.log_utils import _generate_dated_filename
 from penshot.utils.path_utils import PathResolver
 
@@ -41,7 +46,7 @@ def _file_logging_enabled() -> bool:
     return value not in {"0", "false", "no", "off"}
 
 
-def _file_log_override() -> Optional[str]:
+def _file_log_override() -> str | None:
     """文件日志路径覆盖（PENSHOT_LOG_FILE），用于测试重定向到临时目录"""
     return os.getenv("PENSHOT_LOG_FILE", "").strip() or None
 
@@ -97,7 +102,7 @@ class DailyRotatingFileHandler(logging.Handler):
 class LoggingConfigManager:
     """日志配置管理器"""
 
-    def __init__(self, config_dir: Optional[Path] = None):
+    def __init__(self, config_dir: Path | None = None):
         """
         初始化日志配置管理器
 
@@ -114,7 +119,7 @@ class LoggingConfigManager:
         self._config_cache = None
         self._flattened_cache = None
 
-    def load_config(self) -> Dict[str, Any]:
+    def load_config(self) -> dict[str, Any]:
         """加载 logging.yaml 配置"""
         if self._config_cache is not None:
             return self._config_cache
@@ -129,7 +134,7 @@ class LoggingConfigManager:
                 self._config_cache = yaml.safe_load(f) or {}
                 # print(f"加载日志配置: {self.logging_config_file}")
                 return self._config_cache
-        except Exception as e:
+        except Exception:
             # print(f"加载日志配置失败: {e}")
             self._config_cache = {}
             return self._config_cache
@@ -171,15 +176,15 @@ class LoggingConfigManager:
         """
         return self.get("levels", logger_name, default="INFO").upper()
 
-    def get_formatter(self) -> Dict[str, Any]:
+    def get_formatter(self) -> dict[str, Any]:
         """获取格式化器配置"""
         return self.get("formatter", default={})
 
-    def get_handler_config(self, handler_name: str) -> Dict[str, Any]:
+    def get_handler_config(self, handler_name: str) -> dict[str, Any]:
         """获取处理器配置"""
         return self.get(handler_name, default={})
 
-    def get_handlers_for_logger(self, logger_name: str = "root") -> List[str]:
+    def get_handlers_for_logger(self, logger_name: str = "root") -> list[str]:
         """获取logger的handlers"""
         return self.get("handlers", logger_name, default=[])
 
@@ -192,7 +197,7 @@ class LoggingConfigManager:
         """获取日期格式"""
         return self.get("formatter", "datefmt", default="%Y-%m-%d %H:%M:%S")
 
-    def get_file_handler_config(self) -> Dict[str, Any]:
+    def get_file_handler_config(self) -> dict[str, Any]:
         """获取文件处理器配置"""
         file_config = self.get_handler_config("file")
 
@@ -213,7 +218,7 @@ class LoggingConfigManager:
             merged["filename"] = override
         return merged
 
-    def get_console_handler_config(self) -> Dict[str, Any]:
+    def get_console_handler_config(self) -> dict[str, Any]:
         """获取控制台处理器配置"""
         console_config = self.get_handler_config("console")
 
@@ -226,7 +231,7 @@ class LoggingConfigManager:
 
         return {**default_config, **console_config}
 
-    def to_logging_dict(self) -> Dict[str, Any]:
+    def to_logging_dict(self) -> dict[str, Any]:
         """
         转换为 logging.config.dictConfig 可用的格式
 
@@ -259,7 +264,7 @@ class LoggingConfigManager:
         levels = config.get("levels", {})
         handlers_map = config.get("handlers", {})
 
-        def enabled_handlers(names: List[str]) -> List[str]:
+        def enabled_handlers(names: list[str]) -> list[str]:
             """过滤掉被环境变量关闭的 file handler"""
             if file_enabled:
                 return list(names)
@@ -274,7 +279,7 @@ class LoggingConfigManager:
         }
 
         # 其他loggers
-        logger_names = [k for k in levels.keys() if k != "root"]
+        logger_names = [k for k in levels if k != "root"]
         for name in logger_names:
             if name in handlers_map:
                 logging_dict["loggers"][name] = {
@@ -302,7 +307,7 @@ def get_logging_manager() -> LoggingConfigManager:
 class Logger:
     """自定义日志类 - 从配置管理器读取配置"""
 
-    def __init__(self, name: str = 'PenShot', log_dir: Optional[str] = None):
+    def __init__(self, name: str = 'PenShot', log_dir: str | None = None):
         """
         初始化日志器
 
@@ -369,7 +374,7 @@ class Logger:
         else:
             self.logger.setLevel(logging.INFO)
 
-    def _add_handlers(self, log_dir: Optional[str]):
+    def _add_handlers(self, log_dir: str | None):
         """添加处理器"""
         # 获取logger配置
         logger_name = self.logger.name
@@ -397,8 +402,8 @@ class Logger:
             if handler:
                 self.logger.addHandler(handler)
 
-    def _create_handler(self, handler_name: str, handler_config: Dict[str, Any],
-                        log_dir: Optional[str]) -> Optional[logging.Handler]:
+    def _create_handler(self, handler_name: str, handler_config: dict[str, Any],
+                        log_dir: str | None) -> logging.Handler | None:
         """创建处理器"""
         handler_class = handler_config.get('class', '')
         level_str = handler_config.get('level', 'INFO')
@@ -417,7 +422,7 @@ class Logger:
 
         return None
 
-    def _create_console_handler(self, handler_config: Dict[str, Any], fmt: str,
+    def _create_console_handler(self, handler_config: dict[str, Any], fmt: str,
                                 datefmt: str, level: int) -> logging.Handler:
         """创建控制台处理器 - 只给级别加颜色"""
         console_handler = logging.StreamHandler(sys.stdout)
@@ -435,8 +440,8 @@ class Logger:
         console_handler.setFormatter(formatter)
         return console_handler
 
-    def _create_file_handler(self, handler_config: Dict[str, Any], fmt: str,
-                             datefmt: str, level: int, log_dir: Optional[str] = None) -> logging.Handler:
+    def _create_file_handler(self, handler_config: dict[str, Any], fmt: str,
+                             datefmt: str, level: int, log_dir: str | None = None) -> logging.Handler:
         """创建文件处理器"""
         # 获取日志目录
         if log_dir is None:
@@ -488,7 +493,6 @@ class Logger:
     def _disable_unnecessary_logs(self):
         """禁用不必要的第三方库日志"""
         # 从配置获取是否禁用
-        disable_unnecessary = True  # 默认禁用
 
         # 要禁用的库列表
         libraries_to_disable = ['urllib3', 'requests', 'PIL', 'matplotlib',
@@ -562,7 +566,7 @@ def exception(message: str):
     logger.exception(message)
 
 
-def log_with_context(level: str, message: str, context: dict = None) -> None:
+def log_with_context(level: str, message: str, context: dict | None = None) -> None:
     """
     记录带上下文的日志
     
@@ -591,7 +595,7 @@ def log_with_context(level: str, message: str, context: dict = None) -> None:
         critical(full_message)
 
 
-def log_function_call(func_name: str, params: dict = None, result=None) -> None:
+def log_function_call(func_name: str, params: dict | None = None, result=None) -> None:
     """
     记录函数调用信息
     
@@ -611,7 +615,7 @@ def log_function_call(func_name: str, params: dict = None, result=None) -> None:
     log_with_context("DEBUG", "Function call", context)
 
 
-def log_performance(action: str, duration_ms: float, details: dict = None) -> None:
+def log_performance(action: str, duration_ms: float, details: dict | None = None) -> None:
     """
     记录性能信息
     

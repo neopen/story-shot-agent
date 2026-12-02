@@ -11,19 +11,19 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/1/9 21:23
 """
 import json
-from typing import Any, Dict, Optional
+from typing import Any
 
-from penshot.logger import debug, error, warning
 from penshot.agents.base.base_llm_agent import BaseLLMAgent
 from penshot.agents.base.base_models import ScriptType
+from penshot.agents.common.tools.json_parser_tool import parse_json_response
 from penshot.agents.quality_validator.quality_auditor_models import (
     QualityRepairParams,
 )
 from penshot.agents.script_parser.base_script_parser import BaseScriptParser
 from penshot.agents.script_parser.scene_metadata import fill_scene_metadata
 from penshot.agents.script_parser.script_parser_models import ParsedScript
+from penshot.logger import debug, error, warning
 from penshot.providers.client_config import AIConfig
-from penshot.agents.common.tools.json_parser_tool import parse_json_response
 
 
 class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
@@ -49,7 +49,7 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
         }
 
     def parser(self, script_text: Any, script_format: ScriptType,
-               repair_params: Optional[QualityRepairParams], historical_context: Optional[Dict[str, Any]]) -> Optional[ParsedScript]:
+               repair_params: QualityRepairParams | None, historical_context: dict[str, Any] | None) -> ParsedScript | None:
 
         """
         优化版剧本解析函数
@@ -117,7 +117,7 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
 
         return parsed_script
 
-    def _build_history_hint(self, historical_context: Dict[str, Any]) -> str:
+    def _build_history_hint(self, historical_context: dict[str, Any]) -> str:
         """构建历史上下文提示"""
         if not historical_context:
             return ""
@@ -193,7 +193,7 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
 
         return self._get_prompt_template("script_parser_user")
 
-    def _parse_llm_response(self, ai_response: str) -> Dict[str, Any]:
+    def _parse_llm_response(self, ai_response: str) -> dict[str, Any]:
         """解析AI返回的JSON响应"""
         try:
             parsed_result = parse_json_response(ai_response)

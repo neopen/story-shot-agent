@@ -12,8 +12,13 @@ See the LICENSE and NOTICE files for details.
 """
 
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any
 
+from penshot.agents.base.prop_usage import advance_prop_state, mentions_prop
+from penshot.agents.prompt_generator.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
 from penshot.logger import info, warning
 from penshot.providers.model_adapter.first_frame_builder import (
     SCENE_ASSET_TYPE,
@@ -26,11 +31,6 @@ from penshot.providers.model_adapter.model_models import (
     AdaptedPromptPackage,
     RouteMode,
 )
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
-from penshot.agents.base.prop_usage import advance_prop_state, mentions_prop
 
 # 可读文字渲染证据：只有明确要求呈现文字内容时才走两段式。
 # 场景里的招牌/屏幕/标牌只作氛围时不构成文字渲染需求，旧的宽子串词表会把
@@ -93,7 +93,7 @@ def _character_has_anchors(prompt: AIVideoPrompt, contract: Any) -> bool:
     return bool(getattr(character, "appearance_anchors", None))
 
 
-def _find_character_asset(contract: Any, character_name: str) -> Optional[Any]:
+def _find_character_asset(contract: Any, character_name: str) -> Any | None:
     """在契约资产中查找该角色的三视图；不要求已生成（pending 由下游执行）"""
     if contract is None or not character_name:
         return None
@@ -106,7 +106,7 @@ def _find_character_asset(contract: Any, character_name: str) -> Optional[Any]:
     return None
 
 
-def _find_scene_asset(contract: Any, scene: Any) -> Optional[Any]:
+def _find_scene_asset(contract: Any, scene: Any) -> Any | None:
     """按场景地点查找契约中的场景资产；不要求已生成（pending 由下游执行）"""
     if contract is None or scene is None:
         return None
@@ -122,7 +122,7 @@ def _find_scene_asset(contract: Any, scene: Any) -> Optional[Any]:
     return None
 
 
-def _manifest_ref(manifest: Any, asset_id: str) -> Optional[str]:
+def _manifest_ref(manifest: Any, asset_id: str) -> str | None:
     """从下游回填清单解析资产引用
 
     返回 ``None`` 表示清单未声明该资产（可回退契约）；返回空字符串表示
@@ -149,7 +149,7 @@ def _manifest_ref(manifest: Any, asset_id: str) -> Optional[str]:
     return None
 
 
-def _scene_number(scene_id: str) -> Optional[int]:
+def _scene_number(scene_id: str) -> int | None:
     """从 ``scene_001`` 形式提取场景序号"""
     if not scene_id:
         return None
@@ -159,7 +159,7 @@ def _scene_number(scene_id: str) -> Optional[int]:
         return None
 
 
-def _fragment_scene_id(fragment: Any, shot_index: Dict[str, Any]) -> str:
+def _fragment_scene_id(fragment: Any, shot_index: dict[str, Any]) -> str:
     """解析片段所属场景ID（片段 -> 镜头 -> scene_id）"""
     if fragment is None:
         return ""
@@ -172,8 +172,8 @@ def _fragment_scene_id(fragment: Any, shot_index: Dict[str, Any]) -> str:
 def _resolve_scene(
     contract: Any,
     fragment: Any,
-    shot_index: Dict[str, Any],
-) -> Optional[Any]:
+    shot_index: dict[str, Any],
+) -> Any | None:
     """按「片段 -> 镜头 -> 契约场景」解析片段的场景锚点
 
     缺失时返回 ``None``，由首帧构建器按提示词/角色再回退，不猜测错误场景。
@@ -190,7 +190,7 @@ def _resolve_scene(
     return None
 
 
-def _scene_for_asset(contract: Any, asset_id: str) -> Optional[Any]:
+def _scene_for_asset(contract: Any, asset_id: str) -> Any | None:
     """按场景资产反查契约场景，供自动替换后重建首帧提示词"""
     assets = getattr(contract, "assets", None) or {}
     asset = assets.get(asset_id) if isinstance(assets, dict) else None
@@ -209,14 +209,14 @@ def _plan_scene_downgrade_warning(fragment_id: str, scene: Any) -> str:
     return f"{fragment_id} {reason}，场景权威降级"
 
 
-def _props_by_scene(parsed_script: Any) -> Dict[str, set[str]]:
+def _props_by_scene(parsed_script: Any) -> dict[str, set[str]]:
     """道具引用约束：场景ID -> 该场景允许引用的道具名集合
 
     与 ``usage.fragments`` 使用同一 ``appears_in`` 口径，保证引用集合不会
     落在资产使用范围之外（FR-013）。
     """
     metadata = getattr(parsed_script, "global_metadata", None)
-    mapping: Dict[str, set[str]] = {}
+    mapping: dict[str, set[str]] = {}
     for prop in getattr(metadata, "key_props", None) or []:
         name = str(getattr(prop, "name", "") or "").strip()
         if not name:
@@ -226,10 +226,10 @@ def _props_by_scene(parsed_script: Any) -> Dict[str, set[str]]:
     return mapping
 
 
-def _prop_names(parsed_script: Any) -> List[str]:
+def _prop_names(parsed_script: Any) -> list[str]:
     """从剧本元数据读取全局道具名（保持声明顺序）"""
     metadata = getattr(parsed_script, "global_metadata", None)
-    names: List[str] = []
+    names: list[str] = []
     for prop in getattr(metadata, "key_props", None) or []:
         name = str(getattr(prop, "name", "") or "").strip()
         if name and name not in names:
@@ -238,10 +238,10 @@ def _prop_names(parsed_script: Any) -> List[str]:
 
 
 def _prop_state_maps(
-    prompts: Dict[str, AIVideoPrompt],
-    fragments: Optional[List[Any]],
+    prompts: dict[str, AIVideoPrompt],
+    fragments: list[Any] | None,
     parsed_script: Any,
-) -> Dict[str, Dict[str, str]]:
+) -> dict[str, dict[str, str]]:
     """按片段顺序推导每个道具的状态，返回 道具名 -> {片段ID: 状态}
 
     与 ``backfill_usage`` 共用 ``advance_prop_state`` 的单向状态机：
@@ -251,7 +251,7 @@ def _prop_state_maps(
     if not names:
         return {}
 
-    ordered: List[tuple[str, str]] = []
+    ordered: list[tuple[str, str]] = []
     for fragment in fragments or []:
         fragment_id = str(getattr(fragment, "id", "") or "")
         prompt = prompts.get(fragment_id)
@@ -260,10 +260,10 @@ def _prop_state_maps(
         description = str(getattr(fragment, "description", "") or "")
         ordered.append((fragment_id, f"{description} {prompt.prompt}".strip()))
 
-    result: Dict[str, Dict[str, str]] = {}
+    result: dict[str, dict[str, str]] = {}
     for name in names:
         current = ""
-        states: Dict[str, str] = {}
+        states: dict[str, str] = {}
         for fragment_id, text in ordered:
             if not mentions_prop(text, name):
                 continue
@@ -282,12 +282,12 @@ def should_use_image_to_video(prompt: AIVideoPrompt, contract: Any = None) -> bo
 
 
 def apply_image_to_video_routing(
-    packages: List[AdaptedPromptPackage],
+    packages: list[AdaptedPromptPackage],
     instructions: AIVideoInstructions,
     contract: Any = None,
     manifest: Any = None,
-    fragments: Optional[List[Any]] = None,
-    shots: Optional[List[Any]] = None,
+    fragments: list[Any] | None = None,
+    shots: list[Any] | None = None,
     parsed_script: Any = None,
 ) -> int:
     """为满足条件的片段标注两段式路由，返回触发片段数（FR-010/011/016）
@@ -313,7 +313,7 @@ def apply_image_to_video_routing(
     Returns:
         触发两段式生成的片段数
     """
-    prompts: Dict[str, AIVideoPrompt] = {
+    prompts: dict[str, AIVideoPrompt] = {
         fragment.fragment_id: fragment for fragment in instructions.fragments
     }
     fragment_index = {
@@ -456,7 +456,7 @@ def apply_image_to_video_routing(
             if not plan_locations:
                 scene_location = str(getattr(scene, "location", "") or "").strip()
                 plan_locations = [scene_location] if scene_location else []
-            details: List[str] = []
+            details: list[str] = []
             if plan_locations:
                 details.append(f"计划地点={'/'.join(plan_locations)}")
             if plan_scene_asset_id:
@@ -518,10 +518,10 @@ def _scene_label(scene: Any, fragment: Any) -> str:
 
 def collect_plan_scene_violations(
     route_plan: Any,
-    fragments: Optional[List[Any]],
-    shots: Optional[List[Any]],
+    fragments: list[Any] | None,
+    shots: list[Any] | None,
     contract: Any,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """收集「计划场景 vs 首帧资产」不一致的契约违规项（T-103/FR-099a）
 
     只检查走图生视频且有首帧引用的包；计划场景存在且契约有对应资产时，
@@ -544,7 +544,7 @@ def collect_plan_scene_violations(
         if getattr(shot, "id", "")
     }
 
-    violations: List[Dict[str, Any]] = []
+    violations: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
     for package in route_plan.get("adapted_packages") or []:
         if not isinstance(package, dict):

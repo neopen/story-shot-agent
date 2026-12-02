@@ -11,14 +11,14 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/3/31 12:35
 """
 import os
-from typing import Any, Dict, Tuple
+from typing import Any
 
 import yaml
 from pydantic.fields import FieldInfo
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 
 from penshot.logger import debug, error, warning
-from penshot.utils.file_utils import get_settings_path, get_env_path
+from penshot.utils.file_utils import get_env_path, get_settings_path
 
 
 class ConfigLoader(PydanticBaseSettingsSource):
@@ -36,7 +36,7 @@ class ConfigLoader(PydanticBaseSettingsSource):
         self.yaml_config = self._load_yaml_config()
         self.env_config = self._load_env_config()
 
-    def get_field_value(self, field: FieldInfo, field_name: str) -> Tuple[Any, str, bool]:
+    def get_field_value(self, field: FieldInfo, field_name: str) -> tuple[Any, str, bool]:
         """
         返回 (值, 来源, 是否已解析)
         让 pydantic 知道这个 source 能提供值
@@ -52,7 +52,7 @@ class ConfigLoader(PydanticBaseSettingsSource):
 
         return None, "", False
 
-    def _get_nested_value(self, config: Dict[str, Any], field_name: str) -> Any:
+    def _get_nested_value(self, config: dict[str, Any], field_name: str) -> Any:
         """
         从嵌套字典中获取字段值
         支持: field_name="llm.default.base_url" → config['llm']['default']['base_url']
@@ -66,7 +66,7 @@ class ConfigLoader(PydanticBaseSettingsSource):
                 return None
         return current
 
-    def __call__(self) -> Dict[str, Any]:
+    def __call__(self) -> dict[str, Any]:
         """合并YAML和环境变量配置"""
         # 深拷贝YAML配置作为基础
         config = self._deep_copy(self.yaml_config)
@@ -79,7 +79,7 @@ class ConfigLoader(PydanticBaseSettingsSource):
 
         return config
 
-    def _load_yaml_config(self) -> Dict[str, Any]:
+    def _load_yaml_config(self) -> dict[str, Any]:
         """加载YAML配置"""
         config = {}
 
@@ -111,7 +111,7 @@ class ConfigLoader(PydanticBaseSettingsSource):
 
         return config
 
-    def _load_env_config(self) -> Dict[str, Any]:
+    def _load_env_config(self) -> dict[str, Any]:
         """从环境变量加载配置（支持 env_prefix）"""
         env_config = {}
 
@@ -173,7 +173,7 @@ class ConfigLoader(PydanticBaseSettingsSource):
         else:
             return data
 
-    def _deep_merge(self, base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
+    def _deep_merge(self, base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
         """深度合并配置"""
         result = base.copy()
         for key, value in override.items():
@@ -183,7 +183,7 @@ class ConfigLoader(PydanticBaseSettingsSource):
                 result[key] = value
         return result
 
-    def _merge_env_into_config(self, config: Dict[str, Any], env_config: Dict[str, Any]) -> Dict[str, Any]:
+    def _merge_env_into_config(self, config: dict[str, Any], env_config: dict[str, Any]) -> dict[str, Any]:
         """将环境变量配置合并到主配置中"""
         result = config.copy()
 
@@ -195,7 +195,7 @@ class ConfigLoader(PydanticBaseSettingsSource):
 
         return result
 
-    def _flatten_dict(self, d: Dict[str, Any]) -> Dict[str, Any]:
+    def _flatten_dict(self, d: dict[str, Any]) -> dict[str, Any]:
         """展平字典用于统计"""
         items = {}
         for k, v in d.items():

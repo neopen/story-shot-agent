@@ -11,8 +11,9 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/9/17
 """
 
+from collections.abc import Sequence
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any
 
 from penshot.agents.base.base_models import ElementType
 from penshot.agents.script_parser.rule_parser.rule_models import (
@@ -69,13 +70,13 @@ class ParsedScriptBuilder:
         )
 
     def build_fallback(
-        self, title: Optional[str] = None, reason: Optional[str] = None
+        self, title: str | None = None, reason: str | None = None
     ) -> ParsedScript:
         """解析失败或未识别到场景时的兜底结果
 
         带上 ``failed`` 标记，供上层区分「解析成功但内容为空」与「解析失败」。
         """
-        metadata: Dict[str, Any] = {
+        metadata: dict[str, Any] = {
             "parsed_at": datetime.now().isoformat(),
             "version": _PARSER_VERSION,
             "parser_type": _PARSER_TYPE,
@@ -129,7 +130,7 @@ class ParsedScriptBuilder:
         scenes: Sequence[SceneInfo],
         characters: Sequence[CharacterInfo],
         global_metadata: GlobalMetadata,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         elements = [element for scene in scenes for element in scene.elements]
         dialogue_count = sum(
             1 for element in elements if element.type is ElementType.DIALOGUE
@@ -163,7 +164,7 @@ def _completeness(
         or global_metadata.character_outfits
         or global_metadata.key_locations
     )
-    checks: List[bool] = [
+    checks: list[bool] = [
         bool(scenes),
         bool(characters),
         bool(elements),

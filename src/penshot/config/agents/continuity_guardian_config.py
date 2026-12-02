@@ -11,12 +11,12 @@ See the LICENSE and NOTICE files for details.
 @Time: 2025/11/3 21:31
 """
 import os
-from typing import Dict, List, Any, Optional
+from typing import Any
 
 import yaml
 
-from penshot.logger import debug, warning
 from penshot.core.domain.shot_language import ShotLanguage
+from penshot.logger import debug, warning
 
 
 class ContinuityGuardianConfig:
@@ -58,7 +58,7 @@ class ContinuityGuardianConfig:
             current_dir, 'config', config_file
         )
 
-    def _load_config(self) -> Dict[str, Any]:
+    def _load_config(self) -> dict[str, Any]:
         """加载连续性守护智能体配置"""
         try:
             with open(self.config_path, 'r', encoding='utf-8') as f:
@@ -95,7 +95,7 @@ class ContinuityGuardianConfig:
 
         debug(f"构建的情绪映射表: {self.emotion_categories}")
 
-    def load_prev_state(self, prev_continuity_state: Optional[Dict[str, Any]]):
+    def load_prev_state(self, prev_continuity_state: dict[str, Any] | None):
         """加载上一段的连续性状态"""
         # 检查prev_continuity_state类型
         if isinstance(prev_continuity_state, dict):
@@ -115,7 +115,7 @@ class ContinuityGuardianConfig:
             warning(f"未知的连续性状态类型: {type(prev_continuity_state).__name__}")
             self.character_states = {}
 
-    def extract_characters(self, segment: Dict[str, Any]) -> List[str]:
+    def extract_characters(self, segment: dict[str, Any]) -> list[str]:
         """提取段落中的所有角色"""
         characters = set()
         for action in segment.get("actions", []):
@@ -123,7 +123,7 @@ class ContinuityGuardianConfig:
                 characters.add(action["character"])
         return list(characters)
 
-    def get_character_state(self, character_name: str) -> Dict[str, Any]:
+    def get_character_state(self, character_name: str) -> dict[str, Any]:
         """获取角色的当前状态"""
         if character_name in self.character_states:
             return self.character_states[character_name].copy()
@@ -134,7 +134,7 @@ class ContinuityGuardianConfig:
                 **self.default_appearances
             }
 
-    def set_character_appearance(self, character_name: str, appearance: Dict[str, Any]):
+    def set_character_appearance(self, character_name: str, appearance: dict[str, Any]):
         """设置角色的外观信息"""
         if character_name not in self.character_states:
             self.character_states[character_name] = self.get_character_state(character_name)
@@ -142,7 +142,7 @@ class ContinuityGuardianConfig:
         # 添加外观信息到角色状态
         self.character_states[character_name]["appearance"] = appearance
 
-    def generate_character_constraints(self, character_name: str, state: Dict[str, Any]) -> Dict[str, Any]:
+    def generate_character_constraints(self, character_name: str, state: dict[str, Any]) -> dict[str, Any]:
         """生成角色连续性约束"""
         constraints = {
             "must_start_with_pose": state.get("pose", "unknown"),
@@ -159,7 +159,7 @@ class ContinuityGuardianConfig:
         
         return constraints
 
-    def _generate_character_description(self, character_name: str, state: Dict[str, Any]) -> str:
+    def _generate_character_description(self, character_name: str, state: dict[str, Any]) -> str:
         """生成角色描述"""
         # 如果有外观信息，使用更详细的描述
         if "appearance" in state:

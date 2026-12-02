@@ -14,7 +14,7 @@ See the LICENSE and NOTICE files for details.
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -30,7 +30,7 @@ from penshot.config.config_models import (
 from penshot.config.shot_config import ShotConfig
 
 
-def sanitize_shot_config(cfg: Optional[ShotConfig]) -> Optional[ShotConfig]:
+def sanitize_shot_config(cfg: ShotConfig | None) -> ShotConfig | None:
     """重置请求传入的宿主机路径与数据库连接配置，防止外部请求覆盖服务端基础设施路径。"""
     if cfg is not None:
         cfg.checkpoint_dir = settings.get_data_paths().get("data_checkpoint")
@@ -49,7 +49,7 @@ def validate_provider_section(
     if isinstance(section, BaseModel):
         section = section.model_dump()
     if not isinstance(section, dict):
-        raise ValueError(
+        raise TypeError(
             f"Provider configuration must be a mapping, got {type(section).__name__}"
         )
     if "default" in section or "fallback" in section:
@@ -62,8 +62,8 @@ def validate_provider_section(
 
 
 def sanitize_batch_config(
-    cfg: Optional[Dict[str, Any]],
-) -> Optional[Dict[str, Any]]:
+    cfg: dict[str, Any] | None,
+) -> dict[str, Any] | None:
     """剔除批量请求中可覆盖宿主机的基础设施字段，并校验 llm/embed/image 提供商子项。"""
     if isinstance(cfg, dict):
         cleaned = dict(cfg)

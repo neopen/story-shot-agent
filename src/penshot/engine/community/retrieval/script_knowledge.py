@@ -8,10 +8,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from penshot.config.config import settings
-from penshot.logger import debug, info, warning
 from penshot.agents.script_parser.rule_parser import RuleParserEngine
+from penshot.config.config import settings
 from penshot.engine.community.retrieval.lexical import rank_documents
+from penshot.logger import debug, info, warning
 
 
 class LocalRetriever:

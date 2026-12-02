@@ -11,10 +11,9 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/1/26 14:38
 """
 
-from typing import Any, Optional, Dict
+from typing import Any
 
-from penshot.logger import error, info, warning, debug
-from penshot.agents.base.base_models import ScriptType, ElementType
+from penshot.agents.base.base_models import ElementType, ScriptType
 from penshot.agents.quality_validator.quality_auditor_models import (
     QualityRepairParams,
 )
@@ -25,11 +24,12 @@ from penshot.agents.script_parser.rule_parser.script_builder import (
 )
 from penshot.agents.script_parser.rule_parser.text_helpers import infer_gender
 from penshot.agents.script_parser.script_parser_models import (
-    ParsedScript,
     CharacterInfo,
-    EmotionType,
     CharacterType,
+    EmotionType,
+    ParsedScript,
 )
+from penshot.logger import debug, error, info, warning
 
 
 class RuleScriptParser(BaseScriptParser):
@@ -49,7 +49,7 @@ class RuleScriptParser(BaseScriptParser):
     def __init__(self):
         """初始化规则解析器"""
         super().__init__()
-        self._engine: Optional[RuleParserEngine] = None
+        self._engine: RuleParserEngine | None = None
         self._builder = ParsedScriptBuilder()
         info("规则剧本解析器初始化完成")
 
@@ -63,9 +63,9 @@ class RuleScriptParser(BaseScriptParser):
         self,
         script_text: Any,
         script_format: ScriptType,
-        repair_params: Optional[QualityRepairParams],
-        historical_context: Optional[Dict[str, Any]],
-    ) -> Optional[ParsedScript]:
+        repair_params: QualityRepairParams | None,
+        historical_context: dict[str, Any] | None,
+    ) -> ParsedScript | None:
         """
         规则解析器 - 当 LLM 不可用或失败时的备用方案
 

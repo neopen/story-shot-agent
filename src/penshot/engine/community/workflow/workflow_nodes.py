@@ -16,13 +16,20 @@ import traceback
 from datetime import datetime
 from typing import Any
 
-from penshot.config.config import settings
-from penshot.logger import debug, error, info, warning
-from penshot.providers.assets import (
-    AssetGeneratorAgent,
-    backfill_outfits,
-    backfill_usage,
+from penshot.agents.base.repair_outcome import (
+    REPAIR_STATUS_MANUAL,
+    REPAIR_STATUS_NO_ACTION,
+    REPAIR_STATUS_PARTIAL,
+    REPAIR_STATUS_REPAIRED,
+    manual_fix_entry,
 )
+from penshot.agents.common.prompts.ingestion_policy import (
+    REASON_BELOW_THRESHOLD,
+    decide_ingestion,
+)
+from penshot.agents.common.prompts.prompt_template_manager import PromptTemplateManager
+from penshot.agents.common.prompts.recall_status import build_anchor_recall
+from penshot.agents.common.tools.result_storage_tool import create_result_storage
 from penshot.agents.quality_validator.continuity.anchor_recall import (
     build_fragment_anchor_query,
     build_issue_anchor_query,
@@ -57,37 +64,22 @@ from penshot.agents.quality_validator.continuity.contract_validator import (
 from penshot.agents.quality_validator.continuity.prompt_style_guardian import (
     PromptStyleGuardian,
 )
-from penshot.harness.human.human_decision_intervention import (
-    HumanIntervention,
-)
-from penshot.providers.model_adapter import (
-    adapt_instructions,
-    apply_image_to_video_routing,
-    collect_plan_scene_violations,
-    resolve_model_name,
-)
-from penshot.providers.model_adapter.model_router import build_route_plan
-from penshot.providers.model_adapter.quality_gate import (
-    apply_asset_attention_constraints,
-    apply_quality_gate,
-)
 from penshot.agents.quality_validator.quality_auditor_models import (
     AuditStatus,
     QualityAuditReport,
     QualityRepairParams,
     SeverityLevel,
 )
-from penshot.agents.base.repair_outcome import (
-    REPAIR_STATUS_MANUAL,
-    REPAIR_STATUS_NO_ACTION,
-    REPAIR_STATUS_PARTIAL,
-    REPAIR_STATUS_REPAIRED,
-    manual_fix_entry,
-)
 from penshot.agents.shot_planner.shot_segmenter_models import ShotSequence
 from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
+)
+from penshot.config.config import settings
+from penshot.engine.community.retrieval.memory.memory_manager import MemoryManager
+from penshot.engine.community.retrieval.memory.memory_models import (
+    MemoryConfig,
+    MemoryLevel,
 )
 from penshot.engine.community.workflow.workflow_error_handler import (
     ErrorHandlerMiddleware,
@@ -101,17 +93,28 @@ from penshot.engine.community.workflow.workflow_models import AgentStage, Pipeli
 from penshot.engine.community.workflow.workflow_output import WorkflowOutputWriter
 from penshot.engine.community.workflow.workflow_plugin_host import apply_after_workflow
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
-from penshot.engine.community.retrieval.memory.memory_manager import MemoryManager
-from penshot.engine.community.retrieval.memory.memory_models import MemoryConfig, MemoryLevel
-from penshot.agents.common.prompts.ingestion_policy import (
-    REASON_BELOW_THRESHOLD,
-    decide_ingestion,
+from penshot.harness.human.human_decision_intervention import (
+    HumanIntervention,
 )
-from penshot.agents.common.prompts.prompt_template_manager import PromptTemplateManager
-from penshot.agents.common.prompts.recall_status import build_anchor_recall
 from penshot.harness.lifecycle.task_models import TaskStage, TaskStatus
-from penshot.agents.common.tools.result_storage_tool import create_result_storage
+from penshot.logger import debug, error, info, warning
 from penshot.plugins import PluginError, PluginRegistry
+from penshot.providers.assets import (
+    AssetGeneratorAgent,
+    backfill_outfits,
+    backfill_usage,
+)
+from penshot.providers.model_adapter import (
+    adapt_instructions,
+    apply_image_to_video_routing,
+    collect_plan_scene_violations,
+    resolve_model_name,
+)
+from penshot.providers.model_adapter.model_router import build_route_plan
+from penshot.providers.model_adapter.quality_gate import (
+    apply_asset_attention_constraints,
+    apply_quality_gate,
+)
 from penshot.utils.log_utils import print_log_exception
 
 
@@ -548,7 +551,7 @@ class WorkflowNodes:
             )
 
             if not shot_sequence:
-                raise Exception("分镜生成返回空结果")
+                raise RuntimeError("分镜生成返回空结果")
 
             debug(f"分镜解析完成，镜头数: {len(shot_sequence.shots)}")
             debug(f"总时长: {sum(s.duration for s in shot_sequence.shots):.1f}秒")
@@ -727,7 +730,7 @@ class WorkflowNodes:
             )
 
             if not fragment_sequence:
-                raise Exception("视频分割返回空结果")
+                raise RuntimeError("视频分割返回空结果")
 
             debug(f"视频分段完成，视频片段数: {len(fragment_sequence.fragments)}")
             total_duration = sum(f.duration for f in fragment_sequence.fragments)
@@ -905,7 +908,7 @@ class WorkflowNodes:
             )
 
             if not instructions:
-                raise Exception("提示词转换返回空结果")
+                raise RuntimeError("提示词转换返回空结果")
 
             debug(f"片段指令转换完成，指令片段数: {len(instructions.fragments)}")
 
@@ -1966,7 +1969,7 @@ class WorkflowNodes:
                 info("已使用知识库检索历史连续性解决方案")
 
             warning(
-                f"发现 {len(continuity_issues)} 个连续性问题，分布在: {[s.name for s in issues_by_stage.keys()]}, "
+                f"发现 {len(continuity_issues)} 个连续性问题，分布在: {[s.name for s in issues_by_stage]}, "
                 f"重试次数: {state.domain.continuity_retry_count}/{state.domain.max_continuity_retries}"
             )
 
@@ -3138,8 +3141,8 @@ class WorkflowNodes:
         self,
         task_id: str,
         stage: TaskStage,
-        progress: float = None,
-        details: dict = None,
+        progress: float | None = None,
+        details: dict | None = None,
     ) -> None:
         """
         更新任务进度
@@ -3158,7 +3161,7 @@ class WorkflowNodes:
             print_log_exception()
 
     def _complete_stage(
-        self, task_id: str, stage: TaskStage, result: dict = None
+        self, task_id: str, stage: TaskStage, result: dict | None = None
     ) -> None:
         """
         完成阶段

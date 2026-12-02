@@ -13,12 +13,15 @@ See the LICENSE and NOTICE files for details.
 import json
 import time
 from abc import abstractmethod
-from typing import Optional, List, Dict, Any, Generic
+from typing import Any, Generic
 
-from penshot.logger import debug, info, warning
-from penshot.agents.base.base_agent import BaseAgent, T, K
-from penshot.agents.quality_validator.quality_auditor_models import BasicViolation, QualityRepairParams
+from penshot.agents.base.base_agent import BaseAgent, K, T
+from penshot.agents.quality_validator.quality_auditor_models import (
+    BasicViolation,
+    QualityRepairParams,
+)
 from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.logger import debug, info, warning
 
 
 class BaseRepairableAgent(BaseAgent, Generic[T, K]):
@@ -30,23 +33,23 @@ class BaseRepairableAgent(BaseAgent, Generic[T, K]):
 
     def __init__(self):
         """初始化"""
-        self.repair_history: List[Dict[str, Any]] = []
+        self.repair_history: list[dict[str, Any]] = []
         # repair_params: 修复参数（来自工作流）
-        self.current_repair_params: Optional[QualityRepairParams] = None
+        self.current_repair_params: QualityRepairParams | None = None
         """
             historical_context: 历史上下文（来自记忆模块）
                 - recent_strategy: 最近解析策略
                 - historical_stats: 历史解析统计
                 - common_issues: 常见问题模式
         """
-        self.current_historical_context: Optional[Dict[str, Any]] = None
+        self.current_historical_context: dict[str, Any] | None = None
 
         # 历史上下文分析结果（子类可使用）
-        self._historical_insights: Dict[str, Any] = {}
+        self._historical_insights: dict[str, Any] = {}
         self._context_applied: bool = False
 
     @abstractmethod
-    def detect_issues(self, result: T, node_params: K) -> List[BasicViolation]:
+    def detect_issues(self, result: T, node_params: K) -> list[BasicViolation]:
         """
         检测结果中的问题
 
@@ -57,11 +60,10 @@ class BaseRepairableAgent(BaseAgent, Generic[T, K]):
         Returns:
             问题列表
         """
-        pass
 
     # ===================== 安全数据转换方法 =====================
 
-    def _safe_get_dict(self, value: Any, default: Dict = None) -> Dict:
+    def _safe_get_dict(self, value: Any, default: dict | None = None) -> dict:
         """
         安全地将值转换为字典
 
@@ -83,12 +85,12 @@ class BaseRepairableAgent(BaseAgent, Generic[T, K]):
                 parsed = json.loads(value)
                 if isinstance(parsed, dict):
                     return parsed
-            except:
+            except (json.JSONDecodeError, TypeError):
                 pass
 
         return default
 
-    def _safe_get_list(self, value: Any, default: List = None) -> List:
+    def _safe_get_list(self, value: Any, default: list | None = None) -> list:
         """
         安全地将值转换为列表
 
@@ -110,7 +112,7 @@ class BaseRepairableAgent(BaseAgent, Generic[T, K]):
                 parsed = json.loads(value)
                 if isinstance(parsed, list):
                     return parsed
-            except:
+            except (json.JSONDecodeError, TypeError):
                 pass
 
         if value is not None:
@@ -120,7 +122,7 @@ class BaseRepairableAgent(BaseAgent, Generic[T, K]):
 
     # ===================== 历史上下文应用方法 =====================
 
-    def apply_historical_context(self, historical_context: Dict[str, Any]) -> None:
+    def apply_historical_context(self, historical_context: dict[str, Any]) -> None:
         """
         应用历史上下文，优化解析策略（基类实现，子类可重写扩展）
 
@@ -152,7 +154,7 @@ class BaseRepairableAgent(BaseAgent, Generic[T, K]):
         # 4. 调用子类扩展方法
         self._on_historical_context_applied()
 
-    def _analyze_common_issues(self, historical_context: Dict[str, Any]) -> None:
+    def _analyze_common_issues(self, historical_context: dict[str, Any]) -> None:
         """
         分析常见问题模式
         使用基类 BaseAgent 中定义的数据提取函数
@@ -191,7 +193,7 @@ class BaseRepairableAgent(BaseAgent, Generic[T, K]):
                 warning(f"检测到高频问题: {high_freq_issues}")
                 self._historical_insights["high_freq_issues"] = high_freq_issues
 
-    def _analyze_historical_stats(self, historical_context: Dict[str, Any]) -> None:
+    def _analyze_historical_stats(self, historical_context: dict[str, Any]) -> None:
         """
         分析历史统计信息
         使用基类的 _safe_get_dict 方法安全处理数据
@@ -231,7 +233,7 @@ class BaseRepairableAgent(BaseAgent, Generic[T, K]):
         else:
             self._historical_insights["quality_level"] = "good"
 
-    def _analyze_recent_strategy(self, historical_context: Dict[str, Any]) -> None:
+    def _analyze_recent_strategy(self, historical_context: dict[str, Any]) -> None:
         """分析最近成功策略"""
         recent_strategy = historical_context.get("recent_strategy")
         if recent_strategy:
@@ -244,13 +246,12 @@ class BaseRepairableAgent(BaseAgent, Generic[T, K]):
 
         子类可以重写此方法，根据 self._historical_insights 调整内部配置
         """
-        pass
 
-    def get_historical_insights(self) -> Dict[str, Any]:
+    def get_historical_insights(self) -> dict[str, Any]:
         """获取历史上下文分析结果"""
         return self._historical_insights.copy()
 
-    def get_common_issue_patterns(self) -> Dict[str, int]:
+    def get_common_issue_patterns(self) -> dict[str, int]:
         """获取常见问题模式"""
         return self._historical_insights.get("common_issues", {})
 
@@ -290,7 +291,7 @@ class BaseRepairableAgent(BaseAgent, Generic[T, K]):
             if isinstance(recent_strategy, str):
                 try:
                     recent_strategy = json.loads(recent_strategy)
-                except:
+                except (json.JSONDecodeError, TypeError):
                     pass
 
             if isinstance(recent_strategy, dict):
@@ -356,9 +357,8 @@ class BaseRepairableAgent(BaseAgent, Generic[T, K]):
         子类可以重写此方法，根据 self.current_repair_params 调整内部配置
         例如：增加镜头数量、缩短时长阈值等
         """
-        pass
 
-    def repair_result(self, result: T, issues: List[BasicViolation], node_params: K) -> T:
+    def repair_result(self, result: T, issues: list[BasicViolation], node_params: K) -> T:
         """
         修复已有结果（后处理修复）
 
@@ -378,7 +378,7 @@ class BaseRepairableAgent(BaseAgent, Generic[T, K]):
         """清空当前修复参数（修复成功后调用）"""
         self.current_repair_params = None
 
-    def get_repair_history(self) -> List[Dict[str, Any]]:
+    def get_repair_history(self) -> list[dict[str, Any]]:
         """获取修复历史"""
         return self.repair_history
 

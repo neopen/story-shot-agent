@@ -12,8 +12,8 @@ See the LICENSE and NOTICE files for details.
 """
 
 import re
+from collections.abc import Collection, Sequence
 from functools import lru_cache
-from typing import Collection, Dict, List, Optional, Sequence
 
 # 小句边界，用于在长句中切出「主语 + 动作」所在的小句
 CLAUSE_DELIMITERS = frozenset("。！？；，、,;!?\n \t—…“”\"'（）()【】")
@@ -104,7 +104,7 @@ def char_count(text: str) -> int:
     return len(_WHITESPACE_RE.sub("", text))
 
 
-def split_sentences(text: str) -> List[str]:
+def split_sentences(text: str) -> list[str]:
     """按中文/英文句末标点切分句子，保留标点"""
     return [part.strip() for part in _SENTENCE_SPLIT_RE.split(text) if part.strip()]
 
@@ -122,9 +122,9 @@ def is_metadata_label(text: str, labels: Collection[str]) -> bool:
     return bool(head) and head in set(labels)
 
 
-def label_values(text: str, label: str) -> List[str]:
+def label_values(text: str, label: str) -> list[str]:
     """取出「标签：」后面到下一个标签之前的内容，可能有多处"""
-    values: List[str] = []
+    values: list[str] = []
     for match in re.finditer(rf"{label}\s*[:：]\s*(.*)", text):
         rest = match.group(1)
         next_label = re.search(r"[\u4e00-\u9fa5]{2,10}\s*[:：]", rest)
@@ -172,7 +172,7 @@ def _is_plausible_name(name: str) -> bool:
     return not any(marker in name for marker in ("的", "地", "得"))
 
 
-def find_subject(text: str, verbs: Sequence[str]) -> Optional[str]:
+def find_subject(text: str, verbs: Sequence[str]) -> str | None:
     """从句首切出「主语 + 动词」结构中的主语"""
     if not text or not verbs:
         return None
@@ -183,10 +183,10 @@ def find_subject(text: str, verbs: Sequence[str]) -> Optional[str]:
     return name if _is_plausible_name(name) else None
 
 
-def _clause_segments(text: str) -> List[str]:
+def _clause_segments(text: str) -> list[str]:
     """按小句边界切分，返回非空小句"""
-    segments: List[str] = []
-    current: List[str] = []
+    segments: list[str] = []
+    current: list[str] = []
     for char in text:
         if char in CLAUSE_DELIMITERS:
             if current:
@@ -204,7 +204,7 @@ def find_nearest_subject(
     position: int,
     verbs: Sequence[str],
     strict: bool = False,
-) -> Optional[str]:
+) -> str | None:
     """从 position 处向前逐个小句回溯，找出最近的动作主体
 
     ``strict`` 只接受「小句开头即主语」的形式，用于说话人归属这类高精度场景，
@@ -226,14 +226,14 @@ def find_nearest_subject(
     return None
 
 
-def find_cjk_names(text: str) -> List[str]:
+def find_cjk_names(text: str) -> list[str]:
     """取出文本中全部汉字连续串，供角色名候选过滤使用"""
     return _CJK_RUN_RE.findall(text)
 
 
-def first_match_positions(text: str, words: Collection[str]) -> Dict[str, int]:
+def first_match_positions(text: str, words: Collection[str]) -> dict[str, int]:
     """返回每个词在文本中首次出现的下标，未出现则不在结果中"""
-    positions: Dict[str, int] = {}
+    positions: dict[str, int] = {}
     for word in words:
         if not word:
             continue

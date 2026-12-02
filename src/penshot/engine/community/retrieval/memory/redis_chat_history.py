@@ -11,7 +11,6 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/10/29
 """
 import json
-from typing import List, Optional
 
 import redis
 from langchain_core.chat_history import BaseChatMessageHistory
@@ -36,7 +35,7 @@ class RedisChatMessageHistory(BaseChatMessageHistory):
         session_id: str,
         url: str = "redis://localhost:6379/0",
         key_prefix: str = "message_store:",
-        ttl: Optional[int] = None,
+        ttl: int | None = None,
     ):
         """
         初始化 Redis 会话历史
@@ -64,9 +63,9 @@ class RedisChatMessageHistory(BaseChatMessageHistory):
         return f"{self.key_prefix}{self.session_id}"
 
     @property
-    def messages(self) -> List[BaseMessage]:
+    def messages(self) -> list[BaseMessage]:
         """按时间顺序返回历史消息"""
-        items: List[dict] = []
+        items: list[dict] = []
         for raw in reversed(self.redis_client.lrange(self.key, 0, -1)):
             if isinstance(raw, bytes):
                 raw = raw.decode("utf-8")
@@ -78,7 +77,7 @@ class RedisChatMessageHistory(BaseChatMessageHistory):
         return messages_from_dict(items)
 
     @messages.setter
-    def messages(self, messages: List[BaseMessage]) -> None:
+    def messages(self, messages: list[BaseMessage]) -> None:
         raise NotImplementedError(
             "Direct assignment to 'messages' is not allowed."
             " Use the 'add_message' or 'add_messages' instead."

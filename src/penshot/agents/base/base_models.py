@@ -13,7 +13,7 @@ See the LICENSE and NOTICE files for details.
 import uuid
 from datetime import datetime
 from enum import Enum, unique
-from typing import Optional, List
+from typing import Optional
 
 from pydantic import BaseModel, Field
 
@@ -66,7 +66,7 @@ class PrefixEnum(Enum):
         return None
 
     @classmethod
-    def match_all_by_prefix(cls, text: str, min_length: int = 3) -> List['Enum']:
+    def match_all_by_prefix(cls, text: str, min_length: int = 3) -> list['Enum']:
         """返回所有前缀匹配的枚举成员"""
         if not text or len(text) < min_length:
             return []
@@ -123,7 +123,7 @@ class PrefixValueEnum(Enum):
         return None
 
     @classmethod
-    def match_all_by_input(cls, input_text: str, min_length: int = 3) -> List['Enum']:
+    def match_all_by_input(cls, input_text: str, min_length: int = 3) -> list['Enum']:
         """返回所有匹配的枚举成员"""
         if not input_text:
             return []
@@ -225,10 +225,10 @@ class BaseMetadata(BaseModel):
     """时间戳混合类"""
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     created_at: datetime = Field(default_factory=datetime.now)
-    updated_at: Optional[datetime] = None
+    updated_at: datetime | None = None
     version: str = Field(default="1.0", description="模型版本")
 
 
-def parse_model_name(full_name: str) -> Optional[VideoModelType]:
+def parse_model_name(full_name: str) -> VideoModelType | None:
     """从完整模型名解析基础模型"""
     return EnumPrefixMatcher.match(VideoModelType, full_name.strip(), min_length=3)

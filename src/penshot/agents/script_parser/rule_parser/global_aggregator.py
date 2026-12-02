@@ -12,7 +12,8 @@ See the LICENSE and NOTICE files for details.
 """
 
 import re
-from typing import Any, Dict, List, Sequence, Tuple
+from collections.abc import Sequence
+from typing import Any
 
 from penshot.agents.script_parser.rule_parser.rule_models import (
     LocationCandidate,
@@ -88,9 +89,9 @@ class GlobalAggregator:
     # ---------------------------- 关键道具 ----------------------------
     def _merge_props(
         self, props: Sequence[PropCandidate], context: ParseContext
-    ) -> List[PropItem]:
+    ) -> list[PropItem]:
         """同名道具合并，并把出现的场景按剧本顺序排列"""
-        merged: Dict[str, PropCandidate] = {}
+        merged: dict[str, PropCandidate] = {}
         for candidate in props:
             key = _norm(candidate.name)
             if not key:
@@ -107,7 +108,7 @@ class GlobalAggregator:
             existing.marker = existing.marker or candidate.marker
 
         order = {scene.id: index for index, scene in enumerate(context.scenes)}
-        items: List[PropItem] = []
+        items: list[PropItem] = []
         for candidate in merged.values():
             scenes = [
                 scene for scene in candidate.appears_in or [candidate.scene_id] if scene
@@ -135,9 +136,9 @@ class GlobalAggregator:
 
     # ---------------------------- 角色服装 ----------------------------
     @staticmethod
-    def _merge_outfits(outfits: Sequence[OutfitCandidate]) -> List[CharacterOutfit]:
+    def _merge_outfits(outfits: Sequence[OutfitCandidate]) -> list[CharacterOutfit]:
         """同一角色的同类服装合并，颜色/风格/材质取首个非空值"""
-        merged: Dict[Tuple[str, str], OutfitCandidate] = {}
+        merged: dict[tuple[str, str], OutfitCandidate] = {}
         for candidate in outfits:
             if not candidate.character:
                 continue
@@ -166,12 +167,12 @@ class GlobalAggregator:
     # ---------------------------- 关键地点 ----------------------------
     def _merge_locations(
         self, locations: Sequence[LocationCandidate], context: ParseContext
-    ) -> Tuple[List[LocationItem], Dict[str, List[str]]]:
+    ) -> tuple[list[LocationItem], dict[str, list[str]]]:
         """同名与后缀关系的地点合并，别名与视觉特征累加
 
         返回地点列表，以及「规范名 -> 别名」映射，后者用于生成连续性要点。
         """
-        groups: List[Dict[str, Any]] = []
+        groups: list[dict[str, Any]] = []
         for candidate in sorted(
             locations, key=lambda item: (len(item.name), item.name)
         ):
@@ -207,8 +208,8 @@ class GlobalAggregator:
                     group["cues"].append(cue)
 
         order = {scene.id: index for index, scene in enumerate(context.scenes)}
-        items: List[LocationItem] = []
-        aliases: Dict[str, List[str]] = {}
+        items: list[LocationItem] = []
+        aliases: dict[str, list[str]] = {}
         for group in groups:
             scenes = sorted(
                 group["scenes"], key=lambda scene_id: order.get(scene_id, len(order))
@@ -227,9 +228,9 @@ class GlobalAggregator:
         return items, aliases
 
     # ---------------------------- 音频与连续性 ----------------------------
-    def _recurring_sounds(self, context: ParseContext) -> List[str]:
+    def _recurring_sounds(self, context: ParseContext) -> list[str]:
         """在 2 个及以上场景出现的音效词，含「声音：」标签里列出的条目"""
-        scene_counts: Dict[str, int] = {}
+        scene_counts: dict[str, int] = {}
         for scene in context.scenes:
             heard = set(scene.env_sounds) | set(self._labeled_sounds(scene.meta_text))
             for sound in heard:
@@ -241,9 +242,9 @@ class GlobalAggregator:
         ]
 
     @staticmethod
-    def _labeled_sounds(text: str) -> List[str]:
+    def _labeled_sounds(text: str) -> list[str]:
         """「声音：脚步声、笑声」这类标签值里列出的音效"""
-        sounds: List[str] = []
+        sounds: list[str] = []
         for label in _AUDIO_LABELS:
             for value in label_values(text, label):
                 for part in _AUDIO_VALUE_SPLIT_RE.split(value):
@@ -260,7 +261,7 @@ class GlobalAggregator:
     @staticmethod
     def _audio_atmosphere(context: ParseContext) -> str:
         """全局音频氛围取出现次数最多的场景氛围"""
-        counts: Dict[str, int] = {}
+        counts: dict[str, int] = {}
         for scene in context.scenes:
             if scene.atmosphere:
                 counts[scene.atmosphere] = counts.get(scene.atmosphere, 0) + 1
@@ -273,10 +274,10 @@ class GlobalAggregator:
         context: ParseContext,
         key_props: Sequence[PropItem],
         outfits: Sequence[CharacterOutfit],
-        aliases: Dict[str, List[str]],
+        aliases: dict[str, list[str]],
     ) -> str:
         """生成确定性的中文连续性要点，供下游保持跨镜头一致"""
-        notes: List[str] = []
+        notes: list[str] = []
         for prop in key_props:
             if len(prop.appears_in) >= _RECURRING_SCENE_THRESHOLD:
                 notes.append(

@@ -15,12 +15,17 @@ from typing import Any
 
 from langchain_core.language_models import BaseLanguageModel
 
-from penshot.logger import debug, info
 from penshot.engine.community.retrieval.memory.long_term_memory import LongTermMemory
-from penshot.engine.community.retrieval.memory.medium_term_memory import MediumTermMemory
+from penshot.engine.community.retrieval.memory.medium_term_memory import (
+    MediumTermMemory,
+)
 from penshot.engine.community.retrieval.memory.memory_context import MemoryContext
-from penshot.engine.community.retrieval.memory.memory_models import MemoryConfig, MemoryLevel
+from penshot.engine.community.retrieval.memory.memory_models import (
+    MemoryConfig,
+    MemoryLevel,
+)
 from penshot.engine.community.retrieval.memory.short_term_memory import ShortTermMemory
+from penshot.logger import debug, info
 
 
 class ScriptMemory:

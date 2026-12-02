@@ -6,10 +6,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from penshot.logger import debug, warning
 from penshot.engine.community.retrieval.lexical import lexical_score
 from penshot.engine.community.retrieval.memory.base_memory_layer import BaseMemoryLayer
 from penshot.engine.community.retrieval.memory.memory_models import MemoryConfig
+from penshot.logger import debug, warning
 
 
 class LongTermMemory(BaseMemoryLayer):

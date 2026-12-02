@@ -18,7 +18,7 @@ from pathlib import Path
 
 def print_detailed_exception():
     """打印详细的异常信息"""
-    exc_type, exc_value, exc_tb = sys.exc_info()
+    _exc_type, _exc_value, exc_tb = sys.exc_info()
 
     print_log_exception()
 
@@ -33,7 +33,7 @@ def print_detailed_exception():
         print(f"   行号: {frame.lineno}")
         print(f"   函数: {frame.name}")
         print(f"   代码: {frame.line}")
-        print(f"   ---")
+        print("   ---")
 
     print("🟢" * 50 + "\n")
 

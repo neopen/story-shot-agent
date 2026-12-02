@@ -12,16 +12,16 @@ See the LICENSE and NOTICE files for details.
 """
 import time
 from datetime import datetime
-from typing import List, Any, Dict, Optional
+from typing import Any
 
-from pydantic import Field, BaseModel
+from pydantic import BaseModel, Field
 
 from penshot.agents.base.base_models import AgentMode
 
 
 class VideoFragment(BaseModel):
     """MVP视频片段模型"""
-    metadata: Dict[str, Any] = Field(
+    metadata: dict[str, Any] = Field(
         default_factory=lambda: {
             "split_by": AgentMode.RULE.value,
             "timestamp": time.time()
@@ -32,11 +32,11 @@ class VideoFragment(BaseModel):
 
     # 核心引用信息
     shot_id: str = Field(..., description="所属镜头ID")
-    scene_id: Optional[str] = Field(
+    scene_id: str | None = Field(
         default=None,
         description="来源镜头所属场景ID，供地点解析与连续性检查直接使用"
     )
-    element_ids: List[str] = Field(
+    element_ids: list[str] = Field(
         default_factory=list,
         description="包含的剧本元素ID列表"
     )
@@ -57,13 +57,13 @@ class VideoFragment(BaseModel):
     )
 
     # 来源镜头的景别（M0.4.3 用于结构化相机控制）
-    shot_type: Optional[str] = Field(
+    shot_type: str | None = Field(
         default=None,
         description="来源镜头景别，如 wide/medium/close_up"
     )
 
     # 极简的连续性标记
-    continuity_notes: Dict[str, Any] = Field(
+    continuity_notes: dict[str, Any] = Field(
         default_factory=lambda: {
             "main_character": None,
             "location": None,
@@ -82,7 +82,7 @@ class FragmentSequence(BaseModel):
     """MVP片段序列输出"""
 
     # 极简元数据
-    metadata: Dict[str, Any] = Field(
+    metadata: dict[str, Any] = Field(
         default_factory=lambda: {
             "generated_at": datetime.now().isoformat(),
             "version": "mvp_1.0",
@@ -91,7 +91,7 @@ class FragmentSequence(BaseModel):
     )
 
     # 源镜头信息（简化）
-    source_info: Dict[str, Any] = Field(
+    source_info: dict[str, Any] = Field(
         default_factory=lambda: {
             "shot_count": 0,
             "original_duration": 0.0,
@@ -100,13 +100,13 @@ class FragmentSequence(BaseModel):
     )
 
     # 核心片段列表
-    fragments: List[VideoFragment] = Field(
+    fragments: list[VideoFragment] = Field(
         default_factory=list,
         description="按时间顺序排列的片段列表"
     )
 
     # 极简统计数据
-    stats: Dict[str, Any] = Field(
+    stats: dict[str, Any] = Field(
         default_factory=lambda: {
             "fragment_count": 0,
             "total_duration": 0.0,

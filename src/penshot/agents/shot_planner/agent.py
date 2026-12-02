@@ -11,26 +11,35 @@ See the LICENSE and NOTICE files for details.
 @Time: 2025/10 - 2025/11
 """
 import time
-from typing import Any, Optional, List, Dict, cast
+from typing import Any, cast
 
-from penshot.logger import debug, info, error
 from penshot.agents.base.base_models import AgentMode, ElementType
 from penshot.agents.base.base_repairable_agent import BaseRepairableAgent
 from penshot.agents.base.character_names import (
     normalize_character_name,
     split_character_names,
 )
-from penshot.agents.quality_validator.quality_auditor_enum import IssueType
-from penshot.agents.quality_validator.quality_auditor_models import BasicViolation, SeverityLevel, RuleType, QualityRepairParams
 from penshot.agents.base.repair_outcome import record_repair_outcome
+from penshot.agents.quality_validator.quality_auditor_enum import IssueType
+from penshot.agents.quality_validator.quality_auditor_models import (
+    BasicViolation,
+    QualityRepairParams,
+    RuleType,
+    SeverityLevel,
+)
 from penshot.agents.script_parser.script_parser_models import ParsedScript
 from penshot.agents.shot_planner.estimator.estimator_enhancer import DurationEnhancer
 from penshot.agents.shot_planner.estimator.estimator_factory import estimator_factory
 from penshot.agents.shot_planner.shot_segmenter_factory import ShotSegmenterFactory
-from penshot.agents.shot_planner.shot_segmenter_models import ShotSequence, ShotInfo, ShotType
+from penshot.agents.shot_planner.shot_segmenter_models import (
+    ShotInfo,
+    ShotSequence,
+    ShotType,
+)
 from penshot.agents.shot_planner.transition_shots import insert_transition_shots
-from penshot.engine.community.workflow.workflow_models import PipelineNode
 from penshot.config.shot_config import ShotConfig
+from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.logger import debug, error, info
 from penshot.utils.log_utils import print_log_exception
 
 
@@ -70,13 +79,13 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
         self._prefer_shorter_shots = False
 
         # 历史上下文相关变量
-        self._common_issue_patterns: Dict[str, int] = {}
+        self._common_issue_patterns: dict[str, int] = {}
         self._focus_on_scene_continuity: bool = False
         self._focus_on_character_consistency: bool = False
         self._focus_on_shot_variety: bool = False
         self._need_extra_validation: bool = False
 
-    def process(self, structured_script: ParsedScript) -> Optional[ShotSequence]:
+    def process(self, structured_script: ParsedScript) -> ShotSequence | None:
         # 结构性问题（场景跳转）直接复用现有分镜修复，避免重跑 LLM 生成
         repaired = self._repair_scene_jumps_locally()
         if repaired is not None:
@@ -107,7 +116,7 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
 
         return self.shot_process(structured_script)
 
-    def _repair_scene_jumps_locally(self) -> Optional[ShotSequence]:
+    def _repair_scene_jumps_locally(self) -> ShotSequence | None:
         """仅场景跳转问题时复用现有分镜插入过渡镜头
 
         场景跳转由场景边界与相邻景别决定，重跑 LLM 生成并不能稳定消除，
@@ -140,11 +149,11 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
             }
         })
 
-    def repair_result(self, shot_sequence: ShotSequence, issues: List[BasicViolation],
+    def repair_result(self, shot_sequence: ShotSequence, issues: list[BasicViolation],
                       structured_script: ParsedScript) -> ShotSequence:
         return self.repair_shots(shot_sequence, issues, structured_script)
 
-    def detect_issues(self, shot_sequence: ShotSequence, structured_script: ParsedScript) -> List[BasicViolation]:
+    def detect_issues(self, shot_sequence: ShotSequence, structured_script: ParsedScript) -> list[BasicViolation]:
         return self.detect_shot_issues(shot_sequence, structured_script)
 
     def _on_repair_params_applied(self) -> None:
@@ -218,7 +227,7 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
         if historical_issues:
             debug(f"历史问题数量: {len(historical_issues)}条，将参考避免这些问题")
 
-    def shot_process(self, structured_script: ParsedScript) -> Optional[ShotSequence]:
+    def shot_process(self, structured_script: ParsedScript) -> ShotSequence | None:
         """
         规划剧本的时序分段并估算时长
 
@@ -280,7 +289,7 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
             error(f"镜头拆分异常: {e}")
             return None
 
-    def detect_shot_issues(self, shot_sequence: ShotSequence, structured_script: ParsedScript) -> List[BasicViolation]:
+    def detect_shot_issues(self, shot_sequence: ShotSequence, structured_script: ParsedScript) -> list[BasicViolation]:
         """
         检测分镜生成中的问题 - 供质量审查节点调用
 
@@ -426,7 +435,7 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
 
         return issues
 
-    def repair_shots(self, shot_sequence: ShotSequence, issues: List[BasicViolation],
+    def repair_shots(self, shot_sequence: ShotSequence, issues: list[BasicViolation],
                      structured_script: ParsedScript) -> ShotSequence:
         """
         根据问题列表修复分镜 - 供质量审查节点调用
@@ -451,14 +460,14 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
         repair_actions = []
 
         # 契约违规项（Validator 产物，字典结构）与规则审查问题（BasicViolation）分开处理
-        contract_violations: List[Dict[str, Any]] = [
-            cast(Dict[str, Any], i) for i in issues if isinstance(i, dict)
+        contract_violations: list[dict[str, Any]] = [
+            cast(dict[str, Any], i) for i in issues if isinstance(i, dict)
         ]
         basic_issues = [i for i in issues if not isinstance(i, dict)]
 
         # 审计回路传来的契约违规以 BasicViolation 包装（issue_value 保留原始字典），
         # 一并按契约违规处理，避免修复器再次空转；保留包装对象以便同步剔除人工项
-        contract_issue_wrappers: Dict[int, Any] = {}
+        contract_issue_wrappers: dict[int, Any] = {}
         for issue in basic_issues:
             if (issue.issue_code or "") == "unknown_character" and isinstance(
                 issue.issue_value, dict
@@ -604,9 +613,9 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
                             break
 
         # ========== 6. 修复契约外角色（unknown_character 违规项） ==========
-        resolved_issues: List[Any] = []
+        resolved_issues: list[Any] = []
 
-        def mark_resolved(violation: Dict[str, Any]) -> None:
+        def mark_resolved(violation: dict[str, Any]) -> None:
             """确定性收敛的违规项不再计入人工项（含审计包装对象）"""
             resolved_issues.append(violation)
             wrapper = contract_issue_wrappers.get(id(violation))
@@ -621,7 +630,7 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
             }
             for violation in contract_violations:
                 # 契约违规项是字典（Validator 产物），BasicViolation 分类走上面的分支
-                contract_issue = cast(Dict[str, Any], violation)
+                contract_issue = cast(dict[str, Any], violation)
                 if (contract_issue.get("type") or "") != "unknown_character":
                     continue
                 characters = split_character_names(contract_issue.get("character"))
@@ -700,7 +709,7 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
 
         return shot_sequence
 
-    def _find_shot(self, shot_sequence: ShotSequence, shot_id: str) -> Optional[ShotInfo]:
+    def _find_shot(self, shot_sequence: ShotSequence, shot_id: str) -> ShotInfo | None:
         """根据ID查找镜头"""
         for shot in shot_sequence.shots:
             if shot.id == shot_id:

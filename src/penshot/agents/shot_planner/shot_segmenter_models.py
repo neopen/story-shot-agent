@@ -13,7 +13,7 @@ See the LICENSE and NOTICE files for details.
 
 from datetime import datetime
 from enum import Enum
-from typing import List, Optional, Dict, Any
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -57,7 +57,7 @@ class ShotType(str, Enum):
     MOVING = "moving"  # 移动镜头
 
     @classmethod
-    def get_type_mapping(cls) -> Dict['ShotType', str]:
+    def get_type_mapping(cls) -> dict['ShotType', str]:
         """获取镜头类型描述映射"""
         return {
             cls.WIDE_SHOT: "远景镜头，展现场景全貌",
@@ -107,13 +107,13 @@ class ShotInfo(BaseModel):
     )
 
     # 核心内容关联
-    main_character: Optional[str] = Field(
+    main_character: str | None = Field(
         default=None,
         description="主要角色（如有）"
     )
 
     # 简化的元素引用
-    element_ids: List[str] = Field(
+    element_ids: list[str] = Field(
         default_factory=list,
         description="引用的剧本元素ID列表"
     )
@@ -137,7 +137,7 @@ class ShotSequence(BaseModel):
     """MVP镜头序列输出"""
 
     # 简化的元数据
-    metadata: Dict[str, Any] = Field(
+    metadata: dict[str, Any] = Field(
         default_factory=lambda: {
             "generated_at": datetime.now().isoformat(),
             "version": "mvp_1.0",
@@ -146,7 +146,7 @@ class ShotSequence(BaseModel):
     )
 
     # 源剧本引用
-    script_reference: Dict[str, Any] = Field(
+    script_reference: dict[str, Any] = Field(
         default_factory=lambda: {
             "title": "",
             "total_elements": 0,
@@ -155,13 +155,13 @@ class ShotSequence(BaseModel):
     )
 
     # 核心镜头列表
-    shots: List[ShotInfo] = Field(
+    shots: list[ShotInfo] = Field(
         default_factory=list,
         description="按时间顺序排列的镜头列表"
     )
 
     # 简化的统计数据
-    stats: Dict[str, Any] = Field(
+    stats: dict[str, Any] = Field(
         default_factory=lambda: {
             "shot_count": 0,
             "total_duration": 0.0,

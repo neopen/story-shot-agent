@@ -13,17 +13,21 @@ See the LICENSE and NOTICE files for details.
 
 import asyncio
 import threading
-from typing import Dict, Optional, List, Any, Callable
+from collections.abc import Callable
+from typing import Any
 
-from penshot.logger import info, error
+from penshot.adapters.neotask.factory import (
+    DEFAULT_TASK_TTL_SECONDS,
+    TaskFactory,
+    TaskPriority,
+    TaskResponse,
+    create_task_factory,
+)
 from penshot.agents.base.base_models import VideoStyle
-from penshot.plugins import PluginRegistry
 from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.shot_language import ShotLanguage, set_language
-from penshot.adapters.neotask.factory import (
-    create_task_factory, TaskFactory, TaskResponse, TaskPriority, DEFAULT_TASK_TTL_SECONDS,
-)
-from penshot.harness.lifecycle.task_models import TaskStatus
+from penshot.logger import error, info
+from penshot.plugins import PluginRegistry
 from penshot.sdk.types import PenshotResult
 from penshot.utils.log_utils import print_log_exception
 
@@ -37,11 +41,11 @@ class PenshotFunction:
 
     def __init__(
             self,
-            config: Optional[ShotConfig] = None,
+            config: ShotConfig | None = None,
             language: ShotLanguage = ShotLanguage.ZH,
             max_concurrent: int = 10,
             queue_size: int = 1000,
-            plugin_registry: Optional[PluginRegistry] = None,
+            plugin_registry: PluginRegistry | None = None,
     ):
         """
         初始化 Penshot 功能接口
@@ -70,11 +74,11 @@ class PenshotFunction:
         self.task_manager = self.task_factory.task_manager
 
         # 回调存储
-        self._callbacks: Dict[str, Callable] = {}
+        self._callbacks: dict[str, Callable] = {}
 
         # 后台任务事件循环
-        self._background_loop: Optional[asyncio.AbstractEventLoop] = None
-        self._background_thread: Optional[threading.Thread] = None
+        self._background_loop: asyncio.AbstractEventLoop | None = None
+        self._background_thread: threading.Thread | None = None
         self._start_background_loop()
 
         info(f"PenshotFunction 初始化完成，最大并发: {max_concurrent}")
@@ -106,12 +110,12 @@ class PenshotFunction:
     def breakdown_script(
             self,
             script_text: str,
-            script_id: Optional[str] = None,
-            style: Optional[VideoStyle] = None,
-            language: Optional[ShotLanguage] = None,
+            script_id: str | None = None,
+            style: VideoStyle | None = None,
+            language: ShotLanguage | None = None,
             wait_timeout: float = 300.0,
             priority: TaskPriority = TaskPriority.NORMAL,
-            asset_manifest: Optional[Dict[str, Any]] = None
+            asset_manifest: dict[str, Any] | None = None
     ) -> PenshotResult:
         """
         同步执行剧本分镜拆分（等待完成）
@@ -141,12 +145,12 @@ class PenshotFunction:
     def breakdown_script_async(
             self,
             script_text: str,
-            script_id: Optional[str] = None,
-            style: Optional[VideoStyle] = None,
-            language: Optional[ShotLanguage] = None,
-            callback: Optional[Callable] = None,
+            script_id: str | None = None,
+            style: VideoStyle | None = None,
+            language: ShotLanguage | None = None,
+            callback: Callable | None = None,
             priority: TaskPriority = TaskPriority.NORMAL,
-            asset_manifest: Optional[Dict[str, Any]] = None
+            asset_manifest: dict[str, Any] | None = None
     ) -> str:
         """
         异步执行剧本分镜拆分（立即返回 task_id）
@@ -198,11 +202,11 @@ class PenshotFunction:
 
             except Exception as e:
                 # 最外层保护，确保任何异常不会破坏 TaskFactory 的流程
-                error(f"任务回调处理异常: {str(e)}")
+                error(f"任务回调处理异常: {e!s}")
                 print_log_exception()
 
         # 使用 TaskFactory 提交任务，TaskFactory 会在任务完成时调用上面的 _internal_callback
-        script_id2, task_id = self.task_factory.submit(
+        _script_id2, task_id = self.task_factory.submit(
             script_id=script_id,
             script=script_text,
             style=style,
@@ -234,14 +238,14 @@ class PenshotFunction:
             try:
                 callback(result)
             except Exception as e:
-                error(f"回调失败: {task_id}, 错误: {str(e)}")
+                error(f"回调失败: {task_id}, 错误: {e!s}")
                 print_log_exception()
             finally:
                 del self._callbacks[task_id]
 
     # ==================== 状态查询方法 ====================
 
-    def get_task_status(self, task_id: str) -> Optional[Dict]:
+    def get_task_status(self, task_id: str) -> dict | None:
         """
         获取任务状态（增强版）
 
@@ -272,7 +276,7 @@ class PenshotFunction:
 
         return result
 
-    def get_task_result(self, task_id: str) -> Optional[PenshotResult]:
+    def get_task_result(self, task_id: str) -> PenshotResult | None:
         """
         获取任务结果
 
@@ -299,7 +303,7 @@ class PenshotFunction:
             self,
             task_id: str,
             timeout: float = 300.0
-    ) -> Optional[PenshotResult]:
+    ) -> PenshotResult | None:
         """
         同步等待任务完成
 
@@ -376,12 +380,12 @@ class PenshotFunction:
 
     def batch_breakdown(
             self,
-            scripts: List[str],
-            language: Optional[ShotLanguage] = None,
+            scripts: list[str],
+            language: ShotLanguage | None = None,
             wait_timeout: float = 600.0,
             priority: TaskPriority = TaskPriority.NORMAL,
-            asset_manifests: Optional[List[Optional[Dict[str, Any]]]] = None
-    ) -> List[PenshotResult]:
+            asset_manifests: list[dict[str, Any] | None] | None = None
+    ) -> list[PenshotResult]:
         """
         批量处理多个剧本（同步，等待全部完成）
 
@@ -412,12 +416,12 @@ class PenshotFunction:
 
     async def batch_breakdown_async(
             self,
-            scripts: List[str],
-            language: Optional[ShotLanguage] = None,
+            scripts: list[str],
+            language: ShotLanguage | None = None,
             max_concurrent: int = 3,
             priority: TaskPriority = TaskPriority.NORMAL,
-            asset_manifests: Optional[List[Optional[Dict[str, Any]]]] = None
-    ) -> List[PenshotResult]:
+            asset_manifests: list[dict[str, Any] | None] | None = None
+    ) -> list[PenshotResult]:
         """
         批量处理多个剧本（异步，支持并发控制）
 
@@ -447,7 +451,7 @@ class PenshotFunction:
 
     # ==================== 队列监控方法 ====================
 
-    def get_queue_status(self) -> Dict[str, Any]:
+    def get_queue_status(self) -> dict[str, Any]:
         """
         获取队列状态
 
@@ -456,7 +460,7 @@ class PenshotFunction:
         """
         return self.task_factory.get_queue_status()
 
-    def get_stats(self) -> Dict[str, Any]:
+    def get_stats(self) -> dict[str, Any]:
         """
         获取统计信息
 
@@ -491,7 +495,7 @@ class PenshotFunction:
         try:
             future.result(timeout=35)
         except Exception as e:
-            error(f"关闭时发生错误: {str(e)}")
+            error(f"关闭时发生错误: {e!s}")
 
         # 停止后台事件循环
         if self._background_loop:
@@ -505,11 +509,11 @@ class PenshotFunction:
 # ==================== 便捷函数 ====================
 
 def create_penshot_agent(
-        config: Optional[ShotConfig] = None,
+        config: ShotConfig | None = None,
         language: ShotLanguage = ShotLanguage.ZH,
         max_concurrent: int = 10,
         queue_size: int = 1000,
-        plugin_registry: Optional[PluginRegistry] = None,
+        plugin_registry: PluginRegistry | None = None,
 ) -> PenshotFunction:
     """
     创建 Penshot 智能体实例

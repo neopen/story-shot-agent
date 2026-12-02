@@ -12,58 +12,63 @@ See the LICENSE and NOTICE files for details.
 """
 from dataclasses import dataclass
 from datetime import datetime
-from typing import List, Optional, Any, Dict, Literal
+from typing import Any, Literal
 
-from pydantic import Field, BaseModel
+from pydantic import BaseModel, Field
 
-from penshot.agents.quality_validator.quality_auditor_enum import RuleType, IssueType, SeverityLevel, AuditStatus
+from penshot.agents.quality_validator.quality_auditor_enum import (
+    AuditStatus,
+    IssueType,
+    RuleType,
+    SeverityLevel,
+)
 from penshot.engine.community.workflow.workflow_models import PipelineNode
 
 
 class BasicViolation(BaseModel):
     """MVP违规记录"""
     issue_type: IssueType = Field(..., description="问题类型")
-    issue_code: Optional[str] = Field(
+    issue_code: str | None = Field(
         default=None,
         description="问题子类型，如 'empty', 'too_long', 'missing_character' 等"
     )
-    issue_desc: Optional[str] = Field(
+    issue_desc: str | None = Field(
         default=None,
         description="问题描述"
     )
-    issue_value: Optional[Any] = Field(
+    issue_value: Any | None = Field(
         default=None,
         description="问题值，如 '508' 等"
     )
-    standard_value: Optional[Any] = Field(
+    standard_value: Any | None = Field(
         default=None,
         description="标准规范值"
     )
-    source_node: Optional[PipelineNode] = Field(default=None, description="问题来源阶段")
+    source_node: PipelineNode | None = Field(default=None, description="问题来源阶段")
     severity: Literal[SeverityLevel.INFO, SeverityLevel.WARNING, SeverityLevel.ERROR,
     SeverityLevel.MAJOR, SeverityLevel.MODERATE, SeverityLevel.CRITICAL] = Field(
         default=SeverityLevel.WARNING,
         description="严重程度"
     )
-    description: Optional[str] = Field(
+    description: str | None = Field(
         default=None,
         description="详细描述"
     )
-    fragment_id: Optional[str] = Field(
+    fragment_id: str | None = Field(
         default=None,
         description="涉及的片段ID"
     )
-    asset_id: Optional[str] = Field(
+    asset_id: str | None = Field(
         default=None,
         description="涉及的资产ID（FR-064：资产相关违规需可定位）"
     )
-    suggestion: Optional[str] = Field(
+    suggestion: str | None = Field(
         default=None,
         description="改进建议"
     )
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> 'BasicViolation':
+    def from_dict(cls, data: dict[str, Any]) -> 'BasicViolation':
         """从字典创建实例"""
         return cls(
             issue_code=data.get("issue_code", ""),
@@ -78,11 +83,11 @@ class BasicViolation(BaseModel):
 
     @classmethod
     def create(cls, issue_code: str, issue_type: IssueType, issue_desc: str,
-               issue_value: Optional[Any] = None, standard_value: Optional[Any] = None,
+               issue_value: Any | None = None, standard_value: Any | None = None,
                severity: SeverityLevel = SeverityLevel.WARNING,
-               fragment_id: Optional[str] = None,
-               asset_id: Optional[str] = None,
-               suggestion: Optional[str] = None,
+               fragment_id: str | None = None,
+               asset_id: str | None = None,
+               suggestion: str | None = None,
                source_node: PipelineNode = PipelineNode.AUDIT_QUALITY) -> 'BasicViolation':
         """添加违规记录"""
         return BasicViolation(
@@ -100,10 +105,10 @@ class BasicViolation(BaseModel):
 
     @classmethod
     def create_violation(cls, rule_type: RuleType,
-                         issue_value: Optional[Any] = None, standard_value: Optional[Any] = None,
+                         issue_value: Any | None = None, standard_value: Any | None = None,
                          severity: SeverityLevel = SeverityLevel.WARNING,
-                         fragment_id: Optional[str] = None, asset_id: Optional[str] = None,
-                         suggestion: Optional[str] = None,
+                         fragment_id: str | None = None, asset_id: str | None = None,
+                         suggestion: str | None = None,
                          source_node: PipelineNode = PipelineNode.AUDIT_QUALITY) -> 'BasicViolation':
         """添加违规记录"""
         return cls.create(issue_code=rule_type.code, issue_type=rule_type.issue_type, issue_desc=rule_type.description,
@@ -123,32 +128,32 @@ class QualityRepairParams(BaseModel):
         description="问题数量"
     )
 
-    issue_types: List[str] = Field(
+    issue_types: list[str] = Field(
         default_factory=list,
         description="修复类型"
     )
 
-    issue_codes: List[str] = Field(
+    issue_codes: list[str] = Field(
         default_factory=list,
         description="确定性问题码，供确定性修复分支精确匹配"
     )
 
-    issues: List[Any] = Field(
+    issues: list[Any] = Field(
         default_factory=list,
         description="完整问题列表（可以是 BasicViolation 或 ContinuityIssue）"
     )
 
-    fragments: List[str] = Field(
+    fragments: list[str] = Field(
         default_factory=list,
         description="对应的片段ID集合"
     )
 
-    suggestions: Dict[str, List[str]] = Field(
+    suggestions: dict[str, list[str]] = Field(
         default=None,
         description="修复建议"
     )
 
-    severity_summary: Dict[str, int] = Field(
+    severity_summary: dict[str, int] = Field(
         default=None,
         description="严重程度摘要"
     )
@@ -175,7 +180,7 @@ class QualityRepairParams(BaseModel):
             self.suggestions[key] = []
         self.suggestions[key].append(suggestion)
 
-    def get_issue_type_objects(self) -> List[Any]:
+    def get_issue_type_objects(self) -> list[Any]:
         """获取原始问题类型对象（需要外部转换）"""
         # 注意：这个方法返回的是字符串，需要外部根据上下文转换
         return self.issue_types
@@ -185,7 +190,7 @@ class QualityAuditReport(BaseModel):
     """MVP质量审查报告"""
 
     # 元数据
-    metadata: Dict[str, Any] = Field(
+    metadata: dict[str, Any] = Field(
         default_factory=lambda: {
             "audited_at": datetime.now().isoformat(),
             "version": "mvp_1.0",
@@ -194,7 +199,7 @@ class QualityAuditReport(BaseModel):
     )
 
     # 项目信息
-    project_info: Dict[str, Any] = Field(
+    project_info: dict[str, Any] = Field(
         default_factory=lambda: {
             "title": "",
             "fragment_count": 0,
@@ -209,19 +214,19 @@ class QualityAuditReport(BaseModel):
     )
 
     # 检查明细
-    checks: List[Dict[str, Any]] = Field(
+    checks: list[dict[str, Any]] = Field(
         default_factory=list,
         description="执行的检查项目"
     )
 
     # 违规记录
-    violations: List[BasicViolation] = Field(
+    violations: list[BasicViolation] = Field(
         default_factory=list,
         description="发现的违规问题"
     )
 
     # 统计数据
-    stats: Dict[str, Any] = Field(
+    stats: dict[str, Any] = Field(
         default_factory=lambda: {
             "total_checks": 0,
             "passed_checks": 0,
@@ -232,7 +237,7 @@ class QualityAuditReport(BaseModel):
     )
 
     # 简单建议
-    suggestions: List[str] = Field(
+    suggestions: list[str] = Field(
         default_factory=lambda: [
             "检查所有片段时长是否≤5秒",
             "确保没有空提示词"
@@ -255,22 +260,22 @@ class QualityAuditReport(BaseModel):
         description="检测评分（修复前），用于和修复后评分分列展示",
     )
 
-    post_repair_score: Optional[float] = Field(
+    post_repair_score: float | None = Field(
         default=None,
         description="修复后评分；未执行任何修复时与 detection_score 一致",
     )
 
-    detailed_analysis: Dict[str, Any] = Field(
+    detailed_analysis: dict[str, Any] = Field(
         default=None,
         description="详细分析报告"
     )
 
-    issues_source: Dict[PipelineNode, List[BasicViolation]] = Field(
+    issues_source: dict[PipelineNode, list[BasicViolation]] = Field(
         default=None,
         description="问题来源"
     )
 
-    repair_params: Dict[PipelineNode, QualityRepairParams] = Field(
+    repair_params: dict[PipelineNode, QualityRepairParams] = Field(
         default=None,
         description="修复参数"
     )
@@ -328,5 +333,5 @@ class RepairHistory:
     timestamp: float
     stage: str
     issue_count: int
-    issues_fixed: List[str]
+    issues_fixed: list[str]
     success: bool

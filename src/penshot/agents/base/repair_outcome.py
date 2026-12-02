@@ -11,7 +11,8 @@
 """
 
 import time
-from typing import Any, Dict, Iterable, List, Optional, Sequence
+from collections.abc import Iterable, Sequence
+from typing import Any
 
 from penshot.logger import error, warning
 
@@ -59,7 +60,7 @@ def _enum_value(value: Any) -> str:
     return str(getattr(value, "value", value) or "")
 
 
-def manual_fix_entry(stage: str, issue: Any) -> Dict[str, Any]:
+def manual_fix_entry(stage: str, issue: Any) -> dict[str, Any]:
     """把一条未修复问题转换为可序列化的人工处理项（兼容对象与字典）"""
     return {
         "stage": stage,
@@ -73,14 +74,14 @@ def manual_fix_entry(stage: str, issue: Any) -> Dict[str, Any]:
 
 
 def record_repair_outcome(
-    metadata: Dict[str, Any],
+    metadata: dict[str, Any],
     stage: str,
     issues: Sequence[Any],
     actions: Sequence[str],
-    auto_codes: Optional[Iterable[str]] = None,
-    auto_types: Optional[Iterable[str]] = None,
-    manual_issues: Optional[Sequence[Any]] = None,
-    resolved_issues: Optional[Sequence[Any]] = None,
+    auto_codes: Iterable[str] | None = None,
+    auto_types: Iterable[str] | None = None,
+    manual_issues: Sequence[Any] | None = None,
+    resolved_issues: Sequence[Any] | None = None,
 ) -> str:
     """记录一次修复的真实结果
 
@@ -162,7 +163,7 @@ def record_repair_outcome(
         [str(metadata.get("repair_status") or ""), status]
     )
     if entries:
-        existing: List[Dict[str, Any]] = list(metadata.get("requires_manual_fix") or [])
+        existing: list[dict[str, Any]] = list(metadata.get("requires_manual_fix") or [])
         existing.extend(entries)
         metadata["requires_manual_fix"] = existing
     return status

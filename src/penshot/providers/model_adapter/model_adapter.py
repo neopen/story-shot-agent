@@ -14,19 +14,19 @@ See the LICENSE and NOTICE files for details.
 import re
 from abc import ABC, abstractmethod
 from functools import lru_cache
-from typing import Any, Dict, Optional
+from typing import Any
 
-from penshot.providers.model_adapter.model_models import (
-    AdaptedPromptPackage,
-    ModelCapability,
-)
 from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoPrompt,
     CameraControl,
 )
+from penshot.providers.model_adapter.model_models import (
+    AdaptedPromptPackage,
+    ModelCapability,
+)
 
 # 镜头类型关键词 -> 结构化景别（用于从通用 prompt 文本探测相机表述）
-_SHOT_TYPE_KEYWORDS: Dict[str, str] = {
+_SHOT_TYPE_KEYWORDS: dict[str, str] = {
     "extreme close-up": "extreme_close_up",
     "extreme close up": "extreme_close_up",
     "close-up": "close_up",
@@ -39,7 +39,7 @@ _SHOT_TYPE_KEYWORDS: Dict[str, str] = {
 }
 
 # 运镜关键词 -> 结构化运镜方式
-_MOTION_KEYWORDS: Dict[str, str] = {
+_MOTION_KEYWORDS: dict[str, str] = {
     "tracking shot": "dolly",
     "dolly": "dolly",
     "dollies": "dolly",
@@ -62,10 +62,10 @@ def _motion_keyword_pattern(keyword: str) -> "re.Pattern[str]":
     return re.compile(rf"(?<![A-Za-z]){re.escape(keyword)}(?![A-Za-z])", re.IGNORECASE)
 
 
-def _detect_camera(prompt: str) -> Optional[Dict[str, str]]:
+def _detect_camera(prompt: str) -> dict[str, str] | None:
     """从通用提示词文本中探测镜头类型与运镜方式；无法识别时返回 None"""
     lowered = prompt.lower()
-    shot_type: Optional[str] = None
+    shot_type: str | None = None
     motion: str = "static"
 
     for keyword, value in _SHOT_TYPE_KEYWORDS.items():
@@ -100,7 +100,7 @@ class BaseModelAdapter(ABC):
         相机参数优先消费提示词阶段产出的结构化 ``camera``：目标模型支持结构化
         相机控制时直接透传，不支持时降级为模型惯用的文字描述。
         """
-        camera_control: Optional[CameraControl] = None
+        camera_control: CameraControl | None = None
         if prompt.camera is not None and self.capability.supports_camera_control:
             camera_control = prompt.camera
             camera_text = None
@@ -123,7 +123,7 @@ class BaseModelAdapter(ABC):
         """将片段时长收敛到模型支持范围（不超过 max_duration）"""
         return min(duration, self.capability.max_duration)
 
-    def _resolve_style(self, prompt: AIVideoPrompt) -> Optional[str]:
+    def _resolve_style(self, prompt: AIVideoPrompt) -> str | None:
         """解析风格：优先取片段内风格，否则用模型美学偏好兜底"""
         return prompt.style or self.capability.aesthetic_bias.value
 
@@ -136,11 +136,11 @@ class BaseModelAdapter(ABC):
         """构建模型专属负向提示词"""
 
     @abstractmethod
-    def format_camera(self, camera: Optional[Dict[str, str]]) -> Optional[str]:
+    def format_camera(self, camera: dict[str, str] | None) -> str | None:
         """按模型习惯格式化相机表述"""
 
     @abstractmethod
-    def build_model_config(self, prompt: AIVideoPrompt) -> Dict[str, Any]:
+    def build_model_config(self, prompt: AIVideoPrompt) -> dict[str, Any]:
         """构建模型专属生成参数"""
 
 
@@ -157,12 +157,12 @@ class RunwayGen4Adapter(BaseModelAdapter):
         base = (prompt.negative_prompt or "").strip()
         return ", ".join(filter(None, [base, "blurry, low quality, jitter"]))
 
-    def format_camera(self, camera: Optional[Dict[str, str]]) -> Optional[str]:
+    def format_camera(self, camera: dict[str, str] | None) -> str | None:
         if camera is None:
             return None
         return f"camera: {camera['shot_type']}, {camera['motion']}"
 
-    def build_model_config(self, prompt: AIVideoPrompt) -> Dict[str, Any]:
+    def build_model_config(self, prompt: AIVideoPrompt) -> dict[str, Any]:
         return {"aspect_ratio": "16:9", "motion_scale": 1.0, "seed": prompt.seed}
 
 
@@ -180,12 +180,12 @@ class Kling3Adapter(BaseModelAdapter):
         base = (prompt.negative_prompt or "blurry, distorted").strip()
         return f"avoid: {base}"
 
-    def format_camera(self, camera: Optional[Dict[str, str]]) -> Optional[str]:
+    def format_camera(self, camera: dict[str, str] | None) -> str | None:
         if camera is None:
             return None
         return f"shot: {camera['shot_type']}, movement: {camera['motion']}"
 
-    def build_model_config(self, prompt: AIVideoPrompt) -> Dict[str, Any]:
+    def build_model_config(self, prompt: AIVideoPrompt) -> dict[str, Any]:
         return {
             "mode": "std",
             "aspect_ratio": "16:9",
@@ -204,12 +204,12 @@ class LumaDreamAdapter(BaseModelAdapter):
     def build_negative_prompt(self, prompt: AIVideoPrompt) -> str:
         return (prompt.negative_prompt or "").strip()
 
-    def format_camera(self, camera: Optional[Dict[str, str]]) -> Optional[str]:
+    def format_camera(self, camera: dict[str, str] | None) -> str | None:
         if camera is None:
             return None
         return f"[{camera['shot_type']}] [{camera['motion']}]"
 
-    def build_model_config(self, prompt: AIVideoPrompt) -> Dict[str, Any]:
+    def build_model_config(self, prompt: AIVideoPrompt) -> dict[str, Any]:
         return {
             "resolution": "720p",
             "aspect_ratio": "16:9",
@@ -228,12 +228,12 @@ class Sora2Adapter(BaseModelAdapter):
         # Sora 走自然语言，不依赖负向提示词
         return ""
 
-    def format_camera(self, camera: Optional[Dict[str, str]]) -> Optional[str]:
+    def format_camera(self, camera: dict[str, str] | None) -> str | None:
         if camera is None:
             return None
         return f"Shot type: {camera['shot_type']}. Camera movement: {camera['motion']}."
 
-    def build_model_config(self, prompt: AIVideoPrompt) -> Dict[str, Any]:
+    def build_model_config(self, prompt: AIVideoPrompt) -> dict[str, Any]:
         return {
             "resolution": "1080p",
             "text_rendering": True,
@@ -252,12 +252,12 @@ class Pika2Adapter(BaseModelAdapter):
         base = (prompt.negative_prompt or "blurry, low quality").strip()
         return f"negative_prompt: {base}"
 
-    def format_camera(self, camera: Optional[Dict[str, str]]) -> Optional[str]:
+    def format_camera(self, camera: dict[str, str] | None) -> str | None:
         if camera is None:
             return None
         return f"-camera {camera['motion']} {camera['shot_type']}"
 
-    def build_model_config(self, prompt: AIVideoPrompt) -> Dict[str, Any]:
+    def build_model_config(self, prompt: AIVideoPrompt) -> dict[str, Any]:
         return {
             "motion": 1,
             "guidance_scale": 12,

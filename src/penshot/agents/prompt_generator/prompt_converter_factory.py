@@ -10,12 +10,13 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/26 22:14
 """
-from typing import Optional
 
 from penshot.agents.base.base_models import AgentMode
 from penshot.agents.prompt_generator.base_prompt_converter import BasePromptConverter
 from penshot.agents.prompt_generator.llm_prompt_converter import LLMPromptConverter
-from penshot.agents.prompt_generator.template_prompt_converter import TemplatePromptConverter
+from penshot.agents.prompt_generator.template_prompt_converter import (
+    TemplatePromptConverter,
+)
 from penshot.config.shot_config import ShotConfig
 
 
@@ -23,7 +24,7 @@ class PromptConverterFactory:
     """分镜拆分器工厂"""
 
     @staticmethod
-    def create_converter(mode_type: AgentMode, config: Optional[ShotConfig], llm_client = None) -> BasePromptConverter:
+    def create_converter(mode_type: AgentMode, config: ShotConfig | None, llm_client = None) -> BasePromptConverter:
         """创建分镜拆分器"""
         if mode_type == AgentMode.RULE:
             return TemplatePromptConverter(config)

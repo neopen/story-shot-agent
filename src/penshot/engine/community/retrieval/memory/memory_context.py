@@ -10,17 +10,17 @@ See the LICENSE and NOTICE files for details.
 @GitHub: https://github.com/neopen/story-shot-agent
 @Time: 2026/4/1 14:01
 """
-from typing import Any, Dict, List
+from typing import Any
 
 
 class MemoryContext:
     """记忆上下文 - 用于LLM提示"""
 
     def __init__(self):
-        self.short_term: List[Dict] = []
+        self.short_term: list[dict] = []
         self.medium_term: str = ""
-        self.long_term: List[Dict] = []
-        self.metadata: Dict[str, Any] = {}
+        self.long_term: list[dict] = []
+        self.metadata: dict[str, Any] = {}
 
     def to_prompt(self, max_tokens: int = 2000) -> str:
         """转换为提示词格式"""

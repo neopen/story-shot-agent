@@ -12,12 +12,12 @@ See the LICENSE and NOTICE files for details.
 """
 
 import re
-from typing import Any, List, Literal, Optional, Tuple
+from typing import Any, Literal
 
-from penshot.logger import warning
 from penshot.agents.prompt_generator.prompt_converter_models import (
     AIAudioPrompt,
 )
+from penshot.logger import warning
 
 # 元数据显式语言优先；未声明时按正文 CJK 占比判断（FR-085）
 CJK_RATIO_THRESHOLD = 0.3
@@ -113,7 +113,7 @@ def _metadata_language(parsed_script: Any) -> Literal["zh", "en", ""]:
 
 def _collect_script_text(parsed_script: Any) -> str:
     """汇总可用于语言判断的剧本正文（标题、场景、元素、角色描述）"""
-    parts: List[str] = []
+    parts: list[str] = []
     for field in ("title",):
         value = _attr(parsed_script, field, "")
         if value:
@@ -173,7 +173,7 @@ def detect_script_language(parsed_script: Any) -> Literal["zh", "en"]:
     return "zh"
 
 
-def _split_translation(prompt: str) -> Tuple[str, str]:
+def _split_translation(prompt: str) -> tuple[str, str]:
     """拆分台词描述段与 ``\\n\\n`` 之后的中文对照注释段"""
     head, separator, tail = str(prompt or "").partition("\n\n")
     return head, tail if separator else ""
@@ -214,7 +214,7 @@ def _strip_english_dialogue(text: str) -> str:
     return cleaned.strip(" ,，;；.")
 
 
-def _zh_voice_description(audio: AIAudioPrompt) -> Optional[str]:
+def _zh_voice_description(audio: AIAudioPrompt) -> str | None:
     """英文 voice_description 按 voice_type + emotion 映射为中文"""
     description = str(audio.voice_description or "").strip()
     if not description or _has_cjk(description):

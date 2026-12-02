@@ -11,7 +11,6 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/9/17
 """
 
-from typing import List
 
 from penshot.agents.script_parser.rule_parser.rule_contracts import EntityRule
 from penshot.agents.script_parser.rule_parser.rule_models import (
@@ -41,8 +40,8 @@ class LocationRule(EntityRule[LocationCandidate]):
     def entity_type(self) -> str:
         return "location"
 
-    def extract(self, context: ParseContext) -> List[LocationCandidate]:
-        candidates: List[LocationCandidate] = []
+    def extract(self, context: ParseContext) -> list[LocationCandidate]:
+        candidates: list[LocationCandidate] = []
         for scene in context.scenes:
             if not scene.location or scene.location == UNSPECIFIED_LOCATION:
                 continue
@@ -56,11 +55,11 @@ class LocationRule(EntityRule[LocationCandidate]):
             )
         return candidates
 
-    def _visual_cues(self, scene, context: ParseContext) -> List[str]:
+    def _visual_cues(self, scene, context: ParseContext) -> list[str]:
         """视觉线索：先记命中词，再补充含线索词的原句"""
         words = context.vocabulary.visual_cue_words
         text = f"{scene.body_text} {scene.meta_text}"
-        cues: List[str] = []
+        cues: list[str] = []
         for word in words:
             if word and word in text and word not in cues:
                 cues.append(word)

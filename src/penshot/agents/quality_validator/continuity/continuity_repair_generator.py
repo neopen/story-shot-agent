@@ -11,13 +11,14 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/3/28 21:03
 """
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from penshot.agents.quality_validator.quality_auditor_models import (
-    SeverityLevel,
     QualityRepairParams,
+    SeverityLevel,
 )
 from penshot.engine.community.workflow.workflow_models import PipelineNode
+
 from .continuity_guardian_models import ContinuityIssue
 from .contract_repair import (
     describe_character_anchors,
@@ -76,9 +77,9 @@ class ContinuityRepairGenerator:
 
     def generate_repair_params(
         self,
-        issues: List[ContinuityIssue],
+        issues: list[ContinuityIssue],
         stage: PipelineNode,
-        contract: Optional[Any] = None,
+        contract: Any | None = None,
     ) -> QualityRepairParams:
         """为特定阶段生成修复参数
 
@@ -118,7 +119,7 @@ class ContinuityRepairGenerator:
             issue_count=len(issues),
             issue_types=issue_types,
             issue_codes=issue_types,
-            fragments=list(set([i.fragment_id for i in issues if i.fragment_id])),
+            fragments=list({i.fragment_id for i in issues if i.fragment_id}),
             suggestions=suggestions,
             severity_summary=self._get_severity_summary(issues),
         )
@@ -134,7 +135,7 @@ class ContinuityRepairGenerator:
         return _ISSUE_TYPE_ALIASES.get(raw_type, raw_type)
 
     def _contract_anchor_hint(
-        self, issue: ContinuityIssue, contract: Optional[Any]
+        self, issue: ContinuityIssue, contract: Any | None
     ) -> str:
         """按问题类型补充契约锚点约束"""
         if contract is None:
@@ -212,7 +213,7 @@ class ContinuityRepairGenerator:
     def _repair_prop_change(self, issue: ContinuityIssue) -> str:
         return "检查道具连续性，确保角色手持道具前后一致"
 
-    def _get_severity_summary(self, issues: List[ContinuityIssue]) -> Dict[str, int]:
+    def _get_severity_summary(self, issues: list[ContinuityIssue]) -> dict[str, int]:
         summary = {severity.value: 0 for severity in SeverityLevel}
         for issue in issues:
             summary[issue.severity.value] = summary.get(issue.severity.value, 0) + 1

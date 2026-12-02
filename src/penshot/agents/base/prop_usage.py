@@ -12,7 +12,6 @@ See the LICENSE and NOTICE files for details.
 """
 
 import re
-from typing import List, Optional
 
 # 着装类道具：围巾/饰品只在该片段真正聚焦于它时才需要独立参考图，
 # 其余片段它们只是角色服装描述的一部分，不应占用独立道具引用。
@@ -104,7 +103,7 @@ _CRUMPLED_CUES = (
 _CLAUSE_SEPARATORS = "，,。！？!?；;\n"
 
 
-def prop_match_keys(name: str) -> List[str]:
+def prop_match_keys(name: str) -> list[str]:
     """把道具名展开为可在文本中检索的键
 
     中文道具名常见“修饰语 + 的 + 核心名词”结构（如“皱巴巴的纸条”），
@@ -142,10 +141,10 @@ def is_accessory_prop(name: str) -> bool:
     return any(keyword in lowered for keyword in ACCESSORY_KEYWORDS)
 
 
-def _clauses(text: str) -> List[str]:
+def _clauses(text: str) -> list[str]:
     """按标点切分子句，用于判断着装/聚焦线索是否与道具同句"""
-    result: List[str] = []
-    buffer: List[str] = []
+    result: list[str] = []
+    buffer: list[str] = []
     for char in str(text or ""):
         if char in _CLAUSE_SEPARATORS:
             result.append("".join(buffer))
@@ -156,7 +155,7 @@ def _clauses(text: str) -> List[str]:
     return [clause for clause in result if clause.strip()]
 
 
-def _prop_clauses(text: str, name: str) -> List[str]:
+def _prop_clauses(text: str, name: str) -> list[str]:
     """包含该道具（或核心名词）的子句"""
     keys = prop_match_keys(name)
     return [
@@ -206,7 +205,7 @@ def should_reference_prop(text: str, name: str, shot_type: str = "") -> bool:
     return is_focal_on_prop(text, name) and _is_close_up(shot_type)
 
 
-def advance_prop_state(previous: Optional[str], text: str, name: str = "") -> str:
+def advance_prop_state(previous: str | None, text: str, name: str = "") -> str:
     """按片段顺序推进道具状态；只允许 crumpled -> balled 单向变化
 
     传入 ``name`` 时只检查提及该道具的子句，避免同片段里“把纸条揉成一团”

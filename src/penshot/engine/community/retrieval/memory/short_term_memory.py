@@ -13,16 +13,21 @@ See the LICENSE and NOTICE files for details.
 import json
 from collections import deque
 from pathlib import Path
-from typing import Optional, Any, Dict, List
+from typing import Any
 
-from langchain_core.chat_history import BaseChatMessageHistory, InMemoryChatMessageHistory
+from langchain_core.chat_history import (
+    BaseChatMessageHistory,
+    InMemoryChatMessageHistory,
+)
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables import RunnableLambda
 
-from penshot.logger import debug, warning, info, error
 from penshot.engine.community.retrieval.memory.base_memory_layer import BaseMemoryLayer
 from penshot.engine.community.retrieval.memory.memory_models import MemoryConfig
-from penshot.engine.community.retrieval.memory.redis_chat_history import RedisChatMessageHistory
+from penshot.engine.community.retrieval.memory.redis_chat_history import (
+    RedisChatMessageHistory,
+)
+from penshot.logger import debug, error, info, warning
 
 
 class ShortTermMemory(BaseMemoryLayer):
@@ -52,7 +57,7 @@ class ShortTermMemory(BaseMemoryLayer):
         self._session_id = self._generate_session_id(script_id)
 
         # 会话历史存储（每个剧本独立）
-        self._session_histories: Dict[str, BaseChatMessageHistory] = {}
+        self._session_histories: dict[str, BaseChatMessageHistory] = {}
 
         # 手动维护滑动窗口（内存缓冲区）
         self._message_buffer = deque(maxlen=config.short_term_size)
@@ -65,7 +70,7 @@ class ShortTermMemory(BaseMemoryLayer):
         self.memory = self._create_memory_chain()
 
         # KV 持久化路径（与消息缓冲互补，供 MemoryManager.get 使用）
-        self._kv_path: Optional[Path] = None
+        self._kv_path: Path | None = None
 
         # 文件持久化路径（Redis 不可用时使用）
         self._persist_path = None
@@ -177,7 +182,7 @@ class ShortTermMemory(BaseMemoryLayer):
 
         return RunnableLambda(add_to_memory)
 
-    def add(self, input_text: str, output_text: str, metadata: Optional[Dict] = None) -> None:
+    def add(self, input_text: str, output_text: str, metadata: dict | None = None) -> None:
         """
         添加交互记忆
 
@@ -204,7 +209,7 @@ class ShortTermMemory(BaseMemoryLayer):
 
         self._save_to_file()  # 添加持久化
 
-    def get_recent(self, n: int = None) -> List[Dict]:
+    def get_recent(self, n: int | None = None) -> list[dict]:
         """
         获取最近的N条记忆
 
@@ -235,7 +240,7 @@ class ShortTermMemory(BaseMemoryLayer):
             for msg in recent
         ]
 
-    def _load_from_redis(self, n: int) -> List[Dict]:
+    def _load_from_redis(self, n: int) -> list[dict]:
         """
         从 Redis 加载最近的记忆
 
@@ -270,7 +275,7 @@ class ShortTermMemory(BaseMemoryLayer):
             warning(f"从 Redis 加载记忆失败: {e}")
             return []
 
-    def get_all_messages(self) -> List[Dict]:
+    def get_all_messages(self) -> list[dict]:
         """
         获取所有消息
 
@@ -311,7 +316,7 @@ class ShortTermMemory(BaseMemoryLayer):
     def _delete_kv_file(self) -> None:
         self._delete_file(self._kv_path)
 
-    def _extra_stats(self) -> Dict[str, Any]:
+    def _extra_stats(self) -> dict[str, Any]:
         # 确保从正确的来源获取计数
         buffer_count = len(self._message_buffer)
 
@@ -334,7 +339,7 @@ class ShortTermMemory(BaseMemoryLayer):
             "redis_url": self.config.short_term_redis_url if self._redis_available else None
         }
 
-    def get_redis_keys(self) -> List[str]:
+    def get_redis_keys(self) -> list[str]:
         """
         获取 Redis 中的相关 keys（用于调试）
 

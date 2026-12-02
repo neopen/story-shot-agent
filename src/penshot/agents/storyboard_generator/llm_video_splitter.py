@@ -12,25 +12,28 @@ See the LICENSE and NOTICE files for details.
 """
 import json
 import time
-from typing import List, Optional, Dict, Any
+from typing import Any
 
-from penshot.logger import info, error, warning, debug
 from penshot.agents.base.base_llm_agent import BaseLLMAgent
 from penshot.agents.base.base_models import AgentMode
 from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
 from penshot.agents.script_parser.script_parser_models import ParsedScript
-from penshot.agents.shot_planner.shot_segmenter_models import ShotSequence, ShotInfo
+from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo, ShotSequence
 from penshot.agents.storyboard_generator.base_video_splitter import BaseVideoSplitter
 from penshot.agents.storyboard_generator.rule_video_splitter import RuleVideoSplitter
-from penshot.agents.storyboard_generator.video_splitter_models import FragmentSequence, VideoFragment
+from penshot.agents.storyboard_generator.video_splitter_models import (
+    FragmentSequence,
+    VideoFragment,
+)
 from penshot.config.shot_config import ShotConfig
+from penshot.logger import debug, error, info, warning
 from penshot.utils.log_utils import print_log_exception
 
 
 class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
     """基于LLM的视频智能分割器 - 从ParsedScript获取全局信息"""
 
-    def __init__(self, llm_client, config: Optional[ShotConfig]):
+    def __init__(self, llm_client, config: ShotConfig | None):
         BaseVideoSplitter.__init__(self, config)
         BaseLLMAgent.__init__(self, llm_client, config)
         self.llm_client = llm_client
@@ -58,8 +61,8 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
 
 
     def cut(self, shot_sequence: ShotSequence, parsed_script: ParsedScript,
-            repair_params: Optional[QualityRepairParams],
-            historical_context: Optional[Dict[str, Any]]) -> FragmentSequence:
+            repair_params: QualityRepairParams | None,
+            historical_context: dict[str, Any] | None) -> FragmentSequence:
         """使用LLM智能分割视频，从ParsedScript获取全局信息"""
         debug(f"开始智能视频分割，镜头数: {len(shot_sequence.shots)}")
 
@@ -144,7 +147,7 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
                         actual_split_shots += 1
 
             except Exception as e:
-                error(f"镜头{shot.id}分割失败: {str(e)}")
+                error(f"镜头{shot.id}分割失败: {e!s}")
                 print_log_exception()
                 warning(f"镜头{shot.id}降级到简单规则分割")
 
@@ -179,7 +182,7 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
         return self.post_process(fragment_sequence, shot_sequence, parsed_script)
 
 
-    def _build_history_hint(self, historical_context: Optional[Dict[str, Any]]) -> str:
+    def _build_history_hint(self, historical_context: dict[str, Any] | None) -> str:
         """构建历史上下文提示"""
         if not historical_context:
             return ""
@@ -221,7 +224,7 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
         ])
 
 
-    def _get_enhanced_prompt_template(self, context: Dict[str, Any]) -> str:
+    def _get_enhanced_prompt_template(self, context: dict[str, Any]) -> str:
         """获取增强的提示词模板 - 使用global_metadata"""
         shot = context["shot"]
         prev_shot = context.get("prev_shot")
@@ -300,8 +303,8 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
 
 
 
-    def _apply_repair_params(self, fragments: List[VideoFragment],
-                             shot_sequence: ShotSequence) -> List[VideoFragment]:
+    def _apply_repair_params(self, fragments: list[VideoFragment],
+                             shot_sequence: ShotSequence) -> list[VideoFragment]:
         """应用修复参数调整片段"""
         if not self.current_repair_params:
             return fragments
@@ -334,7 +337,7 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
 
         return fragments
 
-    def _fix_duration_issues(self, fragments: List[VideoFragment]) -> List[VideoFragment]:
+    def _fix_duration_issues(self, fragments: list[VideoFragment]) -> list[VideoFragment]:
         """修复时长问题"""
         for fragment in fragments:
             if fragment.duration < self.min_split_segment:
@@ -345,8 +348,8 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
                 info(f"修复过长时长: {fragment.id} -> {self.max_split_segment}s")
         return fragments
 
-    def _fix_description_issues(self, fragments: List[VideoFragment],
-                                shot_sequence: ShotSequence) -> List[VideoFragment]:
+    def _fix_description_issues(self, fragments: list[VideoFragment],
+                                shot_sequence: ShotSequence) -> list[VideoFragment]:
         """修复描述问题"""
         for fragment in fragments:
             if not fragment.description or len(fragment.description.strip()) < 5:
@@ -364,7 +367,7 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
                     info(f"生成默认描述: {fragment.id}")
         return fragments
 
-    def _fix_time_gap_issues(self, fragments: List[VideoFragment]) -> List[VideoFragment]:
+    def _fix_time_gap_issues(self, fragments: list[VideoFragment]) -> list[VideoFragment]:
         """修复时间间隔问题"""
         current_time = 0.0
         for fragment in fragments:
@@ -373,7 +376,7 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
         info("修复所有时间间隔")
         return fragments
 
-    def _fix_overlap_issues(self, fragments: List[VideoFragment]) -> List[VideoFragment]:
+    def _fix_overlap_issues(self, fragments: list[VideoFragment]) -> list[VideoFragment]:
         """修复重叠问题"""
         current_time = 0.0
         for fragment in fragments:
@@ -382,7 +385,7 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
         info("修复所有重叠")
         return fragments
 
-    def _fix_continuity_issues(self, fragments: List[VideoFragment]) -> List[VideoFragment]:
+    def _fix_continuity_issues(self, fragments: list[VideoFragment]) -> list[VideoFragment]:
         """修复连续性注释问题"""
         for i, fragment in enumerate(fragments):
             if not hasattr(fragment, 'continuity_notes') or not fragment.continuity_notes:
@@ -411,7 +414,7 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
                     shot.scene_id = nearest_scene
         return shot
 
-    def _find_nearest_scene_id(self, shot_idx: int, shot_sequence: ShotSequence) -> Optional[str]:
+    def _find_nearest_scene_id(self, shot_idx: int, shot_sequence: ShotSequence) -> str | None:
         """查找最近的场景ID"""
         for i in range(shot_idx - 1, -1, -1):
             if hasattr(shot_sequence.shots[i], 'scene_id') and shot_sequence.shots[i].scene_id in self.valid_scene_ids:
@@ -423,7 +426,7 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
             return next(iter(self.valid_scene_ids))
         return "scene_001"
 
-    def _fix_fragments_continuity(self, fragments: List[VideoFragment], shot: ShotInfo) -> List[VideoFragment]:
+    def _fix_fragments_continuity(self, fragments: list[VideoFragment], shot: ShotInfo) -> list[VideoFragment]:
         """修复片段的连续性"""
         for fragment in fragments:
             if not fragment.continuity_notes:
@@ -433,7 +436,7 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
             fragment.continuity_notes["continuity_check"] = "passed"
         return fragments
 
-    def _normalize_fragment_ids(self, fragments: List[VideoFragment]) -> List[VideoFragment]:
+    def _normalize_fragment_ids(self, fragments: list[VideoFragment]) -> list[VideoFragment]:
         """规范化片段ID"""
         normalized = []
         id_mapping = {}
@@ -459,7 +462,7 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
         return normalized
 
 
-    def _split_shot_with_llm(self, context: Dict[str, Any]) -> List[VideoFragment]:
+    def _split_shot_with_llm(self, context: dict[str, Any]) -> list[VideoFragment]:
         """使用LLM分割单个镜头"""
         shot = context["shot"]
         cache_key = f"{shot.id}_{shot.duration}_{hash(shot.description)}"
@@ -474,7 +477,7 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
 
         debug(f"调用LLM分割镜头 {shot.id}")
         if context.get("historical_context"):
-            debug(f"历史上下文已加载，将参考历史分割经验")
+            debug("历史上下文已加载，将参考历史分割经验")
 
         start_time = time.time()
 
@@ -501,7 +504,7 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
             return self._create_fragments_from_decision(decision, context)
 
         except Exception as e:
-            error(f"LLM分割失败: {str(e)}")
+            error(f"LLM分割失败: {e!s}")
             raise
 
 
@@ -514,10 +517,10 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
             notes.append(f"场景ID: {shot.scene_id}")
         return "; ".join(notes) if notes else "无特殊连续性要求"
 
-    def _validate_llm_decision(self, decision: Dict, shot: ShotInfo) -> None:
+    def _validate_llm_decision(self, decision: dict, shot: ShotInfo) -> None:
         """验证LLM决策"""
         if not isinstance(decision, dict):
-            raise ValueError(f"决策必须是字典格式")
+            raise TypeError("决策必须是字典格式")
 
         if "needs_split" not in decision:
             raise ValueError("决策中缺少 needs_split 字段")
@@ -542,7 +545,7 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
             if abs(total_duration - shot.duration) > 1.0:
                 warning(f"分割总时长({total_duration}s)与镜头时长({shot.duration}s)不匹配")
 
-    def _create_fragments_from_decision(self, decision: Dict, context: Dict) -> List[VideoFragment]:
+    def _create_fragments_from_decision(self, decision: dict, context: dict) -> list[VideoFragment]:
         """根据LLM决策创建片段"""
         shot = context["shot"]
         current_time = context["current_time"]
@@ -653,16 +656,16 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
 
         return fragments
 
-    def _create_fragments_from_cache(self, decision: Dict, context: Dict) -> List[VideoFragment]:
+    def _create_fragments_from_cache(self, decision: dict, context: dict) -> list[VideoFragment]:
         """从缓存创建片段"""
         cached_decision = decision.copy()
         if "segments" in cached_decision:
             cached_decision["segments"] = [seg.copy() for seg in cached_decision["segments"]]
         return self._create_fragments_from_decision(cached_decision, context)
 
-    def _validate_and_adjust_fragments(self, fragments: List[VideoFragment],
+    def _validate_and_adjust_fragments(self, fragments: list[VideoFragment],
                                        shot: ShotInfo, current_time: float,
-                                       fragment_offset: int) -> List[VideoFragment]:
+                                       fragment_offset: int) -> list[VideoFragment]:
         """验证并调整分割片段"""
         if not fragments:
             warning(f"镜头{shot.id}分割结果为空，使用规则分割")

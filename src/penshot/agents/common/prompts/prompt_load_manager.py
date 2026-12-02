@@ -11,7 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2025/10/23 21:54
 """
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 import yaml
 
@@ -43,7 +43,7 @@ class PromptManager:
 
         self.prompt_dir = candidate_dir
         # 缓存已加载的提示词模板 - 最大缓存1024个提示词
-        self._prompt_cache: Dict[str, Dict[str, Any]] = {}
+        self._prompt_cache: dict[str, dict[str, Any]] = {}
         self._all_prompts_loaded = False
 
     def get_version(self, name: str) -> str:
@@ -66,7 +66,7 @@ class PromptManager:
         except KeyError:
             return "unknown"
 
-    def get_all_prompts(self) -> Dict[str, Dict[str, Any]]:
+    def get_all_prompts(self) -> dict[str, dict[str, Any]]:
         """获取所有可用的提示词模板
 
         Returns:
@@ -90,7 +90,7 @@ class PromptManager:
                         elif isinstance(data, dict) and "name" in data:
                             self._prompt_cache[data["name"]] = data
                 except Exception as e:
-                    error(f"加载提示词文件 {yaml_file} 时出错: {str(e)}")
+                    error(f"加载提示词文件 {yaml_file} 时出错: {e!s}")
                     print_log_exception()
                     continue
 
@@ -104,7 +104,7 @@ class PromptManager:
 
         return self._prompt_cache.copy()
 
-    def get_prompt(self, name: str, file_name: str = None) -> str:
+    def get_prompt(self, name: str, file_name: str | None = None) -> str:
         """获取指定名称的提示词模板
         
         Args:
@@ -150,7 +150,7 @@ class PromptManager:
                         return prompt_data.get("template", "")
         except Exception as e:
             # 记录错误但继续尝试其他文件
-            error(f"加载提示词文件 {match_methods} 时出错: {str(e)}")
+            error(f"加载提示词文件 {match_methods} 时出错: {e!s}")
 
         # 如果找不到指定名称的提示词，抛出异常
         raise KeyError(f"提示词模板 '{name}' 不存在")

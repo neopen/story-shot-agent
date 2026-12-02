@@ -17,7 +17,7 @@ import threading
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, Literal, Optional
+from typing import Any, ClassVar, Literal
 
 try:
     from langgraph.checkpoint.sqlite import SqliteSaver
@@ -25,8 +25,10 @@ except ImportError:
     # langgraph-checkpoint-sqlite 未安装时优雅降级：SQLite 模式自动回退为内存模式
     SqliteSaver = None  # type: ignore[assignment,misc]
 
-from penshot.logger import debug, info, warning
+from typing_extensions import Self
+
 from penshot.config.shot_config import ShotConfig
+from penshot.logger import debug, info, warning
 
 
 class CheckpointMode(str, Enum):
@@ -46,7 +48,7 @@ class CheckpointStats:
     script_id: str
     task_id: str
     mode: str
-    db_path: Optional[str] = None
+    db_path: str | None = None
     file_size_bytes: int = 0
     created_at: datetime = field(default_factory=datetime.now)
     last_accessed: datetime = field(default_factory=datetime.now)
@@ -96,9 +98,9 @@ class WorkflowCheckpointer:
 
         # 确定存储模式
         self.mode = self._determine_mode()
-        self.db_path: Optional[str] = None
+        self.db_path: str | None = None
         self._saver: Any = None
-        self._conn: Optional[sqlite3.Connection] = None
+        self._conn: sqlite3.Connection | None = None
 
         # 设置存储路径
         self._setup_storage()
@@ -187,7 +189,7 @@ class WorkflowCheckpointer:
 
         return self._saver
 
-    def get_config(self) -> Dict[str, Any]:
+    def get_config(self) -> dict[str, Any]:
         """
         获取 LangGraph 运行配置
 
@@ -274,7 +276,7 @@ class WorkflowCheckpointer:
         self._saver = None
         info(f"检查点已关闭: {self.script_id}/{self.task_id}")
 
-    def __enter__(self) -> "WorkflowCheckpointer":
+    def __enter__(self) -> Self:
         """上下文管理器入口"""
         return self
 
@@ -294,7 +296,7 @@ class CheckpointerFactory:
     管理多个检查点实例，避免重复创建
     """
 
-    _instances: Dict[str, WorkflowCheckpointer] = {}
+    _instances: ClassVar[dict[str, WorkflowCheckpointer]] = {}
     _lock = threading.RLock()
 
     @classmethod
@@ -342,7 +344,7 @@ class CheckpointerFactory:
             cls._instances.clear()
 
     @classmethod
-    def get_stats(cls) -> Dict[str, Any]:
+    def get_stats(cls) -> dict[str, Any]:
         """获取所有检查点统计"""
         with cls._lock:
             return {

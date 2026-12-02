@@ -13,11 +13,12 @@ See the LICENSE and NOTICE files for details.
 
 from datetime import datetime
 from enum import Enum
-from typing import List, Optional, Dict, Any, Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
 from penshot.agents.base.base_models import ElementType
+
 
 # ========================= 音频上下文模型 - 包含环境声音、背景音乐等信息 =========================
 class EnvironmentSound(BaseModel):
@@ -25,14 +26,14 @@ class EnvironmentSound(BaseModel):
     sound_type: str = Field(..., description="环境音类型")
     intensity: float = Field(default=0.5, ge=0.0, le=1.0, description="强度/音量")
     continuous: bool = Field(default=True, description="是否持续")
-    description: Optional[str] = Field(None, description="详细描述")
-    timing: Optional[str] = Field(None, description="出现时机，如'开场'、'高潮'、'结尾'")
+    description: str | None = Field(None, description="详细描述")
+    timing: str | None = Field(None, description="出现时机，如'开场'、'高潮'、'结尾'")
 
 
 class SceneAudioContext(BaseModel):
     """场景音频上下文"""
     scene_type: str = Field(..., description="场景类型")
-    env_sounds: List[EnvironmentSound] = Field(default_factory=list, description="环境音列表")
+    env_sounds: list[EnvironmentSound] = Field(default_factory=list, description="环境音列表")
     has_dialogue: bool = Field(default=False, description="是否有对话")
     has_voiceover: bool = Field(default=False, description="是否有旁白")
     atmosphere: str = Field(default="neutral", description="氛围描述，如'紧张'、'温馨'、'忧伤'")
@@ -41,8 +42,8 @@ class SceneAudioContext(BaseModel):
 
 class ElementAudioContext(BaseModel):
     """元素级别的音频上下文"""
-    sound_type: Optional[str] = Field(None, description="该元素产生的声音类型")
-    description: Optional[str] = Field(None, description="声音描述")
+    sound_type: str | None = Field(None, description="该元素产生的声音类型")
+    description: str | None = Field(None, description="声音描述")
     intensity: float = Field(default=0.5, ge=0.0, le=1.0, description="强度")
 
 
@@ -108,11 +109,11 @@ class BaseElement(BaseModel):
     content: str = Field(..., description="元素内容文本")
 
     # 角色信息（可选）
-    character: Optional[str] = Field(
+    character: str | None = Field(
         default=None,
         description="关联的角色名（对话必填，动作可选）"
     )
-    target_character: Optional[str] = Field(
+    target_character: str | None = Field(
         default=None,
         description="针对的目标角色（如有）"
     )
@@ -120,7 +121,7 @@ class BaseElement(BaseModel):
     description: str | None = Field(default=None, description="其他的描述文本")
 
     # 该元素中角色持有/操作的道具（结构化字段，供连续性检查直接消费）
-    prop_object: Optional[str] = Field(
+    prop_object: str | None = Field(
         default=None,
         description="元素中角色持有或操作的道具名称；无则为 None",
     )
@@ -136,7 +137,7 @@ class BaseElement(BaseModel):
         description="伴随情绪：neutral/happy/angry/sad/fear"
     )
     # 元素音频上下文
-    audio_context: Optional[ElementAudioContext] = Field(None, description="元素音频上下文")
+    audio_context: ElementAudioContext | None = Field(None, description="元素音频上下文")
 
 
 # ========================= 角色和场景信息模型 - 包含角色类型、场景描述等关键信息 =========================
@@ -157,13 +158,13 @@ class CharacterInfo(BaseModel):
     role: str = Field(..., description="角色类型（主角、配角等）")
     type: CharacterType = Field(default=CharacterType.DEFAULT, description="角色类型")
     # 核心特征（可选）
-    description: Optional[str] = Field(
+    description: str | None = Field(
         default=None,
         description="简化的角色描述（如有）"
     )
 
     # MVP中只保留最关键的特征
-    key_traits: List[str] = Field(
+    key_traits: list[str] = Field(
         default_factory=list,
         description="关键特征列表，如外貌、性格等"
     )
@@ -174,17 +175,17 @@ class SceneInfo(BaseModel):
     id: str = Field(..., description="场景唯一ID，格式：scene_001")
     location: str = Field(..., description="场景地点")
     # 简化的描述（可选）
-    description: Optional[str] = Field(
+    description: str | None = Field(
         default=None,
         description="场景简要描述（如有）"
     )
 
     # 原始文本行范围（0-based，end 不含），仅规则解析路径提供
-    line_start: Optional[int] = Field(
+    line_start: int | None = Field(
         default=None,
         description="场景原文起始行"
     )
-    line_end: Optional[int] = Field(
+    line_end: int | None = Field(
         default=None,
         description="场景原文结束行（不含）"
     )
@@ -194,13 +195,13 @@ class SceneInfo(BaseModel):
     )
 
     # 时间信息
-    time_of_day: Optional[str] = Field(
+    time_of_day: str | None = Field(
         default=None,
         description="时间（如有）：day/night/dawn/dusk"
     )
 
     # 天气信息
-    weather: Optional[str] = Field(
+    weather: str | None = Field(
         default=None,
         description="天气（如有）：sunny/rainy/snowy/cloudy"
     )
@@ -211,7 +212,7 @@ class SceneInfo(BaseModel):
     ))
 
     # 扁平化的元素数组（按sequence排序）
-    elements: List[BaseElement] = Field(
+    elements: list[BaseElement] = Field(
         default_factory=list,
         description="所有剧本元素，按出现顺序排列"
     )
@@ -221,8 +222,8 @@ class PropItem(BaseModel):
     """关键道具项"""
     name: str = Field(description="道具名称，如《飞鸟集》、借阅卡")
     description: str = Field(description="道具的详细描述")
-    appears_in: List[str] = Field(default_factory=list, description="出现的场景ID列表")
-    color: Optional[str] = Field(None, description="道具颜色（如适用）")
+    appears_in: list[str] = Field(default_factory=list, description="出现的场景ID列表")
+    color: str | None = Field(None, description="道具颜色（如适用）")
     importance: str = Field("high", description="重要性: high/medium/low")
 
 
@@ -230,32 +231,32 @@ class CharacterOutfit(BaseModel):
     """角色服装"""
     character: str = Field(description="角色名")
     description: str = Field(description="服装详细描述")
-    color: Optional[str] = Field(None, description="主色调")
-    style: Optional[str] = Field(None, description="款式风格")
-    material: Optional[str] = Field(None, description="材质")
+    color: str | None = Field(None, description="主色调")
+    style: str | None = Field(None, description="款式风格")
+    material: str | None = Field(None, description="材质")
 
 
 class LocationItem(BaseModel):
     """关键地点"""
     name: str = Field(description="地点名称")
     description: str = Field(description="地点描述")
-    appears_in: List[str] = Field(default_factory=list, description="出现的场景ID列表")
-    visual_cues: List[str] = Field(default_factory=list, description="视觉特征，如'红色招牌'、'绿色长椅'")
+    appears_in: list[str] = Field(default_factory=list, description="出现的场景ID列表")
+    visual_cues: list[str] = Field(default_factory=list, description="视觉特征，如'红色招牌'、'绿色长椅'")
 
 
 class GlobalMetadata(BaseModel):
     """全局元数据 - 贯穿全文需要保持一致的元素"""
     # 关键道具
-    key_props: List[PropItem] = Field(default_factory=list, description="贯穿全文的重要道具")
+    key_props: list[PropItem] = Field(default_factory=list, description="贯穿全文的重要道具")
     # 角色服装
-    character_outfits: List[CharacterOutfit] = Field(default_factory=list, description="角色专属服装")
+    character_outfits: list[CharacterOutfit] = Field(default_factory=list, description="角色专属服装")
     # 关键地点
-    key_locations: List[LocationItem] = Field(default_factory=list, description="主要场景地点")
+    key_locations: list[LocationItem] = Field(default_factory=list, description="主要场景地点")
     # 连续性要点
     continuity_notes: str = Field(default="", description="需要特别注意的连续性要点")
     # 全局音频设置
     audio_atmosphere: str = Field(default="neutral", description="全局音频氛围")
-    recurring_sounds: List[str] = Field(default_factory=list, description="重复出现的声音")
+    recurring_sounds: list[str] = Field(default_factory=list, description="重复出现的声音")
 
     def to_dict(self) -> dict:
         """转换为字典表示"""
@@ -266,7 +267,7 @@ class ParsedScript(BaseModel):
     """剧本解析结果 - 阶段1输出"""
 
     # 元数据
-    metadata: Dict[str, Any] = Field(
+    metadata: dict[str, Any] = Field(
         default_factory=lambda: {
             "parsed_at": datetime.now().isoformat(),
             "version": "mvp_1.0",
@@ -276,18 +277,18 @@ class ParsedScript(BaseModel):
     )
 
     # 核心数据
-    title: Optional[str] = Field(
+    title: str | None = Field(
         default=None,
         description="剧本标题（如能识别）"
     )
 
     # 简化的核心数据
-    characters: List[CharacterInfo] = Field(
+    characters: list[CharacterInfo] = Field(
         default_factory=list,
         description="识别到的角色列表"
     )
 
-    scenes: List[SceneInfo] = Field(
+    scenes: list[SceneInfo] = Field(
         default_factory=list,
         description="场景列表，按出现顺序排列"
     )
@@ -296,7 +297,7 @@ class ParsedScript(BaseModel):
     global_metadata: GlobalMetadata = Field(default_factory=GlobalMetadata)
 
     # 统计数据
-    stats: Dict[str, Any] = Field(
+    stats: dict[str, Any] = Field(
         default_factory=lambda: {
             "total_elements": 0,
             "total_duration": 0.0,
@@ -311,7 +312,7 @@ class ParsedScript(BaseModel):
         """转换为字典表示"""
         return self.model_dump()
 
-    def get_elements_by_type(self, element_type: ElementType) -> List[BaseElement]:
+    def get_elements_by_type(self, element_type: ElementType) -> list[BaseElement]:
         return [
             elem
             for scene in self.scenes
@@ -322,13 +323,13 @@ class ParsedScript(BaseModel):
     def is_valid(self):
         return len(self.scenes) > 0
 
-    def get_scene_by_id(self, scene_id: str) -> Optional[SceneInfo]:
+    def get_scene_by_id(self, scene_id: str) -> SceneInfo | None:
         for scene in self.scenes:
             if scene.id == scene_id:
                 return scene
         return None
 
-    def get_character_by_name(self, name: str) -> Optional[CharacterInfo]:
+    def get_character_by_name(self, name: str) -> CharacterInfo | None:
         for character in self.characters:
             if character.name == name:
                 return character

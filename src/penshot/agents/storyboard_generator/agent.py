@@ -11,27 +11,35 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/1/22 22:00
 """
 import time
-from typing import Optional, List, Dict
 
-from penshot.logger import debug, error, info
 from penshot.agents.base.base_models import AgentMode
 from penshot.agents.base.base_repairable_agent import BaseRepairableAgent
-from penshot.agents.quality_validator.quality_auditor_enum import IssueType
-from penshot.agents.quality_validator.quality_auditor_models import BasicViolation, SeverityLevel, RuleType
 from penshot.agents.base.repair_outcome import record_repair_outcome
+from penshot.agents.quality_validator.quality_auditor_enum import IssueType
+from penshot.agents.quality_validator.quality_auditor_models import (
+    BasicViolation,
+    RuleType,
+    SeverityLevel,
+)
 from penshot.agents.script_parser.script_parser_models import ParsedScript
 from penshot.agents.shot_planner.shot_segmenter_models import ShotSequence
-from penshot.agents.storyboard_generator.video_splitter_factory import VideoSplitterFactory
-from penshot.agents.storyboard_generator.video_splitter_models import FragmentSequence, VideoFragment
-from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.agents.storyboard_generator.video_splitter_factory import (
+    VideoSplitterFactory,
+)
+from penshot.agents.storyboard_generator.video_splitter_models import (
+    FragmentSequence,
+    VideoFragment,
+)
 from penshot.config.shot_config import ShotConfig
+from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.logger import debug, error, info
 from penshot.utils.log_utils import print_log_exception
 
 
 class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
     """视频片段分割器"""
 
-    def __init__(self, llm, config: Optional[ShotConfig]):
+    def __init__(self, llm, config: ShotConfig | None):
         """
         初始化视频片段智能体
 
@@ -52,13 +60,13 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
         self.last_fragment_sequence = None
 
         # 历史上下文相关变量
-        self._common_issue_patterns: Dict[str, int] = {}
+        self._common_issue_patterns: dict[str, int] = {}
         self._focus_on_duration_control: bool = False
         self._focus_on_continuity: bool = False
         self._focus_on_description_quality: bool = False
         self._need_extra_validation: bool = False
 
-    def process(self, shot_sequence: ShotSequence, parsed_script: ParsedScript) -> Optional[FragmentSequence]:
+    def process(self, shot_sequence: ShotSequence, parsed_script: ParsedScript) -> FragmentSequence | None:
         """
         处理视频分割
 
@@ -78,13 +86,13 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
 
         return self.video_process(shot_sequence, parsed_script)
 
-    def repair_result(self, fragment_sequence: FragmentSequence, issues: List[BasicViolation],
+    def repair_result(self, fragment_sequence: FragmentSequence, issues: list[BasicViolation],
                       shot_sequence: ShotSequence) -> FragmentSequence:
         """实现基类的修复方法"""
         return self.repair_fragments(fragment_sequence, issues, shot_sequence)
 
     def detect_issues(self, fragment_sequence: FragmentSequence,
-                      shot_sequence: ShotSequence) -> List[BasicViolation]:
+                      shot_sequence: ShotSequence) -> list[BasicViolation]:
         return self.detect_video_issues(fragment_sequence, shot_sequence)
 
     def _on_historical_context_applied(self) -> None:
@@ -144,7 +152,7 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
         if historical_issues:
             debug(f"历史问题数量: {len(historical_issues)}条，将参考避免这些问题")
 
-    def video_process(self, shot_sequence: ShotSequence, parsed_script: ParsedScript) -> Optional[FragmentSequence]:
+    def video_process(self, shot_sequence: ShotSequence, parsed_script: ParsedScript) -> FragmentSequence | None:
         """视频片段分割"""
         debug("开始切割视频片段")
 
@@ -201,7 +209,7 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
             return None
 
     def detect_video_issues(self, fragment_sequence: FragmentSequence,
-                            shot_sequence: ShotSequence) -> List[BasicViolation]:
+                            shot_sequence: ShotSequence) -> list[BasicViolation]:
         """
         检测视频分割中的问题 - 供质量审查节点调用
 
@@ -339,7 +347,7 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
         return issues
 
     def repair_fragments(self, fragment_sequence: FragmentSequence,
-                         issues: List[BasicViolation],
+                         issues: list[BasicViolation],
                          shot_sequence: ShotSequence) -> FragmentSequence:
         """
         根据问题列表修复片段 - 供质量审查节点调用
@@ -518,14 +526,14 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
 
         return fragment_sequence
 
-    def _find_fragment(self, fragments: List[VideoFragment], fragment_id: str) -> Optional[VideoFragment]:
+    def _find_fragment(self, fragments: list[VideoFragment], fragment_id: str) -> VideoFragment | None:
         """根据ID查找片段"""
         for fragment in fragments:
             if fragment.id == fragment_id:
                 return fragment
         return None
 
-    def _renormalize_fragments(self, fragments: List[VideoFragment]) -> List[VideoFragment]:
+    def _renormalize_fragments(self, fragments: list[VideoFragment]) -> list[VideoFragment]:
         """重新规范化片段ID"""
         for i, fragment in enumerate(fragments, 1):
             old_id = fragment.id

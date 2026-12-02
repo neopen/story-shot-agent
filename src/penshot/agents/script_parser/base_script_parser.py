@@ -10,16 +10,28 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/10 - 2025/11
 """
-from abc import abstractmethod, ABC
+from abc import ABC, abstractmethod
 from datetime import datetime
-from typing import Dict, Any, List, Optional
+from typing import Any
 
-from penshot.logger import warning, debug, error
-from penshot.agents.base.base_models import ScriptType, ElementType
-from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
-from penshot.agents.script_parser.script_parser_models import ParsedScript, SceneInfo, CharacterInfo, BaseElement, \
-    GlobalMetadata, PropItem, CharacterOutfit, LocationItem, ElementAudioContext, SceneAudioContext, EnvironmentSound, CharacterType
+from penshot.agents.base.base_models import ElementType, ScriptType
 from penshot.agents.common.tools.script_assessor_tool import ComplexityAssessor
+from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
+from penshot.agents.script_parser.script_parser_models import (
+    BaseElement,
+    CharacterInfo,
+    CharacterOutfit,
+    CharacterType,
+    ElementAudioContext,
+    EnvironmentSound,
+    GlobalMetadata,
+    LocationItem,
+    ParsedScript,
+    PropItem,
+    SceneAudioContext,
+    SceneInfo,
+)
+from penshot.logger import debug, error, warning
 
 
 class BaseScriptParser(ABC):
@@ -33,7 +45,7 @@ class BaseScriptParser(ABC):
 
     @abstractmethod
     def parser(self, script_text: Any, script_format: ScriptType
-               , repair_params: Optional[QualityRepairParams], historical_context: Optional[Dict[str, Any]]) -> ParsedScript:
+               , repair_params: QualityRepairParams | None, historical_context: dict[str, Any] | None) -> ParsedScript:
         """处理输入数据（子类实现）"""
         raise NotImplementedError("子类必须实现process方法")
 
@@ -95,7 +107,7 @@ class BaseScriptParser(ABC):
         """生成场景ID"""
         return f"scene_{scene_idx + 1:03d}"
 
-    def _build_parsed_script(self, data: Dict[str, Any]) -> ParsedScript:
+    def _build_parsed_script(self, data: dict[str, Any]) -> ParsedScript:
         """构建解析结果对象"""
         # 构建场景列表
         scenes = []
@@ -147,7 +159,7 @@ class BaseScriptParser(ABC):
                 if matched:
                     element.prop_object = matched
 
-    def _build_character_data(self, data: Dict[str, Any]) -> List[CharacterInfo]:
+    def _build_character_data(self, data: dict[str, Any]) -> list[CharacterInfo]:
         """构建角色对象"""
         return [
             CharacterInfo(
@@ -161,7 +173,7 @@ class BaseScriptParser(ABC):
             for char_data in data.get("characters", [])
         ]
 
-    def _build_scene_data(self, scene_data: Dict[str, Any], scene_idx: int) -> SceneInfo:
+    def _build_scene_data(self, scene_data: dict[str, Any], scene_idx: int) -> SceneInfo:
         """构建场景对象"""
         elements = []
         for elem_idx, elem_data in enumerate(scene_data.get("elements", [])):
@@ -180,7 +192,7 @@ class BaseScriptParser(ABC):
             elements=elements
         )
 
-    def _build_element_data(self, elem_data: Dict[str, Any], scene_idx: int, elem_idx: int) -> BaseElement:
+    def _build_element_data(self, elem_data: dict[str, Any], scene_idx: int, elem_idx: int) -> BaseElement:
         """构建元素对象"""
         # 确保元素类型是ElementType枚举
         elem_type = ElementType(elem_data.get("type", "action"))
@@ -212,7 +224,7 @@ class BaseScriptParser(ABC):
         )
 
 
-    def _build_audio_context(self, audio_data: Dict[str, Any]) -> SceneAudioContext:
+    def _build_audio_context(self, audio_data: dict[str, Any]) -> SceneAudioContext:
         """构建场景级音频上下文"""
         if not audio_data:
             return SceneAudioContext(scene_type="other")
@@ -238,7 +250,7 @@ class BaseScriptParser(ABC):
         )
 
 
-    def _build_global_metadata(self, global_data: Dict[str, Any]) -> GlobalMetadata:
+    def _build_global_metadata(self, global_data: dict[str, Any]) -> GlobalMetadata:
         """构建全局元数据对象"""
         if not global_data:
             return GlobalMetadata()

@@ -14,7 +14,8 @@ from __future__ import annotations
 
 import importlib.util
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Sequence, Tuple
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from langchain_core.embeddings import Embeddings
@@ -35,23 +36,19 @@ class BaseClient(ABC):
     @abstractmethod
     def check_package(self) -> bool:
         """ 检测 package 是否可用 """
-        pass
 
     @abstractmethod
     def llm_model(self) -> BaseLanguageModel:
         """返回 LangChain 兼容的 LLM 实例"""
-        pass
 
     @abstractmethod
     def llm_embed(self) -> Embeddings:
         """返回文本的 embedding 向量"""
-        pass
 
     def _get_model_kwargs(self):
         """返回模型参数字典"""
-        pass
 
-    def _check_packages(self, requirements: Sequence[Tuple[str, str]]) -> bool:
+    def _check_packages(self, requirements: Sequence[tuple[str, str]]) -> bool:
         """
         检测所需依赖包是否已在当前环境安装
 

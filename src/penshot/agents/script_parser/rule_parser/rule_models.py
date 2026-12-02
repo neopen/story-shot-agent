@@ -13,7 +13,7 @@ See the LICENSE and NOTICE files for details.
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any
 
 from penshot.agents.base.base_models import ElementType
 from penshot.agents.script_parser.script_parser_models import BaseElement
@@ -43,7 +43,7 @@ class LineToken:
     raw: str
     text: str
     kind: LineKind = LineKind.ACTION
-    payload: Dict[str, Any] = field(default_factory=dict)
+    payload: dict[str, Any] = field(default_factory=dict)
 
     @property
     def is_blank(self) -> bool:
@@ -55,7 +55,7 @@ class LineMatch:
     """行分类命中结果，由 LineClassifier 返回"""
 
     kind: LineKind
-    payload: Dict[str, Any] = field(default_factory=dict)
+    payload: dict[str, Any] = field(default_factory=dict)
     confidence: float = 0.8
 
 
@@ -66,12 +66,12 @@ class ElementDraft:
     type: ElementType
     content: str
     source_line: int = 0
-    character: Optional[str] = None
-    target_character: Optional[str] = None
-    description: Optional[str] = None
-    emotion: Optional[str] = None
-    intensity: Optional[float] = None
-    duration: Optional[float] = None
+    character: str | None = None
+    target_character: str | None = None
+    description: str | None = None
+    emotion: str | None = None
+    intensity: float | None = None
+    duration: float | None = None
     confidence: float = 0.8
 
 
@@ -82,30 +82,30 @@ class SceneDraft:
     index: int
     id: str
     heading: str = ""
-    heading_payload: Dict[str, Any] = field(default_factory=dict)
+    heading_payload: dict[str, Any] = field(default_factory=dict)
     location: str = ""
-    time_of_day: Optional[str] = None
-    weather: Optional[str] = None
+    time_of_day: str | None = None
+    weather: str | None = None
     atmosphere: str = "neutral"
     scene_type: str = "outdoor"
-    description: Optional[str] = None
-    drafts: List[ElementDraft] = field(default_factory=list)
-    elements: List[BaseElement] = field(default_factory=list)
+    description: str | None = None
+    drafts: list[ElementDraft] = field(default_factory=list)
+    elements: list[BaseElement] = field(default_factory=list)
     body_text: str = ""
     meta_text: str = ""
     line_start: int = 0
     line_end: int = 0
     has_dialogue: bool = False
     has_voiceover: bool = False
-    env_sounds: List[str] = field(default_factory=list)
+    env_sounds: list[str] = field(default_factory=list)
 
 
 @dataclass
 class SegmentResult:
     """分段结果"""
 
-    scenes: List[SceneDraft] = field(default_factory=list)
-    title: Optional[str] = None
+    scenes: list[SceneDraft] = field(default_factory=list)
+    title: str | None = None
     diagnostics: "RuleDiagnostics" = field(default_factory=lambda: RuleDiagnostics())
 
 
@@ -116,10 +116,10 @@ class PropCandidate:
     name: str
     scene_id: str
     description: str = ""
-    color: Optional[str] = None
+    color: str | None = None
     importance: str = "medium"
-    marker: Optional[str] = None
-    appears_in: List[str] = field(default_factory=list)
+    marker: str | None = None
+    appears_in: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -129,10 +129,10 @@ class OutfitCandidate:
     character: str
     description: str
     scene_id: str
-    color: Optional[str] = None
-    style: Optional[str] = None
-    material: Optional[str] = None
-    keyword: Optional[str] = None
+    color: str | None = None
+    style: str | None = None
+    material: str | None = None
+    keyword: str | None = None
 
 
 @dataclass
@@ -142,7 +142,7 @@ class LocationCandidate:
     name: str
     scene_id: str
     description: str = ""
-    visual_cues: List[str] = field(default_factory=list)
+    visual_cues: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -150,8 +150,8 @@ class RuleDiagnostics:
     """规则解析诊断信息 - 用于调试与质量审计，不进入 ParsedScript 模型"""
 
     lines_total: int = 0
-    classifier_hits: Dict[str, int] = field(default_factory=dict)
-    notes: List[str] = field(default_factory=list)
+    classifier_hits: dict[str, int] = field(default_factory=dict)
+    notes: list[str] = field(default_factory=list)
 
     def record_hit(self, kind: LineKind) -> None:
         """记录一次行分类命中"""
@@ -168,20 +168,20 @@ class ParseContext:
 
     raw_text: str
     vocabulary: "RuleVocabulary"
-    title: Optional[str] = None
-    scenes: List[SceneDraft] = field(default_factory=list)
-    tokens: List[LineToken] = field(default_factory=list)
+    title: str | None = None
+    scenes: list[SceneDraft] = field(default_factory=list)
+    tokens: list[LineToken] = field(default_factory=list)
     diagnostics: RuleDiagnostics = field(default_factory=lambda: RuleDiagnostics())
 
-    def scene_texts(self) -> List[str]:
+    def scene_texts(self) -> list[str]:
         """所有场景正文，用于全局实体抽取"""
         return [scene.body_text for scene in self.scenes]
 
-    def scene_texts_with_meta(self) -> List[str]:
+    def scene_texts_with_meta(self) -> list[str]:
         """场景正文与场记值，用于抽取「关键道具：」这类场记里提到的实体"""
         return [f"{scene.body_text} {scene.meta_text}" for scene in self.scenes]
 
-    def scene_of_line(self, line_index: int) -> Optional[SceneDraft]:
+    def scene_of_line(self, line_index: int) -> SceneDraft | None:
         """按元素来源行号反查所属场景"""
         for scene in self.scenes:
             if any(draft.source_line == line_index for draft in scene.drafts):

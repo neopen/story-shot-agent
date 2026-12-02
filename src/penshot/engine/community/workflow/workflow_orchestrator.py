@@ -13,19 +13,23 @@ See the LICENSE and NOTICE files for details.
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List, Optional
+from collections.abc import Callable
+from typing import Any
 
 from langgraph.graph import END, StateGraph
 
-from penshot.logger import debug, error, info, warning
 from penshot.engine.community.workflow.workflow_film_plan import SPLITTER_NAMESPACE
-from penshot.engine.community.workflow.workflow_models import PipelineNode, PipelineState
+from penshot.engine.community.workflow.workflow_models import (
+    PipelineNode,
+    PipelineState,
+)
 from penshot.engine.community.workflow.workflow_output_fixer import (
     _film_plan_data,
     _get_canonical_film_plan,
     fix_canonical_fragment_stats,
 )
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+from penshot.logger import debug, error, info, warning
 from penshot.utils.obj_utils import to_dict
 
 
@@ -34,15 +38,15 @@ class WorkflowOrchestrator:
 
     def __init__(self):
         """初始化工作流编排器"""
-        self.graph: Optional[StateGraph] = None
+        self.graph: StateGraph | None = None
         # 编译缓存
-        self._compiled_graph: Optional[Any] = None
-        self.nodes: Dict[str, Callable] = {}
-        self.edges: List[tuple] = []
-        self.conditional_edges: List[tuple] = []
-        self.decision_mapping: Dict[PipelineState, str] = {}
+        self._compiled_graph: Any | None = None
+        self.nodes: dict[str, Callable] = {}
+        self.edges: list[tuple] = []
+        self.conditional_edges: list[tuple] = []
+        self.decision_mapping: dict[PipelineState, str] = {}
 
-    def set_decision_mapping(self, mapping: Dict[PipelineState, str]) -> None:
+    def set_decision_mapping(self, mapping: dict[PipelineState, str]) -> None:
         """
         设置决策状态到节点的映射
 
@@ -74,7 +78,7 @@ class WorkflowOrchestrator:
         debug(f"添加边: {source} -> {target}")
 
     def add_conditional_edge(self, source: str, condition: Callable, 
-                              mapping: Dict[Any, str]) -> None:
+                              mapping: dict[Any, str]) -> None:
         """
         添加条件边
 
@@ -122,7 +126,7 @@ class WorkflowOrchestrator:
         self._compiled_graph = self.graph.compile()
         info(f"工作流图构建完成，节点数: {len(self.nodes)}，边数: {len(self.edges) + len(self.conditional_edges)}")
 
-    def run(self, input_data: Dict[str, Any]) -> Dict[str, Any]:
+    def run(self, input_data: dict[str, Any]) -> dict[str, Any]:
         """
         同步运行工作流
 
@@ -148,7 +152,7 @@ class WorkflowOrchestrator:
             error(f"工作流执行失败: {e}")
             raise
 
-    def _extract_and_fix_stats(self, state: Dict[str, Any]):
+    def _extract_and_fix_stats(self, state: dict[str, Any]):
         """提取并修复统计信息（从嵌套的 domain 子状态读取，兼容旧的扁平结构）"""
         try:
             state_dict = to_dict(state)
@@ -218,7 +222,7 @@ class WorkflowOrchestrator:
             debug(f"提取统计信息时出错: {e}")
 
 
-    async def arun(self, input_data: Dict[str, Any]) -> Dict[str, Any]:
+    async def arun(self, input_data: dict[str, Any]) -> dict[str, Any]:
         """
         异步运行工作流
 
@@ -243,7 +247,7 @@ class WorkflowOrchestrator:
             error(f"异步工作流执行失败: {e}")
             raise
 
-    def get_node(self, name: str) -> Optional[Callable]:
+    def get_node(self, name: str) -> Callable | None:
         """
         获取节点函数
 
@@ -294,7 +298,7 @@ class WorkflowOrchestrator:
         self.graph = None
         info("工作流编排器已清空")
 
-    def get_graph_info(self) -> Dict[str, Any]:
+    def get_graph_info(self) -> dict[str, Any]:
         """
         获取工作流图信息
 
@@ -309,7 +313,7 @@ class WorkflowOrchestrator:
         }
 
     @staticmethod
-    def create_default_decision_mapping() -> Dict[PipelineState, str]:
+    def create_default_decision_mapping() -> dict[PipelineState, str]:
         """
         创建默认的决策状态到节点的映射
 

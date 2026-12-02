@@ -14,21 +14,26 @@ from __future__ import annotations
 
 import hashlib
 import threading
-from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, Tuple, Type, List
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from langchain_core.embeddings import Embeddings
     from langchain_core.language_models import BaseLanguageModel
 
 from penshot.config.config import settings
-from penshot.config.config_models import LLMBaseConfig, EmbeddingBaseConfig
-from penshot.logger import error, warning, info, debug
+from penshot.config.config_models import EmbeddingBaseConfig, LLMBaseConfig
+from penshot.logger import debug, error, info, warning
 from penshot.providers.base_client import BaseClient
-from penshot.providers.client_config import ClientType, AIConfig, detect_ai_provider_by_url
+from penshot.providers.client_config import (
+    AIConfig,
+    ClientType,
+    detect_ai_provider_by_url,
+)
 from penshot.utils.log_utils import print_log_exception
 
 
-def _client_registry() -> Dict[ClientType, Type[BaseClient]]:
+def _client_registry() -> dict[ClientType, type[BaseClient]]:
     """按需导入具体客户端，避免最小安装被迫加载 LangChain。"""
     from penshot.providers.llm.deepseek_client import DeepSeekClient
     from penshot.providers.llm.ollama_client import OllamaClient
@@ -43,7 +48,7 @@ def _client_registry() -> Dict[ClientType, Type[BaseClient]]:
     }
 
 # 进程级嵌入模型缓存：同一配置只初始化一次，避免重建 pipeline 时重复创建客户端
-_EMBEDDING_CACHE: Dict[Tuple[Any, ...], Embeddings] = {}
+_EMBEDDING_CACHE: dict[tuple[Any, ...], Embeddings] = {}
 _EMBEDDING_CACHE_LOCK = threading.Lock()
 
 
@@ -57,8 +62,8 @@ def _resolve_provider_name(base_url: str) -> str:
 
 def _embedding_cache_key(
         ai_config: EmbeddingBaseConfig,
-        overrides: Optional[Dict[str, Any]] = None
-) -> Tuple[Any, ...]:
+        overrides: dict[str, Any] | None = None
+) -> tuple[Any, ...]:
     """生成嵌入模型缓存键（provider、端点、模型、维度、密钥指纹与覆盖参数）。"""
     api_key = getattr(ai_config, "api_key", "") or ""
     if hasattr(api_key, "get_secret_value"):
@@ -79,9 +84,9 @@ def _embedding_cache_key(
 
 
 def _get_cached_embedding(
-        key: Tuple[Any, ...],
-        factory: Callable[[], Optional[Embeddings]]
-) -> Optional[Embeddings]:
+        key: tuple[Any, ...],
+        factory: Callable[[], Embeddings | None]
+) -> Embeddings | None:
     """按缓存键复用嵌入模型实例（线程安全；初始化失败不写入缓存）。"""
     cached = _EMBEDDING_CACHE.get(key)
     if cached is not None:
@@ -105,7 +110,7 @@ def clear_embedding_cache() -> None:
         _EMBEDDING_CACHE.clear()
 
 
-def get_supported_clients() -> Dict[ClientType, Type[BaseClient]]:
+def get_supported_clients() -> dict[ClientType, type[BaseClient]]:
     """
     获取支持的客户端类型
 
@@ -154,17 +159,17 @@ def get_llm_client_by_provider(provider: ClientType, config: AIConfig = None, **
     return get_client(provider, fin_config).llm_model()
 
 
-def get_default_llm(**kwargs) -> Optional[BaseLanguageModel]:
+def get_default_llm(**kwargs) -> BaseLanguageModel | None:
     # 获取配置
     try:
         return _get_default_llm(settings.get_llm_config(), **kwargs)
     except Exception as e:
-        warning(f"默认LLM模型初始化失败: {str(e)}，尝试使用备用配置")
+        warning(f"默认LLM模型初始化失败: {e!s}，尝试使用备用配置")
         try:
             return _get_default_llm(settings.get_llm_config("fallback"), **kwargs)
         except Exception as e:
             # print_log_exception()
-            error(f"LLM模型初始化失败（错误: {str(e)}），系统将自动使用规则引擎模式继续工作")
+            error(f"LLM模型初始化失败（错误: {e!s}），系统将自动使用规则引擎模式继续工作")
             raise ValueError("LLM 不可用，请检查配置及依赖")
 
 
@@ -217,7 +222,7 @@ def _fill_default_config(config: AIConfig, **kwargs) -> AIConfig:
     return config
 
 
-def llm_chat_complete(llm: BaseLanguageModel, messages: List[Dict[str, str]], **kwargs) -> str:
+def llm_chat_complete(llm: BaseLanguageModel, messages: list[dict[str, str]], **kwargs) -> str:
     """ LLM 聊天接口封装 """
     content, _ = llm_chat_complete_with_metadata(llm, messages, **kwargs)
     return content
@@ -225,9 +230,9 @@ def llm_chat_complete(llm: BaseLanguageModel, messages: List[Dict[str, str]], **
 
 def llm_chat_complete_with_metadata(
     llm: BaseLanguageModel,
-    messages: List[Dict[str, str]],
+    messages: list[dict[str, str]],
     **kwargs
-) -> Tuple[str, Dict[str, Any]]:
+) -> tuple[str, dict[str, Any]]:
     """ LLM 聊天接口封装，同时返回响应元数据（含 finish_reason / token 用量） """
     response = llm.invoke(_convert_messages(messages), **kwargs)
     metadata = dict(getattr(response, "response_metadata", {}) or {})
@@ -239,7 +244,7 @@ def llm_chat_complete_with_metadata(
     return response.content, metadata
 
 
-def _convert_messages(messages: List[Dict[str, str]]):
+def _convert_messages(messages: list[dict[str, str]]):
     """Convert dict messages to LangChain message objects"""
     from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
@@ -280,26 +285,26 @@ def get_embedding_client(config: AIConfig) -> Embeddings:
     return _get_cached_embedding(key, _factory)
 
 
-def get_default_embedding(**kwargs) -> Optional[Embeddings]:
+def get_default_embedding(**kwargs) -> Embeddings | None:
     # 获取配置
     try:
         ai_config = settings.get_embedding_config()
         return _get_cached_default_embedding(ai_config, kwargs)
-    except Exception as e:
+    except Exception:
         warning("默认AI嵌入模型初始化失败，尝试使用备用配置")
         try:
             ai_config = settings.get_embedding_config("fallback")
             return _get_cached_default_embedding(ai_config, kwargs)
         except Exception as e:
             print_log_exception()
-            error(f"AI嵌入模型初始化失败（错误: {str(e)}），系统将自动使用规则引擎模式继续工作")
+            error(f"AI嵌入模型初始化失败（错误: {e!s}），系统将自动使用规则引擎模式继续工作")
             return None
 
 
 def _get_cached_default_embedding(
         ai_config: EmbeddingBaseConfig,
-        kwargs: Dict[str, Any]
-) -> Optional[Embeddings]:
+        kwargs: dict[str, Any]
+) -> Embeddings | None:
     """按配置与覆盖参数缓存默认嵌入模型，避免重复初始化。"""
     key = _embedding_cache_key(ai_config, kwargs)
     return _get_cached_embedding(key, lambda: _get_default_embedding_client(ai_config, **kwargs))
@@ -329,7 +334,7 @@ def _get_default_embedding_client(ai_config: EmbeddingBaseConfig, **kwargs):
     return client.llm_embed()
 
 
-def embed_client_query(text: str, config: AIConfig, **kwargs) -> List[float]:
+def embed_client_query(text: str, config: AIConfig, **kwargs) -> list[float]:
     """
     获取指定 LLM 客户端的文本嵌入向量
 

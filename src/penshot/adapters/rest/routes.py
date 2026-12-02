@@ -13,20 +13,22 @@ See the LICENSE and NOTICE files for details.
 import asyncio
 import functools
 import uuid
-from datetime import datetime, timezone, timedelta
-from typing import Optional, List, Dict, Any
+from datetime import datetime, timedelta, timezone
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator
 
-from penshot.logger import info, error, log_with_context
+from penshot.adapters.neotask.init import get_task_factory
 from penshot.agents.base.base_models import VideoStyle
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.shot_language import ShotLanguage, set_language
 from penshot.harness.context.shot_context import script_id_ctx
-from penshot.core.domain.shot_language import set_language, ShotLanguage
-from penshot.adapters.neotask.init import get_task_factory
 from penshot.harness.lifecycle.task_models import (
-    ProcessingStatus, TaskStatus, TaskResponse, TaskStage
+    ProcessingStatus,
+    TaskResponse,
+    TaskStage,
+    TaskStatus,
 )
 from penshot.harness.security.request_config import (
     sanitize_batch_config as sanitize_request_batch_config,
@@ -35,8 +37,8 @@ from penshot.harness.security.request_config import (
     sanitize_shot_config as sanitize_request_shot_config,
 )
 from penshot.harness.security.ssrf import validate_callback_url
+from penshot.logger import error, info, log_with_context
 from penshot.utils.log_utils import print_log_exception
-
 
 # ============================================================================
 # 扩展的请求/响应模型
@@ -44,7 +46,7 @@ from penshot.utils.log_utils import print_log_exception
 
 class TaskListResponse(BaseModel):
     """任务列表响应"""
-    tasks: List[Dict[str, Any]]
+    tasks: list[dict[str, Any]]
     total: int
     page: int
     page_size: int
@@ -61,17 +63,17 @@ class CancelTaskResponse(BaseModel):
 class SyncProcessRequest(BaseModel):
     """同步处理请求"""
     script: str
-    script_id: Optional[str] = None
+    script_id: str | None = None
     language: ShotLanguage = ShotLanguage.ZH
-    config: Optional[ShotConfig] = None
+    config: ShotConfig | None = None
     timeout: float = 300
-    asset_manifest: Optional[Dict[str, Any]] = Field(
+    asset_manifest: dict[str, Any] | None = Field(
         default=None, description="下游回填的资产清单（asset_id -> asset_ref），可选"
     )
 
     @field_validator("config", mode="after")
     @classmethod
-    def sanitize_config(cls, v: Optional[ShotConfig]) -> Optional[ShotConfig]:
+    def sanitize_config(cls, v: ShotConfig | None) -> ShotConfig | None:
         return sanitize_request_shot_config(v)
 
 
@@ -84,11 +86,11 @@ class ProcessRequest(BaseModel):
     """
     script: str = Field(..., min_length=1, description="原始剧本文本")
     style: VideoStyle = Field(default=VideoStyle.REALISTIC, min_length=1, description="视频风格")
-    config: Optional[ShotConfig] = Field(default_factory=ShotConfig, description="处理配置（序列化形式）")
-    callback_url: Optional[str] = Field(default=None, description="回调URL，处理完成后通知（可选）")
-    script_id: Optional[str] = Field(default=None, description="剧本ID：如果是属于同一个剧本的不同请求，可以使用相同的ID，否则就是不同（可选）")
-    language: Optional[ShotLanguage] = Field(default=ShotLanguage.ZH, description='剧本语言，例如 "zh" 或 "en"')
-    asset_manifest: Optional[Dict[str, Any]] = Field(
+    config: ShotConfig | None = Field(default_factory=ShotConfig, description="处理配置（序列化形式）")
+    callback_url: str | None = Field(default=None, description="回调URL，处理完成后通知（可选）")
+    script_id: str | None = Field(default=None, description="剧本ID：如果是属于同一个剧本的不同请求，可以使用相同的ID，否则就是不同（可选）")
+    language: ShotLanguage | None = Field(default=ShotLanguage.ZH, description='剧本语言，例如 "zh" 或 "en"')
+    asset_manifest: dict[str, Any] | None = Field(
         default=None, description="下游回填的资产清单（asset_id -> asset_ref），可选"
     )
 
@@ -100,28 +102,28 @@ class ProcessRequest(BaseModel):
 
     @field_validator("callback_url")
     @classmethod
-    def validate_callback(cls, v: Optional[str]) -> Optional[str]:
+    def validate_callback(cls, v: str | None) -> str | None:
         if v is not None:
             return validate_callback_url(v)
         return v
 
     @field_validator("config", mode="after")
     @classmethod
-    def sanitize_config(cls, v: Optional[ShotConfig]) -> Optional[ShotConfig]:
+    def sanitize_config(cls, v: ShotConfig | None) -> ShotConfig | None:
         return sanitize_request_shot_config(v)
 
 
 class ProcessResult(BaseModel):
     """处理结果响应模型（用于回调和最终响应）"""
     task_id: str
-    script_id: Optional[str] = None
+    script_id: str | None = None
     status: TaskStatus = Field(..., description="success | failed")
     success: bool = False
-    data: Optional[Dict[str, Any]] = None
-    message: Optional[str] = None
-    processing_time_ms: Optional[int] = None
+    data: dict[str, Any] | None = None
+    message: str | None = None
+    processing_time_ms: int | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    completed_at: Optional[datetime] = None
+    completed_at: datetime | None = None
 
 
 class BatchProcessResult(BaseModel):
@@ -132,24 +134,24 @@ class BatchProcessResult(BaseModel):
     failed_tasks: int
     pending_tasks: int
     processing_tasks: int
-    results: List[ProcessingStatus] = Field(default_factory=list, )
+    results: list[ProcessingStatus] = Field(default_factory=list, )
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 class BatchProcessRequest(BaseModel):
     """批量处理请求模型（API 输入）"""
-    scripts: List[str] = Field(..., description="剧本列表")
-    config: Optional[Dict[str, Any]] = Field(default_factory=dict)
-    batch_id: Optional[str] = None
+    scripts: list[str] = Field(..., description="剧本列表")
+    config: dict[str, Any] | None = Field(default_factory=dict)
+    batch_id: str | None = None
     language: ShotLanguage = Field(default=ShotLanguage.ZH, description='剧本语言，例如 "zh" 或 "en"')
-    asset_manifests: Optional[List[Optional[Dict[str, Any]]]] = Field(
+    asset_manifests: list[dict[str, Any] | None] | None = Field(
         default=None,
         description="与 scripts 按下标对应的资产回填清单，可选（允许某条为 null）",
     )
 
     @field_validator("config", mode="after")
     @classmethod
-    def sanitize_batch_config(cls, v: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    def sanitize_batch_config(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
         return sanitize_request_batch_config(v)
 
     @field_validator("asset_manifests")
@@ -245,17 +247,17 @@ def generate_storyboard(
 
     except ValueError as e:
         print_log_exception()
-        error(f"参数错误: {str(e)}")
+        error(f"参数错误: {e!s}")
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e)
         )
     except Exception as e:
         print_log_exception()
-        error(f"分镜生成失败: {str(e)}")
+        error(f"分镜生成失败: {e!s}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"内部服务器错误: {str(e)}"
+            detail=f"内部服务器错误: {e!s}"
         )
 
 
@@ -302,7 +304,7 @@ async def generate_storyboard_sync(
         raise
     except Exception as e:
         print_log_exception()
-        error(f"同步分镜生成失败: {str(e)}")
+        error(f"同步分镜生成失败: {e!s}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=str(e)
@@ -379,14 +381,14 @@ def batch_process_scripts(
         )
     except Exception as e:
         print_log_exception()
-        error(f"批量处理创建失败: {str(e)}")
+        error(f"批量处理创建失败: {e!s}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"批量处理创建失败: {str(e)}"
+            detail=f"批量处理创建失败: {e!s}"
         )
 
 
-@router.post("/storyboard/batch/sync", response_model=List[ProcessResult])
+@router.post("/storyboard/batch/sync", response_model=list[ProcessResult])
 async def batch_process_scripts_sync(
         request: BatchProcessRequest
 ):
@@ -420,7 +422,7 @@ async def batch_process_scripts_sync(
         )
 
         # 将同步阻塞操作放到线程池中执行
-        results: List[TaskResponse] = await asyncio.to_thread(func)
+        results: list[TaskResponse] = await asyncio.to_thread(func)
 
         # 转换为 ProcessResult 列表
         return [
@@ -445,10 +447,10 @@ async def batch_process_scripts_sync(
         )
     except Exception as e:
         print_log_exception()
-        error(f"同步批量处理失败: {str(e)}")
+        error(f"同步批量处理失败: {e!s}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"同步批量处理失败: {str(e)}"
+            detail=f"同步批量处理失败: {e!s}"
         )
 
 
@@ -852,7 +854,7 @@ class PublicConfigResponse(BaseModel):
     audio_model: str = ""
     default_negative_prompt: str = ""
     default_style: str = ""
-    video_seed: Optional[int] = None
+    video_seed: int | None = None
     max_prompt_length: int = 200
     min_prompt_length: int = 20
     prompt_length_max_threshold: int = 220
@@ -866,7 +868,7 @@ class PublicConfigResponse(BaseModel):
     enable_llm_cache: bool = False
     cache_ttl_seconds: int = 300
     cache_mode: str = "strict"
-    cache_only_for: Optional[List[str]] = None
+    cache_only_for: list[str] | None = None
 
     @classmethod
     def from_shot_config(cls, cfg: ShotConfig) -> "PublicConfigResponse":

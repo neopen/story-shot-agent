@@ -5,6 +5,7 @@
 
 from typing import Any
 
+from penshot.agents.prompt_generator.prompt_converter_models import AIVideoPrompt
 from penshot.providers.model_adapter.image_to_video import (
     has_critical_text,
     should_use_image_to_video,
@@ -15,7 +16,6 @@ from penshot.providers.model_adapter.model_models import (
     MotionComplexity,
     RouteFeatures,
 )
-from penshot.agents.prompt_generator.prompt_converter_models import AIVideoPrompt
 
 # 高复杂度动作关键词：命中任意一个即视为高复杂度
 HIGH_MOTION_KEYWORDS = (

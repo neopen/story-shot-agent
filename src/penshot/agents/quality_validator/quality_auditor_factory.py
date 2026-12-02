@@ -10,7 +10,6 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/26 22:14
 """
-from typing import Optional
 
 from penshot.agents.base.base_models import AgentMode
 from penshot.agents.quality_validator.base_quality_auditor import BaseQualityAuditor
@@ -23,7 +22,7 @@ class QualityAuditorFactory:
     """分镜拆分器工厂"""
 
     @staticmethod
-    def create_auditor(mode_type: AgentMode, config: Optional[ShotConfig], llm_client = None) -> BaseQualityAuditor:
+    def create_auditor(mode_type: AgentMode, config: ShotConfig | None, llm_client = None) -> BaseQualityAuditor:
         """创建分镜拆分器"""
         if mode_type == AgentMode.RULE:
             return RuleQualityAuditor(config)

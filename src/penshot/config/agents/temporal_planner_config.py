@@ -10,8 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/10/27 17:24
 """
-from functools import lru_cache
-from typing import Dict, Any
+from typing import Any
 
 from penshot.config.agents.base_config import BaseConfig
 from penshot.core.domain.shot_language import ShotLanguage
@@ -60,7 +59,6 @@ class TemporalPlannerConfig(BaseConfig):
         # 默认动作时长
         self._default_duration = 0.8
 
-    @lru_cache(maxsize=100)
     def get_base_config(self, name: str, default=None) -> Any:
         """获取基础动作时长"""
         return self._base_config.get(name, default)
@@ -116,7 +114,7 @@ class TemporalPlannerConfig(BaseConfig):
             self._max_duration_deviation = value
             debug(f"最大时长偏差已设置为: {value}秒")
 
-    def get_config_summary(self) -> Dict[str, Any]:
+    def get_config_summary(self) -> dict[str, Any]:
         """获取配置摘要"""
         return {
             "base_config": len(self._base_config),

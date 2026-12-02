@@ -10,23 +10,31 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/19
 """
-from typing import Any, Dict, List, Optional
+from typing import Any, ClassVar
 
 from penshot.agents.script_parser.script_parser_models import ParsedScript
-from penshot.agents.shot_planner.estimator.action_estimator import ActionDurationEstimator
+from penshot.agents.shot_planner.estimator.action_estimator import (
+    ActionDurationEstimator,
+)
 from penshot.agents.shot_planner.estimator.action_nodes import compute_duration
 from penshot.agents.shot_planner.estimator.base_estimator import BaseDurationEstimator
-from penshot.agents.shot_planner.estimator.dialogue_estimator import DialogueDurationEstimator
+from penshot.agents.shot_planner.estimator.dialogue_estimator import (
+    DialogueDurationEstimator,
+)
 from penshot.agents.shot_planner.estimator.scene_estimator import SceneDurationEstimator
-from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo, ShotType, ShotSequence
-from penshot.logger import debug, info, error, warning
+from penshot.agents.shot_planner.shot_segmenter_models import (
+    ShotInfo,
+    ShotSequence,
+    ShotType,
+)
+from penshot.logger import debug, error, info, warning
 from penshot.utils.log_utils import print_log_exception
 
 
 class DurationEstimatorFactory:
     """时长估算器工厂"""
 
-    _estimators = {}
+    _estimators: ClassVar[dict[str, Any]] = {}
 
     @classmethod
     def get_estimator(cls, shot_type: ShotType) -> BaseDurationEstimator:
@@ -71,8 +79,8 @@ class DurationEstimatorFactory:
         """
         debug(f"开始估算镜头序列，共{len(sequence.shots)}个镜头")
 
-        element_durations: List[float] = []
-        duration_sources: List[str] = []
+        element_durations: list[float] = []
+        duration_sources: list[str] = []
         total_shots = len(sequence.shots)
 
         for i, shot in enumerate(sequence.shots):
@@ -128,7 +136,7 @@ class DurationEstimatorFactory:
         shot: ShotInfo,
         script: ParsedScript,
         total_shots: int,
-    ) -> Optional[float]:
+    ) -> float | None:
         """用类型分派估算器计算解析元素推算时长，失败时返回 None"""
         try:
             estimator = cls.get_estimator(shot.shot_type)
@@ -144,7 +152,7 @@ class DurationEstimatorFactory:
             return None
 
     @staticmethod
-    def _resolve_target_duration(script: Optional[ParsedScript]) -> Optional[float]:
+    def _resolve_target_duration(script: ParsedScript | None) -> float | None:
         """读取剧本显式目标时长；未声明或非法时返回 None（FR-079）"""
         if script is None:
             return None
@@ -162,7 +170,7 @@ class DurationEstimatorFactory:
         return None
 
     @staticmethod
-    def _resolve_duration_source(sources: List[str]) -> str:
+    def _resolve_duration_source(sources: list[str]) -> str:
         """汇总本序列实际使用的时长来源"""
         unique = set(sources)
         if not unique or unique == {"action_nodes"}:
@@ -176,13 +184,13 @@ class DurationEstimatorFactory:
         cls,
         sequence: ShotSequence,
         *,
-        element_duration: Optional[float] = None,
-        target_duration: Optional[float] = None,
-        duration_delta: Optional[float] = None,
+        element_duration: float | None = None,
+        target_duration: float | None = None,
+        duration_delta: float | None = None,
         duration_source: str = "action_nodes",
-    ) -> Dict:
+    ) -> dict:
         """更新统计数据并写入总时长报告字段"""
-        stats: Dict[str, Any] = {
+        stats: dict[str, Any] = {
             "shot_count": len(sequence.shots),
             "total_duration": round(sum(s.duration for s in sequence.shots), 2),
             "avg_shot_duration": 0.0,

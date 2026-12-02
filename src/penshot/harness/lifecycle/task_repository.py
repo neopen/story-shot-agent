@@ -15,8 +15,9 @@ from __future__ import annotations
 
 import copy
 import json
+from collections.abc import Callable
 from threading import RLock
-from typing import Any, Callable, Dict, Optional
+from typing import Any
 
 from penshot.logger import debug, error, warning
 from penshot.utils.obj_utils import obj_to_dict
@@ -29,10 +30,10 @@ class TaskRepository:
     def __init__(self, task_ttl_seconds: int = 86400):
         self.task_ttl_seconds = task_ttl_seconds
         self._lock = RLock()
-        self._local_tasks: Dict[str, Dict[str, Any]] = {}
-        self._local_raw_configs: Dict[str, Any] = {}
+        self._local_tasks: dict[str, dict[str, Any]] = {}
+        self._local_raw_configs: dict[str, Any] = {}
         # 每个任务一把更新锁，保证“读-改-写”在进程内串行，避免并发进度更新互相覆盖
-        self._update_locks: Dict[str, RLock] = {}
+        self._update_locks: dict[str, RLock] = {}
 
         self.use_redis = False
         self.redis_client = None
@@ -55,7 +56,7 @@ class TaskRepository:
         return "penshot:tasks:ids"
 
     def create_task(
-        self, task_id: str, record: Dict[str, Any], raw_config: Any = None
+        self, task_id: str, record: dict[str, Any], raw_config: Any = None
     ) -> None:
         # raw_config 只保存在本进程内存中（不参与 Redis 序列化），
         # 供工作流缓存复用/清理使用；Redis 模式下也必须记录，
@@ -80,7 +81,7 @@ class TaskRepository:
                     raise ValueError(f"task_id already exists: {task_id}")
                 self._local_tasks[task_id] = record
 
-    def read_task(self, task_id: str) -> Optional[Dict[str, Any]]:
+    def read_task(self, task_id: str) -> dict[str, Any] | None:
         if self.use_redis and self.redis:
             raw = self.redis.get(self.redis_key(task_id))
             if not raw:
@@ -95,7 +96,7 @@ class TaskRepository:
                 return self._read_local_task(task_id)
         return self._read_local_task(task_id)
 
-    def write_task(self, task_id: str, record: Dict[str, Any]) -> bool:
+    def write_task(self, task_id: str, record: dict[str, Any]) -> bool:
         if self.use_redis and self.redis:
             try:
                 key = self.redis_key(task_id)
@@ -126,7 +127,7 @@ class TaskRepository:
             return lock
 
     def update_task(
-        self, task_id: str, updater: Callable[[Dict[str, Any]], None]
+        self, task_id: str, updater: Callable[[dict[str, Any]], None]
     ) -> bool:
         # 读-改-写整体加锁：Redis 与内存模式下都不会丢失并发更新
         with self._get_update_lock(task_id):
@@ -170,14 +171,14 @@ class TaskRepository:
         with self._lock:
             return self._local_raw_configs.get(task_id)
 
-    def import_snapshot(self, snapshot: Dict[str, Any]) -> str:
+    def import_snapshot(self, snapshot: dict[str, Any]) -> str:
         task_id = snapshot.get("task_id")
         if not task_id:
             raise ValueError("snapshot must contain task_id")
         self.create_task(task_id, snapshot, raw_config=None)
         return task_id
 
-    def _read_local_task(self, task_id: str) -> Optional[Dict[str, Any]]:
+    def _read_local_task(self, task_id: str) -> dict[str, Any] | None:
         with self._lock:
             rec = self._local_tasks.get(task_id)
             return copy.deepcopy(rec) if rec is not None else None

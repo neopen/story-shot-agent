@@ -13,15 +13,15 @@ See the LICENSE and NOTICE files for details.
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Optional, Any, Dict
+from typing import Any
 
 from langchain_core.chat_history import InMemoryChatMessageHistory
 from langchain_core.language_models import BaseLanguageModel
 from langchain_core.prompts import PromptTemplate
 
-from penshot.logger import debug, info, error, warning
 from penshot.engine.community.retrieval.memory.base_memory_layer import BaseMemoryLayer
 from penshot.engine.community.retrieval.memory.memory_models import MemoryConfig
+from penshot.logger import debug, error, info, warning
 
 
 class MediumTermMemory(BaseMemoryLayer):
@@ -48,13 +48,13 @@ class MediumTermMemory(BaseMemoryLayer):
         self.llm = llm
 
         # 会话历史存储
-        self._session_histories: Dict[str, InMemoryChatMessageHistory] = {}
+        self._session_histories: dict[str, InMemoryChatMessageHistory] = {}
 
         # 设置 max_token_limit
         self.max_token_limit = config.medium_term_max_tokens
 
         # 阶段摘要缓存
-        self._stage_summaries: Dict[str, str] = {}
+        self._stage_summaries: dict[str, str] = {}
 
         # 从磁盘恢复的摘要（会话历史为空时回退使用）
         self._restored_summary: str = ""
@@ -94,7 +94,7 @@ class MediumTermMemory(BaseMemoryLayer):
 
         return new_summary
 
-    def add(self, stage_name: str, content: str, metadata: Optional[Dict] = None):
+    def add(self, stage_name: str, content: str, metadata: dict | None = None):
         """添加阶段内容"""
         # 检查内容长度，如果超过限制则先截断
         if len(content) > self.max_token_limit * 4:
@@ -124,7 +124,7 @@ class MediumTermMemory(BaseMemoryLayer):
     def get_summary(self) -> str:
         """获取整体摘要"""
         # 从会话历史中获取最新的摘要
-        for session_id, history in self._session_histories.items():
+        for history in self._session_histories.values():
             messages = history.messages
             if messages:
                 last_message = messages[-1]
@@ -136,7 +136,7 @@ class MediumTermMemory(BaseMemoryLayer):
         # 新进程尚未写入会话历史时，回退到磁盘恢复的摘要
         return self._restored_summary
 
-    def get_stage_summary(self, stage_name: str) -> Optional[str]:
+    def get_stage_summary(self, stage_name: str) -> str | None:
         """获取特定阶段摘要"""
         return self._stage_summaries.get(stage_name)
 
@@ -205,7 +205,7 @@ class MediumTermMemory(BaseMemoryLayer):
         except Exception as e:
             warning(f"加载摘要文件失败: {e}")
 
-    def export_summary(self) -> Dict[str, Any]:
+    def export_summary(self) -> dict[str, Any]:
         """导出摘要（用于调试或迁移）"""
         return {
             "script_id": self.script_id,
@@ -214,7 +214,7 @@ class MediumTermMemory(BaseMemoryLayer):
             "stats": self.get_stats()
         }
 
-    def _extra_stats(self) -> Dict[str, Any]:
+    def _extra_stats(self) -> dict[str, Any]:
         summary = self.get_summary()
         return {
             "summary_length": len(summary),

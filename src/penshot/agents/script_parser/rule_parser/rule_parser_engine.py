@@ -11,9 +11,9 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/9/17
 """
 
-from typing import Any, List, Optional, Sequence
+from collections.abc import Sequence
+from typing import Any
 
-from penshot.logger import debug, info
 from penshot.agents.script_parser.rule_parser.character_rule import (
     default_character_rule,
 )
@@ -59,6 +59,7 @@ from penshot.agents.script_parser.rule_parser.script_builder import (
     ParsedScriptBuilder,
 )
 from penshot.agents.script_parser.script_parser_models import ParsedScript
+from penshot.logger import debug, info
 
 # 实体规则的名称即其产出的实体类型，聚合器按此取用各规则的结果
 _ENTITY_CHARACTER = "character"
@@ -67,7 +68,7 @@ _ENTITY_COSTUME = "costume"
 _ENTITY_LOCATION = "location"
 
 
-def default_entity_rules(vocabulary: RuleVocabulary) -> List[EntityRule[Any]]:
+def default_entity_rules(vocabulary: RuleVocabulary) -> list[EntityRule[Any]]:
     """默认实体规则：角色、道具、服装、地点各司其职"""
     return [
         default_character_rule(),
@@ -87,14 +88,14 @@ class RuleParserEngine:
 
     def __init__(
         self,
-        vocabulary: Optional[RuleVocabulary] = None,
-        classifier_chain: Optional[LineClassifierChain] = None,
-        segmenter: Optional[SceneSegmenter] = None,
-        scene_rules: Optional[Sequence[SceneAttributeRule]] = None,
-        entity_rules: Optional[Sequence[EntityRule[Any]]] = None,
-        element_builder: Optional[ElementBuilder] = None,
-        aggregator: Optional[GlobalAggregator] = None,
-        builder: Optional[ParsedScriptBuilder] = None,
+        vocabulary: RuleVocabulary | None = None,
+        classifier_chain: LineClassifierChain | None = None,
+        segmenter: SceneSegmenter | None = None,
+        scene_rules: Sequence[SceneAttributeRule] | None = None,
+        entity_rules: Sequence[EntityRule[Any]] | None = None,
+        element_builder: ElementBuilder | None = None,
+        aggregator: GlobalAggregator | None = None,
+        builder: ParsedScriptBuilder | None = None,
     ) -> None:
         self._vocabulary = vocabulary or RuleVocabulary()
         self._chain = classifier_chain or LineClassifierChain(
@@ -128,12 +129,12 @@ class RuleParserEngine:
         return self._vocabulary
 
     @property
-    def entity_rule_names(self) -> List[str]:
+    def entity_rule_names(self) -> list[str]:
         """已注册的实体规则名称"""
         return self._entity_rules.names()
 
     @property
-    def scene_rule_names(self) -> List[str]:
+    def scene_rule_names(self) -> list[str]:
         """已注册的场景属性规则名称"""
         return self._scene_rules.names()
 
@@ -211,7 +212,7 @@ class RuleParserEngine:
             for rule in self._scene_rules.all():
                 rule.apply(scene, context)
 
-    def _extract(self, context: ParseContext, entity_type: str) -> List[Any]:
+    def _extract(self, context: ParseContext, entity_type: str) -> list[Any]:
         """按实体类型取用对应规则的结果"""
         rule = self._entity_rules.get(entity_type)
         if rule is None:

@@ -10,7 +10,6 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/2/3 12:45
 """
-from typing import Union
 
 import aiohttp
 import requests
@@ -24,21 +23,20 @@ async def async_check_llm_provider(base_url: str, api_key: str):
         "Content-Type": "application/json"
     }
 
-    async with aiohttp.ClientSession() as session:
-        async with session.get(
-                f"{base_url}/models",
-                headers=headers,
-                timeout=20
-        ) as response:
-            if response.status != 200:
-                raise ConnectionError(f"OpenAI API returned status {response.status}")
+    async with aiohttp.ClientSession() as session, session.get(
+            f"{base_url}/models",
+            headers=headers,
+            timeout=20
+    ) as response:
+        if response.status != 200:
+            raise ConnectionError(f"OpenAI API returned status {response.status}")
 
-            data = await response.json()
-            if "data" not in data:
-                raise ValueError("Invalid OpenAI API response")
+        data = await response.json()
+        if "data" not in data:
+            raise ValueError("Invalid OpenAI API response")
 
 
-def check_llm_provider(base_url: str, api_key: Union[str, SecretStr, None] = None) -> None:
+def check_llm_provider(base_url: str, api_key: str | SecretStr | None = None) -> None:
     """
     检查 LLM 服务是否可用（OpenAI/Qwen/DeepSeek/Ollama）
     不可用时抛出异常，可用时静默返回

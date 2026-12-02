@@ -12,14 +12,13 @@ See the LICENSE and NOTICE files for details.
 """
 import hashlib
 from datetime import datetime
-from typing import Dict, Optional
 
 
 class LLMCache:
     """LLM 调用缓存，减少重复 API 调用"""
 
     def __init__(self, ttl_seconds: int = 3600, max_size: int = 100):
-        self._cache: Dict[str, tuple] = {}  # key -> (value, timestamp)
+        self._cache: dict[str, tuple] = {}  # key -> (value, timestamp)
         self.ttl = ttl_seconds
         self.max_size = max_size
 
@@ -30,10 +29,10 @@ class LLMCache:
         content = f"{prompt}|{system_prompt}|{temperature}|{quality_threshold}"
         return hashlib.md5(content.encode()).hexdigest()
 
-    def get(self, key: str, min_quality_score: float = 0.7) -> Optional[tuple]:
+    def get(self, key: str, min_quality_score: float = 0.7) -> tuple | None:
         """获取缓存，同时检查质量分数"""
         if key in self._cache:
-            value, timestamp, quality_score = self._cache[key]
+            value, _timestamp, quality_score = self._cache[key]
             if quality_score >= min_quality_score:
                 return value
             # 质量不达标，删除缓存

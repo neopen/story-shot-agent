@@ -11,8 +11,9 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/1/17 22:51
 """
 import contextvars
-from fastapi import Request
 import uuid
+
+from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware
 
 # 定义一个 request 级别的上下文变量，默认值为 None

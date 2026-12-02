@@ -11,8 +11,8 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/9/17
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence
 
 from penshot.agents.script_parser.rule_parser.rule_contracts import EntityRule
 from penshot.agents.script_parser.rule_parser.rule_models import (
@@ -72,8 +72,8 @@ class CharacterEvidence:
 
     name: str
     description: str = ""
-    cue_descriptions: List[str] = field(default_factory=list)
-    scene_ids: List[str] = field(default_factory=list)
+    cue_descriptions: list[str] = field(default_factory=list)
+    scene_ids: list[str] = field(default_factory=list)
     speech_count: int = 0
     # 首次出现次序，用于在台词量相同时保持剧本文档顺序
     order: int = 0
@@ -105,7 +105,7 @@ class CharacterRule(EntityRule[CharacterInfo]):
     def entity_type(self) -> str:
         return "character"
 
-    def extract(self, context: ParseContext) -> List[CharacterInfo]:
+    def extract(self, context: ParseContext) -> list[CharacterInfo]:
         """抽取并按出场顺序返回角色列表"""
         evidence = self._collect(context)
         ordered = sorted(
@@ -115,8 +115,8 @@ class CharacterRule(EntityRule[CharacterInfo]):
         return [self._to_info(item, lead_names) for item in ordered if item.name]
 
     # ---------------------------- 证据收集 ----------------------------
-    def _collect(self, context: ParseContext) -> Dict[str, CharacterEvidence]:
-        evidence: Dict[str, CharacterEvidence] = {}
+    def _collect(self, context: ParseContext) -> dict[str, CharacterEvidence]:
+        evidence: dict[str, CharacterEvidence] = {}
         for collector in (
             self._collect_from_tokens,
             self._collect_from_bios,
@@ -126,7 +126,7 @@ class CharacterRule(EntityRule[CharacterInfo]):
         return evidence
 
     @staticmethod
-    def _ensure(evidence: Dict[str, CharacterEvidence], name: str) -> CharacterEvidence:
+    def _ensure(evidence: dict[str, CharacterEvidence], name: str) -> CharacterEvidence:
         """取回同名角色证据，首次出现时记录文档次序"""
         item = evidence.get(name)
         if item is None:
@@ -135,7 +135,7 @@ class CharacterRule(EntityRule[CharacterInfo]):
         return item
 
     def _collect_from_tokens(
-        self, context: ParseContext, evidence: Dict[str, CharacterEvidence]
+        self, context: ParseContext, evidence: dict[str, CharacterEvidence]
     ) -> None:
         # 场记区域里的行按分类结果仍是 CHARACTER（如「中层：寻找存在的痕迹」），必须排除
         excluded = metadata_spans(context.tokens)
@@ -154,7 +154,7 @@ class CharacterRule(EntityRule[CharacterInfo]):
                 item.speech_count += 1
 
     def _collect_from_bios(
-        self, context: ParseContext, evidence: Dict[str, CharacterEvidence]
+        self, context: ParseContext, evidence: dict[str, CharacterEvidence]
     ) -> None:
         """解析「人物设定」章节里的角色名行与其后的属性行
 
@@ -162,7 +162,7 @@ class CharacterRule(EntityRule[CharacterInfo]):
         这类属性行把值并进该角色的描述；属性标签本身不是角色名。
         """
         in_section = False
-        current: Optional[CharacterEvidence] = None
+        current: CharacterEvidence | None = None
         for token in context.tokens:
             role = token.payload.get("role")
             if role in ("section", "metadata_section"):
@@ -194,10 +194,10 @@ class CharacterRule(EntityRule[CharacterInfo]):
         self,
         head: str,
         value: str,
-        current: Optional[CharacterEvidence],
+        current: CharacterEvidence | None,
         context: ParseContext,
-        evidence: Dict[str, CharacterEvidence],
-    ) -> Optional[CharacterEvidence]:
+        evidence: dict[str, CharacterEvidence],
+    ) -> CharacterEvidence | None:
         """处理一条「标签：值」行，返回新的当前角色
 
         只有角色属性标签才把值并入当前角色；``地点``/``时间`` 这类场记标签
@@ -219,7 +219,7 @@ class CharacterRule(EntityRule[CharacterInfo]):
         return item
 
     def _collect_from_drafts(
-        self, context: ParseContext, evidence: Dict[str, CharacterEvidence]
+        self, context: ParseContext, evidence: dict[str, CharacterEvidence]
     ) -> None:
         """台词归属与动作主体：正文里出现过的角色名"""
         for scene in context.scenes:
@@ -258,7 +258,7 @@ class CharacterRule(EntityRule[CharacterInfo]):
 
     # ---------------------------- 结果构造 ----------------------------
     @staticmethod
-    def _lead_names(ordered: Sequence[CharacterEvidence]) -> List[str]:
+    def _lead_names(ordered: Sequence[CharacterEvidence]) -> list[str]:
         """台词量最高的一到两个角色视为主角"""
         speakers = [item for item in ordered if item.speech_count > 0]
         if not speakers:
@@ -287,8 +287,8 @@ class CharacterRule(EntityRule[CharacterInfo]):
         )
 
     @staticmethod
-    def _traits(item: CharacterEvidence) -> List[str]:
-        traits: List[str] = []
+    def _traits(item: CharacterEvidence) -> list[str]:
+        traits: list[str] = []
         for part in (
             item.description.replace("；", "、").replace("，", "、").split("、")
         ):

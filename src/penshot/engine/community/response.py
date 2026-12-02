@@ -28,9 +28,9 @@ from .runtime import CommunityRuntime
 
 if TYPE_CHECKING:
     from penshot.core.domain.planning import SceneRange
-    from penshot.plugins import PluginRegistry
     from penshot.engine.ports.execution import ExecutionPort
     from penshot.engine.ports.planning import PlanningEngine
+    from penshot.plugins import PluginRegistry
 
 
 @dataclass(frozen=True)

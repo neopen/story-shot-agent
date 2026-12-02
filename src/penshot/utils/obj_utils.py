@@ -15,7 +15,13 @@ from collections import deque
 from copy import deepcopy
 from dataclasses import asdict, fields, is_dataclass
 from enum import Enum
-from typing import Any, Dict, List, Union, get_origin, get_args, Optional, get_type_hints
+from typing import (
+    Any,
+    Union,
+    get_args,
+    get_origin,
+    get_type_hints,
+)
 
 
 class JSONObject:
@@ -65,7 +71,7 @@ def obj_to_dict(
         enum_mode: str = 'value',  # 'value' | 'name' | 'str'
         max_depth: int = 10,  # 防止无限递归
         current_depth: int = 0
-) -> Union[Dict, List, str, int, float, bool, None]:
+) -> dict | list | str | int | float | bool | None:
     """
         安全地将任意对象转换为原生 Python 数据结构（dict/list/str/int...），
         适用于序列化、日志记录、JSON 输出等场景。
@@ -121,33 +127,33 @@ def obj_to_dict(
         ]
 
     # Pydantic v2
-    if hasattr(obj, "model_dump") and callable(getattr(obj, "model_dump")):
+    if hasattr(obj, "model_dump") and callable(obj.model_dump):
         try:
             dumped = obj.model_dump(mode='python')  # mode='python' 确保不序列化 Enum
             return obj_to_dict(dumped, enum_mode, max_depth, current_depth + 1)
-        except Exception as e:
+        except Exception:
             pass
 
     # Pydantic v1
-    if hasattr(obj, "dict") and callable(getattr(obj, "dict")):
+    if hasattr(obj, "dict") and callable(obj.dict):
         try:
             dumped = obj.dict()
             return obj_to_dict(dumped, enum_mode, max_depth, current_depth + 1)
-        except Exception as e:
+        except Exception:
             pass
 
     # dataclass
     if is_dataclass(obj) and not isinstance(obj, type):
         try:
             return obj_to_dict(asdict(obj), enum_mode, max_depth, current_depth + 1)
-        except Exception as e:
+        except Exception:
             pass
 
     # 普通对象（有 __dict__）
     if hasattr(obj, "__dict__"):
         try:
             return obj_to_dict(vars(obj), enum_mode, max_depth, current_depth + 1)
-        except Exception as e:
+        except Exception:
             pass
 
     # 处理 __slots__ 对象
@@ -155,14 +161,14 @@ def obj_to_dict(
         try:
             slot_dict = {slot: getattr(obj, slot) for slot in obj.__slots__ if hasattr(obj, slot)}
             return obj_to_dict(slot_dict, enum_mode, max_depth, current_depth + 1)
-        except Exception as e:
+        except Exception:
             pass
 
     # 最后手段：转为字符串
     return str(obj)
 
 
-def convert_data_dict(data: Dict[str, Any], enum_mode: str = 'value') -> Dict[str, Any]:
+def convert_data_dict(data: dict[str, Any], enum_mode: str = 'value') -> dict[str, Any]:
     """
     专门处理字典结构，遍历所有 key 对应的模型并转换
 
@@ -199,8 +205,8 @@ def obj_to_dict_safe(
         enum_mode: str = 'value',
         max_depth: int = 10,
         current_depth: int = 0,
-        _seen: Optional[set] = None
-) -> Union[Dict, List, str, int, float, bool, None]:
+        _seen: set | None = None
+) -> dict | list | str | int | float | bool | None:
     """
     安全版本：完全深拷贝，无引用问题
     防止循环引用
@@ -257,7 +263,7 @@ def obj_to_dict_safe(
         return result
 
     # Pydantic v2（关键：使用 mode='python' 并递归处理结果）
-    if hasattr(obj, "model_dump") and callable(getattr(obj, "model_dump")):
+    if hasattr(obj, "model_dump") and callable(obj.model_dump):
         try:
             _seen.add(obj_id)
             # mode='python' 返回 Python 对象，mode='json' 会直接序列化
@@ -267,10 +273,9 @@ def obj_to_dict_safe(
             return result
         except Exception as e:
             print(f"Pydantic v2 model_dump 失败：{e}")
-            pass
 
     # Pydantic v1
-    if hasattr(obj, "dict") and callable(getattr(obj, "dict")):
+    if hasattr(obj, "dict") and callable(obj.dict):
         try:
             _seen.add(obj_id)
             dumped = obj.dict()
@@ -279,7 +284,6 @@ def obj_to_dict_safe(
             return result
         except Exception as e:
             print(f"Pydantic v1 dict 失败：{e}")
-            pass
 
     # dataclass
     if is_dataclass(obj) and not isinstance(obj, type):
@@ -290,7 +294,6 @@ def obj_to_dict_safe(
             return result
         except Exception as e:
             print(f"dataclass asdict 失败：{e}")
-            pass
 
     # 普通对象（deepcopy 避免引用）
     if hasattr(obj, "__dict__"):
@@ -302,7 +305,6 @@ def obj_to_dict_safe(
             return result
         except Exception as e:
             print(f"__dict__ 处理失败：{e}")
-            pass
 
     # __slots__ 对象
     if hasattr(obj, "__slots__"):
@@ -318,13 +320,12 @@ def obj_to_dict_safe(
             return result
         except Exception as e:
             print(f"__slots__ 处理失败：{e}")
-            pass
 
     # 最后手段
     return str(obj)
 
 
-def convert_data_dict_safe(data: Dict[str, Any], enum_mode: str = 'value') -> Dict[str, Any]:
+def convert_data_dict_safe(data: dict[str, Any], enum_mode: str = 'value') -> dict[str, Any]:
     """安全转换字典中的所有模型"""
     if not isinstance(data, dict):
         raise TypeError("data 必须是字典类型")
@@ -333,7 +334,7 @@ def convert_data_dict_safe(data: Dict[str, Any], enum_mode: str = 'value') -> Di
 
 # ============================ dict 转 dataclass ============================
 
-def batch_dict_to_dataclass(datas: List[Any], cls) -> [Any]:
+def batch_dict_to_dataclass(datas: list[Any], cls) -> [Any]:
     """ 将字典列表转换为指定的 dataclass 对象列表。"""
     if datas is None or datas == []:
         return datas
@@ -357,7 +358,7 @@ def dict_to_dataclass(data, cls) -> Any:
 
     try:
         # pip install dacite
-        from dacite import from_dict, Config
+        from dacite import Config, from_dict
         return from_dict(data_class=cls, data=data, config=Config(strict=False))
     except Exception as e:
         print(f"Error in dict_to_dataclass from dacite: {e}")
@@ -441,7 +442,7 @@ def dict_to_obj(data: Any, clazz) -> Any:
     args = get_args(clazz)
 
     # 情况1: clazz 是 Dict[...] 或 dict
-    if origin is dict or clazz is dict or (origin in (Dict, dict)):
+    if origin is dict or clazz is dict or (origin in (dict, dict)):
         if not isinstance(data, dict):
             return data
         key_type = args[0] if args else str
@@ -450,7 +451,7 @@ def dict_to_obj(data: Any, clazz) -> Any:
                 for k, v in data.items()}
 
     # 情况2: clazz 是 List[...] 或 list
-    if origin is list or clazz is list or (origin in (List, list)):
+    if origin is list or clazz is list or (origin in (list, list)):
         if not isinstance(data, list):
             return data
         item_type = args[0] if args else Any

@@ -14,22 +14,11 @@ See the LICENSE and NOTICE files for details.
 import hashlib
 import json
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any
 
-from penshot.logger import debug, error, info, warning
 from penshot.agents.base.base_models import AgentMode, parse_model_name
 from penshot.agents.base.base_repairable_agent import BaseRepairableAgent
-from penshot.providers.model_adapter.capability_registry import (
-    get_capability,
-    list_model_names,
-)
-from penshot.agents.quality_validator.continuity.consistency_contract import (
-    GlobalConsistencyContract,
-)
-from penshot.agents.quality_validator.continuity.style_anchors import (
-    build_style_prefix,
-    build_style_text,
-)
+from penshot.agents.base.repair_outcome import record_repair_outcome
 from penshot.agents.prompt_generator.camera_builder import (
     normalize_instructions_shot_phrases,
     normalize_prompt_shot_phrase,
@@ -42,12 +31,6 @@ from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
-    BasicViolation,
-    SeverityLevel,
-    RuleType,
-    IssueType,
-)
 from penshot.agents.prompt_generator.scene_prompt_realign import (
     apply_scene_prompt_realignment,
 )
@@ -56,14 +39,30 @@ from penshot.agents.prompt_generator.style_prompt_repair import (
     repair_prompt_styles,
     repair_style_from_codes,
 )
-from penshot.agents.base.repair_outcome import record_repair_outcome
+from penshot.agents.quality_validator.continuity.consistency_contract import (
+    GlobalConsistencyContract,
+)
+from penshot.agents.quality_validator.continuity.style_anchors import (
+    build_style_prefix,
+    build_style_text,
+)
+from penshot.agents.quality_validator.quality_auditor_models import (
+    BasicViolation,
+    IssueType,
+    RuleType,
+    SeverityLevel,
+)
 from penshot.agents.script_parser.script_parser_models import ParsedScript
 from penshot.agents.storyboard_generator.video_splitter_models import FragmentSequence
-from penshot.engine.community.workflow.workflow_models import PipelineNode
 from penshot.config.shot_config import ShotConfig
+from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.logger import debug, error, info, warning
+from penshot.providers.model_adapter.capability_registry import (
+    get_capability,
+    list_model_names,
+)
 from penshot.utils.log_utils import print_log_exception
 from penshot.utils.str_count_utils import only_count_en
-
 
 # 提示词修复器可自动处理的 issue_code；其余问题必须标记为人工处理
 _PROMPT_REPAIR_AUTO_CODES = frozenset(
@@ -90,7 +89,7 @@ _PROMPT_REPAIR_AUTO_CODES = frozenset(
 class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequence]):
     """提示指令转换器"""
 
-    def __init__(self, llm, config: Optional[ShotConfig]):
+    def __init__(self, llm, config: ShotConfig | None):
         """
         初始化分镜生成智能体
 
@@ -115,18 +114,18 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
         self.last_instructions = None
 
         # 历史上下文相关变量
-        self._common_issue_patterns: Dict[str, int] = {}
+        self._common_issue_patterns: dict[str, int] = {}
         self._focus_on_prompt_quality: bool = False
         self._focus_on_audio_quality: bool = False
         self._focus_on_style_consistency: bool = False
         self._need_extra_validation: bool = False
 
         # 修复阶段复用的剧本场景来源（T-102 地点重写需要计划地点）
-        self.parsed_script: Optional[ParsedScript] = None
+        self.parsed_script: ParsedScript | None = None
 
     def process(
         self, fragment_sequence: FragmentSequence, parsed_script: ParsedScript
-    ) -> Optional[AIVideoInstructions]:
+    ) -> AIVideoInstructions | None:
         """
         处理提示词转换
 
@@ -149,7 +148,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
     def repair_result(
         self,
         instructions: AIVideoInstructions,
-        issues: List[BasicViolation],
+        issues: list[BasicViolation],
         fragment_sequence: FragmentSequence,
     ) -> AIVideoInstructions:
         """实现基类的修复方法"""
@@ -157,7 +156,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
 
     def detect_issues(
         self, instructions: AIVideoInstructions, fragment_sequence: FragmentSequence
-    ) -> List[BasicViolation]:
+    ) -> list[BasicViolation]:
         return self.detect_prompt_issues(instructions, fragment_sequence)
 
     def _on_historical_context_applied(self) -> None:
@@ -234,7 +233,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
         fragment_sequence: FragmentSequence,
         parsed_script: ParsedScript,
         contract: GlobalConsistencyContract,
-    ) -> Optional[AIVideoInstructions]:
+    ) -> AIVideoInstructions | None:
         """带风格一致性的提示词生成"""
 
         instructions = self.prompt_process(fragment_sequence, parsed_script)
@@ -273,7 +272,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
     ) -> None:
         """按片段主角色注入契约中的外观锚点，保证跨片段外观一致"""
         # 建立 fragment_id -> 主角色 映射（rule 切片路径会写入 main_character）
-        character_by_fragment: Dict[str, str] = {}
+        character_by_fragment: dict[str, str] = {}
         for frag in fragment_sequence.fragments:
             notes = frag.continuity_notes or {}
             if isinstance(notes, dict):
@@ -304,7 +303,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
 
     def prompt_process(
         self, fragment_sequence: FragmentSequence, parsed_script: ParsedScript
-    ) -> Optional[AIVideoInstructions]:
+    ) -> AIVideoInstructions | None:
         """视频片段转换提示词"""
         debug("开始视频转换提示词")
 
@@ -440,7 +439,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
 
     def detect_prompt_issues(
         self, instructions: AIVideoInstructions, fragment_sequence: FragmentSequence
-    ) -> List[BasicViolation]:
+    ) -> list[BasicViolation]:
         """
         检测提示词转换中的问题 - 供质量审查节点调用
 
@@ -642,7 +641,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
     def repair_prompts(
         self,
         instructions: AIVideoInstructions,
-        issues: List[BasicViolation],
+        issues: list[BasicViolation],
         fragment_sequence: FragmentSequence,
     ) -> AIVideoInstructions:
         """
@@ -827,7 +826,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
                 )
 
         # ========== 4. 修复风格不一致（确定性收敛，不依赖再次调用 LLM） ==========
-        style_resolved: List[Any] = []
+        style_resolved: list[Any] = []
         if style_issues:
             # 与风格前缀同源（FR-025）：以多数片段的契约风格为目标，
             # 统一 [Style: ...] 前缀并移除冲突风格短语
@@ -896,7 +895,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
                         )
 
         # ========== 7. 修复运镜冲突（按提示词具体短语收敛 camera.motion） ==========
-        unresolved_motion: List[Any] = []
+        unresolved_motion: list[Any] = []
         motion_issues = [
             i
             for i in issues
@@ -1001,7 +1000,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
 
     def _find_prompt(
         self, instructions: AIVideoInstructions, fragment_id: str
-    ) -> Optional[AIVideoPrompt]:
+    ) -> AIVideoPrompt | None:
         """根据片段ID查找提示词"""
         for prompt in instructions.fragments:
             if prompt.fragment_id == fragment_id:

@@ -11,7 +11,6 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/11/05
 """
 
-from typing import Dict, Optional, Type
 
 from penshot.config.config import settings
 from penshot.config.config_models import ImageBaseConfig
@@ -22,7 +21,7 @@ from penshot.providers.image.base_image_client import (
 from penshot.providers.image.flux_client import FluxImageClient
 
 # 供应商注册表：新增供应商只需实现 BaseImageGenerationClient 并登记
-IMAGE_CLIENT_REGISTRY: Dict[str, Type[BaseImageGenerationClient]] = {
+IMAGE_CLIENT_REGISTRY: dict[str, type[BaseImageGenerationClient]] = {
     "flux": FluxImageClient,
     "openai": FluxImageClient,
     "ideogram": FluxImageClient,
@@ -30,7 +29,7 @@ IMAGE_CLIENT_REGISTRY: Dict[str, Type[BaseImageGenerationClient]] = {
 
 
 def get_image_client(
-    config: Optional[ImageBaseConfig] = None,
+    config: ImageBaseConfig | None = None,
 ) -> BaseImageGenerationClient:
     """按配置构造文生图客户端；未知供应商回退到 Flux"""
     effective = config or settings.get_image_config()
@@ -42,7 +41,7 @@ def get_image_client(
     return client_cls(effective)
 
 
-def get_default_image_client() -> Optional[BaseImageGenerationClient]:
+def get_default_image_client() -> BaseImageGenerationClient | None:
     """获取默认可用的文生图客户端；default 不可用时尝试 fallback，均不可用返回 None"""
     for provider in ("default", "fallback"):
         try:

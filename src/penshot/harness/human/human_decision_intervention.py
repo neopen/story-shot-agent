@@ -14,11 +14,11 @@ See the LICENSE and NOTICE files for details.
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any, ClassVar
 
-from penshot.logger import info, warning, error
-from penshot.harness.human.human_decision_converter import HumanDecisionConverter
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+from penshot.harness.human.human_decision_converter import HumanDecisionConverter
+from penshot.logger import error, info, warning
 
 
 @dataclass
@@ -35,7 +35,7 @@ class ConsoleInputHandler:
     """控制台输入处理器 - 负责输入采集和超时控制"""
 
     # 有效决策选项
-    VALID_DECISIONS = {
+    VALID_DECISIONS: ClassVar[dict[str, str]] = {
         "1": "CONTINUE",
         "2": "APPROVE",
         "3": "RETRY",
@@ -48,7 +48,7 @@ class ConsoleInputHandler:
     def __init__(self, timeout_seconds: int = 180):
         self.timeout_seconds = timeout_seconds
         self._input_received = False
-        self._user_input: Optional[str] = None
+        self._user_input: str | None = None
         self._timeout_occurred = False
         self._lock = threading.Lock()
 
@@ -135,7 +135,7 @@ class ConsoleInputHandler:
                     raw_input = ""
             except (UnicodeDecodeError, OSError) as e:
                 # 处理编码错误或输入流关闭的情况
-                warning(f"输入编码错误: {str(e)}")
+                warning(f"输入编码错误: {e!s}")
                 raw_input = ""
 
             with self._lock:
@@ -150,7 +150,7 @@ class ConsoleInputHandler:
                 self._input_received = True
 
         except Exception as e:
-            error(f"输入线程异常: {str(e)}")
+            error(f"输入线程异常: {e!s}")
             with self._lock:
                 self._user_input = "CONTINUE"
                 self._input_received = True
@@ -270,7 +270,7 @@ class HumanIntervention:
                     negative = negative[:60] + "..."
                 print(f"      负向: {negative}")
 
-    def _collect_asset_edits(self, state: WorkflowState) -> List[Dict[str, Any]]:
+    def _collect_asset_edits(self, state: WorkflowState) -> list[dict[str, Any]]:
         """采集人工资产提示词编辑，返回可回写的编辑记录"""
         plan = state.domain.asset_plan or {}
         assets = plan.get("assets", [])
@@ -279,7 +279,7 @@ class HumanIntervention:
             return []
 
         print("\n资产编辑说明: 输入编号选择资产，仅修改提示词字段，回车保持原值。")
-        edits: List[Dict[str, Any]] = []
+        edits: list[dict[str, Any]] = []
 
         while True:
             try:
@@ -302,7 +302,7 @@ class HumanIntervention:
                     "选择字段 [1] 正向 [2] 负向 [3] 两者（默认1）: "
                 ).strip() or "1"
 
-                edit: Dict[str, Any] = {
+                edit: dict[str, Any] = {
                     "asset_id": asset_id,
                     "source": "human_intervention",
                     "revision_id": f"human-{int(time.time())}",

@@ -12,14 +12,14 @@ See the LICENSE and NOTICE files for details.
 """
 import colorsys
 import re
-from typing import List, Tuple, Dict, Any
+from typing import Any, ClassVar
 
 
 class ColorUtils:
     """色彩处理工具类"""
 
     # 标准颜色名称到十六进制的映射
-    COLOR_NAME_TO_HEX = {
+    COLOR_NAME_TO_HEX: ClassVar[dict[str, str]] = {
         # 基础色
         "red": "#FF0000",
         "green": "#00FF00",
@@ -67,7 +67,7 @@ class ColorUtils:
     }
 
     # 情绪到色彩调色板的映射
-    EMOTION_COLOR_PALETTES = {
+    EMOTION_COLOR_PALETTES: ClassVar[dict[str, Any]] = {
         "happy": {
             "dominant": ["#FFD700", "#FF6B6B", "#98FF98"],  # 金色、暖红、薄荷绿
             "mood": "bright and vibrant",
@@ -111,7 +111,7 @@ class ColorUtils:
     }
 
     # 时间到色彩的映射
-    TIME_OF_DAY_COLORS = {
+    TIME_OF_DAY_COLORS: ClassVar[dict[str, Any]] = {
         "morning": {
             "light_color": "#FFD700",  # 金色阳光
             "shadow_color": "#87CEEB",  # 天蓝色
@@ -151,7 +151,7 @@ class ColorUtils:
     }
 
     @staticmethod
-    def hex_to_rgb(hex_color: str) -> Tuple[int, int, int]:
+    def hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
         """十六进制颜色转RGB"""
         hex_color = hex_color.lstrip('#')
 
@@ -173,7 +173,7 @@ class ColorUtils:
         return f"#{r:02x}{g:02x}{b:02x}"
 
     @staticmethod
-    def rgb_to_hsl(r: int, g: int, b: int) -> Tuple[float, float, float]:
+    def rgb_to_hsl(r: int, g: int, b: int) -> tuple[float, float, float]:
         """RGB转HSL"""
         r_norm = r / 255.0
         g_norm = g / 255.0
@@ -183,7 +183,7 @@ class ColorUtils:
         return (h, s, l)
 
     @staticmethod
-    def hsl_to_rgb(h: float, s: float, l: float) -> Tuple[int, int, int]:
+    def hsl_to_rgb(h: float, s: float, l: float) -> tuple[int, int, int]:
         """HSL转RGB"""
         r_norm, g_norm, b_norm = colorsys.hls_to_rgb(h, l, s)
         return (
@@ -218,7 +218,7 @@ class ColorUtils:
     def get_color_temperature(hex_color: str) -> str:
         """判断颜色温度（暖色/冷色/中性）"""
         rgb = ColorUtils.hex_to_rgb(hex_color)
-        h, s, l = ColorUtils.rgb_to_hsl(*rgb)
+        h, _s, _l = ColorUtils.rgb_to_hsl(*rgb)
 
         # 基于色调判断冷暖
         # 暖色：红色到黄色 (0-60度或300-360度)
@@ -273,7 +273,7 @@ class ColorUtils:
         return ColorUtils.rgb_to_hex(*new_rgb)
 
     @staticmethod
-    def create_color_palette(base_color: str, palette_type: str = "analogous") -> List[str]:
+    def create_color_palette(base_color: str, palette_type: str = "analogous") -> list[str]:
         """创建色彩调色板"""
         rgb = ColorUtils.hex_to_rgb(base_color)
         h, s, l = ColorUtils.rgb_to_hsl(*rgb)
@@ -317,7 +317,7 @@ class ColorUtils:
         return list(set(palette[:5]))  # 返回最多5个颜色
 
     @staticmethod
-    def extract_color_from_text(text: str) -> List[str]:
+    def extract_color_from_text(text: str) -> list[str]:
         """从文本中提取颜色"""
         # 中文颜色名称映射
         chinese_color_map = {
@@ -357,7 +357,7 @@ class ColorUtils:
         return list(set(found_colors))  # 去重
 
     @staticmethod
-    def get_palette_for_emotion(emotion: str) -> Dict[str, Any]:
+    def get_palette_for_emotion(emotion: str) -> dict[str, Any]:
         """获取情绪对应的色彩调色板"""
         return ColorUtils.EMOTION_COLOR_PALETTES.get(
             emotion.lower(),
@@ -365,7 +365,7 @@ class ColorUtils:
         )
 
     @staticmethod
-    def get_colors_for_time_of_day(time_of_day: str) -> Dict[str, Any]:
+    def get_colors_for_time_of_day(time_of_day: str) -> dict[str, Any]:
         """获取时间对应的色彩"""
         return ColorUtils.TIME_OF_DAY_COLORS.get(
             time_of_day.lower(),
@@ -373,7 +373,7 @@ class ColorUtils:
         )
 
     @staticmethod
-    def generate_cinematic_color_palette(style: str = "teal_and_orange") -> Dict[str, List[str]]:
+    def generate_cinematic_color_palette(style: str = "teal_and_orange") -> dict[str, list[str]]:
         """生成电影感色彩调色板"""
         palettes = {
             "teal_and_orange": {
@@ -416,7 +416,7 @@ class ColorUtils:
         return palettes.get(style, palettes["teal_and_orange"])
 
     @staticmethod
-    def calculate_color_harmony_score(colors: List[str]) -> float:
+    def calculate_color_harmony_score(colors: list[str]) -> float:
         """计算颜色和谐度得分（0-1）"""
         if len(colors) < 2:
             return 1.0

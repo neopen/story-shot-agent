@@ -10,13 +10,17 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/19
 """
-from typing import Dict, Any
+from typing import Any
 
-from penshot.agents.script_parser.script_parser_models import ParsedScript, CharacterType, EmotionType
+from penshot.agents.common.tools.action_duration_tool import ActionDurationEstimatorTool
+from penshot.agents.script_parser.script_parser_models import (
+    CharacterType,
+    EmotionType,
+    ParsedScript,
+)
 from penshot.agents.shot_planner.estimator.base_estimator import BaseDurationEstimator
 from penshot.agents.shot_planner.estimator.estimator_models import IntensityLevel
 from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo, ShotType
-from penshot.agents.common.tools.action_duration_tool import ActionDurationEstimatorTool
 from penshot.logger import debug
 
 
@@ -105,7 +109,7 @@ class ActionDurationEstimator(BaseDurationEstimator):
         # 5. 角色特征调整
         character_type = CharacterType.DEFAULT
         if shot.main_character:
-            character_type, traits = self._get_character_traits(shot.main_character, script)
+            character_type, _traits = self._get_character_traits(shot.main_character, script)
             if character_type == CharacterType.ELDER:
                 base_duration *= 1.2
             elif character_type == CharacterType.CHILD:
@@ -124,7 +128,7 @@ class ActionDurationEstimator(BaseDurationEstimator):
 
         return self._clamp_duration(final_duration, baseline["min"], baseline["max"])
 
-    def _analyze_action_description(self, description: str) -> Dict[str, Any]:
+    def _analyze_action_description(self, description: str) -> dict[str, Any]:
         """分析动作描述"""
         result = {
             "complexity": "normal",

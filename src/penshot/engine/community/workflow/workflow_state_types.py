@@ -16,7 +16,7 @@ import uuid
 from collections.abc import Mapping
 from dataclasses import field
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from pydantic import (
     BaseModel,
@@ -27,7 +27,6 @@ from pydantic import (
     model_validator,
 )
 
-from penshot.core.contracts import FilmPlan
 from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
 )
@@ -38,6 +37,8 @@ from penshot.agents.quality_validator.quality_auditor_models import (
 from penshot.agents.script_parser.script_parser_models import ParsedScript
 from penshot.agents.shot_planner.shot_segmenter_models import ShotSequence
 from penshot.agents.storyboard_generator.video_splitter_models import FragmentSequence
+from penshot.config.shot_config import ShotConfig
+from penshot.core.contracts import FilmPlan
 from penshot.engine.community.workflow.workflow_film_plan import (
     create_film_plan,
     film_plan_from_legacy_domain,
@@ -55,7 +56,6 @@ from penshot.engine.community.workflow.workflow_film_plan import (
     upsert_shot_sequence,
 )
 from penshot.engine.community.workflow.workflow_models import AgentStage, PipelineNode
-from penshot.config.shot_config import ShotConfig
 
 
 # ============================================================================
@@ -318,11 +318,11 @@ class ExecutionState(BaseModel):
 
     # 当前位置
     current_stage: AgentStage = AgentStage.START
-    current_node: Optional[PipelineNode] = None
-    last_node: Optional[PipelineNode] = None
+    current_node: PipelineNode | None = None
+    last_node: PipelineNode | None = None
 
     # 节点循环控制
-    node_max_loops: Dict[PipelineNode, int] = {
+    node_max_loops: dict[PipelineNode, int] = {
         PipelineNode.PARSE_SCRIPT: 3,
         PipelineNode.GENERATE_ASSETS: 2,
         PipelineNode.SEGMENT_SHOT: 5,
@@ -335,11 +335,11 @@ class ExecutionState(BaseModel):
         # 循环计数使用 >= 判断，2 表示允许一次人工决策
         PipelineNode.HUMAN_INTERVENTION: 2,
     }
-    node_current_loops: Dict[PipelineNode, int] = {}
-    node_loop_exceeded: Dict[PipelineNode, bool] = {}
+    node_current_loops: dict[PipelineNode, int] = {}
+    node_loop_exceeded: dict[PipelineNode, bool] = {}
 
     # 阶段重试控制
-    stage_max_retries: Dict[PipelineNode, int] = {
+    stage_max_retries: dict[PipelineNode, int] = {
         PipelineNode.PARSE_SCRIPT: 3,
         PipelineNode.GENERATE_ASSETS: 2,
         PipelineNode.SEGMENT_SHOT: 3,
@@ -349,7 +349,7 @@ class ExecutionState(BaseModel):
         PipelineNode.AUDIT_QUALITY: 2,
         PipelineNode.CONTINUITY_CHECK: 2,
     }
-    stage_current_retries: Dict[PipelineNode, int] = {}
+    stage_current_retries: dict[PipelineNode, int] = {}
 
     # 全局循环控制
     global_max_loops: int = 30
@@ -358,10 +358,10 @@ class ExecutionState(BaseModel):
 
     # 重试统计
     total_retries: int = 0
-    node_loop_details: List[Dict[str, Any]] = []
+    node_loop_details: list[dict[str, Any]] = []
 
     # 恢复标记
-    recovery_flags: Dict[str, Any] = {}
+    recovery_flags: dict[str, Any] = {}
 
     # 时间管理
     workflow_start_time: float = field(default_factory=lambda: time.time())
@@ -369,10 +369,10 @@ class ExecutionState(BaseModel):
 
     # 人工干预
     needs_human_review: bool = False
-    human_feedback: Dict[str, Any] = {}
-    human_intervention_info: Dict[str, Any] = {}
+    human_feedback: dict[str, Any] = {}
+    human_intervention_info: dict[str, Any] = {}
     # 人工对资产提示词的编辑记录，跨多次生成节点累计保留
-    asset_prompt_edits: List[Dict[str, Any]] = []
+    asset_prompt_edits: list[dict[str, Any]] = []
 
     # 中止控制
     should_abort: bool = False
@@ -413,13 +413,13 @@ class ExecutionState(BaseModel):
 class ErrorState(BaseModel):
     """错误状态 - 统一的错误管理"""
 
-    error: Optional[str] = None
-    error_source: Optional[PipelineNode] = None
-    error_messages: List[str] = []
-    error_handling_history: List[Dict[str, Any]] = []
-    last_error_timestamp: Optional[str] = None
+    error: str | None = None
+    error_source: PipelineNode | None = None
+    error_messages: list[str] = []
+    error_handling_history: list[dict[str, Any]] = []
+    last_error_timestamp: str | None = None
 
-    def add_error(self, message: str, source: Optional[PipelineNode] = None):
+    def add_error(self, message: str, source: PipelineNode | None = None):
         """添加错误信息"""
         self.error_messages.append(message)
         self.error = message
@@ -494,10 +494,10 @@ class ConfigState(BaseModel):
 class OutputState(BaseModel):
     """输出状态 - 工作流输出结果"""
 
-    final_output: Optional[Dict[str, Any]] = None
+    final_output: dict[str, Any] | None = None
     workflow_status: str = "running"
 
-    def set_completed(self, data: Dict[str, Any]):
+    def set_completed(self, data: dict[str, Any]):
         """标记任务完成"""
         self.final_output = data
         self.workflow_status = "completed"
@@ -641,7 +641,7 @@ class WorkflowState(BaseModel):
     def current_node(self, value):
         self.execution.current_node = value
 
-    def add_error(self, message: str, source: Optional[PipelineNode] = None):
+    def add_error(self, message: str, source: PipelineNode | None = None):
         """向后兼容的错误添加方法"""
         self.errors.add_error(message, source)
 

@@ -14,15 +14,16 @@ See the LICENSE and NOTICE files for details.
 """
 
 import re
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterable, List, Optional, Sequence
+from typing import Any
 
+from penshot.agents.prompt_generator.prompt_converter_models import (
+    AIVideoInstructions,
+)
 from penshot.agents.quality_validator.continuity.style_anchors import (
     DEFAULT_STYLE_DIMENSIONS,
     GENRE_DIMENSIONS,
-)
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
 )
 from penshot.agents.quality_validator.quality_auditor_models import IssueType
 
@@ -39,7 +40,7 @@ _STYLE_ISSUE_CODES = (
 )
 
 
-def _known_style_phrases() -> List[str]:
+def _known_style_phrases() -> list[str]:
     """全部已知风格维度短语，长词优先以避免部分覆盖
 
     只保留多词短语：单字 mood 值（dark/tense 等）与叙事形容词无法区分，
@@ -61,9 +62,9 @@ class StyleRepairResult:
     """确定性风格修复结果"""
 
     target_style: str = ""
-    actions: List[str] = field(default_factory=list)
-    resolved: List[Any] = field(default_factory=list)
-    unresolved: List[Any] = field(default_factory=list)
+    actions: list[str] = field(default_factory=list)
+    resolved: list[Any] = field(default_factory=list)
+    unresolved: list[Any] = field(default_factory=list)
 
 
 def is_style_issue(issue: Any) -> bool:
@@ -76,7 +77,7 @@ def is_style_issue(issue: Any) -> bool:
 
 def resolve_target_style(instructions: AIVideoInstructions) -> str:
     """取多数片段的既有风格作为统一目标；无风格来源时返回空串"""
-    counts: Dict[str, int] = {}
+    counts: dict[str, int] = {}
     for prompt in instructions.fragments:
         style = str(getattr(prompt, "style", "") or "").strip()
         if style:
@@ -101,12 +102,12 @@ def _remove_phrase(text: str, phrase: str) -> str:
     return updated.strip(" ,")
 
 
-def _repair_prompt_text(text: str, target_style: str) -> tuple[str, List[str]]:
+def _repair_prompt_text(text: str, target_style: str) -> tuple[str, list[str]]:
     """把风格前缀统一为目标风格并移除冲突风格短语"""
     stripped = _STYLE_PREFIX_RE.sub("", text or "").strip()
     stripped = re.sub(r"\s{2,}", " ", stripped)
 
-    removed: List[str] = []
+    removed: list[str] = []
     for phrase in _KNOWN_STYLE_PHRASES:
         if phrase.lower() in target_style.lower():
             continue
@@ -121,7 +122,7 @@ def _repair_prompt_text(text: str, target_style: str) -> tuple[str, List[str]]:
 
 def repair_prompt_styles(
     instructions: AIVideoInstructions,
-    issues: Optional[Sequence[Any]] = None,
+    issues: Sequence[Any] | None = None,
 ) -> StyleRepairResult:
     """对提示词执行确定性风格收敛
 

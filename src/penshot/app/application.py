@@ -19,17 +19,18 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from penshot.adapters.rest.dev_proxy import router as proxy_router
+
 #
 # 导入模型API路由器
 from penshot.adapters.rest.health import router as index_router
 from penshot.adapters.rest.routes import router as rest_router
 from penshot.config.config import settings
-from penshot.logger import error
 from penshot.harness.context.shot_context import RequestContextMiddleware
+from penshot.logger import error
 
 from ..neopen.task.task_init import startup_with_recovery
 from ..utils.path_utils import PathResolver
-from penshot.adapters.rest.dev_proxy import router as proxy_router
 
 
 async def app_startup():

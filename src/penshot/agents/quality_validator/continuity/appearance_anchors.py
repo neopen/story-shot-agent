@@ -17,7 +17,8 @@
 """
 
 import re
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
 
 from penshot.core.constants.appearance import (
     ACCESSORY_KEYWORDS,
@@ -69,7 +70,7 @@ _CLOTHING_PREFIX_RE = re.compile(
 _ARTICLE_RE = re.compile(r"^(?:a|an|the)\s+", re.IGNORECASE)
 
 # 英文关键词按单词边界匹配，并容忍常见屈折后缀（smile/smiling、glasses 等）
-_EN_KEYWORD_PATTERNS: Dict[str, re.Pattern] = {}
+_EN_KEYWORD_PATTERNS: dict[str, re.Pattern] = {}
 
 
 def _keyword_pattern(keyword: str) -> re.Pattern:
@@ -102,7 +103,7 @@ def _clause_separator(text: str) -> str:
     return "，" if _CJK_RE.search(text or "") else ", "
 
 
-def split_clauses(text: str) -> List[str]:
+def split_clauses(text: str) -> list[str]:
     """按中英文标点与换行切分子句，保留原文顺序"""
     if not text:
         return []
@@ -143,7 +144,7 @@ def normalize_clothing_value(text: str) -> str:
     )
     value = _CAUSE_RE.sub("", value)
 
-    clauses: List[str] = []
+    clauses: list[str] = []
     for raw in _CLAUSE_SPLIT_RE.split(value):
         clause = normalize_clause(_strip_clothing_prefix(raw))
         if clause and clause not in clauses:
@@ -163,7 +164,7 @@ def truncate_at_clause_boundary(text: str, max_length: int) -> str:
         for clause in (normalize_clause(part) for part in re.split(r"[，,]", value))
         if clause
     ]
-    kept: List[str] = []
+    kept: list[str] = []
     for clause in clauses:
         candidate = separator.join(kept + [clause])
         if len(candidate) > max_length:
@@ -192,7 +193,7 @@ def _contains_appearance_signal(clause: str) -> bool:
     return contains_keyword(clause, STATE_KEYWORDS)
 
 
-def classify_anchor_domains(value: Any) -> List[str]:
+def classify_anchor_domains(value: Any) -> list[str]:
     """把锚点文本归类到外观语义域（FR-060 混域检测）
 
     返回命中的域列表，可能为空；长度 ≥2 表示同一锚点混入了多个语义域。
@@ -207,7 +208,7 @@ def classify_anchor_domains(value: Any) -> List[str]:
     ]
 
 
-def _split_tokens(value: Any) -> List[str]:
+def _split_tokens(value: Any) -> list[str]:
     """拆分结构化字段中的多值（如“素色/浅灰”“beige/light blue”）"""
     if value is None:
         return []
@@ -254,8 +255,8 @@ def _join_color_material(colors: Sequence[str], materials: Sequence[str]) -> str
 
 
 def extract_appearance_from_outfit(
-    outfit: Mapping[str, Any], max_length: Optional[int] = None
-) -> Dict[str, str]:
+    outfit: Mapping[str, Any], max_length: int | None = None
+) -> dict[str, str]:
     """从结构化 `character_outfits` 记录提取服装与配饰锚点
 
     Args:
@@ -270,9 +271,9 @@ def extract_appearance_from_outfit(
     materials = _split_tokens(outfit.get("material"))
     separator = _clause_separator(description)
 
-    garment_clauses: List[str] = []
-    accessory_clauses: List[str] = []
-    residual_clauses: List[str] = []
+    garment_clauses: list[str] = []
+    accessory_clauses: list[str] = []
+    residual_clauses: list[str] = []
     for raw in split_clauses(description):
         clause = normalize_clause(raw)
         if not clause or contains_keyword(clause, EXCLUDE_KEYWORDS):
@@ -288,7 +289,7 @@ def extract_appearance_from_outfit(
             # 仅当子句未落入 hair/face/body/accessories 时才作为服装残留
             residual_clauses.append(clause)
 
-    anchors: Dict[str, str] = {}
+    anchors: dict[str, str] = {}
     clothing = normalize_clothing_value(
         separator.join(garment_clauses + residual_clauses)
     )
@@ -313,14 +314,14 @@ def extract_appearance_from_outfit(
 
 
 def extract_appearance_from_text(
-    description: str, max_length: Optional[int] = None
-) -> Dict[str, str]:
+    description: str, max_length: int | None = None
+) -> dict[str, str]:
     """从角色自由文本描述提取外观锚点（FR-002 的回退路径）
 
     只保留外观类子句；年龄/性别等白名单字段按首值优先提取。
     """
-    anchors: Dict[str, str] = {}
-    clothing_clauses: List[str] = []
+    anchors: dict[str, str] = {}
+    clothing_clauses: list[str] = []
 
     for raw in split_clauses(description):
         clause = normalize_clause(raw)
@@ -356,7 +357,7 @@ def extract_appearance_from_text(
     return anchors
 
 
-def _collect_age_anchor(anchors: Dict[str, str], clause: str) -> None:
+def _collect_age_anchor(anchors: dict[str, str], clause: str) -> None:
     """提取年龄并统一格式：中文“20岁”，英文“25-year-old”，首值优先"""
     if "age" in anchors:
         return
@@ -371,7 +372,7 @@ def _collect_age_anchor(anchors: Dict[str, str], clause: str) -> None:
 
 
 def _collect_keyword_anchor(
-    anchors: Dict[str, str],
+    anchors: dict[str, str],
     field_name: str,
     clause: str,
     keywords: Iterable[str],
@@ -388,9 +389,9 @@ def _collect_keyword_anchor(
 
 def merge_appearance_anchors(
     existing: Mapping[str, Any], incoming: Mapping[str, Any]
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """合并外观锚点：同字段首值优先，保证跨片段完全一致（FR-005）"""
-    merged: Dict[str, Any] = dict(existing or {})
+    merged: dict[str, Any] = dict(existing or {})
     for key, value in (incoming or {}).items():
         if key not in APPEARANCE_FIELDS or not value:
             continue
@@ -401,9 +402,9 @@ def merge_appearance_anchors(
 
 def extract_appearance_anchors(
     description: str = "",
-    outfit: Optional[Mapping[str, Any]] = None,
-    max_length: Optional[int] = None,
-) -> Dict[str, str]:
+    outfit: Mapping[str, Any] | None = None,
+    max_length: int | None = None,
+) -> dict[str, str]:
     """统一入口：结构化服装存在时仅用其生成锚点，缺失时才回退自由文本
 
     FR-001/FR-002 把结构化服装定义为优先来源、自由文本定义为回退路径；

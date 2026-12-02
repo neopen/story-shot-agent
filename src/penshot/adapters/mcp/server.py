@@ -37,13 +37,13 @@ class PenshotMCPServer:
 
     def __init__(self, max_concurrent: int = 10, queue_size: int = 1000):
         # 延迟导入
-        from penshot.sdk import create_penshot_agent
         from penshot import ShotLanguage
+        from penshot.sdk import create_penshot_agent
 
         setLog()
 
         # 所有初始化日志输出到 stderr
-        sys.stderr.write(f"Penshot MCP Server initializing...\n")
+        sys.stderr.write("Penshot MCP Server initializing...\n")
         sys.stderr.flush()
 
         self.penshot = create_penshot_agent(
@@ -55,7 +55,7 @@ class PenshotMCPServer:
         self._tools: dict = {}
         self._register_tools()
 
-        sys.stderr.write(f"Penshot MCP Server ready\n")
+        sys.stderr.write("Penshot MCP Server ready\n")
         sys.stderr.flush()
 
     def _register_tools(self):

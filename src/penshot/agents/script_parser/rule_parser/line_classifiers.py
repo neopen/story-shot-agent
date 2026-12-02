@@ -12,7 +12,7 @@ See the LICENSE and NOTICE files for details.
 """
 
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from penshot.agents.script_parser.rule_parser.config_vocabulary import (
     RuleVocabulary,
@@ -43,7 +43,7 @@ _RESIDUAL_EMPHASIS_RE = re.compile(r"\*{1,3}|_{2,}|`")
 _HORIZONTAL_RULE_RE = re.compile(r"^(?:-{3,}|={3,}|\*{3,})$")
 
 _TRANSITION_EN_RE = re.compile(
-    r"^(CUT TO:|DISSOLVE TO:|FADE OUT:|FADE IN:|SMASH CUT TO:)", re.I
+    r"^(CUT TO:|DISSOLVE TO:|FADE OUT:|FADE IN:|SMASH CUT TO:)", re.IGNORECASE
 )
 _TRANSITION_CN_RE = re.compile(r"^(切换|淡入|淡出|叠化|黑场|白场)")
 _PARENTHETICAL_RE = re.compile(r"^[（(]([^）)]{1,40})[）)]$")
@@ -66,14 +66,14 @@ END_MARKER_TOKENS = frozenset(
     {"剧终", "全剧终", "完", "结束", "分镜剧本结束", "分镜脚本结束"}
 )
 
-_pattern_cache: Dict[str, Optional[re.Pattern]] = {}
+_pattern_cache: dict[str, re.Pattern | None] = {}
 
 
-def compile_config_pattern(pattern: str) -> Optional[re.Pattern]:
+def compile_config_pattern(pattern: str) -> re.Pattern | None:
     """编译来自配置的正则，并缓存结果；非法模式返回 None"""
     if pattern in _pattern_cache:
         return _pattern_cache[pattern]
-    compiled: Optional[re.Pattern]
+    compiled: re.Pattern | None
     try:
         compiled = re.compile(normalize_yaml_pattern(pattern))
     except re.error:
@@ -85,12 +85,12 @@ def compile_config_pattern(pattern: str) -> Optional[re.Pattern]:
 class ScriptTokenizer:
     """把剧本文本切分为 LineToken，并记录 Markdown 结构"""
 
-    def tokenize(self, raw_text: str) -> List[LineToken]:
+    def tokenize(self, raw_text: str) -> list[LineToken]:
         """逐行切分并剥离 Markdown 前缀"""
         normalized = raw_text.replace("\r\n", "\n").replace("\r", "\n")
-        tokens: List[LineToken] = []
+        tokens: list[LineToken] = []
         for index, line in enumerate(normalized.split("\n")):
-            payload: Dict[str, Any] = {}
+            payload: dict[str, Any] = {}
             text = self._normalize(line, payload)
             tokens.append(
                 LineToken(
@@ -104,7 +104,7 @@ class ScriptTokenizer:
         return tokens
 
     @staticmethod
-    def _normalize(raw: str, payload: Dict[str, Any]) -> str:
+    def _normalize(raw: str, payload: dict[str, Any]) -> str:
         """剥离引用、标题层级、项目符号与对称强调标记"""
         text = raw.strip()
         if not text:
@@ -146,7 +146,7 @@ class ScriptTokenizer:
         return text
 
 
-def _heading_candidates(token: LineToken) -> List[str]:
+def _heading_candidates(token: LineToken) -> list[str]:
     """标题匹配的候选文本：编号被当项目符号剥离时，还原带编号的写法"""
     prefix = token.payload.get("bullet_prefix")
     if prefix and prefix[:1].isdigit():
@@ -163,7 +163,7 @@ class SceneHeadingClassifier(LineClassifier):
 
     def match(
         self, token: LineToken, vocabulary: RuleVocabulary
-    ) -> Optional[LineMatch]:
+    ) -> LineMatch | None:
         for candidate in _heading_candidates(token):
             for pattern in vocabulary.scene_start_patterns:
                 payload = self._match_pattern(candidate, pattern)
@@ -176,7 +176,7 @@ class SceneHeadingClassifier(LineClassifier):
         return None
 
     @staticmethod
-    def _match_pattern(text: str, pattern: str) -> Optional[Dict[str, str]]:
+    def _match_pattern(text: str, pattern: str) -> dict[str, str] | None:
         """用单个配置模式匹配整行，返回命名组；无命名组时退化为第一个捕获组为地点"""
         if not text or len(text) > _MAX_HEADING_LENGTH:
             return None
@@ -204,7 +204,7 @@ class TransitionClassifier(LineClassifier):
 
     def match(
         self, token: LineToken, vocabulary: RuleVocabulary
-    ) -> Optional[LineMatch]:
+    ) -> LineMatch | None:
         text = token.text
         if _HORIZONTAL_RULE_RE.match(text):
             return LineMatch(
@@ -247,7 +247,7 @@ class ParentheticalClassifier(LineClassifier):
 
     def match(
         self, token: LineToken, vocabulary: RuleVocabulary
-    ) -> Optional[LineMatch]:
+    ) -> LineMatch | None:
         match = _PARENTHETICAL_RE.match(token.text)
         if not match:
             return None
@@ -268,7 +268,7 @@ class CharacterCueClassifier(LineClassifier):
 
     def match(
         self, token: LineToken, vocabulary: RuleVocabulary
-    ) -> Optional[LineMatch]:
+    ) -> LineMatch | None:
         text = token.text
         if text in vocabulary.metadata_labels or text in NON_CHARACTER_WORDS:
             return None
@@ -315,7 +315,7 @@ class ColonDialogueClassifier(LineClassifier):
 
     def match(
         self, token: LineToken, vocabulary: RuleVocabulary
-    ) -> Optional[LineMatch]:
+    ) -> LineMatch | None:
         text = token.text
         if is_metadata_label(text, vocabulary.metadata_labels):
             return None
@@ -354,7 +354,7 @@ class MetadataLabelClassifier(LineClassifier):
 
     def match(
         self, token: LineToken, vocabulary: RuleVocabulary
-    ) -> Optional[LineMatch]:
+    ) -> LineMatch | None:
         text = token.text
 
         match = _TITLE_RE.match(text)
@@ -410,9 +410,9 @@ class ActionClassifier(LineClassifier):
 
     def match(
         self, token: LineToken, vocabulary: RuleVocabulary
-    ) -> Optional[LineMatch]:
+    ) -> LineMatch | None:
         text = token.text
-        payload: Dict[str, Any] = {"content": text}
+        payload: dict[str, Any] = {"content": text}
 
         match = _LEADING_PARENTHETICAL_RE.match(text)
         if match:
@@ -433,20 +433,20 @@ def is_voiceover(inner: str, vocabulary: RuleVocabulary) -> bool:
 class LineClassifierChain:
     """责任链：按顺序询问各分类器，首个返回结果的胜出"""
 
-    def __init__(self, classifiers: List[LineClassifier]) -> None:
+    def __init__(self, classifiers: list[LineClassifier]) -> None:
         self._classifiers = list(classifiers)
 
     @property
-    def names(self) -> List[str]:
+    def names(self) -> list[str]:
         """链上分类器名称，顺序即优先级"""
         return [classifier.name for classifier in self._classifiers]
 
     def classify_all(
         self,
-        tokens: List[LineToken],
+        tokens: list[LineToken],
         vocabulary: RuleVocabulary,
         diagnostics: RuleDiagnostics,
-    ) -> List[LineToken]:
+    ) -> list[LineToken]:
         """就地写入每个 token 的 kind 与 payload"""
         diagnostics.lines_total = len(tokens)
         self._annotate_blank_neighbours(tokens)
@@ -465,7 +465,7 @@ class LineClassifierChain:
         return tokens
 
     @staticmethod
-    def _annotate_blank_neighbours(tokens: List[LineToken]) -> None:
+    def _annotate_blank_neighbours(tokens: list[LineToken]) -> None:
         """标记每行前后是否为空白行，供角色提示行判断是否独立成段"""
         last = len(tokens) - 1
         for index, token in enumerate(tokens):
@@ -477,7 +477,7 @@ class LineClassifierChain:
             )
 
 
-def default_line_classifiers() -> List[LineClassifier]:
+def default_line_classifiers() -> list[LineClassifier]:
     """默认责任链，顺序即优先级，替换其中任一环即可扩展"""
     return [
         SceneHeadingClassifier(),

@@ -13,10 +13,10 @@ See the LICENSE and NOTICE files for details.
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 # 风格六维模型（FR-020）：渲染时每维最多一个值
-STYLE_DIMENSIONS: Tuple[str, ...] = (
+STYLE_DIMENSIONS: tuple[str, ...] = (
     "genre",
     "lighting",
     "palette",
@@ -26,14 +26,14 @@ STYLE_DIMENSIONS: Tuple[str, ...] = (
 )
 
 # 无任何证据时的三维兜底（FR-088）；genre 不兜底（FR-090）
-DEFAULT_STYLE_DIMENSIONS: Dict[str, str] = {
+DEFAULT_STYLE_DIMENSIONS: dict[str, str] = {
     "lighting": "natural lighting",
     "palette": "muted colors",
     "mood": "neutral",
 }
 
 # 规范题材的六维取值；未声明的维度保持空值，渲染时跳过
-GENRE_DIMENSIONS: Dict[str, Dict[str, str]] = {
+GENRE_DIMENSIONS: dict[str, dict[str, str]] = {
     "action": {
         "lighting": "dynamic lighting",
         "palette": "vibrant palette",
@@ -99,7 +99,7 @@ GENRE_DIMENSIONS: Dict[str, Dict[str, str]] = {
 }
 
 # 显式元数据允许的题材别名（仅精确匹配，避免 "cinematic realism" 之类被误收）
-GENRE_ALIASES: Dict[str, str] = {
+GENRE_ALIASES: dict[str, str] = {
     "action": "action",
     "thriller": "thriller",
     "suspense": "thriller",
@@ -128,7 +128,7 @@ GENRE_ALIASES: Dict[str, str] = {
 }
 
 # 旧版 genre -> 英文风格描述映射（兼容保留，新代码请使用 GENRE_DIMENSIONS）
-GENRE_STYLE_MAP: Dict[str, str] = {
+GENRE_STYLE_MAP: dict[str, str] = {
     "action": "dynamic cinematography, fast-paced editing",
     "thriller": "tense atmosphere, high contrast lighting",
     "horror": "dark atmosphere, unsettling angles",
@@ -142,7 +142,7 @@ GENRE_STYLE_MAP: Dict[str, str] = {
 }
 
 # genre 关键词（中/英）；按声明顺序匹配，越靠前优先级越高
-GENRE_KEYWORDS: Dict[str, List[str]] = {
+GENRE_KEYWORDS: dict[str, list[str]] = {
     "action": ["打斗", "追车", "爆炸", "武打", "action"],
     "thriller": ["悬疑", "惊悚", "推理", "危机", "thriller", "suspense"],
     "horror": ["恐怖", "灵异", "鬼怪", "horror"],
@@ -166,7 +166,7 @@ GENRE_KEYWORDS: Dict[str, List[str]] = {
 }
 
 # 英文氛围 -> 视觉风格描述
-ATMOSPHERE_STYLE_MAP: Dict[str, str] = {
+ATMOSPHERE_STYLE_MAP: dict[str, str] = {
     "tense": "tense atmosphere, high contrast lighting",
     "suspenseful": "slow-burn tension, shadowed framing",
     "calm": "soft natural lighting, serene composition",
@@ -183,7 +183,7 @@ ATMOSPHERE_STYLE_MAP: Dict[str, str] = {
 }
 
 # 氛围 -> 六维补充取值；题材维度优先，氛围只填补空缺（FR-022）
-ATMOSPHERE_DIMENSIONS: Dict[str, Dict[str, str]] = {
+ATMOSPHERE_DIMENSIONS: dict[str, dict[str, str]] = {
     "tense": {"lighting": "high contrast lighting", "framing": "shadowed framing"},
     "suspenseful": {
         "lighting": "low-key lighting",
@@ -214,7 +214,7 @@ ATMOSPHERE_DIMENSIONS: Dict[str, Dict[str, str]] = {
 }
 
 # 氛围关键词（中/英）-> 英文氛围键；按声明顺序匹配，越靠前优先级越高
-ATMOSPHERE_KEYWORDS: Dict[str, List[str]] = {
+ATMOSPHERE_KEYWORDS: dict[str, list[str]] = {
     "melancholic": ["怀旧", "惆怅", "忧伤", "忧郁", "回忆", "nostalgic"],
     "sad": ["悲伤", "失落", "孤独", "寂寞", "压抑", "沉重", "sad"],
     "tense": ["紧张", "悬疑", "危机", "tense", "suspense"],
@@ -233,7 +233,7 @@ ATMOSPHERE_KEYWORDS: Dict[str, List[str]] = {
 WEAK_GENRE_KEYWORDS = frozenset({"幽默", "搞笑", "浪漫"})
 
 # 打光冲突族（FR-024）：同一前缀只允许保留一个打光短语
-LIGHTING_FAMILY_MARKERS: Tuple[str, ...] = (
+LIGHTING_FAMILY_MARKERS: tuple[str, ...] = (
     "soft warm",
     "high contrast",
     "low-key",
@@ -241,7 +241,7 @@ LIGHTING_FAMILY_MARKERS: Tuple[str, ...] = (
 )
 
 # 场景打光词 -> 氛围键（FR-091）；命中即视为有效氛围证据
-LIGHTING_KEYWORDS: Dict[str, str] = {
+LIGHTING_KEYWORDS: dict[str, str] = {
     "冷白": "sad",
     "昏暗": "dark",
     "刺眼": "tense",
@@ -251,7 +251,7 @@ LIGHTING_KEYWORDS: Dict[str, str] = {
 }
 
 # provenance.source 固定枚举；声明顺序即来源优先级（FR-091）
-EVIDENCE_SOURCES: Tuple[str, ...] = (
+EVIDENCE_SOURCES: tuple[str, ...] = (
     "field_priority",
     "audio_atmosphere",
     "env_sound",
@@ -260,7 +260,7 @@ EVIDENCE_SOURCES: Tuple[str, ...] = (
 )
 
 # MoodEvidence.source（原始字段）-> provenance.source（来源细分，FR-091）
-_MOOD_SOURCE_LABELS: Dict[str, str] = {
+_MOOD_SOURCE_LABELS: dict[str, str] = {
     "audio_atmosphere": "audio_atmosphere",
     "env_sounds": "env_sound",
     "lighting": "lighting_keyword",
@@ -270,7 +270,7 @@ _MOOD_SOURCE_LABELS: Dict[str, str] = {
 }
 
 # 旧描述短语所属维度（FR-021）：已由锚点声明的维度不再接收旧短语
-_PHRASE_DIMENSION_MARKERS: Dict[str, frozenset] = {
+_PHRASE_DIMENSION_MARKERS: dict[str, frozenset] = {
     "lighting": frozenset({"lighting", "light"}),
     "palette": frozenset({"palette", "color", "colors", "colour", "colours", "tones"}),
     "mood": frozenset({"mood", "tone", "atmosphere"}),
@@ -293,7 +293,7 @@ class StyleDimensions:
     framing: str = ""
     grade: str = ""
 
-    def to_dict(self) -> Dict[str, Optional[str]]:
+    def to_dict(self) -> dict[str, str | None]:
         """序列化为六维字典，空值统一为 None"""
         return {name: getattr(self, name) or None for name in STYLE_DIMENSIONS}
 
@@ -306,10 +306,10 @@ class GenreEvidence:
     source: str = ""
     keyword: str = ""
     confidence: str = ""
-    candidates: List[Dict[str, Any]] = field(default_factory=list)
-    rejected: List[Dict[str, str]] = field(default_factory=list)
+    candidates: list[dict[str, Any]] = field(default_factory=list)
+    rejected: list[dict[str, str]] = field(default_factory=list)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """序列化为 provenance 可用结构"""
         return {
             "genre": self.genre or None,
@@ -333,7 +333,7 @@ class MoodEvidence:
     mood: str = ""
     source: str = ""
     keyword: str = ""
-    candidates: List[Dict[str, Any]] = field(default_factory=list)
+    candidates: list[dict[str, Any]] = field(default_factory=list)
     resolved_by: str = ""
 
 
@@ -370,7 +370,7 @@ def is_english_text(value: Any) -> bool:
     return not _CJK_PATTERN.search(value)
 
 
-def _scan_genre_keyword(text: str, allow_weak: bool = True) -> Tuple[str, str]:
+def _scan_genre_keyword(text: str, allow_weak: bool = True) -> tuple[str, str]:
     """按关键词扫描题材，返回命中的 genre 与原始关键词
 
     ``allow_weak=False`` 时跳过气氛类题材词，避免场景里的“幽默”等
@@ -386,7 +386,7 @@ def _scan_genre_keyword(text: str, allow_weak: bool = True) -> Tuple[str, str]:
     return "", ""
 
 
-def _scan_atmosphere_keyword(text: str) -> Tuple[str, str]:
+def _scan_atmosphere_keyword(text: str) -> tuple[str, str]:
     """按中/英关键词扫描氛围，返回氛围键与命中的原始词"""
     lowered = str(text or "").lower()
     for atmosphere, keywords in ATMOSPHERE_KEYWORDS.items():
@@ -396,7 +396,7 @@ def _scan_atmosphere_keyword(text: str) -> Tuple[str, str]:
     return "", ""
 
 
-def _atmosphere_from_explicit(text: str) -> Tuple[str, str]:
+def _atmosphere_from_explicit(text: str) -> tuple[str, str]:
     """解析显式音频氛围：先按英文氛围键精确匹配，再退回关键词扫描"""
     value = str(text or "").strip()
     if not value:
@@ -407,7 +407,7 @@ def _atmosphere_from_explicit(text: str) -> Tuple[str, str]:
     return _scan_atmosphere_keyword(value)
 
 
-def _scan_lighting_keyword(text: str) -> Tuple[str, str]:
+def _scan_lighting_keyword(text: str) -> tuple[str, str]:
     """扫描场景文本中的打光词，返回映射后的氛围键与原始词（FR-091）"""
     value = str(text or "")
     for keyword, atmosphere in LIGHTING_KEYWORDS.items():
@@ -470,7 +470,7 @@ def _append_env_sound_candidates(evidence: MoodEvidence, parsed_script: Any) -> 
 def _scene_text(parsed_script: Any, limit: int = 3) -> str:
     """拼接前几个场景的地点/描述文本，用于 genre 推断"""
     scenes = getattr(parsed_script, "scenes", []) or []
-    parts: List[str] = []
+    parts: list[str] = []
     for scene in scenes[:limit]:
         location = getattr(scene, "location", "") or ""
         description = getattr(scene, "description", "") or ""
@@ -645,7 +645,7 @@ def _resolve_style_dimensions(
 
 def _provenance_source(
     genre_evidence: GenreEvidence, mood_evidence: MoodEvidence
-) -> Optional[str]:
+) -> str | None:
     """按固定优先级返回 ``provenance.source`` 细分（FR-091）
 
     题材命中即记 ``field_priority``；否则按氛围证据来源映射，返回值
@@ -656,12 +656,12 @@ def _provenance_source(
     return _MOOD_SOURCE_LABELS.get(mood_evidence.source) or None
 
 
-def _apply_default_dimensions(dimensions: StyleDimensions) -> List[str]:
+def _apply_default_dimensions(dimensions: StyleDimensions) -> list[str]:
     """按 FR-088 补齐缺失的 lighting/palette/mood，返回补齐项
 
     默认值只填空缺，不覆盖既有维度；``genre`` 不参与兜底（FR-090）。
     """
-    applied: List[str] = []
+    applied: list[str] = []
     for name in STYLE_DIMENSIONS:
         value = DEFAULT_STYLE_DIMENSIONS.get(name)
         if not value or getattr(dimensions, name):
@@ -674,8 +674,8 @@ def _apply_default_dimensions(dimensions: StyleDimensions) -> List[str]:
 def _lighting_provenance(
     genre_evidence: GenreEvidence,
     mood_evidence: MoodEvidence,
-    defaults_applied: List[str],
-) -> Tuple[str, Optional[str]]:
+    defaults_applied: list[str],
+) -> tuple[str, str | None]:
     """定位最终 lighting 维度的证据来源与原始词（FR-088/FR-091）"""
     if "lighting" in defaults_applied:
         return "default_fallback", None
@@ -688,12 +688,12 @@ def _lighting_provenance(
 def _build_provenance(
     genre_evidence: GenreEvidence,
     mood_evidence: MoodEvidence,
-    defaults_applied: Optional[List[str]] = None,
-) -> Dict[str, Any]:
+    defaults_applied: list[str] | None = None,
+) -> dict[str, Any]:
     """组装 FR-029/FR-088/FR-091 provenance；``discarded`` 由渲染层消解冲突时补充"""
     applied = list(defaults_applied or [])
     genres = {str(item["genre"]) for item in genre_evidence.candidates}
-    mood_candidates: List[str] = []
+    mood_candidates: list[str] = []
     for item in mood_evidence.candidates:
         mood = str(item["mood"])
         if mood and mood not in mood_candidates:
@@ -730,7 +730,7 @@ def _build_provenance(
 
 def infer_style_anchor_with_provenance(
     parsed_script: Any,
-) -> Tuple[Dict[str, str], Dict[str, Any]]:
+) -> tuple[dict[str, str], dict[str, Any]]:
     """推断六维风格锚点并输出 FR-029/FR-088 provenance
 
     题材按 FR-028 字段优先级采集（非规范显式值只进 ``genre_rejected``），
@@ -762,7 +762,7 @@ def infer_style_anchor_with_provenance(
     elif mood_evidence.mood:
         description = ATMOSPHERE_STYLE_MAP.get(mood_evidence.mood, "")
 
-    anchor: Dict[str, str] = {
+    anchor: dict[str, str] = {
         name: value for name, value in dimensions.to_dict().items() if value
     }
     if description and len(description) < _MAX_DESCRIPTION_LENGTH:
@@ -770,7 +770,7 @@ def infer_style_anchor_with_provenance(
     return anchor, _build_provenance(genre_evidence, mood_evidence, defaults_applied)
 
 
-def infer_style_anchor(parsed_script: Any) -> Dict[str, str]:
+def infer_style_anchor(parsed_script: Any) -> dict[str, str]:
     """兼容包装：只返回风格锚点
 
     provenance 由 :func:`infer_style_anchor_with_provenance` 提供，本函数
@@ -789,9 +789,9 @@ def _lighting_family(value: str) -> str:
     return ""
 
 
-def _resolve_anchor_dimensions(anchor: Dict[str, Any]) -> Dict[str, str]:
+def _resolve_anchor_dimensions(anchor: dict[str, Any]) -> dict[str, str]:
     """读取锚点维度，并用规范题材/氛围补齐空缺（兼容旧入参）"""
-    dimensions: Dict[str, str] = {}
+    dimensions: dict[str, str] = {}
     for name in STYLE_DIMENSIONS:
         value = anchor.get(name)
         if not isinstance(value, str) or not value.strip():
@@ -816,12 +816,12 @@ def _resolve_anchor_dimensions(anchor: Dict[str, Any]) -> Dict[str, str]:
     return dimensions
 
 
-def _legacy_phrases(style_anchor: Dict[str, Any]) -> List[Tuple[str, str]]:
+def _legacy_phrases(style_anchor: dict[str, Any]) -> list[tuple[str, str]]:
     """收集旧 ``description`` / ``atmosphere`` 的英文短语及来源
 
     氛围键已能映射为维度时不再重复输出短语，避免同一信息出现两次。
     """
-    phrases: List[Tuple[str, str]] = []
+    phrases: list[tuple[str, str]] = []
 
     description = style_anchor.get("description")
     if is_english_text(description) and len(str(description)) < _MAX_DESCRIPTION_LENGTH:
@@ -839,7 +839,7 @@ def _legacy_phrases(style_anchor: Dict[str, Any]) -> List[Tuple[str, str]]:
     return phrases
 
 
-def _duplicates_dimension(phrase: str, dimensions: Dict[str, str]) -> bool:
+def _duplicates_dimension(phrase: str, dimensions: dict[str, str]) -> bool:
     """判断短语是否已由某个已决议维度表达（避免同一信息重复渲染）"""
     lowered = phrase.lower()
     for name, value in dimensions.items():
@@ -867,7 +867,7 @@ def _phrase_dimension(phrase: str) -> str:
 
 
 def _record_discarded(
-    provenance: Optional[Dict[str, Any]],
+    provenance: dict[str, Any] | None,
     value: str,
     source: str,
     dimension: str = "lighting",
@@ -882,8 +882,8 @@ def _record_discarded(
 
 
 def build_style_text(
-    style_anchor: Optional[Dict[str, Any]],
-    provenance: Optional[Dict[str, Any]] = None,
+    style_anchor: dict[str, Any] | None,
+    provenance: dict[str, Any] | None = None,
 ) -> str:
     """渲染六维英文风格文本（FR-021/024）
 
@@ -906,7 +906,7 @@ def build_style_text(
         return ""
 
     dimensions = _resolve_anchor_dimensions(style_anchor)
-    parts: List[str] = []
+    parts: list[str] = []
     lighting_family = ""
 
     for name in STYLE_DIMENSIONS:
@@ -944,8 +944,8 @@ def build_style_text(
 
 
 def build_style_prefix(
-    style_anchor: Optional[Dict[str, Any]],
-    provenance: Optional[Dict[str, Any]] = None,
+    style_anchor: dict[str, Any] | None,
+    provenance: dict[str, Any] | None = None,
 ) -> str:
     """渲染 ``[Style: ...]`` 前缀，内容与 :func:`build_style_text` 同源
 

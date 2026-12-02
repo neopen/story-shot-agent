@@ -11,7 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/11/05
 """
 
-from typing import Any, Dict, List, Optional, Protocol
+from typing import Any, Protocol
 
 from penshot.logger import debug
 from penshot.providers.assets.asset_models import (
@@ -34,17 +34,17 @@ class AssetExecutionAdapter(Protocol):
     """
 
     def generate_assets(
-        self, plan: AssetPlanDocument, context: Dict[str, Any]
+        self, plan: AssetPlanDocument, context: dict[str, Any]
     ) -> AssetManifest:
         """按资产计划生成静态资产，并回填 asset_id -> asset_ref 绑定"""
         ...
 
     def generate_videos(
         self,
-        route_plan: Dict[str, Any],
-        manifest: Optional[AssetManifest],
-        context: Dict[str, Any],
-    ) -> Dict[str, Any]:
+        route_plan: dict[str, Any],
+        manifest: AssetManifest | None,
+        context: dict[str, Any],
+    ) -> dict[str, Any]:
         """按路由计划生成视频，返回下游自定义的可序列化结果"""
         ...
 
@@ -61,11 +61,11 @@ class ImageClientExecutionAdapter:
         self._client = client
 
     def generate_assets(
-        self, plan: AssetPlanDocument, context: Dict[str, Any]
+        self, plan: AssetPlanDocument, context: dict[str, Any]
     ) -> AssetManifest:
         """调用文生图客户端批量生成资产，并把结果转换为资产回填清单"""
         task_id = str(context.get("task_id") or plan.task_id or "")
-        requests: List[ImageGenerationRequest] = [
+        requests: list[ImageGenerationRequest] = [
             ImageGenerationRequest(
                 asset_id=spec.asset_id,
                 prompt=spec.image_prompt,
@@ -84,7 +84,7 @@ class ImageClientExecutionAdapter:
 
         results = self._client.generate_batch(requests)
         result_map = {result.asset_id: result for result in results}
-        bindings: List[AssetBinding] = []
+        bindings: list[AssetBinding] = []
         for spec in plan.assets:
             result = result_map.get(spec.asset_id)
             if result is not None and result.success and result.image_path:
@@ -120,10 +120,10 @@ class ImageClientExecutionAdapter:
 
     def generate_videos(
         self,
-        route_plan: Dict[str, Any],
-        manifest: Optional[AssetManifest],
-        context: Dict[str, Any],
-    ) -> Dict[str, Any]:
+        route_plan: dict[str, Any],
+        manifest: AssetManifest | None,
+        context: dict[str, Any],
+    ) -> dict[str, Any]:
         """内置执行器不负责视频生成，显式返回未支持，避免静默降级"""
         return {
             "supported": False,

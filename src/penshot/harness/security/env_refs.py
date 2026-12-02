@@ -13,9 +13,10 @@ See the LICENSE and NOTICE files for details.
 
 import os
 import re
+from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import Any, Iterator, Optional, Tuple
+from typing import Any
 
 from pydantic import SecretStr
 
@@ -53,7 +54,7 @@ def validate_env_var_name(env_var: str) -> str:
     return env_var
 
 
-def parse_env_reference(raw: str) -> Tuple[str, str]:
+def parse_env_reference(raw: str) -> tuple[str, str]:
     """
     解析环境变量引用语法并校验变量名称合法性。
 
@@ -63,7 +64,7 @@ def parse_env_reference(raw: str) -> Tuple[str, str]:
     - $ENV_VAR
     """
     if not isinstance(raw, str):
-        raise ValueError("Environment variable reference must be a string")
+        raise TypeError("Environment variable reference must be a string")
 
     expr = raw.strip()
     if not expr.startswith("$"):
@@ -88,7 +89,7 @@ def parse_env_reference(raw: str) -> Tuple[str, str]:
     return env_var, ""
 
 
-def _extract_raw_string(value: Any) -> Optional[str]:
+def _extract_raw_string(value: Any) -> str | None:
     """提取字符串或 SecretStr 中的原始字符串值。"""
     if isinstance(value, SecretStr):
         return value.get_secret_value()

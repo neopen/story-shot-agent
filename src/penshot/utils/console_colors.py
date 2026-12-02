@@ -13,6 +13,7 @@ See the LICENSE and NOTICE files for details.
 import logging
 import os
 import sys
+from typing import ClassVar
 
 import colorama
 from colorama import Fore, Style
@@ -151,7 +152,7 @@ class ColoredFormatter(logging.Formatter):
     """带颜色的日志格式化器 - 简化版"""
 
     # 正确的颜色代码
-    COLORS = {
+    COLORS: ClassVar[dict[str, str]] = {
         'DEBUG': '\033[36m',  # 青色 - cyan
         'INFO': '\033[32m',  # 绿色 - green
         'WARNING': '\033[33m',  # 黄色 - yellow
@@ -161,7 +162,7 @@ class ColoredFormatter(logging.Formatter):
     }
 
     # 或者使用更鲜艳的颜色（可选）
-    BRIGHT_COLORS = {
+    BRIGHT_COLORS: ClassVar[dict[str, str]] = {
         'DEBUG': '\033[96m',  # 亮青色
         'INFO': '\033[92m',  # 亮绿色
         'WARNING': '\033[93m',  # 亮黄色
@@ -170,7 +171,7 @@ class ColoredFormatter(logging.Formatter):
         'RESET': '\033[0m'
     }
 
-    def __init__(self, fmt: str, datefmt: str = None):
+    def __init__(self, fmt: str, datefmt: str | None = None):
         super().__init__(fmt, datefmt)
         self.use_color = self._check_color_support()
 
@@ -213,7 +214,7 @@ class LevelOnlyColoredFormatter(logging.Formatter):
     """只给日志级别添加颜色"""
 
     # 级别颜色映射
-    LEVEL_COLORS = {
+    LEVEL_COLORS: ClassVar[dict[int, str]] = {
         logging.DEBUG: '\033[36m',  # 青色
         logging.INFO: '\033[32m',  # 绿色
         logging.WARNING: '\033[33m',  # 黄色

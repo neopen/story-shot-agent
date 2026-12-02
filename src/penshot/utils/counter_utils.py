@@ -14,6 +14,7 @@ See the LICENSE and NOTICE files for details.
 import threading
 import time
 
+
 class ThreadSafeCounter:
     """ 线程安全的整数计数器
         所有操作均为原子操作，适用于多线程环境下的计数需求。

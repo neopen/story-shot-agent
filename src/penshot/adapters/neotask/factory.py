@@ -12,14 +12,14 @@ See the LICENSE and NOTICE files for details.
 """
 
 import asyncio
+from collections.abc import Callable
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any
 
-from penshot.logger import debug, error, info
+from penshot.adapters.neotask.adapter import NeoTaskAdapter
 from penshot.agents.base.base_models import VideoStyle
 from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.shot_language import ShotLanguage
-from penshot.adapters.neotask.adapter import NeoTaskAdapter
 from penshot.harness.lifecycle.task_manager import TaskManager
 from penshot.harness.lifecycle.task_models import (
     BatchTaskResponse,
@@ -29,6 +29,7 @@ from penshot.harness.lifecycle.task_models import (
     TaskStage,
     TaskStatus,
 )
+from penshot.logger import debug, error, info
 from penshot.plugins import PluginRegistry
 from penshot.utils.log_utils import print_log_exception
 
@@ -41,10 +42,10 @@ class TaskFactory:
 
     def __init__(
         self,
-        task_manager: Optional[TaskManager] = None,
+        task_manager: TaskManager | None = None,
         max_concurrent: int = 10,
         queue_size: int = 1000,
-        default_config: Optional[ShotConfig] = None,
+        default_config: ShotConfig | None = None,
         default_language: ShotLanguage = ShotLanguage.ZH,
         max_cache_size: int = 64,
         task_ttl_seconds: int = 86400,
@@ -71,8 +72,8 @@ class TaskFactory:
         self.default_config = default_config or ShotConfig()
         self.default_language = default_language
 
-        self._callbacks: Dict[str, Callable] = {}
-        self._batch_tasks: Dict[str, List[str]] = {}
+        self._callbacks: dict[str, Callable] = {}
+        self._batch_tasks: dict[str, list[str]] = {}
 
         info(f"任务工厂初始化完成，最大并发: {max_concurrent}")
 
@@ -81,14 +82,14 @@ class TaskFactory:
     def submit(
         self,
         script: str,
-        script_id: Optional[str] = None,
-        style: Optional[VideoStyle] = None,
-        config: Optional[ShotConfig] = None,
+        script_id: str | None = None,
+        style: VideoStyle | None = None,
+        config: ShotConfig | None = None,
         language: ShotLanguage = None,
         priority: TaskPriority = TaskPriority.NORMAL,
-        callback: Optional[Callable] = None,
-        callback_url: Optional[str] = None,
-        asset_manifest: Optional[Dict[str, Any]] = None,
+        callback: Callable | None = None,
+        callback_url: str | None = None,
+        asset_manifest: dict[str, Any] | None = None,
         batch_id: str | None = None,
         batch_index: int | None = None,
     ) -> tuple[str, str]:
@@ -155,13 +156,13 @@ class TaskFactory:
     def submit_and_wait(
         self,
         script: str,
-        script_id: Optional[str] = None,
-        config: Optional[ShotConfig] = None,
+        script_id: str | None = None,
+        config: ShotConfig | None = None,
         language: ShotLanguage = None,
         priority: TaskPriority = TaskPriority.NORMAL,
         timeout: float = 300,
-        callback_url: Optional[str] = None,
-        asset_manifest: Optional[Dict[str, Any]] = None,
+        callback_url: str | None = None,
+        asset_manifest: dict[str, Any] | None = None,
     ) -> TaskResponse:
         """提交任务并等待完成（同步）"""
         _, task_id = self.submit(
@@ -178,13 +179,13 @@ class TaskFactory:
     async def submit_and_wait_async(
         self,
         script: str,
-        script_id: Optional[str] = None,
-        config: Optional[ShotConfig] = None,
+        script_id: str | None = None,
+        config: ShotConfig | None = None,
         language: ShotLanguage = None,
         priority: TaskPriority = TaskPriority.NORMAL,
         timeout: float = 300,
-        callback_url: Optional[str] = None,
-        asset_manifest: Optional[Dict[str, Any]] = None,
+        callback_url: str | None = None,
+        asset_manifest: dict[str, Any] | None = None,
     ) -> TaskResponse:
         """
         提交任务并等待完成（异步）
@@ -218,7 +219,7 @@ class TaskFactory:
 
     # ==================== 结果获取方法 ====================
 
-    def get_status(self, task_id: str) -> Optional[ProcessingStatus]:
+    def get_status(self, task_id: str) -> ProcessingStatus | None:
         """获取任务状态"""
         task = self.task_manager.get_task(task_id)
         if not task:
@@ -276,7 +277,7 @@ class TaskFactory:
             stages_progress=stages_progress,
         )
 
-    def get_result(self, task_id: str) -> Optional[TaskResponse]:
+    def get_result(self, task_id: str) -> TaskResponse | None:
         """获取任务结果"""
         task = self.task_manager.get_task(task_id)
         if not task:
@@ -338,14 +339,14 @@ class TaskFactory:
 
     def batch(
         self,
-        scripts: List[str],
-        config: Optional[ShotConfig] = None,
+        scripts: list[str],
+        config: ShotConfig | None = None,
         language: ShotLanguage = None,
         priority: TaskPriority = TaskPriority.NORMAL,
         timeout: float = 600,
-        callback_url: Optional[str] = None,
-        asset_manifests: Optional[List[Optional[Dict[str, Any]]]] = None,
-    ) -> List[TaskResponse]:
+        callback_url: str | None = None,
+        asset_manifests: list[dict[str, Any] | None] | None = None,
+    ) -> list[TaskResponse]:
         """批量处理（同步，等待全部完成）
 
         Args:
@@ -372,15 +373,15 @@ class TaskFactory:
 
     async def batch_async(
         self,
-        scripts: List[str],
-        config: Optional[ShotConfig] = None,
+        scripts: list[str],
+        config: ShotConfig | None = None,
         language: ShotLanguage = None,
         priority: TaskPriority = TaskPriority.NORMAL,
         timeout: float = 600,
-        callback_url: Optional[str] = None,
+        callback_url: str | None = None,
         max_concurrent: int = 5,
-        asset_manifests: Optional[List[Optional[Dict[str, Any]]]] = None,
-    ) -> List[TaskResponse]:
+        asset_manifests: list[dict[str, Any] | None] | None = None,
+    ) -> list[TaskResponse]:
         """批量处理（异步，支持并发控制）
 
         Args:
@@ -389,7 +390,7 @@ class TaskFactory:
         semaphore = asyncio.Semaphore(max_concurrent)
 
         async def process_one(
-            script: str, manifest: Optional[Dict[str, Any]]
+            script: str, manifest: dict[str, Any] | None
         ) -> TaskResponse:
             async with semaphore:
                 return await self.submit_and_wait_async(
@@ -410,12 +411,12 @@ class TaskFactory:
 
     def batch_submit(
         self,
-        scripts: List[str],
-        config: Optional[ShotConfig] = None,
+        scripts: list[str],
+        config: ShotConfig | None = None,
         language: ShotLanguage = None,
         priority: TaskPriority = TaskPriority.NORMAL,
-        callback_url: Optional[str] = None,
-        asset_manifests: Optional[List[Optional[Dict[str, Any]]]] = None,
+        callback_url: str | None = None,
+        asset_manifests: list[dict[str, Any] | None] | None = None,
         batch_id: str | None = None,
     ) -> BatchTaskResponse:
         """
@@ -453,14 +454,14 @@ class TaskFactory:
 
     @staticmethod
     def _manifest_at(
-        asset_manifests: Optional[List[Optional[Dict[str, Any]]]], index: int
-    ) -> Optional[Dict[str, Any]]:
+        asset_manifests: list[dict[str, Any] | None] | None, index: int
+    ) -> dict[str, Any] | None:
         """按脚本下标取回填清单；缺省或越界返回 None"""
         if not asset_manifests or index >= len(asset_manifests):
             return None
         return asset_manifests[index]
 
-    def batch_get_status(self, batch_id: str) -> List[ProcessingStatus]:
+    def batch_get_status(self, batch_id: str) -> list[ProcessingStatus]:
         """
         获取批量任务状态
 
@@ -477,7 +478,7 @@ class TaskFactory:
             if (status := self.get_status(task_id)) is not None
         ]
 
-    def batch_get_results(self, batch_id: str) -> List[TaskResponse]:
+    def batch_get_results(self, batch_id: str) -> list[TaskResponse]:
         """
         获取批量任务结果
 
@@ -494,7 +495,7 @@ class TaskFactory:
             if (result := self.get_result(task_id)) is not None
         ]
 
-    def _get_task_ids_by_batch(self, batch_id: str) -> List[str]:
+    def _get_task_ids_by_batch(self, batch_id: str) -> list[str]:
         """优先读取进程内缓存，缺失时从原生批次元数据恢复。"""
         cached = self._batch_tasks.get(batch_id)
         if cached is not None:
@@ -513,11 +514,11 @@ class TaskFactory:
         cancelled = self.processor.cancel_task(task_id)
         return cancelled
 
-    def get_queue_status(self) -> Dict[str, Any]:
+    def get_queue_status(self) -> dict[str, Any]:
         """获取队列状态"""
         return self.processor.get_queue_status()
 
-    def get_stats(self) -> Dict[str, Any]:
+    def get_stats(self) -> dict[str, Any]:
         """获取统计信息"""
         return self.processor.get_stats()
 
@@ -542,7 +543,7 @@ class TaskFactory:
         info(f"已恢复 {len(recovered_ids)} 个任务（{max_age_hours}小时内）")
         return len(recovered_ids)
 
-    def get_pending_tasks(self, max_age_hours: int = 2) -> List[Dict[str, Any]]:
+    def get_pending_tasks(self, max_age_hours: int = 2) -> list[dict[str, Any]]:
         """
         获取所有未完成的任务（只返回两小时内的任务）
 
@@ -568,7 +569,7 @@ class TaskFactory:
 def create_task_factory(
     max_concurrent: int = 10,
     queue_size: int = 1000,
-    default_config: Optional[ShotConfig] = None,
+    default_config: ShotConfig | None = None,
     default_language: ShotLanguage = ShotLanguage.ZH,
     task_ttl_seconds: int = DEFAULT_TASK_TTL_SECONDS,
     storage_type: str = "memory",

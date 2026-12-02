@@ -10,7 +10,6 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/26 22:14
 """
-from typing import Optional
 
 from penshot.agents.base.base_models import AgentMode
 from penshot.agents.storyboard_generator.base_video_splitter import BaseVideoSplitter
@@ -23,7 +22,7 @@ class VideoSplitterFactory:
     """分镜拆分器工厂"""
 
     @staticmethod
-    def create_splitter(mode_type: AgentMode, config: Optional[ShotConfig], llm_client = None) -> BaseVideoSplitter:
+    def create_splitter(mode_type: AgentMode, config: ShotConfig | None, llm_client = None) -> BaseVideoSplitter:
         """创建分镜拆分器"""
         if mode_type == AgentMode.RULE:
             return RuleVideoSplitter(config)

@@ -13,19 +13,19 @@ See the LICENSE and NOTICE files for details.
 import asyncio
 import threading
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
-from penshot.logger import debug, error, info, warning
+from penshot.agents.common.tools.result_storage_tool import ResultStorage
 from penshot.agents.quality_validator.continuity.continuity_report import (
     build_continuity_report,
     build_repair_history,
 )
+from penshot.engine.community.retrieval.memory.memory_manager import MemoryManager
+from penshot.engine.community.retrieval.memory.memory_models import MemoryLevel
 from penshot.engine.community.workflow.workflow_film_plan import QUALITY_NAMESPACE
 from penshot.engine.community.workflow.workflow_models import PipelineNode
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
-from penshot.engine.community.retrieval.memory.memory_manager import MemoryManager
-from penshot.engine.community.retrieval.memory.memory_models import MemoryLevel
-from penshot.agents.common.tools.result_storage_tool import ResultStorage
+from penshot.logger import debug, error, info, warning
 
 
 class WorkflowOutputWriter:
@@ -48,8 +48,8 @@ class WorkflowOutputWriter:
         """
         self.storage = storage
         self.memory = memory
-        self._background_loop: Optional[asyncio.AbstractEventLoop] = None
-        self._background_thread: Optional[threading.Thread] = None
+        self._background_loop: asyncio.AbstractEventLoop | None = None
+        self._background_thread: threading.Thread | None = None
         self._loop_ready = threading.Event()  # 使用事件通知循环就绪
         self._start_background_loop()
 
@@ -139,8 +139,8 @@ class WorkflowOutputWriter:
     async def _save_all_reports_async(
         self,
         state: WorkflowState,
-        continuity_report: Optional[Dict[str, Any]] = None,
-        repair_history: Optional[Dict[str, Any]] = None,
+        continuity_report: dict[str, Any] | None = None,
+        repair_history: dict[str, Any] | None = None,
     ):
         """异步保存所有报告"""
         tasks = [
@@ -328,7 +328,7 @@ class WorkflowOutputWriter:
         except Exception as e:
             error(f"保存问题报告失败: {e}")
 
-    def _build_repair_history(self, state: WorkflowState) -> Dict[str, Any]:
+    def _build_repair_history(self, state: WorkflowState) -> dict[str, Any]:
         """同步构建修复历史（在清理状态前生成快照）"""
         return build_repair_history(
             task_id=state.input.task_id,
@@ -341,7 +341,7 @@ class WorkflowOutputWriter:
     @staticmethod
     def _build_quality_repair_summary(
         state: WorkflowState,
-    ) -> Optional[Dict[str, Any]]:
+    ) -> dict[str, Any] | None:
         """提取质量审查阶段的修复汇总，供 repair_history 统一呈现"""
         report = (
             state.domain.film_plan.extensions.get(QUALITY_NAMESPACE) or {}
@@ -366,7 +366,7 @@ class WorkflowOutputWriter:
     async def _save_repair_history(
         self,
         state: WorkflowState,
-        repair_history: Optional[Dict[str, Any]] = None,
+        repair_history: dict[str, Any] | None = None,
     ):
         """保存修复历史记录"""
         try:
@@ -440,7 +440,7 @@ class WorkflowOutputWriter:
         except Exception as e:
             error(f"保存质量报告失败: {e}")
 
-    def _build_continuity_report(self, state: WorkflowState) -> Dict[str, Any]:
+    def _build_continuity_report(self, state: WorkflowState) -> dict[str, Any]:
         """同步构建连续性报告（在清理状态前生成快照）"""
         return build_continuity_report(
             task_id=state.input.task_id,
@@ -458,7 +458,7 @@ class WorkflowOutputWriter:
     async def _save_continuity_report(
         self,
         state: WorkflowState,
-        continuity_report: Optional[Dict[str, Any]] = None,
+        continuity_report: dict[str, Any] | None = None,
     ):
         """保存连续性检查报告"""
         try:
@@ -519,7 +519,7 @@ class WorkflowOutputWriter:
         except Exception as e:
             error(f"保存记忆报告失败: {e}")
 
-    async def _save_json_async(self, script_id: str, task_id: str, data: Dict, filename: str):
+    async def _save_json_async(self, script_id: str, task_id: str, data: dict, filename: str):
         """异步保存 JSON 文件"""
         try:
             # 使用线程池执行同步保存操作
@@ -549,14 +549,14 @@ class WorkflowOutputWriter:
 
     # ============================= 辅助方法 =============================
 
-    def _collect_continuity_issues(self, state: WorkflowState) -> List[Any]:
+    def _collect_continuity_issues(self, state: WorkflowState) -> list[Any]:
         """读取最近一轮连续性问题（通过后为空，历史问题保留在连续性报告中）"""
         rounds = state.domain.continuity_rounds or []
         if rounds and isinstance(rounds[-1], dict):
             return list(rounds[-1].get("issues") or [])
         return self._ensure_list(state.domain.continuity_issues)
 
-    def _ensure_list(self, value: Any) -> List:
+    def _ensure_list(self, value: Any) -> list:
         """
         确保值为列表格式
 

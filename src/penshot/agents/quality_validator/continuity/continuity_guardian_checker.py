@@ -15,11 +15,10 @@ import time
 import uuid
 from functools import lru_cache
 from itertools import pairwise
-from typing import Dict, Any, List, Optional, Pattern, Set
+from re import Pattern
+from typing import Any
 
-from penshot.logger import info
 from penshot.agents.base.base_models import ElementType
-from penshot.engine.community.workflow.workflow_models import PipelineNode
 from penshot.core.constants.appearance import COLOR_KEYWORDS, MAIN_GARMENT_KEYWORDS
 from penshot.core.constants.continuity import (
     CONTINUITY_WINDOW_SCENES,
@@ -27,11 +26,20 @@ from penshot.core.constants.continuity import (
     get_holding_verbs,
     get_prop_object_pattern_template,
 )
+from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.logger import info
+
 from .appearance_anchors import contains_keyword
 from .consistency_contract import GlobalConsistencyContract
 from .continuity_guardian_models import (
-    ContinuityAnchor, ContinuityIssue, ContinuityIssueType, ContinuitySeverity,
-    CharacterState, StateSnapshot, StateTimeline, ContinuityCheckResult
+    CharacterState,
+    ContinuityAnchor,
+    ContinuityCheckResult,
+    ContinuityIssue,
+    ContinuityIssueType,
+    ContinuitySeverity,
+    StateSnapshot,
+    StateTimeline,
 )
 from .continuity_windows import iter_continuity_windows, summarize_window
 
@@ -57,7 +65,7 @@ def _is_negated(text: str, start: int) -> bool:
     return _NEGATION_PATTERN.search(text[:start]) is not None
 
 
-def _canonical_action(text: str, language: str = "zh") -> Optional[str]:
+def _canonical_action(text: str, language: str = "zh") -> str | None:
     """把文本中的动作归一到同义组标识，未命中的返回 None"""
     for group in get_action_synonym_groups(language):
         for keyword in sorted(group, key=len, reverse=True):
@@ -67,7 +75,7 @@ def _canonical_action(text: str, language: str = "zh") -> Optional[str]:
     return None
 
 
-def _extract_prop_objects(text: str, language: str = "zh") -> List[str]:
+def _extract_prop_objects(text: str, language: str = "zh") -> list[str]:
     """提取持握动词后的道具对象短语（仅取对象，不把动词当道具）"""
     objects = []
     for match in _prop_object_pattern(language).finditer(text or ""):
@@ -116,7 +124,7 @@ def _is_released(content: str, obj: str) -> bool:
     return False
 
 
-def _main_garment_signature(text: str) -> Set[str]:
+def _main_garment_signature(text: str) -> set[str]:
     """提取片段中出现的主体服装词，未描述服装时返回空集"""
     return {
         keyword
@@ -125,7 +133,7 @@ def _main_garment_signature(text: str) -> Set[str]:
     }
 
 
-def _color_signature(text: str) -> Set[str]:
+def _color_signature(text: str) -> set[str]:
     """提取片段中出现的颜色词，用于同款服装的配色漂移检测"""
     return {
         keyword
@@ -140,18 +148,18 @@ class ContinuityGuardianChecker:
     def __init__(self) -> None:
         self.timeline = StateTimeline()
         self.snapshot_counter = 0
-        self._last_appearance: Dict[str, Set[str]] = {}  # 临时存储上次外观
-        self._last_color: Dict[str, Set[str]] = {}  # 临时存储上次服装配色
+        self._last_appearance: dict[str, set[str]] = {}  # 临时存储上次外观
+        self._last_color: dict[str, set[str]] = {}  # 临时存储上次服装配色
 
         # 去重缓存
-        self._seen_issues: Set[str] = set()
-        self._processed_shots: Set[str] = set()
-        self._seen_actions: Set[str] = set()
-        self._seen_style_issues: Set[str] = set()
+        self._seen_issues: set[str] = set()
+        self._processed_shots: set[str] = set()
+        self._seen_actions: set[str] = set()
+        self._seen_style_issues: set[str] = set()
         # 已上报过修复的场景跳转（跨轮保留，避免对结构性场景切换反复重试）
-        self._reported_scene_jumps: Set[str] = set()
+        self._reported_scene_jumps: set[str] = set()
 
-    def check_all_continuity(self, context: Dict[str, Any]) -> ContinuityCheckResult:
+    def check_all_continuity(self, context: dict[str, Any]) -> ContinuityCheckResult:
         """执行所有连续性检查"""
         # 清望去重缓存（动作/风格缓存跨轮保留会让已复现的问题被永久吞掉）
         self._seen_issues.clear()
@@ -187,7 +195,7 @@ class ContinuityGuardianChecker:
         return result
 
     def _create_issue(self, issue_type: ContinuityIssueType, description: str,
-                      severity: ContinuitySeverity, **kwargs: Any) -> Optional[ContinuityIssue]:
+                      severity: ContinuitySeverity, **kwargs: Any) -> ContinuityIssue | None:
         """创建连续性问题"""
         # 生成唯一签名用于去重
         fragment_id = kwargs.get("fragment_id", "") or kwargs.get("shot_id", "") or ""
@@ -215,7 +223,7 @@ class ContinuityGuardianChecker:
             **kwargs
         )
 
-    def check_character_continuity(self, context: Dict[str, Any],
+    def check_character_continuity(self, context: dict[str, Any],
                                    result: ContinuityCheckResult) -> None:
         """检查角色连续性"""
         parsed_script = context.get("parsed_script")
@@ -228,8 +236,8 @@ class ContinuityGuardianChecker:
         characters = {c.name: c for c in parsed_script.characters}
 
         # 跟踪角色出现情况
-        character_appearances: Dict[str, List[str]] = {
-            char: [] for char in characters.keys()
+        character_appearances: dict[str, list[str]] = {
+            char: [] for char in characters
         }
 
         # 去重：跟踪已处理的角色-场景对
@@ -341,7 +349,7 @@ class ContinuityGuardianChecker:
         if colors:
             self._last_color[character] = colors
 
-    def check_scene_continuity(self, context: Dict[str, Any],
+    def check_scene_continuity(self, context: dict[str, Any],
                                result: ContinuityCheckResult) -> None:
         """检查场景连续性"""
         shot_sequence = context.get("shot_sequence")
@@ -415,7 +423,7 @@ class ContinuityGuardianChecker:
             if issue:
                 result.add_issue(issue)
 
-    def check_action_continuity(self, context: Dict[str, Any],
+    def check_action_continuity(self, context: dict[str, Any],
                                 result: ContinuityCheckResult) -> None:
         """检查动作连续性"""
         shot_sequence = context.get("shot_sequence")
@@ -424,7 +432,7 @@ class ContinuityGuardianChecker:
             return
 
         previous_shot = None
-        previous_action: Optional[str] = None
+        previous_action: str | None = None
 
         for i, shot in enumerate(shot_sequence.shots):
             # 注意：不复用场景检查的 _processed_shots，否则动作检查会被整体跳过
@@ -462,7 +470,7 @@ class ContinuityGuardianChecker:
             previous_shot = shot
             previous_action = current_action
 
-    def check_style_continuity(self, context: Dict[str, Any],
+    def check_style_continuity(self, context: dict[str, Any],
                                result: ContinuityCheckResult) -> None:
         """检查视觉风格连续性"""
         instructions = context.get("instructions")
@@ -470,12 +478,12 @@ class ContinuityGuardianChecker:
         if not instructions or len(instructions.fragments) < 2:
             return
 
-        styles: List[str] = []
-        style_count: Dict[str, int] = {}
+        styles: list[str] = []
+        style_count: dict[str, int] = {}
 
         # 记录已处理的关键词
-        seen_keywords: Set[str] = set()
-        previous_style_tokens: Optional[Set[str]] = None
+        seen_keywords: set[str] = set()
+        previous_style_tokens: set[str] | None = None
 
         for index, prompt in enumerate(instructions.fragments):
             # 注意：不复用角色检查的 _processed_fragments，否则风格检查会被整体跳过
@@ -540,7 +548,7 @@ class ContinuityGuardianChecker:
                 if issue:
                     result.add_issue(issue)
 
-    def check_time_continuity(self, context: Dict[str, Any],
+    def check_time_continuity(self, context: dict[str, Any],
                               result: ContinuityCheckResult) -> None:
         """检查时间连续性"""
         fragment_sequence = context.get("fragment_sequence")
@@ -619,7 +627,7 @@ class ContinuityGuardianChecker:
                         if issue:
                             result.add_issue(issue)
 
-    def check_prop_continuity(self, context: Dict[str, Any],
+    def check_prop_continuity(self, context: dict[str, Any],
                               result: ContinuityCheckResult) -> None:
         """检查道具连续性"""
         parsed_script = context.get("parsed_script")
@@ -628,9 +636,9 @@ class ContinuityGuardianChecker:
             return
 
         # 角色当前持有道具；放下/交出/撞倒后清空，不做“持有道具变化”比较
-        held_prop: Dict[str, str] = {}
-        held_scene: Dict[str, str] = {}
-        seen_prop_changes: Set[str] = set()
+        held_prop: dict[str, str] = {}
+        held_scene: dict[str, str] = {}
+        seen_prop_changes: set[str] = set()
 
         for scene in parsed_script.scenes:
             for elem in scene.elements:
@@ -687,7 +695,7 @@ class ContinuityGuardianChecker:
                     held_prop[elem.character] = obj
                     held_scene[elem.character] = scene.id
 
-    def check_with_contract(self, context: Dict[str, Any],
+    def check_with_contract(self, context: dict[str, Any],
                             contract: GlobalConsistencyContract) -> ContinuityCheckResult:
         """带契约的连续性检查（主链入口）
 
@@ -701,7 +709,7 @@ class ContinuityGuardianChecker:
 
         return result
 
-    def _apply_contract_checks(self, context: Dict[str, Any],
+    def _apply_contract_checks(self, context: dict[str, Any],
                                contract: GlobalConsistencyContract,
                                result: ContinuityCheckResult) -> None:
         """契约校验：角色缺席、场景角色与结构化锚点"""
@@ -734,9 +742,9 @@ class ContinuityGuardianChecker:
 
     def build_anchors_from_contract(
         self, contract: GlobalConsistencyContract
-    ) -> List[ContinuityAnchor]:
+    ) -> list[ContinuityAnchor]:
         """把全局契约转换为结构化连续性锚点，并登记到时间线"""
-        anchors: List[ContinuityAnchor] = []
+        anchors: list[ContinuityAnchor] = []
 
         for name, char in (getattr(contract, "characters", {}) or {}).items():
             anchors.append(ContinuityAnchor(
@@ -776,8 +784,8 @@ class ContinuityGuardianChecker:
         }
         return anchors
 
-    def _check_style_anchor(self, context: Dict[str, Any],
-                            anchors: List[ContinuityAnchor],
+    def _check_style_anchor(self, context: dict[str, Any],
+                            anchors: list[ContinuityAnchor],
                             result: ContinuityCheckResult) -> None:
         """校验片段是否落实风格锚点（有锚点但片段缺风格即提示）"""
         style_anchor = next(
@@ -814,7 +822,7 @@ class ContinuityGuardianChecker:
             result.add_issue(issue)
 
     def _check_character_appearance_anchors(
-        self, context: Dict[str, Any], anchors: List[ContinuityAnchor],
+        self, context: dict[str, Any], anchors: list[ContinuityAnchor],
         result: ContinuityCheckResult,
     ) -> None:
         """用角色外观锚点校验片段服装；首个片段也有基线，不再只比较上一片段"""
@@ -861,7 +869,7 @@ class ContinuityGuardianChecker:
                 result.add_issue(issue)
 
     def _check_scene_anchors(
-        self, context: Dict[str, Any], anchors: List[ContinuityAnchor],
+        self, context: dict[str, Any], anchors: list[ContinuityAnchor],
         result: ContinuityCheckResult,
     ) -> None:
         """用场景锚点校验分镜场景是否越界，以及相邻场景地点/时间是否冲突"""
@@ -877,7 +885,7 @@ class ContinuityGuardianChecker:
             for anchor in scene_anchors
             if str(anchor.name).isdigit()
         }
-        reported_scenes: Set[str] = set()
+        reported_scenes: set[str] = set()
         shots = getattr(context.get("shot_sequence"), "shots", []) or []
         for shot in shots:
             scene_id = getattr(shot, "scene_id", None)
@@ -897,7 +905,7 @@ class ContinuityGuardianChecker:
             if issue:
                 result.add_issue(issue)
 
-        for previous, current in zip(scene_anchors, scene_anchors[1:]):
+        for previous, current in pairwise(scene_anchors):
             prev_value = previous.value or {}
             curr_value = current.value or {}
             shared_characters = set(prev_value.get("characters") or []) & set(
@@ -927,7 +935,7 @@ class ContinuityGuardianChecker:
                 if issue:
                     result.add_issue(issue)
 
-    def _check_window_transitions(self, context: Dict[str, Any],
+    def _check_window_transitions(self, context: dict[str, Any],
                                  result: ContinuityCheckResult) -> None:
         """用重叠滑动窗口检查相邻场景范围间的角色连续性。"""
         parsed_script = context.get("parsed_script")
@@ -940,7 +948,7 @@ class ContinuityGuardianChecker:
 
         windows = list(iter_continuity_windows(scenes))
         summaries = [summarize_window(window) for window in windows]
-        window_membership: Dict[str, int] = {}
+        window_membership: dict[str, int] = {}
         for summary in summaries:
             for name in summary["characters"]:
                 window_membership[name] = window_membership.get(name, 0) + 1
@@ -966,7 +974,7 @@ class ContinuityGuardianChecker:
                     result.add_issue(issue)
 
     def check_style_drift_with_guardian(
-        self, context: Dict[str, Any], guardian: Any,
+        self, context: dict[str, Any], guardian: Any,
         result: ContinuityCheckResult,
     ) -> None:
         """使用 PromptStyleGuardian 检测提示词风格漂移并转为连续性问题"""
@@ -1006,18 +1014,18 @@ class ContinuityGuardianChecker:
             if issue:
                 result.add_issue(issue)
 
-    def _check_scene_consistency_with_contract(self, context: Dict[str, Any],
-                                               contract: GlobalConsistencyContract) -> List[ContinuityIssue]:
+    def _check_scene_consistency_with_contract(self, context: dict[str, Any],
+                                               contract: GlobalConsistencyContract) -> list[ContinuityIssue]:
         """检查场景与契约的一致性"""
-        issues: List[ContinuityIssue] = []
+        issues: list[ContinuityIssue] = []
         shot_sequence = context.get("shot_sequence")
 
         if not shot_sequence:
             return issues
 
         # 追踪场景中出现的角色
-        scene_characters: Dict[str, Set[str]] = {}
-        seen_scene_keys: Set[str] = set()
+        scene_characters: dict[str, set[str]] = {}
+        seen_scene_keys: set[str] = set()
 
         for shot in shot_sequence.shots:
             if shot.scene_id not in scene_characters:
@@ -1048,7 +1056,7 @@ class ContinuityGuardianChecker:
 
         return issues
 
-    def take_snapshot(self, context: Dict[str, Any]) -> StateSnapshot:
+    def take_snapshot(self, context: dict[str, Any]) -> StateSnapshot:
         """创建状态快照（记录角色外观与当前片段进度）"""
         self.snapshot_counter += 1
 

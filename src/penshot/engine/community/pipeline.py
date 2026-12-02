@@ -11,7 +11,6 @@ from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
-from penshot.core.contracts import FilmPlan
 from penshot.agents.quality_validator.continuity.continuity_guardian_checker import (
     ContinuityGuardianChecker,
 )
@@ -20,6 +19,7 @@ from penshot.agents.quality_validator.continuity.continuity_guardian_models impo
     ContinuitySeverity,
 )
 from penshot.agents.script_parser.agent import build_contract_from_parsed
+from penshot.core.contracts import FilmPlan
 from penshot.engine.community.workflow.workflow_film_plan import (
     create_film_plan,
     upsert_fragment_sequence,

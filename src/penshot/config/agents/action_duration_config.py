@@ -10,7 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/10/24 14:01
 """
-from typing import Dict, Any
+from typing import Any
 
 import jieba
 
@@ -40,7 +40,7 @@ class ActionDurationConfig(BaseConfig):
         for mod in self._config_data.get("modifiers", {}):
             jieba.add_word(mod, freq=2000, tag='d')
 
-    def get_config(self) -> Dict[str, Any]:
+    def get_config(self) -> dict[str, Any]:
         """获取当前配置"""
         return self._config_data
 

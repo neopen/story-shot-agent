@@ -12,7 +12,7 @@ See the LICENSE and NOTICE files for details.
 """
 from dataclasses import dataclass, field
 from enum import Enum, unique
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
 from pydantic import Field
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from langchain_core.embeddings import Embeddings
     from langchain_core.language_models import BaseLanguageModel
 
-from penshot.config.config_models import LLMBaseConfig, EmbeddingBaseConfig
+from penshot.config.config_models import EmbeddingBaseConfig, LLMBaseConfig
 
 
 @unique
@@ -106,7 +106,6 @@ class AIConfig:
     cache_mode: str = "strict"  # strict: 完全相同输入; fuzzy: 相似输入
     cache_only_for: list = None  # 指定哪些 Agent 使用缓存，如 ["video_splitter"]
 
-    #
     def has_llm_config(self):
         return self.llm and self.llm.model_name and self.llm.base_url
 
@@ -114,11 +113,14 @@ class AIConfig:
         return self.embed and self.embed.model_name and self.embed.base_url
 
     # LLM
-    def get_llm_by_config(self) -> "Optional[BaseLanguageModel]":
-        from penshot.providers.client_factory import get_llm_client, get_default_llm
+    def get_llm_by_config(self) -> "BaseLanguageModel | None":
+        from penshot.providers.client_factory import get_default_llm, get_llm_client
         return get_llm_client(self) if self.has_llm_config() else get_default_llm()
 
     # Embeddings
-    def get_embed_by_config(self) -> "Optional[Embeddings]":
-        from penshot.providers.client_factory import get_embedding_client, get_default_embedding
+    def get_embed_by_config(self) -> "Embeddings | None":
+        from penshot.providers.client_factory import (
+            get_default_embedding,
+            get_embedding_client,
+        )
         return get_embedding_client(self) if self.has_embed_config() else get_default_embedding()

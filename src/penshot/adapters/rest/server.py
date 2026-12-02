@@ -24,10 +24,10 @@ if hasattr(sys.stdout, 'reconfigure'):
 # 添加项目根目录到 Python 路径
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-from penshot.config.config import settings
-from penshot.logger import debug, info, error, get_logging_manager
-from penshot.utils.log_utils import print_log_exception
 from penshot.app.bootstrap import AppBaseEnv
+from penshot.config.config import settings
+from penshot.logger import debug, error, get_logging_manager, info
+from penshot.utils.log_utils import print_log_exception
 
 
 class HttpServer(AppBaseEnv):
@@ -69,11 +69,11 @@ class HttpServer(AppBaseEnv):
 
             # 导入应用
             # 注意：penshot/app/application.py 中的 app 是 FastAPI 实例
-            from penshot.app.application import app as penshot_app
-
             # 如果需要传递并发参数，可以在应用启动时设置
             # 这里通过环境变量或 settings 传递
             import os
+
+            from penshot.app.application import app as penshot_app
             os.environ['PENSHOT_MAX_CONCURRENT'] = str(args.max_concurrent)
             os.environ['PENSHOT_QUEUE_SIZE'] = str(args.queue_size)
 
@@ -84,13 +84,13 @@ class HttpServer(AppBaseEnv):
             print(f"服务地址: http://{host}:{port}")
             print(f"最大并发: {args.max_concurrent}")
             print(f"队列大小: {args.queue_size}")
-            print("")
+            print()
             print("API 端点:")
-            print(f"  POST /api/v1/storyboard     - 提交剧本生成分镜")
-            print(f"  GET  /api/v1/status/{{id}}  - 查询任务状态")
-            print(f"  GET  /api/v1/result/{{id}}  - 获取任务结果")
-            print(f"  POST /api/v1/cancel/{{id}}  - 取消任务")
-            print("")
+            print("  POST /api/v1/storyboard     - 提交剧本生成分镜")
+            print("  GET  /api/v1/status/{id}  - 查询任务状态")
+            print("  GET  /api/v1/result/{id}  - 获取任务结果")
+            print("  POST /api/v1/cancel/{id}  - 取消任务")
+            print()
             print("按 Ctrl+C 停止服务器")
             print("=" * 60 + "\n")
 

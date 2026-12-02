@@ -10,13 +10,21 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/26 17:40
 """
-from typing import List, Optional, Dict, Any
+from typing import Any
 
 from penshot.agents.base.base_models import ElementType
 from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
-from penshot.agents.script_parser.script_parser_models import ParsedScript, BaseElement, SceneInfo
+from penshot.agents.script_parser.script_parser_models import (
+    BaseElement,
+    ParsedScript,
+    SceneInfo,
+)
 from penshot.agents.shot_planner.base_shot_segmenter import BaseShotSegmenter
-from penshot.agents.shot_planner.shot_segmenter_models import ShotSequence, ShotInfo, ShotType
+from penshot.agents.shot_planner.shot_segmenter_models import (
+    ShotInfo,
+    ShotSequence,
+    ShotType,
+)
 from penshot.config.shot_config import ShotConfig
 from penshot.logger import info
 
@@ -24,7 +32,7 @@ from penshot.logger import info
 class RuleShotSegmenter(BaseShotSegmenter):
     """基于规则的MVP分镜拆分器"""
 
-    def __init__(self, config: Optional[ShotConfig]):
+    def __init__(self, config: ShotConfig | None):
         super().__init__(config)
         # 规则配置
         self.rules = {
@@ -34,7 +42,7 @@ class RuleShotSegmenter(BaseShotSegmenter):
             "max_dialogue_duration": 5.0,  # 最长对话时长
         }
 
-    def split(self, parsed_script: ParsedScript, repair_params: Optional[QualityRepairParams], historical_context: Optional[Dict[str, Any]]) -> ShotSequence:
+    def split(self, parsed_script: ParsedScript, repair_params: QualityRepairParams | None, historical_context: dict[str, Any] | None) -> ShotSequence:
         """使用简单规则拆分剧本"""
         info(f"开始分镜拆分，剧本: {parsed_script.title}")
 
@@ -66,7 +74,7 @@ class RuleShotSegmenter(BaseShotSegmenter):
         # 后处理
         return self._post_process(shot_sequence)
 
-    def split_scene(self, scene: SceneInfo, start_time: float, shot_offset: int) -> List[ShotInfo]:
+    def split_scene(self, scene: SceneInfo, start_time: float, shot_offset: int) -> list[ShotInfo]:
         """拆分单个场景"""
         shots = []
         current_scene_time = start_time
@@ -111,7 +119,7 @@ class RuleShotSegmenter(BaseShotSegmenter):
 
         return shots
 
-    def _group_elements(self, elements: List[BaseElement]) -> List[List[BaseElement]]:
+    def _group_elements(self, elements: list[BaseElement]) -> list[list[BaseElement]]:
         """将场景元素分组为镜头"""
         if not elements:
             return []
@@ -162,7 +170,7 @@ class RuleShotSegmenter(BaseShotSegmenter):
         # 默认不合并
         return False
 
-    def _determine_group_shot_type(self, group: List[BaseElement]) -> ShotType:
+    def _determine_group_shot_type(self, group: list[BaseElement]) -> ShotType:
         """确定镜头类型（基于组内元素）"""
         if not group:
             return ShotType.MEDIUM_SHOT
@@ -178,7 +186,7 @@ class RuleShotSegmenter(BaseShotSegmenter):
         # 其他情况用中景
         return ShotType.MEDIUM_SHOT
 
-    def _generate_shot_description(self, group: List[BaseElement], scene: SceneInfo) -> str:
+    def _generate_shot_description(self, group: list[BaseElement], scene: SceneInfo) -> str:
         """生成镜头描述"""
         if not group:
             return "空镜头"
@@ -204,7 +212,7 @@ class RuleShotSegmenter(BaseShotSegmenter):
 
         return base_desc
 
-    def _determine_main_character(self, group: List[BaseElement]) -> Optional[str]:
+    def _determine_main_character(self, group: list[BaseElement]) -> str | None:
         """确定主要角色"""
         if not group:
             return None
@@ -221,7 +229,7 @@ class RuleShotSegmenter(BaseShotSegmenter):
         # 返回出现最频繁的角色
         return max(char_counts.items(), key=lambda x: x[1])[0]
 
-    def _calculate_group_confidence(self, group: List[BaseElement]) -> float:
+    def _calculate_group_confidence(self, group: list[BaseElement]) -> float:
         """计算分组置信度"""
         if not group:
             return 0.5

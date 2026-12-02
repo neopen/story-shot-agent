@@ -14,34 +14,40 @@ import hashlib
 import json
 import re
 import time
-from typing import Dict, Any, Optional, List
+from typing import Any
 
-from penshot.logger import info, error, debug
 from penshot.agents.base.base_llm_agent import BaseLLMAgent
-from penshot.agents.prompt_generator.prompt_converter_models import AIVideoInstructions, AIVideoPrompt
+from penshot.agents.prompt_generator.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
 from penshot.agents.quality_validator.base_quality_auditor import BaseQualityAuditor
 from penshot.agents.quality_validator.quality_auditor_models import (
-    QualityAuditReport, AuditStatus, IssueType, SeverityLevel
+    AuditStatus,
+    IssueType,
+    QualityAuditReport,
+    SeverityLevel,
 )
 from penshot.config.shot_config import ShotConfig
+from penshot.logger import debug, error, info
 from penshot.utils.log_utils import print_log_exception
 
 
 class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
     """LLM深度审查器 - 只负责LLM审查，不合并结果"""
 
-    def __init__(self, llm_client, config: Optional[ShotConfig]):
+    def __init__(self, llm_client, config: ShotConfig | None):
         BaseQualityAuditor.__init__(self, config)
         BaseLLMAgent.__init__(self, llm_client, config)
         self.llm_client = llm_client
         self.last_llm_result = None
         self.last_audit_time = 0
-        self.last_content_signature: Optional[str] = None
+        self.last_content_signature: str | None = None
 
     # llm_quality_auditor.py - 修改 audit 和 _call_llm_audit 方法
 
     def audit(self, instructions: AIVideoInstructions,
-              historical_context: Optional[Dict[str, Any]] = None) -> QualityAuditReport:
+              historical_context: dict[str, Any] | None = None) -> QualityAuditReport:
         """执行LLM深度审查"""
         info(f"执行LLM深度审查，片段数: {len(instructions.fragments)}")
 
@@ -56,7 +62,7 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
                 self.last_content_signature = signature
                 return self._convert_to_report(validated_result, instructions)
             except Exception as e:
-                error(f"LLM审查失败: {str(e)}")
+                error(f"LLM审查失败: {e!s}")
                 print_log_exception()
                 return self._create_error_report(instructions, str(e))
         else:
@@ -64,7 +70,7 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
             return self._convert_to_report(self.last_llm_result, instructions)
 
     def _call_llm_audit(self, instructions: AIVideoInstructions,
-                        historical_context: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                        historical_context: dict[str, Any] | None = None) -> dict[str, Any]:
         """调用LLM进行审查"""
         fragments_data = []
         for i, frag in enumerate(instructions.fragments):
@@ -107,7 +113,7 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
             return self._normalize_llm_result(result, fragments_data)
 
         except Exception as e:
-            error(f"LLM审查调用失败: {str(e)}")
+            error(f"LLM审查调用失败: {e!s}")
             return {
                 "status": AuditStatus.WARNING,
                 "summary": "LLM审查执行失败",
@@ -117,7 +123,7 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
                 "timestamp": time.time()
             }
 
-    def _build_history_hint(self, historical_context: Optional[Dict[str, Any]]) -> str:
+    def _build_history_hint(self, historical_context: dict[str, Any] | None) -> str:
         """构建历史上下文提示"""
         if not historical_context:
             return ""
@@ -214,9 +220,7 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
             return True
         if signature != self.last_content_signature:
             return True
-        if len(instructions.fragments) != len(self.last_llm_result.get("fragments_checked", [])):
-            return True
-        return False
+        return len(instructions.fragments) != len(self.last_llm_result.get("fragments_checked", []))
 
     def _build_audit_prompt(self, instructions: AIVideoInstructions) -> str:
         """构建审查提示词"""
@@ -238,7 +242,7 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
             fragments_list=fragments_text
         )
 
-    def _validate_llm_result(self, llm_result: Dict, instructions: AIVideoInstructions) -> Dict:
+    def _validate_llm_result(self, llm_result: dict, instructions: AIVideoInstructions) -> dict:
         """验证LLM结果，过滤误报"""
         validated_issues = []
         false_positive_count = 0
@@ -260,10 +264,10 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
         llm_result["false_positives_filtered"] = false_positive_count
         return llm_result
 
-    def _is_false_positive(self, issue: Dict, fragment: AIVideoPrompt) -> bool:
+    def _is_false_positive(self, issue: dict, fragment: AIVideoPrompt) -> bool:
         """判断是否为误报"""
         issue_type = issue.get("type", "")
-        description = issue.get("description", "").lower()
+        issue.get("description", "").lower()
 
         if issue_type == IssueType.TRUNCATION:
             if not self._is_truly_truncated(fragment.prompt):
@@ -316,7 +320,7 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
         prompt_lower = prompt.lower()
         return any(keyword in prompt_lower for keyword in action_keywords)
 
-    def _find_fragment(self, instructions: AIVideoInstructions, fragment_id: str) -> Optional[AIVideoPrompt]:
+    def _find_fragment(self, instructions: AIVideoInstructions, fragment_id: str) -> AIVideoPrompt | None:
         """查找片段"""
         if not fragment_id or fragment_id == "unknown":
             return None
@@ -325,7 +329,7 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
                 return frag
         return None
 
-    def _normalize_llm_result(self, result: Dict, fragments_data: List[Dict]) -> Dict:
+    def _normalize_llm_result(self, result: dict, fragments_data: list[dict]) -> dict:
         """规范化LLM结果"""
         normalized = {
             "status": self._normalize_status(result.get("status", "NEEDS_REVIEW")),
@@ -378,7 +382,7 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
                 return severity_enum.value
         return SeverityLevel.WARNING.value
 
-    def _convert_to_report(self, llm_result: Dict, instructions: AIVideoInstructions) -> QualityAuditReport:
+    def _convert_to_report(self, llm_result: dict, instructions: AIVideoInstructions) -> QualityAuditReport:
         """转换为报告格式（不包含基本规则结果）"""
         report = QualityAuditReport(
             project_info={
@@ -418,13 +422,12 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
             violations=[]
         )
 
-    def _extract_json_from_text(self, text: str) -> Dict:
+    def _extract_json_from_text(self, text: str) -> dict:
         """从文本中提取JSON"""
         json_pattern = r'\{[^{}]*\}'
         matches = re.findall(json_pattern, text)
         for match in matches:
             try:
                 return json.loads(match)
-            except:
+            except (json.JSONDecodeError, TypeError):
                 continue
-        return {}

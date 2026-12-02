@@ -11,7 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/1/26 16:12
 """
 from datetime import datetime
-from typing import Any, Dict, List, Tuple, Union
+from typing import Any
 
 from langgraph.graph import END
 
@@ -25,11 +25,18 @@ from penshot.agents.quality_validator.continuity.contract_validator import (
     validate_fragment_sequence,
     validate_shot_sequence,
 )
-from penshot.harness.human.human_decision_converter import HumanDecisionConverter
-from penshot.agents.quality_validator.quality_auditor_models import AuditStatus, SeverityLevel
-from penshot.engine.community.workflow.workflow_models import PipelineState, PipelineNode, AgentStage
+from penshot.agents.quality_validator.quality_auditor_models import (
+    AuditStatus,
+    SeverityLevel,
+)
+from penshot.engine.community.workflow.workflow_models import (
+    AgentStage,
+    PipelineNode,
+    PipelineState,
+)
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
-from penshot.logger import error, warning, info, debug
+from penshot.harness.human.human_decision_converter import HumanDecisionConverter
+from penshot.logger import debug, error, info, warning
 
 
 class PipelineDecision:
@@ -625,7 +632,7 @@ class PipelineDecision:
 
     def decide_after_continuity(
         self, state: WorkflowState
-    ) -> Union[PipelineState, str]:
+    ) -> PipelineState | str:
         """连续性检查后的决策
 
         决策逻辑：
@@ -1055,7 +1062,7 @@ class PipelineDecision:
             warning(f"未知错误来源 {last_node}，回到剧本解析重新开始")
             return PipelineNode.PARSE_SCRIPT
 
-    def _can_retry_stage(self, state: WorkflowState, stage_node: PipelineNode) -> Tuple[bool, str]:
+    def _can_retry_stage(self, state: WorkflowState, stage_node: PipelineNode) -> tuple[bool, str]:
         """检查指定阶段是否可以重试
 
         Args:
@@ -1093,7 +1100,7 @@ class PipelineDecision:
         return state
 
     def _register_missing_contract_characters(
-        self, state: WorkflowState, violations: List[Dict[str, Any]]
+        self, state: WorkflowState, violations: list[dict[str, Any]]
     ) -> None:
         """把违规项中的契约外角色与剧本角色表比对，剧本真实角色直接补登记进契约
 
@@ -1114,7 +1121,7 @@ class PipelineDecision:
     def _attach_contract_repair_params(
         self,
         state: WorkflowState,
-        violations: List[Dict[str, Any]],
+        violations: list[dict[str, Any]],
         stage: PipelineNode,
         shot_sequence: Any = None,
     ) -> None:
@@ -1156,7 +1163,7 @@ class PipelineDecision:
             f"问题类型: {params.issue_types}"
         )
 
-    def _check_node_loop_limit(self, state: WorkflowState, stage_node: PipelineNode) -> Tuple[bool, str]:
+    def _check_node_loop_limit(self, state: WorkflowState, stage_node: PipelineNode) -> tuple[bool, str]:
         """检查指定节点的循环限制
 
         Args:
@@ -1178,7 +1185,7 @@ class PipelineDecision:
 
         return False, "循环检查通过"
 
-    def _check_and_increment_node_loop(self, state: WorkflowState, stage_node: PipelineNode) -> Tuple[PipelineState, str]:
+    def _check_and_increment_node_loop(self, state: WorkflowState, stage_node: PipelineNode) -> tuple[PipelineState, str]:
         """检查并处理节点循环（修正版）
 
         Args:

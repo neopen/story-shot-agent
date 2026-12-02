@@ -12,18 +12,26 @@ See the LICENSE and NOTICE files for details.
 """
 import json
 import re
-from typing import Optional, List, Dict, Any
+from typing import Any
 
-from penshot.logger import info, error, debug, warning
 from penshot.agents.base.base_llm_agent import BaseLLMAgent
 from penshot.agents.base.character_names import optional_character_name
 from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
-from penshot.agents.script_parser.script_parser_models import ParsedScript, SceneInfo, GlobalMetadata
+from penshot.agents.script_parser.script_parser_models import (
+    GlobalMetadata,
+    ParsedScript,
+    SceneInfo,
+)
 from penshot.agents.shot_planner.base_shot_segmenter import BaseShotSegmenter
 from penshot.agents.shot_planner.rule_shot_segmenter import RuleShotSegmenter
-from penshot.agents.shot_planner.shot_segmenter_models import ShotSequence, ShotInfo, ShotType
+from penshot.agents.shot_planner.shot_segmenter_models import (
+    ShotInfo,
+    ShotSequence,
+    ShotType,
+)
 from penshot.agents.shot_planner.transition_shots import insert_transition_shots
 from penshot.config.shot_config import ShotConfig
+from penshot.logger import debug, error, info, warning
 from penshot.utils.log_utils import print_log_exception
 
 
@@ -50,8 +58,8 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
 
     # llm_shot_segmenter.py - 修改 split 方法
 
-    def split(self, parsed_script: ParsedScript, repair_params: Optional[QualityRepairParams],
-              historical_context: Optional[Dict[str, Any]]) -> ShotSequence:
+    def split(self, parsed_script: ParsedScript, repair_params: QualityRepairParams | None,
+              historical_context: dict[str, Any] | None) -> ShotSequence:
         """使用LLM拆分剧本"""
         info(f"使用LLM拆分分镜，剧本: {parsed_script.title}")
 
@@ -86,7 +94,7 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
                     current_time = scene_shots[-1].start_time + scene_shots[-1].duration
 
             except Exception as e:
-                error(f"场景{scene.id}分镜失败: {str(e)}")
+                error(f"场景{scene.id}分镜失败: {e!s}")
                 print_log_exception()
                 rule_splitter = RuleShotSegmenter(self.config)
                 fallback_shots = rule_splitter.split_scene(scene, current_time, len(all_shots))
@@ -107,7 +115,7 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
 
     def _split_scene_with_llm(self, scene: SceneInfo, start_time: float,
                               shot_offset: int, global_metadata: GlobalMetadata,
-                              historical_context: Optional[Dict[str, Any]] = None) -> List[ShotInfo]:
+                              historical_context: dict[str, Any] | None = None) -> list[ShotInfo]:
         """使用LLM拆分单个场景"""
 
         global_context = self._format_global_metadata(global_metadata, scene_id=scene.id, format_type="shot")
@@ -154,7 +162,7 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
         return shots_data
 
 
-    def _build_history_hint(self, historical_context: Optional[Dict[str, Any]]) -> str:
+    def _build_history_hint(self, historical_context: dict[str, Any] | None) -> str:
         """构建历史上下文提示"""
         if not historical_context:
             return ""
@@ -198,7 +206,7 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
 
     def _parse_ai_response(
         self, response: str, scene: SceneInfo, start_time: float, shot_offset: int
-    ) -> List[ShotInfo]:
+    ) -> list[ShotInfo]:
         """解析LLM响应并构建镜头列表"""
         shots = []
         scene_id = scene.id
@@ -211,8 +219,7 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
                 cleaned_response = cleaned_response[7:]
             elif cleaned_response.startswith('```'):
                 cleaned_response = cleaned_response[3:]
-            if cleaned_response.endswith('```'):
-                cleaned_response = cleaned_response[:-3]
+            cleaned_response = cleaned_response.removesuffix('```')
             cleaned_response = cleaned_response.strip()
 
             # 解析JSON
@@ -291,7 +298,7 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
 
     def _normalize_element_ids(
         self, scene: SceneInfo, raw_ids: Any, mode: str = "global"
-    ) -> List[str]:
+    ) -> list[str]:
         """将LLM返回的元素ID对齐到剧本解析产出的真实元素ID
 
         场景提示中的元素按序号排列，LLM 容易按场景重新从 elem_001 编号，
@@ -303,7 +310,7 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
 
         scene_ids = [elem.id for elem in scene.elements]
         valid_ids = set(scene_ids)
-        texts: List[str] = []
+        texts: list[str] = []
         for raw in raw_ids:
             if isinstance(raw, str):
                 texts.append(raw.strip())
@@ -314,8 +321,8 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
             return []
 
         if mode == "local":
-            remapped: List[str] = []
-            dropped: List[str] = []
+            remapped: list[str] = []
+            dropped: list[str] = []
             for text in texts:
                 index = self._element_index(text, len(scene_ids))
                 if index is None:
@@ -332,9 +339,9 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
             warning(f"场景{scene.id}存在无法解析的元素ID，已丢弃: {dropped}")
         return list(dict.fromkeys(kept))
 
-    def _detect_element_id_mode(self, scene: SceneInfo, raw_id_lists: List[Any]) -> str:
+    def _detect_element_id_mode(self, scene: SceneInfo, raw_id_lists: list[Any]) -> str:
         """按整批镜头判定元素ID语义：global（真实ID）/ local（场景内重编号）/ strict"""
-        texts: List[str] = []
+        texts: list[str] = []
         for raw_ids in raw_id_lists:
             if isinstance(raw_ids, list):
                 texts.extend(item.strip() for item in raw_ids if isinstance(item, str))
@@ -352,14 +359,14 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
         return "strict"
 
     @staticmethod
-    def _element_index(text: str, size: int) -> Optional[int]:
+    def _element_index(text: str, size: int) -> int | None:
         match = re.fullmatch(r"elem[_-]?(\d+)", text, re.IGNORECASE)
         if not match:
             return None
         index = int(match.group(1))
         return index if 1 <= index <= size else None
 
-    def _extract_json_from_text(self, text: str) -> Optional[List[Dict]]:
+    def _extract_json_from_text(self, text: str) -> list[dict] | None:
         """从文本中提取JSON数据"""
         # 尝试匹配JSON数组
         json_pattern = r'\[\s*\{.*?\}\s*\]'

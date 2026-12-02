@@ -14,7 +14,6 @@ See the LICENSE and NOTICE files for details.
 import hashlib
 import re
 from pathlib import Path
-from typing import List, Optional
 from urllib.parse import unquote, urlparse
 
 HTTP_PREFIXES = ("http://", "https://")
@@ -38,7 +37,7 @@ def is_file_uri(asset_ref: str) -> bool:
     return normalize_ref(asset_ref).lower().startswith("file://")
 
 
-def resolve_local_path(asset_ref: str) -> Optional[Path]:
+def resolve_local_path(asset_ref: str) -> Path | None:
     """把引用解析为本地路径；远程引用或空引用返回 None
 
     显式 ``file://`` 与裸路径都按本地文件处理，后者兼容 0.4.4 之前直接写
@@ -80,7 +79,7 @@ def validate_asset_ref(
     asset_ref: str,
     checksum: str = "",
     require_local_file: bool = False,
-) -> List[str]:
+) -> list[str]:
     """校验单个资产引用，返回错误列表（空列表表示通过）
 
     Args:
@@ -115,10 +114,10 @@ def validate_asset_ref(
     return []
 
 
-def split_ref_warnings(asset_ref: str, checksum: str = "") -> List[str]:
+def split_ref_warnings(asset_ref: str, checksum: str = "") -> list[str]:
     """返回不影响回填的提示（如远程引用无法校验、校验和格式未知）"""
     text = normalize_ref(asset_ref)
-    warnings: List[str] = []
+    warnings: list[str] = []
     checksum_text = normalize_ref(checksum)
     if checksum_text and not _checksum_hex(checksum_text):
         warnings.append(f"校验和格式无法识别，已跳过校验: {checksum_text}")

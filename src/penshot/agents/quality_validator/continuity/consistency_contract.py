@@ -11,10 +11,11 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/4/28 0:18
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, List, Mapping, Optional, Set
+from typing import Any
 
 from .appearance_anchors import (
     APPEARANCE_FIELDS,
@@ -36,14 +37,14 @@ class CharacterContract:
     name: str
     first_scene: int = 0
     last_scene: int = 0
-    appearance_scenes: List[int] = field(default_factory=list)
+    appearance_scenes: list[int] = field(default_factory=list)
 
     # 外观锚点（从剧本解析时提取）
-    appearance_anchors: Dict[str, Any] = field(default_factory=dict)
+    appearance_anchors: dict[str, Any] = field(default_factory=dict)
     # 服装状态序列
-    outfit_sequence: List[Dict[str, Any]] = field(default_factory=list)
+    outfit_sequence: list[dict[str, Any]] = field(default_factory=list)
     # 关联的道具
-    held_props: Set[str] = field(default_factory=set)
+    held_props: set[str] = field(default_factory=set)
 
     def add_appearance(self, scene_num: int, description: str):
         """添加角色出现记录"""
@@ -56,7 +57,7 @@ class CharacterContract:
         self._extract_appearance_features(description)
 
     def _extract_appearance_features(
-        self, description: str, outfit: Optional[Mapping[str, Any]] = None
+        self, description: str, outfit: Mapping[str, Any] | None = None
     ) -> None:
         """从描述（及可选结构化服装）提取外观特征
 
@@ -92,11 +93,11 @@ class SceneContract:
     location: str
     time_of_day: str  # day/night/dawn/dusk
     weather: str = "clear"
-    characters_in_scene: List[str] = field(default_factory=list)
+    characters_in_scene: list[str] = field(default_factory=list)
     main_emotion: str = "neutral"
 
     # 道具状态
-    props_in_scene: Dict[str, str] = field(default_factory=dict)  # name -> state
+    props_in_scene: dict[str, str] = field(default_factory=dict)  # name -> state
 
     def is_consistent_with(self, other: "SceneContract") -> bool:
         """检查与另一个场景的一致性"""
@@ -126,7 +127,7 @@ class AssetContract:
     image_prompt: str = ""  # 生成该资产的提示词
     status: str = "pending"  # pending / generated / failed
 
-    def to_dict(self) -> Dict:
+    def to_dict(self) -> dict:
         """序列化"""
         return {
             "asset_id": self.asset_id,
@@ -148,20 +149,20 @@ class GlobalConsistencyContract:
     status: ContractStatus = ContractStatus.ACTIVE
 
     # 各阶段契约
-    characters: Dict[str, CharacterContract] = field(default_factory=dict)
-    scenes: Dict[int, SceneContract] = field(default_factory=dict)
+    characters: dict[str, CharacterContract] = field(default_factory=dict)
+    scenes: dict[int, SceneContract] = field(default_factory=dict)
 
     # 风格锚点
-    style_anchor: Dict[str, Any] = field(default_factory=dict)
+    style_anchor: dict[str, Any] = field(default_factory=dict)
     # 风格溯源（FR-029）：来源字段、候选、冲突丢弃项
-    style_anchor_provenance: Dict[str, Any] = field(default_factory=dict)
+    style_anchor_provenance: dict[str, Any] = field(default_factory=dict)
 
     # 资产锚点（角色三视图/道具静帧/场景锚点）
-    assets: Dict[str, AssetContract] = field(default_factory=dict)
+    assets: dict[str, AssetContract] = field(default_factory=dict)
 
     # 版本控制
     version: int = 1
-    history: List[Dict] = field(default_factory=list)
+    history: list[dict] = field(default_factory=list)
 
     def register_character(self, name: str, scene_num: int, description: str = ""):
         """注册角色"""
@@ -195,7 +196,7 @@ class GlobalConsistencyContract:
         self.style_anchor_provenance = dict(provenance or {})
         self._record_change("style_anchor_provenance", self.style_anchor_provenance)
 
-    def _record_change(self, change_type: str, data: Dict):
+    def _record_change(self, change_type: str, data: dict):
         """记录变更历史"""
         self.history.append(
             {
@@ -206,7 +207,7 @@ class GlobalConsistencyContract:
             }
         )
 
-    def get_character_appearance_consistency(self) -> List[Dict]:
+    def get_character_appearance_consistency(self) -> list[dict]:
         """检查角色出现一致性"""
         issues = []
         for char in self.characters.values():
@@ -223,7 +224,7 @@ class GlobalConsistencyContract:
                 )
         return issues
 
-    def to_dict(self) -> Dict:
+    def to_dict(self) -> dict:
         """序列化"""
         return {
             "script_id": self.script_id,

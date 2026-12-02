@@ -13,10 +13,10 @@ See the LICENSE and NOTICE files for details.
 
 import difflib
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
 
-from penshot.logger import debug, warning
 from penshot.agents.shot_planner.estimator.action_nodes import (
     compute_duration_from_text,
     count_text_dialogue_chars,
@@ -27,6 +27,7 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
+from penshot.logger import debug, warning
 
 # 相邻片段文本相似度兜底阈值（FR-070，plan 3.1）
 SIMILARITY_THRESHOLD = 0.85
@@ -69,7 +70,7 @@ _ASCII_TERMINALS = ".!?;:"
 
 # 重切使用的句读边界；引号内的分隔符不参与切分（FR-074）
 _BOUNDARY_CHARS = frozenset("，,、；;。！？!?\n")
-_QUOTE_PAIRS: Dict[str, str] = {"“": "”", '"': '"', "「": "」", "『": "』"}
+_QUOTE_PAIRS: dict[str, str] = {"“": "”", '"': '"', "「": "」", "『": "』"}
 _QUOTED_TEXT_RE = re.compile(r"[“\"「『]([^”\"」』]+)[”\"」』]")
 
 
@@ -80,12 +81,12 @@ class DuplicateCandidate:
     prev_index: int
     index: int
     matched_by: str
-    criteria: Tuple[str, ...] = ()
-    similarity: Optional[float] = None
+    criteria: tuple[str, ...] = ()
+    similarity: float | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """转换为可序列化字典，供操作报告落盘"""
-        data: Dict[str, Any] = {
+        data: dict[str, Any] = {
             "prev_index": self.prev_index,
             "index": self.index,
             "matched_by": self.matched_by,
@@ -100,13 +101,13 @@ class DuplicateCandidate:
 class ResplitOutcome:
     """超长疑似重复片段的处理结果"""
 
-    fragments: List[VideoFragment]
+    fragments: list[VideoFragment]
     action: str
     reason: str
-    warnings: Tuple[str, ...] = ()
+    warnings: tuple[str, ...] = ()
     dropped_duration: float = 0.0
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """转换为可序列化字典，供操作报告落盘"""
         return {
             "action": self.action,
@@ -118,7 +119,7 @@ class ResplitOutcome:
         }
 
 
-def _as_optional_str(value: Any) -> Optional[str]:
+def _as_optional_str(value: Any) -> str | None:
     """把枚举或任意值归一为去空白字符串"""
     if value is None:
         return None
@@ -126,14 +127,14 @@ def _as_optional_str(value: Any) -> Optional[str]:
     return normalized or None
 
 
-def _shot_map(shots: Optional[Sequence[ShotInfo]]) -> Dict[str, ShotInfo]:
+def _shot_map(shots: Sequence[ShotInfo] | None) -> dict[str, ShotInfo]:
     return {shot.id: shot for shot in shots or ()}
 
 
 def _resolve_context(
     fragment: VideoFragment,
-    shot: Optional[ShotInfo],
-) -> Tuple[Optional[str], Optional[str], Optional[str], set]:
+    shot: ShotInfo | None,
+) -> tuple[str | None, str | None, str | None, set]:
     """解析片段的景别、角色、场景锚点与动作集合
 
     优先使用镜头反查结果，缺失时退回 ``continuity_notes``。
@@ -164,14 +165,14 @@ def _resolve_context(
 
 
 def _match_criteria(
-    previous: Tuple[Optional[str], Optional[str], Optional[str], set],
-    current: Tuple[Optional[str], Optional[str], Optional[str], set],
-) -> Tuple[str, ...]:
+    previous: tuple[str | None, str | None, str | None, set],
+    current: tuple[str | None, str | None, str | None, set],
+) -> tuple[str, ...]:
     """按 FR-070 四项条件比较两个片段的上下文"""
     prev_type, prev_character, prev_scene, prev_actions = previous
     curr_type, curr_character, curr_scene, curr_actions = current
 
-    criteria: List[str] = []
+    criteria: list[str] = []
     if prev_type and curr_type and prev_type == curr_type:
         criteria.append(CRITERIA_SHOT_TYPE)
     if prev_character and curr_character and prev_character == curr_character:
@@ -202,10 +203,10 @@ def compute_text_similarity(first: str, second: str) -> float:
 
 def find_duplicate_candidates(
     fragments: Sequence[VideoFragment],
-    shots: Optional[Sequence[ShotInfo]] = None,
+    shots: Sequence[ShotInfo] | None = None,
     *,
     similarity_threshold: float = SIMILARITY_THRESHOLD,
-) -> List[DuplicateCandidate]:
+) -> list[DuplicateCandidate]:
     """检测相邻片段的疑似重复（FR-070）
 
     四项结构化条件满足任意两条即判定为候选；跨场景片段直接排除。
@@ -220,7 +221,7 @@ def find_duplicate_candidates(
         疑似重复候选列表，索引指向 ``fragments`` 中的相邻两项
     """
     shot_lookup = _shot_map(shots)
-    candidates: List[DuplicateCandidate] = []
+    candidates: list[DuplicateCandidate] = []
 
     for index in range(1, len(fragments)):
         previous = fragments[index - 1]
@@ -289,7 +290,7 @@ def _join_descriptions(first: str, second: str) -> str:
 def _union_element_ids(
     previous: Sequence[str],
     current: Sequence[str],
-) -> List[str]:
+) -> list[str]:
     """按出现顺序合并元素 ID，保持去重"""
     return list(dict.fromkeys([*previous, *current]))
 
@@ -299,7 +300,7 @@ def merge_fragments(
     current: VideoFragment,
     *,
     max_duration: float = DEFAULT_MAX_DURATION,
-) -> Optional[VideoFragment]:
+) -> VideoFragment | None:
     """合并一对疑似重复片段（FR-071/FR-074）
 
     仅在两段时长之和不超过 ``max_duration`` 时合并；超限返回 ``None``，
@@ -366,7 +367,7 @@ def merge_over_limit_warning(
     return message
 
 
-def split_text_units(text: str) -> List[str]:
+def split_text_units(text: str) -> list[str]:
     """按句读边界切分文本单元，引号内的分隔符不切分
 
     返回的单元按顺序拼接可还原原文，用于在保持台词完整的前提下重切
@@ -378,9 +379,9 @@ def split_text_units(text: str) -> List[str]:
     Returns:
         文本单元列表，单元保留原句读符号
     """
-    units: List[str] = []
-    buffer: List[str] = []
-    closing: Optional[str] = None
+    units: list[str] = []
+    buffer: list[str] = []
+    closing: str | None = None
 
     for char in str(text or ""):
         buffer.append(char)
@@ -417,10 +418,10 @@ def _raw_duration(text: str) -> float:
     )
 
 
-def _pack_units(units: Sequence[str], *, max_duration: float) -> List[List[str]]:
+def _pack_units(units: Sequence[str], *, max_duration: float) -> list[list[str]]:
     """贪心装包：相邻单元累计不超过上限时归入同一子段"""
-    groups: List[List[str]] = []
-    current: List[str] = []
+    groups: list[list[str]] = []
+    current: list[str] = []
 
     for unit in units:
         candidate = [*current, unit]
@@ -435,12 +436,12 @@ def _pack_units(units: Sequence[str], *, max_duration: float) -> List[List[str]]
     return groups
 
 
-def _first_action(text: str) -> Optional[str]:
+def _first_action(text: str) -> str | None:
     actions = extract_action_nodes(text)
     return actions[0] if actions else None
 
 
-def _last_action(text: str) -> Optional[str]:
+def _last_action(text: str) -> str | None:
     actions = extract_action_nodes(text)
     return actions[-1] if actions else None
 
@@ -455,11 +456,11 @@ def _boundary_actions_differ(left_text: str, right_text: str) -> bool:
 
 
 def _fix_equal_action_boundaries(
-    groups: List[List[str]],
+    groups: list[list[str]],
     *,
     max_duration: float,
     min_duration: float,
-) -> List[List[str]]:
+) -> list[list[str]]:
     """边界两侧核心动作相同时，尝试移动一个单元错开（FR-072）"""
     for index in range(len(groups) - 1):
         left_text = "".join(groups[index])
@@ -492,11 +493,11 @@ def _fix_equal_action_boundaries(
 
 
 def _merge_short_groups(
-    groups: List[List[str]],
+    groups: list[list[str]],
     *,
     max_duration: float,
     min_duration: float,
-) -> Optional[List[List[str]]]:
+) -> list[list[str]] | None:
     """把低于下限的子段并入相邻同场景子段（FR-073a）
 
     合并后仍超上限时返回 ``None``，由调用方回退到截断逻辑。
@@ -537,7 +538,7 @@ def _merge_short_groups(
 def _source_text(
     previous: VideoFragment,
     current: VideoFragment,
-    shot: Optional[ShotInfo],
+    shot: ShotInfo | None,
 ) -> str:
     """优先使用同一来源镜头的原始描述，跨镜头时拼接两个片段描述"""
     if (
@@ -552,7 +553,7 @@ def _source_text(
 def _merge_context_notes(
     previous: VideoFragment,
     current: VideoFragment,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     notes = dict(previous.continuity_notes or {})
     for key, value in (current.continuity_notes or {}).items():
         notes.setdefault(key, value)
@@ -617,7 +618,7 @@ def resplit_duplicate_pair(
     previous: VideoFragment,
     current: VideoFragment,
     *,
-    shot: Optional[ShotInfo] = None,
+    shot: ShotInfo | None = None,
     max_duration: float = DEFAULT_MAX_DURATION,
     min_duration: float = 2.5,
 ) -> ResplitOutcome:
@@ -693,7 +694,7 @@ def resplit_duplicate_pair(
 
     element_ids = _union_element_ids(previous.element_ids, current.element_ids)
     continuity_notes = _merge_context_notes(previous, current)
-    fragments: List[VideoFragment] = []
+    fragments: list[VideoFragment] = []
     cursor = previous.start_time
 
     for index, group in enumerate(merged_groups):
@@ -746,7 +747,7 @@ def resplit_duplicate_pair(
 def lookup_fragment_origin(
     fragment_sequence: FragmentSequence,
     fragment_id: str,
-) -> Optional[Dict[str, Any]]:
+) -> dict[str, Any] | None:
     """按重编号后的片段 ID 反查来源镜头与原始片段
 
     Args:
@@ -769,14 +770,14 @@ __all__ = [
     "CRITERIA_SHOT_TYPE",
     "DEFAULT_MAX_DURATION",
     "DENSITY_WARNING",
-    "DuplicateCandidate",
     "MATCHED_BY_STRUCTURED",
     "MATCHED_BY_TEXT_SIMILARITY",
     "REASON_ACTION_BOUNDARY",
     "REASON_DENSITY",
     "REASON_NO_BOUNDARY",
-    "ResplitOutcome",
     "SIMILARITY_THRESHOLD",
+    "DuplicateCandidate",
+    "ResplitOutcome",
     "compute_text_similarity",
     "find_duplicate_candidates",
     "lookup_fragment_origin",

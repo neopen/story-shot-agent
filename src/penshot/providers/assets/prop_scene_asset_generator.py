@@ -11,13 +11,9 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/11/05
 """
 
-from typing import Any, Dict, List, Sequence
+from collections.abc import Sequence
+from typing import Any
 
-from penshot.providers.assets.asset_models import (
-    AssetSpec,
-    AssetType,
-    AssetUsage,
-)
 from penshot.agents.quality_validator.continuity.appearance_anchors import (
     truncate_at_clause_boundary,
 )
@@ -27,6 +23,11 @@ from penshot.agents.quality_validator.continuity.consistency_contract import (
 from penshot.agents.quality_validator.continuity.style_anchors import (
     GENRE_DIMENSIONS,
     build_style_text,
+)
+from penshot.providers.assets.asset_models import (
+    AssetSpec,
+    AssetType,
+    AssetUsage,
 )
 
 PROP_NEGATIVE_PROMPT = "duplicate object, distorted shape, text, watermark, low quality"
@@ -41,7 +42,7 @@ def _joined_length(parts: Sequence[str]) -> int:
     return len(", ".join(parts))
 
 
-def _style_parts(contract: Any) -> List[str]:
+def _style_parts(contract: Any) -> list[str]:
     """资产风格取六维渲染结果，剔除裸题材标签（FR-054、AC-053）
 
     道具/场景提示词不得把 ``romance`` 这类题材键直接当画面风格；其余
@@ -51,7 +52,7 @@ def _style_parts(contract: Any) -> List[str]:
         return []
     anchor = getattr(contract, "style_anchor", None) or {}
     raw_genre = str(anchor.get("genre") or "").strip().lower()
-    parts: List[str] = []
+    parts: list[str] = []
     for part in build_style_text(anchor).split(","):
         value = part.strip()
         if not value:
@@ -62,9 +63,9 @@ def _style_parts(contract: Any) -> List[str]:
     return parts
 
 
-def _dedupe_values(values: Sequence[str]) -> List[str]:
+def _dedupe_values(values: Sequence[str]) -> list[str]:
     """按出现顺序去重，包含关系视为同一段描述（FR-052）"""
-    result: List[str] = []
+    result: list[str] = []
     for value in values:
         folded = str(value or "").strip()
         if not folded:
@@ -87,7 +88,7 @@ def _compose_prompt(
     max_length: int,
 ) -> str:
     """按序拼装；超限时在子句边界裁剪，不切半截词（FR-052/FR-055）"""
-    parts: List[str] = [head]
+    parts: list[str] = [head]
     for value in _dedupe_values(values):
         if _joined_length(parts + [value, *tail]) <= max_length:
             parts.append(value)
@@ -122,13 +123,13 @@ def _compose_prompt(
 
 def build_prop_specs(
     parsed_script: Any, contract: GlobalConsistencyContract
-) -> List[AssetSpec]:
+) -> list[AssetSpec]:
     """为全局关键道具构建静帧资产规格"""
     metadata = getattr(parsed_script, "global_metadata", None)
     props = getattr(metadata, "key_props", None) or []
     style = _style_parts(contract)
 
-    specs: List[AssetSpec] = []
+    specs: list[AssetSpec] = []
     for index, prop in enumerate(props, start=1):
         name = str(getattr(prop, "name", "") or "").strip()
         if not name:
@@ -161,9 +162,9 @@ def build_prop_specs(
 
 def build_scene_specs(
     parsed_script: Any, contract: GlobalConsistencyContract
-) -> List[AssetSpec]:
+) -> list[AssetSpec]:
     """为每个唯一场景地点构建场景锚点静帧规格"""
-    locations: List[Dict[str, Any]] = []
+    locations: list[dict[str, Any]] = []
 
     for scene in getattr(parsed_script, "scenes", None) or []:
         location = str(getattr(scene, "location", "") or "").strip()
@@ -195,7 +196,7 @@ def build_scene_specs(
                     }
                 )
 
-    visual_cues_map: Dict[str, List[str]] = {}
+    visual_cues_map: dict[str, list[str]] = {}
     metadata = getattr(parsed_script, "global_metadata", None)
     for location_item in getattr(metadata, "key_locations", None) or []:
         name = str(getattr(location_item, "name", "") or "").strip()
@@ -207,9 +208,9 @@ def build_scene_specs(
             ]
 
     style = _style_parts(contract)
-    specs: List[AssetSpec] = []
+    specs: list[AssetSpec] = []
     for index, item in enumerate(locations, start=1):
-        values: List[str] = []
+        values: list[str] = []
         if item.get("time_of_day"):
             values.append(f"{item['time_of_day']} lighting")
         if item.get("weather"):

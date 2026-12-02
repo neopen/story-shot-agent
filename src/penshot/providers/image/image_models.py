@@ -11,7 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/11/05
 """
 
-from typing import Any, Dict, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -23,12 +23,12 @@ class ImageGenerationRequest(BaseModel):
     prompt: str = Field(..., min_length=1, description="正向提示词")
     negative_prompt: str = Field(default="", description="负向提示词")
     size: str = Field(default="1024x1024", description="输出尺寸")
-    seed: Optional[int] = Field(default=None, description="随机种子")
-    metadata: Dict[str, Any] = Field(
+    seed: int | None = Field(default=None, description="随机种子")
+    metadata: dict[str, Any] = Field(
         default_factory=dict, description="资产类型/归属名等附加信息"
     )
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """转换为字典表示"""
         return self.model_dump()
 
@@ -45,6 +45,6 @@ class ImageGenerationResult(BaseModel):
     latency_ms: int = Field(default=0, description="耗时（毫秒）")
     error: str = Field(default="", description="失败原因")
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """转换为字典表示"""
         return self.model_dump()

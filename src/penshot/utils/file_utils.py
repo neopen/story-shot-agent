@@ -11,9 +11,9 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/1/18 12:24
 """
 import json
-from typing import Any
+from importlib import resources
 from pathlib import Path
-import importlib.resources as resources
+from typing import Any
 
 from penshot.utils.obj_utils import dict_to_obj
 

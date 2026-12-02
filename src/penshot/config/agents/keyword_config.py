@@ -11,7 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2025/12/18
 """
 import os
-from typing import Dict, Any
+from typing import Any
 
 import yaml
 
@@ -38,7 +38,7 @@ class KeywordConfig(BaseConfig):
         """
         return "keyword_config.yaml"
 
-    def get_other_keywords(self, category: str, language: ShotLanguage = None) -> Dict[str, Any]:
+    def get_other_keywords(self, category: str, language: ShotLanguage = None) -> dict[str, Any]:
         """
         获取其他分类的关键词
 
@@ -50,7 +50,7 @@ class KeywordConfig(BaseConfig):
         """
         return self._get_keywords(category, language)
 
-    def get_pose_keywords(self, language: ShotLanguage = None) -> Dict[str, Any]:
+    def get_pose_keywords(self, language: ShotLanguage = None) -> dict[str, Any]:
         """
         获取姿态相关关键词
         
@@ -62,7 +62,7 @@ class KeywordConfig(BaseConfig):
         """
         return self._get_keywords('pose_keywords', language)
 
-    def get_action_keywords(self, language: ShotLanguage = None) -> Dict[str, Any]:
+    def get_action_keywords(self, language: ShotLanguage = None) -> dict[str, Any]:
         """
         获取动作识别相关关键词
         
@@ -74,7 +74,7 @@ class KeywordConfig(BaseConfig):
         """
         return self._get_keywords('action_keywords', language)
 
-    def get_emotion_keywords(self, language: ShotLanguage = None) -> Dict[str, Any]:
+    def get_emotion_keywords(self, language: ShotLanguage = None) -> dict[str, Any]:
         """
         获取情绪相关关键词
         
@@ -86,7 +86,7 @@ class KeywordConfig(BaseConfig):
         """
         return self._get_keywords('emotion_keywords', language)
 
-    def get_scene_keywords(self, language: ShotLanguage = None) -> Dict[str, Any]:
+    def get_scene_keywords(self, language: ShotLanguage = None) -> dict[str, Any]:
         """
         获取场景相关关键词
         
@@ -98,7 +98,7 @@ class KeywordConfig(BaseConfig):
         """
         return self._get_keywords('scene_keywords', language)
 
-    def get_character_keywords(self, language: ShotLanguage = None) -> Dict[str, Any]:
+    def get_character_keywords(self, language: ShotLanguage = None) -> dict[str, Any]:
         """
         获取角色相关关键词
         
@@ -110,7 +110,7 @@ class KeywordConfig(BaseConfig):
         """
         return self._get_keywords('character_keywords', language)
 
-    def get_dialogue_keywords(self, language: ShotLanguage = None) -> Dict[str, Any]:
+    def get_dialogue_keywords(self, language: ShotLanguage = None) -> dict[str, Any]:
         """
         获取对话相关关键词
         
@@ -122,7 +122,7 @@ class KeywordConfig(BaseConfig):
         """
         return self._get_keywords('dialogue_keywords', language)
 
-    def get_position_keywords(self, language: ShotLanguage = None) -> Dict[str, Any]:
+    def get_position_keywords(self, language: ShotLanguage = None) -> dict[str, Any]:
         """
         获取位置相关关键词
         
@@ -134,7 +134,7 @@ class KeywordConfig(BaseConfig):
         """
         return self._get_keywords('position_keywords', language)
 
-    def get_prop_keywords(self, language: ShotLanguage = None) -> Dict[str, Any]:
+    def get_prop_keywords(self, language: ShotLanguage = None) -> dict[str, Any]:
         """
         获取道具相关关键词
         
@@ -146,7 +146,7 @@ class KeywordConfig(BaseConfig):
         """
         return self._get_keywords('prop_keywords', language)
 
-    def get_costume_keywords(self, language: ShotLanguage = None) -> Dict[str, Any]:
+    def get_costume_keywords(self, language: ShotLanguage = None) -> dict[str, Any]:
         """
         获取服装相关关键词
 
@@ -158,7 +158,7 @@ class KeywordConfig(BaseConfig):
         """
         return self._get_keywords('costume_keywords', language)
 
-    def get_weather_keywords(self, language: ShotLanguage = None) -> Dict[str, Any]:
+    def get_weather_keywords(self, language: ShotLanguage = None) -> dict[str, Any]:
         """
         获取天气相关关键词
 
@@ -170,7 +170,7 @@ class KeywordConfig(BaseConfig):
         """
         return self._get_keywords('weather_keywords', language)
 
-    def get_script_rule_keywords(self, language: ShotLanguage = None) -> Dict[str, Any]:
+    def get_script_rule_keywords(self, language: ShotLanguage = None) -> dict[str, Any]:
         """
         获取剧本规则解析补充词表
 
@@ -182,7 +182,7 @@ class KeywordConfig(BaseConfig):
         """
         return self._get_keywords('script_rule_keywords', language)
 
-    def get_action_split_keywords(self, language: ShotLanguage = None) -> Dict[str, Any]:
+    def get_action_split_keywords(self, language: ShotLanguage = None) -> dict[str, Any]:
         """
         获取动作拆分相关关键词
         
@@ -194,7 +194,7 @@ class KeywordConfig(BaseConfig):
         """
         return self._get_keywords('action_split_keywords', language)
 
-    def get_gaze_keywords(self, language: ShotLanguage = None) -> Dict[str, Any]:
+    def get_gaze_keywords(self, language: ShotLanguage = None) -> dict[str, Any]:
         """
         获取视线方向相关关键词
         
@@ -206,7 +206,7 @@ class KeywordConfig(BaseConfig):
         """
         return self._get_keywords('gaze_keywords', language)
 
-    def get_state_keywords(self, language: ShotLanguage = None) -> Dict[str, Any]:
+    def get_state_keywords(self, language: ShotLanguage = None) -> dict[str, Any]:
         """
         获取状态特征相关关键词
         
@@ -218,7 +218,7 @@ class KeywordConfig(BaseConfig):
         """
         return self._get_keywords('state_keywords', language)
 
-    def _get_keywords(self, category: str, language: ShotLanguage = None) -> Dict[str, Any]:
+    def _get_keywords(self, category: str, language: ShotLanguage = None) -> dict[str, Any]:
         """
         内部方法：获取指定分类和语言的关键词
         
@@ -241,7 +241,7 @@ class KeywordConfig(BaseConfig):
                 with open(temp_config_path, 'r', encoding='utf-8') as f:
                     temp_config = yaml.safe_load(f) or {}
             except Exception as e:
-                error(f"加载临时关键词配置文件时发生错误: {str(e)}")
+                error(f"加载临时关键词配置文件时发生错误: {e!s}")
                 # 返回空字典或当前语言的配置
                 return self._config_data.get(category, {})
 

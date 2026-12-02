@@ -13,7 +13,7 @@ See the LICENSE and NOTICE files for details.
 
 import uuid
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -66,7 +66,7 @@ class RouteFeatures(BaseModel):
         default=False, description="是否需要首尾帧控制"
     )
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """转换为字典表示"""
         return self.model_dump()
 
@@ -97,7 +97,7 @@ class ModelCapability(BaseModel):
         default=AestheticBias.CINEMATIC, description="美学偏好"
     )
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """转换为字典表示（便于路由与序列化消费）"""
         return self.model_dump()
 
@@ -114,7 +114,7 @@ class PromptReference(BaseModel):
         default="", description="道具状态变体（如 crumpled/balled），非道具为空"
     )
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """转换为字典表示"""
         return self.model_dump()
 
@@ -130,7 +130,7 @@ class PromptOverride(BaseModel):
     revision_id: str = Field(default="", description="本次修订ID")
     parent_id: str = Field(default="", description="父修订ID，用于追溯链")
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """转换为字典表示"""
         return self.model_dump()
 
@@ -143,11 +143,11 @@ class AdaptedPromptPackage(BaseModel):
     prompt: str = Field(..., description="模型专属正向提示词")
     negative_prompt: str = Field(default="", description="模型专属负向提示词")
     duration: float = Field(..., gt=0, description="适配后的片段时长（秒）")
-    style: Optional[str] = Field(
+    style: str | None = Field(
         default=None, description="风格描述（模型美学偏好兜底）"
     )
-    camera: Optional[str] = Field(default=None, description="模型专属相机表述")
-    camera_control: Optional[CameraControl] = Field(
+    camera: str | None = Field(default=None, description="模型专属相机表述")
+    camera_control: CameraControl | None = Field(
         default=None, description="结构化相机控制参数（目标模型支持时直出）"
     )
     mode: RouteMode = Field(
@@ -165,7 +165,7 @@ class AdaptedPromptPackage(BaseModel):
     first_frame_instruction: str = Field(
         default="", description="下游图生视频可直接消费的首帧指令"
     )
-    references: List[PromptReference] = Field(
+    references: list[PromptReference] = Field(
         default_factory=list,
         description="片段引用的资产列表（声明式，允许下游按需生成）",
     )
@@ -173,10 +173,10 @@ class AdaptedPromptPackage(BaseModel):
     revision_source: str = Field(default="", description="当前修订来源")
     parent_id: str = Field(default="", description="父修订ID（追溯链）")
     revision: int = Field(default=0, description="修订序号")
-    prompt_overrides: List[PromptOverride] = Field(
+    prompt_overrides: list[PromptOverride] = Field(
         default_factory=list, description="下游二次修改记录"
     )
-    warnings: List[str] = Field(
+    warnings: list[str] = Field(
         default_factory=list,
         description="构建期发现但不阻断的声明式告警（如场景锚定不一致）",
     )
@@ -184,11 +184,11 @@ class AdaptedPromptPackage(BaseModel):
         default="ready",
         description="片段可执行状态：ready=可进入下游渲染，needs_manual_fix=已阻断待人工处理",
     )
-    model_params: Dict[str, Any] = Field(
+    model_params: dict[str, Any] = Field(
         default_factory=dict, description="模型专属生成参数"
     )
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """转换为字典表示"""
         return self.model_dump()
 
@@ -205,13 +205,13 @@ class RouteDecision(BaseModel):
     asset_ref: str = Field(
         default="", description="图生视频引用的资产锚点（无则为空）"
     )
-    capability: Optional[ModelCapability] = Field(
+    capability: ModelCapability | None = Field(
         default=None, description="目标模型能力声明"
     )
-    warnings: List[str] = Field(
+    warnings: list[str] = Field(
         default_factory=list, description="该片段的结构/逻辑告警（Gate 1 回写）"
     )
-    references: List[PromptReference] = Field(
+    references: list[PromptReference] = Field(
         default_factory=list,
         description="该片段的资产引用；first_frame 即首帧场景资产",
     )
@@ -219,7 +219,7 @@ class RouteDecision(BaseModel):
         default="ready",
         description="片段可执行状态：ready=可进入下游渲染，needs_manual_fix=已阻断待人工处理",
     )
-    degraded_assets: List[Dict[str, Any]] = Field(
+    degraded_assets: list[dict[str, Any]] = Field(
         default_factory=list,
         description="需降级生成的资产约束：asset_id/owner_name/missing_fields/constraint",
     )
@@ -235,21 +235,21 @@ class RoutePlan(BaseModel):
         default_factory=lambda: str(uuid.uuid4()), description="计划唯一标识"
     )
     source_model: str = Field(default="", description="通用 prompt 中声明的原始模型名")
-    decisions: List[RouteDecision] = Field(
+    decisions: list[RouteDecision] = Field(
         default_factory=list, description="路由决策列表"
     )
-    adapted_packages: List[AdaptedPromptPackage] = Field(
+    adapted_packages: list[AdaptedPromptPackage] = Field(
         default_factory=list, description="适配后的提示词包列表"
     )
-    warnings: List[str] = Field(
+    warnings: list[str] = Field(
         default_factory=list, description="跨片段结构/口径告警（Gate 1 回写）"
     )
-    blocked_fragments: List[str] = Field(
+    blocked_fragments: list[str] = Field(
         default_factory=list,
         description="已阻断的片段ID：状态非 ready，不得进入下游渲染队列",
     )
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """转换为字典表示（JSON 可序列化）"""
         return self.model_dump()
 
@@ -268,7 +268,7 @@ OVERRIDABLE_FIELDS = {
 
 
 def apply_overrides(
-    packages: List[AdaptedPromptPackage], overrides: List[PromptOverride]
+    packages: list[AdaptedPromptPackage], overrides: list[PromptOverride]
 ) -> int:
     """应用下游提示词覆盖并保留完整 provenance
 

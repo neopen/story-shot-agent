@@ -11,7 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/1/26 22:30
 """
 from abc import ABC, abstractmethod
-from typing import Optional, Any, Dict, List, Tuple
+from typing import Any
 
 from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
 from penshot.agents.script_parser.script_parser_models import ParsedScript
@@ -34,7 +34,7 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     VideoFragment,
 )
 from penshot.config.shot_config import ShotConfig
-from penshot.logger import info, warning, error, debug
+from penshot.logger import debug, error, info, warning
 
 # FR-076：片段时长下限，独立于 ShotConfig 的历史默认值
 FRAGMENT_MIN_DURATION = 2.5
@@ -53,15 +53,14 @@ class BaseVideoSplitter(ABC):
 
     @abstractmethod
     def cut(self, shot_sequence: ShotSequence, parsed_script: ParsedScript,
-            repair_params: Optional[QualityRepairParams], historical_context: Optional[Dict[str, Any]]) -> FragmentSequence:
+            repair_params: QualityRepairParams | None, historical_context: dict[str, Any] | None) -> FragmentSequence:
         """将镜头序列分割为片段（抽象方法）"""
-        pass
 
     def post_process(
         self,
         fragment_sequence: FragmentSequence,
-        shot_sequence: Optional[ShotSequence] = None,
-        parsed_script: Optional[ParsedScript] = None,
+        shot_sequence: ShotSequence | None = None,
+        parsed_script: ParsedScript | None = None,
     ) -> FragmentSequence:
         """后处理：统一时长、消除同镜头重复、重编号并填充统计"""
         fragments = fragment_sequence.fragments
@@ -74,7 +73,7 @@ class BaseVideoSplitter(ABC):
         self._normalize_fragment_durations(fragments, parsed_script)
         self._reflow_timeline(fragments)
 
-        dedupe_report: Optional[Dict[str, Any]] = None
+        dedupe_report: dict[str, Any] | None = None
         if shot_sequence is not None and shot_sequence.shots:
             fragments, dedupe_report = self._apply_dedupe(
                 fragments, shot_sequence.shots
@@ -136,8 +135,8 @@ class BaseVideoSplitter(ABC):
 
     def _normalize_fragment_durations(
         self,
-        fragments: List[VideoFragment],
-        parsed_script: Optional[ParsedScript],
+        fragments: list[VideoFragment],
+        parsed_script: ParsedScript | None,
     ) -> None:
         """按动作复杂度重算片段时长（FR-075/FR-076）"""
         max_duration = getattr(self.config, "max_fragment_duration", 5.0)
@@ -155,9 +154,9 @@ class BaseVideoSplitter(ABC):
 
     def _apply_dedupe(
         self,
-        fragments: List[VideoFragment],
-        shots: List[ShotInfo],
-    ) -> Tuple[List[VideoFragment], Dict[str, Any]]:
+        fragments: list[VideoFragment],
+        shots: list[ShotInfo],
+    ) -> tuple[list[VideoFragment], dict[str, Any]]:
         """消除同一镜头内的疑似重复片段（FR-070~FR-074）
 
         跨镜头候选只记录不处理，避免把相邻但内容不同的独立镜头合并。
@@ -166,8 +165,8 @@ class BaseVideoSplitter(ABC):
         shot_lookup = {shot.id: shot for shot in shots}
         max_duration = getattr(self.config, "max_fragment_duration", 5.0)
 
-        eligible: Dict[Tuple[int, int], DuplicateCandidate] = {}
-        skipped: List[Dict[str, Any]] = []
+        eligible: dict[tuple[int, int], DuplicateCandidate] = {}
+        skipped: list[dict[str, Any]] = []
         for candidate in candidates:
             previous = fragments[candidate.prev_index]
             current = fragments[candidate.index]
@@ -176,8 +175,8 @@ class BaseVideoSplitter(ABC):
                 continue
             eligible[(candidate.prev_index, candidate.index)] = candidate
 
-        operations: List[Dict[str, Any]] = []
-        result: List[VideoFragment] = []
+        operations: list[dict[str, Any]] = []
+        result: list[VideoFragment] = []
         index = 0
         while index < len(fragments):
             pair_candidate = eligible.get((index, index + 1))
@@ -187,7 +186,7 @@ class BaseVideoSplitter(ABC):
                 continue
 
             previous, current = fragments[index], fragments[index + 1]
-            record: Dict[str, Any] = {
+            record: dict[str, Any] = {
                 **pair_candidate.to_dict(),
                 "prev_id": previous.id,
                 "cur_id": current.id,
@@ -273,7 +272,7 @@ class BaseVideoSplitter(ABC):
             "summary": summary,
         }
 
-    def _reflow_timeline(self, fragments: List[VideoFragment]) -> None:
+    def _reflow_timeline(self, fragments: list[VideoFragment]) -> None:
         """按新时长重排开始时间，保持时间连续性"""
         if not fragments:
             return
@@ -282,9 +281,9 @@ class BaseVideoSplitter(ABC):
             fragment.start_time = round(cursor, 2)
             cursor += fragment.duration
 
-    def _renumber_fragments(self, fragments: List[VideoFragment]) -> Dict[str, Any]:
+    def _renumber_fragments(self, fragments: list[VideoFragment]) -> dict[str, Any]:
         """按顺序重编号并记录新旧 ID 映射"""
-        id_map: Dict[str, Any] = {}
+        id_map: dict[str, Any] = {}
         for index, fragment in enumerate(fragments):
             old_id = fragment.id
             new_id = self._generate_fragment_id(index)
@@ -306,7 +305,7 @@ class BaseVideoSplitter(ABC):
 
     def _sync_split_stats(self, fragment_sequence: FragmentSequence) -> None:
         """按实际来源镜头校正 fragments_split，并同步 is_split 标记"""
-        groups: Dict[str, List[VideoFragment]] = {}
+        groups: dict[str, list[VideoFragment]] = {}
         for fragment in fragment_sequence.fragments:
             metadata = fragment.metadata or {}
             shot_key = str(metadata.get("original_shot") or fragment.shot_id)

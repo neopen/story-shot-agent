@@ -111,11 +111,11 @@ def ensure_directory(path: str) -> bool:
         os.makedirs(path, exist_ok=True)
         return True
     except Exception as e:
-        error(f"创建目录失败: {path}, 错误: {str(e)}")
+        error(f"创建目录失败: {path}, 错误: {e!s}")
         return False
 
 
-def get_relative_path(absolute_path: str, base_path: str = None) -> str:
+def get_relative_path(absolute_path: str, base_path: str | None = None) -> str:
     """
     获取相对路径
     """

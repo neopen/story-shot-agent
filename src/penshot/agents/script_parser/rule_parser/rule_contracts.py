@@ -12,7 +12,7 @@ See the LICENSE and NOTICE files for details.
 """
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Dict, Generic, List, Optional, Type, TypeVar
+from typing import TYPE_CHECKING, Generic, TypeVar
 
 from penshot.agents.script_parser.rule_parser.rule_models import (
     LineMatch,
@@ -44,7 +44,7 @@ class LineClassifier(ABC):
     @abstractmethod
     def match(
         self, token: LineToken, vocabulary: "RuleVocabulary"
-    ) -> Optional[LineMatch]:
+    ) -> LineMatch | None:
         """尝试匹配该行，未命中返回 None"""
 
 
@@ -66,7 +66,7 @@ class EntityRule(ABC, Generic[T]):
         """产出的实体类型标识"""
 
     @abstractmethod
-    def extract(self, context: "ParseContext") -> List[T]:
+    def extract(self, context: "ParseContext") -> list[T]:
         """扫描全部场景并返回抽取到的实体"""
 
 
@@ -94,9 +94,9 @@ class RuleRegistry(Generic[T]):
     从而在不修改引擎的前提下扩展解析能力。
     """
 
-    def __init__(self, rule_type: Type[T]):
+    def __init__(self, rule_type: type[T]):
         self._rule_type = rule_type
-        self._rules: Dict[str, T] = {}
+        self._rules: dict[str, T] = {}
 
     def register(self, rule: T) -> T:
         """注册规则，同名规则会被覆盖"""
@@ -105,23 +105,23 @@ class RuleRegistry(Generic[T]):
         self._rules[rule.name] = rule
         return rule
 
-    def register_all(self, rules: List[T]) -> None:
+    def register_all(self, rules: list[T]) -> None:
         """批量注册规则"""
         for rule in rules:
             self.register(rule)
 
-    def unregister(self, name: str) -> Optional[T]:
+    def unregister(self, name: str) -> T | None:
         """移除规则并返回，未注册时返回 None"""
         return self._rules.pop(name, None)
 
-    def get(self, name: str) -> Optional[T]:
+    def get(self, name: str) -> T | None:
         """按名称获取规则"""
         return self._rules.get(name)
 
-    def names(self) -> List[str]:
+    def names(self) -> list[str]:
         """已注册规则名称，按注册顺序"""
         return list(self._rules)
 
-    def all(self) -> List[T]:
+    def all(self) -> list[T]:
         """已注册规则，按注册顺序"""
         return list(self._rules.values())

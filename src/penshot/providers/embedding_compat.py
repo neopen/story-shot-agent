@@ -9,7 +9,8 @@ See the LICENSE and NOTICE files for details.
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 """
-from typing import Any, Callable, List
+from collections.abc import Callable
+from typing import Any
 
 from langchain_core.embeddings import Embeddings
 
@@ -67,7 +68,7 @@ class DimensionFallbackEmbeddings(Embeddings):
             self._fallback = self._fallback_factory()
         return self._fallback
 
-    def embed_documents(self, texts: List[str]) -> List[List[float]]:
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
         if self._fallback is None:
             try:
                 return self._primary.embed_documents(texts)
@@ -76,7 +77,7 @@ class DimensionFallbackEmbeddings(Embeddings):
                     raise
         return self._ensure_fallback().embed_documents(texts)
 
-    def embed_query(self, text: str) -> List[float]:
+    def embed_query(self, text: str) -> list[float]:
         if self._fallback is None:
             try:
                 return self._primary.embed_query(text)

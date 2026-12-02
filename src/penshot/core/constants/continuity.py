@@ -11,7 +11,6 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/11/20
 """
 
-from typing import Dict, FrozenSet, Tuple
 
 # 词表按语言分组维护：新增语言时只追加 ACTION_SYNONYM_GROUPS / HOLDING_VERBS /
 # PROP_OBJECT_PATTERN_TEMPLATES 对应条目，检查逻辑无需改动。
@@ -23,7 +22,7 @@ CONTINUITY_WINDOW_OVERLAP: int = 3
 
 # 近义动作组：同一组内的动词视为同一动作状态，避免“走 -> 步行”被误报。
 # 顺序无关，匹配时组内按词长倒序尝试。
-ACTION_SYNONYM_GROUPS_ZH: Tuple[FrozenSet[str], ...] = (
+ACTION_SYNONYM_GROUPS_ZH: tuple[frozenset[str], ...] = (
     frozenset({"走", "行走", "步行", "迈步", "踱步"}),
     frozenset({"跑", "奔跑", "疾跑", "冲刺", "飞奔"}),
     frozenset({"跳", "跳跃", "跃起", "蹦"}),
@@ -37,13 +36,13 @@ ACTION_SYNONYM_GROUPS_ZH: Tuple[FrozenSet[str], ...] = (
     frozenset({"看", "看向", "望", "凝视", "注视", "盯着"}),
 )
 
-ACTION_SYNONYM_GROUPS: Dict[str, Tuple[FrozenSet[str], ...]] = {
+ACTION_SYNONYM_GROUPS: dict[str, tuple[frozenset[str], ...]] = {
     "zh": ACTION_SYNONYM_GROUPS_ZH,
 }
 
 # 持握类动词：只用于定位道具对象，本身不代表道具发生变化。
 # 需按词长倒序排列，保证“拿”不会先于“拿起”命中。
-HOLDING_VERBS_ZH: Tuple[str, ...] = (
+HOLDING_VERBS_ZH: tuple[str, ...] = (
     "拿起",
     "端着",
     "抱着",
@@ -62,13 +61,13 @@ HOLDING_VERBS_ZH: Tuple[str, ...] = (
     "攥",
 )
 
-HOLDING_VERBS: Dict[str, Tuple[str, ...]] = {
+HOLDING_VERBS: dict[str, tuple[str, ...]] = {
     "zh": HOLDING_VERBS_ZH,
 }
 
 # 道具对象抽取模板：`{verbs}` 由 HOLDING_VERBS 注入正则分支。
 # 新增语言时只需提供该语言的模板与动词表。
-PROP_OBJECT_PATTERN_TEMPLATES: Dict[str, str] = {
+PROP_OBJECT_PATTERN_TEMPLATES: dict[str, str] = {
     "zh": r"(?:{verbs})(?:着|了)?\s*([\u4e00-\u9fa5A-Za-z0-9]{1,8})",
 }
 
@@ -77,12 +76,12 @@ _DEFAULT_LANGUAGE = "zh"
 
 def get_action_synonym_groups(
     language: str = _DEFAULT_LANGUAGE,
-) -> Tuple[FrozenSet[str], ...]:
+) -> tuple[frozenset[str], ...]:
     """获取指定语言的近义动作组，未配置时回退到默认语言"""
     return ACTION_SYNONYM_GROUPS.get(language, ACTION_SYNONYM_GROUPS_ZH)
 
 
-def get_holding_verbs(language: str = _DEFAULT_LANGUAGE) -> Tuple[str, ...]:
+def get_holding_verbs(language: str = _DEFAULT_LANGUAGE) -> tuple[str, ...]:
     """获取指定语言的持握动词表，未配置时回退到默认语言"""
     return HOLDING_VERBS.get(language, HOLDING_VERBS_ZH)
 

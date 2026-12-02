@@ -12,19 +12,26 @@ See the LICENSE and NOTICE files for details.
 """
 from abc import ABC, abstractmethod
 from datetime import datetime
-from typing import Optional, Dict, Any, List
+from typing import Any
 
-from penshot.logger import info
 from penshot.agents.prompt_generator.prompt_converter_models import AIVideoInstructions
-from penshot.agents.quality_validator.quality_auditor_models import QualityAuditReport, BasicViolation, SeverityLevel, AuditStatus, RuleType, IssueType
-from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.agents.quality_validator.quality_auditor_models import (
+    AuditStatus,
+    BasicViolation,
+    IssueType,
+    QualityAuditReport,
+    RuleType,
+    SeverityLevel,
+)
 from penshot.config.shot_config import ShotConfig
+from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.logger import info
 
 
 class BaseQualityAuditor(ABC):
     """质量审查器抽象基类"""
 
-    def __init__(self, config: Optional[ShotConfig]):
+    def __init__(self, config: ShotConfig | None):
         self.config = config
         self._initialize()
 
@@ -50,9 +57,8 @@ class BaseQualityAuditor(ABC):
         }
 
     @abstractmethod
-    def audit(self, instructions: AIVideoInstructions, historical_context: Optional[Dict[str, Any]] = None) -> QualityAuditReport:
+    def audit(self, instructions: AIVideoInstructions, historical_context: dict[str, Any] | None = None) -> QualityAuditReport:
         """审查AI视频指令（抽象方法）"""
-        pass
 
     def post_process(self, report: QualityAuditReport) -> QualityAuditReport:
         """后处理：填充统计数据并确定状态"""
@@ -105,7 +111,7 @@ class BaseQualityAuditor(ABC):
 
         return report
 
-    def _count_violations_by_severity(self, violations: List[BasicViolation]) -> Dict[SeverityLevel, int]:
+    def _count_violations_by_severity(self, violations: list[BasicViolation]) -> dict[SeverityLevel, int]:
         """按严重程度统计违规数量"""
         counts = {
             SeverityLevel.INFO: 0,  # 信息级别
@@ -123,7 +129,7 @@ class BaseQualityAuditor(ABC):
 
         return counts
 
-    def _calculate_check_stats(self, checks: List[Dict[str, Any]]) -> Dict[str, Any]:
+    def _calculate_check_stats(self, checks: list[dict[str, Any]]) -> dict[str, Any]:
         """计算检查项统计（含未通过检查名，保证失败项可追溯）"""
         total_checks = len(checks)
         passed_checks = sum(1 for check in checks if check.get("status") == AuditStatus.PASSED)
@@ -143,8 +149,8 @@ class BaseQualityAuditor(ABC):
         }
 
     def _determine_audit_status(self,
-                                violation_counts: Dict[SeverityLevel, int],
-                                check_stats: Dict[str, Any]) -> AuditStatus:
+                                violation_counts: dict[SeverityLevel, int],
+                                check_stats: dict[str, Any]) -> AuditStatus:
         """
         基于违规严重程度确定审计状态
 
@@ -196,8 +202,8 @@ class BaseQualityAuditor(ABC):
         return AuditStatus.NEEDS_HUMAN
 
     def _calculate_quality_score(self,
-                                 violation_counts: Dict[SeverityLevel, int],
-                                 check_stats: Dict[str, Any]) -> float:
+                                 violation_counts: dict[SeverityLevel, int],
+                                 check_stats: dict[str, Any]) -> float:
         """计算质量评分（0-1之间）"""
 
         # 基础分（基于检查通过率）
@@ -220,8 +226,8 @@ class BaseQualityAuditor(ABC):
 
     def _generate_conclusion(self,
                              status: AuditStatus,
-                             violation_counts: Dict[SeverityLevel, int],
-                             failed_check_names: Optional[List[str]] = None) -> str:
+                             violation_counts: dict[SeverityLevel, int],
+                             failed_check_names: list[str] | None = None) -> str:
         """生成审查结论
 
         ``MINOR_ISSUES`` 可能来自“有警告违规”或“检查通过率不足”，
@@ -230,7 +236,7 @@ class BaseQualityAuditor(ABC):
 
         failed_names = [name for name in (failed_check_names or []) if name]
         if status == AuditStatus.MINOR_ISSUES:
-            reasons: List[str] = []
+            reasons: list[str] = []
             warning_count = violation_counts[SeverityLevel.WARNING]
             if warning_count > 0:
                 reasons.append(f"有{warning_count}个警告问题")
@@ -267,7 +273,7 @@ class BaseQualityAuditor(ABC):
 
         return conclusions.get(status, "审查完成，需要进一步分析")
 
-    def _generate_detailed_analysis(self, report: QualityAuditReport) -> Dict[str, Any]:
+    def _generate_detailed_analysis(self, report: QualityAuditReport) -> dict[str, Any]:
         """生成详细分析报告"""
 
         # 按严重程度分组违规
@@ -316,7 +322,7 @@ class BaseQualityAuditor(ABC):
             "timeline_impact": self._assess_timeline_impact(report.status)
         }
 
-    def _generate_recommended_actions(self, report: QualityAuditReport) -> List[str]:
+    def _generate_recommended_actions(self, report: QualityAuditReport) -> list[str]:
         """生成推荐操作"""
         actions = []
 
@@ -357,7 +363,7 @@ class BaseQualityAuditor(ABC):
 
         return list(set(actions))  # 去重
 
-    def _assess_timeline_impact(self, status: AuditStatus) -> Dict[str, Any]:
+    def _assess_timeline_impact(self, status: AuditStatus) -> dict[str, Any]:
         """评估对时间线的影响"""
         impact_levels = {
             AuditStatus.PASSED: {
@@ -417,11 +423,11 @@ class BaseQualityAuditor(ABC):
 
     def _add_base_violation(self, report: QualityAuditReport,
                             issue_code: str, issue_type: IssueType, issue_desc: str,
-                            issue_value: Optional[Any] = None, standard_value: Optional[Any] = None,
+                            issue_value: Any | None = None, standard_value: Any | None = None,
                             severity: SeverityLevel = SeverityLevel.WARNING,
-                            fragment_id: Optional[str] = None,
-                            asset_id: Optional[str] = None,
-                            suggestion: Optional[str] = None,
+                            fragment_id: str | None = None,
+                            asset_id: str | None = None,
+                            suggestion: str | None = None,
                             source_node: PipelineNode = PipelineNode.AUDIT_QUALITY) -> None:
         """添加违规记录"""
         violation = BasicViolation.create(
@@ -440,10 +446,10 @@ class BaseQualityAuditor(ABC):
 
     def _add_violation(self, report: QualityAuditReport,
                        rule_type: RuleType,
-                       issue_value: Optional[Any] = None, standard_value: Optional[Any] = None,
+                       issue_value: Any | None = None, standard_value: Any | None = None,
                        severity: SeverityLevel = SeverityLevel.WARNING,
-                       fragment_id: Optional[str] = None, asset_id: Optional[str] = None,
-                       suggestion: Optional[str] = None,
+                       fragment_id: str | None = None, asset_id: str | None = None,
+                       suggestion: str | None = None,
                        source_node: PipelineNode = PipelineNode.AUDIT_QUALITY) -> None:
         """添加违规记录"""
         self._add_base_violation(report, issue_code=rule_type.code, issue_type=rule_type.issue_type, issue_desc=rule_type.description,

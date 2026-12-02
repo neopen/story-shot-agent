@@ -11,14 +11,17 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/4/1
 """
 import json
-from typing import Optional, Any, Dict, List
+from typing import Any
 
 from langchain_core.language_models import BaseLanguageModel
 
-from penshot.logger import info, debug
 from penshot.engine.community.retrieval.memory.memory_context import MemoryContext
-from penshot.engine.community.retrieval.memory.memory_models import MemoryConfig, MemoryLevel
+from penshot.engine.community.retrieval.memory.memory_models import (
+    MemoryConfig,
+    MemoryLevel,
+)
 from penshot.engine.community.retrieval.memory.script_memory import ScriptMemory
+from penshot.logger import debug, info
 
 # 区分“键不存在”和“值为 None”
 _MISSING = object()
@@ -27,7 +30,7 @@ _MISSING = object()
 class MemoryManager:
     """全局记忆管理器 - 统一记忆检索接口"""
 
-    def __init__(self, script_id, llm: BaseLanguageModel, config: Optional[MemoryConfig] = None):
+    def __init__(self, script_id, llm: BaseLanguageModel, config: MemoryConfig | None = None):
         """
         初始化记忆管理器
 
@@ -40,7 +43,7 @@ class MemoryManager:
         self.config = config or MemoryConfig()
 
         # 任务记忆字典
-        self._script_memories: Dict[str, ScriptMemory] = {}
+        self._script_memories: dict[str, ScriptMemory] = {}
 
         # 当前任务ID
         self._current_script_id: str = script_id
@@ -70,7 +73,7 @@ class MemoryManager:
     # ===================== 添加记忆 =====================
 
     def add(self, input_text: str, output_text: Any, level: MemoryLevel = MemoryLevel.SHORT_TERM,
-            metadata: Optional[Dict] = None, script_id: Optional[str] = None):
+            metadata: dict | None = None, script_id: str | None = None):
         """添加交互记忆，支持任意类型"""
         output_str = self._to_str(output_text)
         script = self.get_script(script_id)
@@ -78,14 +81,14 @@ class MemoryManager:
         debug(f"添加记忆: script={script.script_id}, level={level.value}")
 
     def add_raw(self, input_text: str, output_text: str, level: MemoryLevel = MemoryLevel.SHORT_TERM,
-                metadata: Optional[Dict] = None, script_id: Optional[str] = None):
+                metadata: dict | None = None, script_id: str | None = None):
         """直接添加字符串（不自动转换）"""
         script = self.get_script(script_id)
         script.add(input_text, output_text, level, metadata)
         debug(f"添加原始记忆: script={script.script_id}, level={level.value}")
 
-    def add_stage(self, stage_name: str, content: str, metadata: Optional[Dict] = None,
-                  script_id: Optional[str] = None):
+    def add_stage(self, stage_name: str, content: str, metadata: dict | None = None,
+                  script_id: str | None = None):
         """添加阶段记忆"""
         script = self.get_script(script_id)
         script.add_stage(stage_name, content, metadata)
@@ -93,8 +96,8 @@ class MemoryManager:
 
     # ===================== 核心检索接口 =====================
 
-    def recall(self, query: str, level: Optional[MemoryLevel] = None,
-               k: int = 3, script_id: Optional[str] = None) -> MemoryContext:
+    def recall(self, query: str, level: MemoryLevel | None = None,
+               k: int = 3, script_id: str | None = None) -> MemoryContext:
         """
         回忆记忆，返回 MemoryContext 对象
 
@@ -134,7 +137,7 @@ class MemoryManager:
     # ===================== 便捷检索接口 =====================
 
     def get(self, key: str, level: MemoryLevel = MemoryLevel.SHORT_TERM,
-            default: Any = None, script_id: Optional[str] = None) -> Any:
+            default: Any = None, script_id: str | None = None) -> Any:
         """
         获取单个记忆值（最常用）
 
@@ -156,7 +159,7 @@ class MemoryManager:
         return self._deserialize_value(value)
 
     def get_list(self, key: str, level: MemoryLevel = MemoryLevel.SHORT_TERM,
-                 script_id: Optional[str] = None) -> List[Any]:
+                 script_id: str | None = None) -> list[Any]:
         """
         获取记忆列表（用于存储多个值的场景）
 
@@ -182,14 +185,14 @@ class MemoryManager:
         return [value]
 
     def get_latest(self, key: str, level: MemoryLevel = MemoryLevel.SHORT_TERM,
-                   default: Any = None, script_id: Optional[str] = None) -> Any:
+                   default: Any = None, script_id: str | None = None) -> Any:
         """
         获取最新一条记忆（别名，同 get）
         """
         return self.get(key, level, default, script_id)
 
     def get_latest_deserialized(self, key: str, level: MemoryLevel = MemoryLevel.SHORT_TERM,
-                                default: Any = None, script_id: Optional[str] = None) -> Any:
+                                default: Any = None, script_id: str | None = None) -> Any:
         """
         获取最新一条记忆并自动反序列化 JSON
         """
@@ -202,7 +205,7 @@ class MemoryManager:
         return value
 
     def get_all(self, key: str, level: MemoryLevel = MemoryLevel.SHORT_TERM,
-                script_id: Optional[str] = None) -> List[Any]:
+                script_id: str | None = None) -> list[Any]:
         """
         获取所有匹配的记忆（别名，同 get_list）
         """
@@ -211,7 +214,7 @@ class MemoryManager:
     # ===================== 状态查询接口 =====================
 
     def exists(self, key: str, level: MemoryLevel = MemoryLevel.SHORT_TERM,
-               script_id: Optional[str] = None) -> bool:
+               script_id: str | None = None) -> bool:
         """
         检查记忆是否存在
 
@@ -227,7 +230,7 @@ class MemoryManager:
         return self._get_layer_value(script, key, level) is not _MISSING
 
     def count(self, key: str, level: MemoryLevel = MemoryLevel.SHORT_TERM,
-              script_id: Optional[str] = None) -> int:
+              script_id: str | None = None) -> int:
         """
         获取记忆数量
 
@@ -253,7 +256,7 @@ class MemoryManager:
     # ===================== 语义搜索接口 =====================
 
     def search(self, query: str, k: int = 3, level: MemoryLevel = MemoryLevel.LONG_TERM,
-               script_id: Optional[str] = None) -> List[Dict]:
+               script_id: str | None = None) -> list[dict]:
         """
         语义搜索（仅支持长期记忆）
 
@@ -278,7 +281,7 @@ class MemoryManager:
                 )
         return results
 
-    def search_latest(self, query: str, k: int = 3, script_id: Optional[str] = None) -> List[Dict]:
+    def search_latest(self, query: str, k: int = 3, script_id: str | None = None) -> list[dict]:
         """
         搜索最新记忆（别名）
         """
@@ -287,7 +290,7 @@ class MemoryManager:
     # ===================== 上下文接口 =====================
 
     def get_context_for_llm(self, query: str, max_tokens: int = 2000,
-                            script_id: Optional[str] = None) -> str:
+                            script_id: str | None = None) -> str:
         """
         获取用于LLM提示的上下文
 
@@ -304,7 +307,7 @@ class MemoryManager:
 
     # ===================== 统计和管理接口 =====================
 
-    def get_stats(self, script_id: Optional[str] = None) -> Dict[str, Any]:
+    def get_stats(self, script_id: str | None = None) -> dict[str, Any]:
         """获取统计信息"""
         if script_id:
             script = self.get_script(script_id)
@@ -319,7 +322,7 @@ class MemoryManager:
                 "current_script": self._current_script_id
             }
 
-    def clear_script(self, script_id: Optional[str] = None):
+    def clear_script(self, script_id: str | None = None):
         """清空指定任务的记忆"""
         tid = script_id or self._current_script_id
         if tid and tid in self._script_memories:
@@ -356,7 +359,7 @@ class MemoryManager:
                 return value
         return value
 
-    def _deserialize(self, value: str, metadata: Dict = None) -> Any:
+    def _deserialize(self, value: str, metadata: dict | None = None) -> Any:
         """反序列化记忆值"""
         if not value:
             return None

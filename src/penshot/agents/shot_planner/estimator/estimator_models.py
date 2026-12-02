@@ -12,7 +12,6 @@ See the LICENSE and NOTICE files for details.
 """
 from dataclasses import dataclass
 from enum import Enum
-from typing import Dict, List
 
 
 class CorrectionLevel(str, Enum):
@@ -36,10 +35,10 @@ class CorrectionRecord:
     original_duration: float
     corrected_duration: float
     correction_level: str
-    reasons: List[str]
-    rules_applied: List[str]
+    reasons: list[str]
+    rules_applied: list[str]
 
-    def to_dict(self) -> Dict:
+    def to_dict(self) -> dict:
         return {
             "shot_id": self.shot_id,
             "original_duration": self.original_duration,

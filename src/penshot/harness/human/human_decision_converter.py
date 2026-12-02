@@ -11,10 +11,11 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/2/5 17:09
 """
 import time
-from typing import Dict, Any, Optional
+from typing import Any, ClassVar
 
 from penshot.engine.community.workflow.workflow_models import PipelineState
 from penshot.logger import info, warning
+
 
 class HumanDecisionConverter:
     """人工决策转换器
@@ -26,7 +27,7 @@ class HumanDecisionConverter:
     """
 
     # 输入到标准决策的映射
-    INPUT_TO_STANDARD_MAP = {
+    INPUT_TO_STANDARD_MAP: ClassVar[dict[str, str]] = {
         # 数字输入映射
         "1": "CONTINUE",
         "2": "APPROVE",
@@ -91,7 +92,7 @@ class HumanDecisionConverter:
     }
 
     # 标准决策到 PipelineState 的映射
-    STANDARD_TO_STATE_MAP = {
+    STANDARD_TO_STATE_MAP: ClassVar[dict[str, Any]] = {
         "CONTINUE": PipelineState.SUCCESS,
         "APPROVE": PipelineState.SUCCESS,
         "RETRY": PipelineState.NEEDS_RETRY,
@@ -141,7 +142,7 @@ class HumanDecisionConverter:
         return "CONTINUE"
 
     def convert_to_decision_state(self, normalized_input: str,
-                                  context: Optional[Dict[str, Any]] = None) -> PipelineState:
+                                  context: dict[str, Any] | None = None) -> PipelineState:
         """转换为决策状态
 
         Args:
@@ -170,7 +171,7 @@ class HumanDecisionConverter:
         return decision_state
 
     def validate_decision(self, decision_state: PipelineState,
-                          context: Optional[Dict[str, Any]] = None) -> bool:
+                          context: dict[str, Any] | None = None) -> bool:
         """验证决策的合理性
 
         Args:

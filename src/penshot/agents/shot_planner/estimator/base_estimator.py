@@ -12,10 +12,16 @@ See the LICENSE and NOTICE files for details.
 """
 import re
 from abc import abstractmethod
-from typing import Dict, List, Optional
 
-from penshot.agents.script_parser.script_parser_models import ParsedScript, CharacterType
-from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo, ShotSequence, ShotType
+from penshot.agents.script_parser.script_parser_models import (
+    CharacterType,
+    ParsedScript,
+)
+from penshot.agents.shot_planner.shot_segmenter_models import (
+    ShotInfo,
+    ShotSequence,
+    ShotType,
+)
 
 
 class EstimationContext:
@@ -26,9 +32,9 @@ class EstimationContext:
         self.scene_description: str = ""
         self.scene_mood: str = "neutral"
         self.scene_location: str = ""
-        self.characters: List[str] = []
+        self.characters: list[str] = []
         self.total_shots: int = 0
-        self.script: Optional[ParsedScript] = None
+        self.script: ParsedScript | None = None
 
     def update_from_shot(self, shot: ShotInfo, script: ParsedScript):
         """从镜头更新上下文"""
@@ -47,7 +53,7 @@ class EstimationContext:
         # 获取所有角色
         self.characters = [c.name for c in script.characters]
 
-    def to_dict(self) -> Dict:
+    def to_dict(self) -> dict:
         return {
             "scene_id": self.scene_id,
             "scene_mood": self.scene_mood,
@@ -70,7 +76,6 @@ class BaseDurationEstimator:
     @abstractmethod
     def estimate_shot(self, shot: ShotInfo, script: ParsedScript) -> float:
         """估算单个镜头时长（子类必须实现）"""
-        pass
 
     def estimate_sequence(self, sequence: ShotSequence, script: ParsedScript) -> ShotSequence:
         """估算整个序列"""
@@ -81,7 +86,7 @@ class BaseDurationEstimator:
         sequence.stats = self._update_stats(sequence)
         return sequence
 
-    def _update_stats(self, sequence: ShotSequence) -> Dict:
+    def _update_stats(self, sequence: ShotSequence) -> dict:
         """更新统计数据"""
         stats = {
             "shot_count": len(sequence.shots),
@@ -112,7 +117,7 @@ class BaseDurationEstimator:
                 return scene.location
         return ""
 
-    def _get_character_traits(self, character_name: str, script: ParsedScript) -> (CharacterType, List[str]):
+    def _get_character_traits(self, character_name: str, script: ParsedScript) -> (CharacterType, list[str]):
         """获取角色特征"""
         for char in script.characters:
             if char.name == character_name:

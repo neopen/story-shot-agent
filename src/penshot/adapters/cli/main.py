@@ -28,7 +28,6 @@ import argparse
 import json
 import sys
 import time
-from typing import Dict
 
 from penshot import __version__
 from penshot.core.domain.shot_language import ShotLanguage
@@ -92,7 +91,7 @@ def read_script_from_file(file_path: str) -> str:
         print_error(f"文件不存在: {file_path}")
         sys.exit(1)
     except Exception as e:
-        print_error(f"读取文件失败: {str(e)}")
+        print_error(f"读取文件失败: {e!s}")
         sys.exit(1)
 
 
@@ -103,10 +102,10 @@ def save_result_to_file(result, output_path: str):
             json.dump(result, f, ensure_ascii=False, indent=2)
         print_success(f"结果已保存到: {output_path}")
     except Exception as e:
-        print_error(f"保存失败: {str(e)}")
+        print_error(f"保存失败: {e!s}")
 
 
-def _extract_summary(data: Dict) -> tuple:
+def _extract_summary(data: dict) -> tuple:
     """从 workflow 输出中提取镜头列表与统计摘要。
 
     workflow 最终输出结构为 shot_sequence / fragment_sequence / instructions，
@@ -168,7 +167,7 @@ def wait_for_task_with_progress(
     task_id: str,
     timeout: float = 300,
     poll_interval: float = 1.0,
-) -> Dict:
+) -> dict:
     """等待任务完成并显示进度"""
     from penshot.harness.lifecycle import TaskStatus
 
@@ -417,7 +416,7 @@ def cmd_batch(args):
             print_error(f"文件不存在: {args.file}")
             sys.exit(1)
         except Exception as e:
-            print_error(f"读取文件失败: {str(e)}")
+            print_error(f"读取文件失败: {e!s}")
             sys.exit(1)
     elif args.scripts:
         scripts = args.scripts
@@ -497,10 +496,10 @@ def cmd_serve(args):
         print("\n")
         print_warning("服务器已停止")
     except ImportError as e:
-        print_error(f"导入 MCP 模块失败: {str(e)}")
+        print_error(f"导入 MCP 模块失败: {e!s}")
         sys.exit(1)
     except Exception as e:
-        print_error(f"启动失败: {str(e)}")
+        print_error(f"启动失败: {e!s}")
         sys.exit(1)
 
 
@@ -512,8 +511,9 @@ def cmd_serve_rest(args):
 
     try:
         # 导入并启动 FastAPI 应用
-        from penshot.app import app
         import uvicorn
+
+        from penshot.app import app
 
         # 配置 uvicorn 服务器
         uvicorn.run(
@@ -528,11 +528,11 @@ def cmd_serve_rest(args):
         print("\n")
         print_warning("服务器已停止")
     except ImportError as e:
-        print_error(f"导入 FastAPI 模块失败: {str(e)}")
+        print_error(f"导入 FastAPI 模块失败: {e!s}")
         print_info("请确保已安装 fastapi 和 uvicorn")
         sys.exit(1)
     except Exception as e:
-        print_error(f"启动失败: {str(e)}")
+        print_error(f"启动失败: {e!s}")
         sys.exit(1)
 
 

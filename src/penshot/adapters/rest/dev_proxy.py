@@ -14,6 +14,7 @@ See the LICENSE and NOTICE files for details.
 import os
 
 import httpx
+
 # import websockets
 from fastapi import APIRouter
 from httpx import ConnectError

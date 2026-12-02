@@ -11,8 +11,9 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/11/3
 """
 
+from collections.abc import Iterable
 from datetime import datetime
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any
 
 from .continuity_guardian_models import ContinuityCheckResult
 
@@ -35,7 +36,7 @@ def enum_value(value: Any) -> str:
     return str(getattr(value, "value", value))
 
 
-def issue_to_dict(issue: Any) -> Dict[str, Any]:
+def issue_to_dict(issue: Any) -> dict[str, Any]:
     """把 ContinuityIssue（或等价字典）转换为报告所需的结构化字典"""
     if isinstance(issue, dict):
         raw = dict(issue)
@@ -44,7 +45,7 @@ def issue_to_dict(issue: Any) -> Dict[str, Any]:
     else:
         raw = {"description": str(issue)}
 
-    result: Dict[str, Any] = {
+    result: dict[str, Any] = {
         "id": raw.get("id"),
         "type": enum_value(raw.get("type")) or "unknown",
         "severity": enum_value(raw.get("severity")) or "moderate",
@@ -78,11 +79,11 @@ def issue_signature(issue: Any) -> str:
     )
 
 
-def summarize_issues(issues: Iterable[Any]) -> Dict[str, Dict[str, int]]:
+def summarize_issues(issues: Iterable[Any]) -> dict[str, dict[str, int]]:
     """按类型与严重程度统计问题数量"""
     items = list(issues or [])
-    by_type: Dict[str, int] = {}
-    by_severity: Dict[str, int] = {}
+    by_type: dict[str, int] = {}
+    by_severity: dict[str, int] = {}
 
     for issue in items:
         data = issue_to_dict(issue)
@@ -95,12 +96,12 @@ def summarize_issues(issues: Iterable[Any]) -> Dict[str, Dict[str, int]]:
 
 
 def summarize_contract_violations(
-    violations: Optional[Iterable[Dict[str, Any]]],
-) -> Dict[str, Any]:
+    violations: Iterable[dict[str, Any]] | None,
+) -> dict[str, Any]:
     """汇总契约违规项（总数、按阶段、按类型与最近条目）"""
     items = [v for v in (violations or []) if isinstance(v, dict)]
-    by_stage: Dict[str, int] = {}
-    by_type: Dict[str, int] = {}
+    by_stage: dict[str, int] = {}
+    by_type: dict[str, int] = {}
 
     for violation in items:
         stage = _text(violation.get("stage")) or "unknown"
@@ -117,16 +118,16 @@ def summarize_contract_violations(
 
 
 def build_repair_entries(
-    repair_params: Optional[Dict[Any, Any]],
-    violations_by_stage: Optional[Dict[Any, List[Dict[str, Any]]]] = None,
-) -> List[Dict[str, Any]]:
+    repair_params: dict[Any, Any] | None,
+    violations_by_stage: dict[Any, list[dict[str, Any]]] | None = None,
+) -> list[dict[str, Any]]:
     """把各阶段的修复参数转换为报告条目
 
     Args:
         repair_params: {PipelineNode: QualityRepairParams}
         violations_by_stage: 契约违规项按阶段分组，用于标注该阶段契约修复数量
     """
-    entries: List[Dict[str, Any]] = []
+    entries: list[dict[str, Any]] = []
     if not repair_params:
         return entries
 
@@ -176,11 +177,11 @@ def build_round_record(
     retry_count: int,
     max_retries: int,
     phase: str,
-    issues_by_stage: Optional[Dict[str, int]] = None,
-    repairs: Optional[List[Dict[str, Any]]] = None,
-    repair_stages: Optional[List[str]] = None,
-    contract_violations: Optional[Iterable[Dict[str, Any]]] = None,
-) -> Dict[str, Any]:
+    issues_by_stage: dict[str, int] | None = None,
+    repairs: list[dict[str, Any]] | None = None,
+    repair_stages: list[str] | None = None,
+    contract_violations: Iterable[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     """构建单轮连续性检查记录
 
     Args:
@@ -223,15 +224,15 @@ def build_continuity_report(
     *,
     task_id: str,
     script_id: str,
-    rounds: Optional[Iterable[Dict[str, Any]]] = None,
-    current_issues: Optional[Iterable[Any]] = None,
-    repair_params: Optional[Dict[Any, Any]] = None,
-    contract_violations: Optional[Iterable[Dict[str, Any]]] = None,
+    rounds: Iterable[dict[str, Any]] | None = None,
+    current_issues: Iterable[Any] | None = None,
+    repair_params: dict[Any, Any] | None = None,
+    contract_violations: Iterable[dict[str, Any]] | None = None,
     continuity_passed: bool = False,
     retry_count: int = 0,
     max_retries: int = 3,
     needs_continuity_repair: bool = False,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """构建完整的连续性报告
 
     报告同时覆盖：
@@ -259,7 +260,7 @@ def build_continuity_report(
         issues_by_severity = dict(last_round.get("issues_by_severity") or {})
 
     # 每轮修复动作（附带轮次信息）
-    repair_actions: List[Dict[str, Any]] = []
+    repair_actions: list[dict[str, Any]] = []
     for item in round_items:
         for repair in item.get("repairs") or []:
             if not isinstance(repair, dict):
@@ -290,8 +291,8 @@ def build_continuity_report(
     remaining_types = sorted(final_types)
 
     # 累计检测到的问题（含已修复项），用于报告回溯
-    detected_by_type: Dict[str, int] = {}
-    detected_by_severity: Dict[str, int] = {}
+    detected_by_type: dict[str, int] = {}
+    detected_by_severity: dict[str, int] = {}
     for item in round_items:
         for issue_type, count in (item.get("issues_by_type") or {}).items():
             detected_by_type[issue_type] = detected_by_type.get(issue_type, 0) + int(
@@ -373,7 +374,7 @@ def build_continuity_report(
 def _derive_final_status(
     *,
     passed: bool,
-    rounds: List[Dict[str, Any]],
+    rounds: list[dict[str, Any]],
     needs_continuity_repair: bool,
 ) -> str:
     """根据轮次记录推导最终状态"""
@@ -395,16 +396,16 @@ def build_repair_history(
     *,
     task_id: str,
     script_id: str,
-    rounds: Optional[Iterable[Dict[str, Any]]] = None,
-    repair_params: Optional[Dict[Any, Any]] = None,
-    quality_repair: Optional[Dict[str, Any]] = None,
-) -> Dict[str, Any]:
+    rounds: Iterable[dict[str, Any]] | None = None,
+    repair_params: dict[Any, Any] | None = None,
+    quality_repair: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """构建修复历史报告（聚合连续性修复动作与质量审查修复汇总）"""
     round_items = [dict(item) for item in (rounds or []) if isinstance(item, dict)][
         -MAX_REPORT_ROUNDS:
     ]
 
-    actions: List[Dict[str, Any]] = []
+    actions: list[dict[str, Any]] = []
     for item in round_items:
         for repair in item.get("repairs") or []:
             if not isinstance(repair, dict):
@@ -415,7 +416,7 @@ def build_repair_history(
             action["source"] = "continuity"
             actions.append(action)
 
-    by_stage: Dict[str, Dict[str, Any]] = {}
+    by_stage: dict[str, dict[str, Any]] = {}
     for action in actions:
         stage = _text(action.get("stage")) or "unknown"
         bucket = by_stage.setdefault(stage, {"count": 0, "actions": []})

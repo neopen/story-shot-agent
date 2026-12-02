@@ -10,9 +10,8 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/3/9 21:23
 """
-from abc import ABC
-from abc import abstractmethod
-from typing import Optional, TypeVar, Any, List, Dict
+from abc import ABC, abstractmethod
+from typing import Any, TypeVar
 
 from penshot.logger import warning
 
@@ -28,7 +27,7 @@ class BaseAgent(ABC):
         """
 
     @abstractmethod
-    def process(self, *args, **kwargs) -> Optional[T]:
+    def process(self, *args, **kwargs) -> T | None:
         """
         核心处理方法 - 子类必须实现
 
@@ -38,7 +37,6 @@ class BaseAgent(ABC):
         Returns:
             处理结果
         """
-        pass
 
     # ===================== 通用数据提取函数 =====================
     def _extract_issue_type(self, issue: Any) -> str:
@@ -115,7 +113,7 @@ class BaseAgent(ABC):
             warning(f"提取问题描述失败: {e}")
             return ""
 
-    def _extract_issue_fragment_id(self, issue: Any) -> Optional[str]:
+    def _extract_issue_fragment_id(self, issue: Any) -> str | None:
         """
         从各种格式的 issue 中提取片段ID
 
@@ -152,7 +150,7 @@ class BaseAgent(ABC):
 
     # ===================== 统计和汇总函数 =====================
 
-    def _count_issue_types(self, issues: List[Any], max_items: int = 30) -> Dict[str, int]:
+    def _count_issue_types(self, issues: list[Any], max_items: int = 30) -> dict[str, int]:
         """
         统计问题类型出现次数
 
@@ -169,7 +167,7 @@ class BaseAgent(ABC):
             issue_counts[issue_type] = issue_counts.get(issue_type, 0) + 1
         return issue_counts
 
-    def _get_top_issues(self, issues: List[Any], top_n: int = 3, max_items: int = 30) -> List[str]:
+    def _get_top_issues(self, issues: list[Any], top_n: int = 3, max_items: int = 30) -> list[str]:
         """
         获取最常见的问题类型
 
@@ -185,7 +183,7 @@ class BaseAgent(ABC):
         sorted_issues = sorted(issue_counts.items(), key=lambda x: x[1], reverse=True)
         return [f"{t}({c}次)" for t, c in sorted_issues[:top_n]]
 
-    def _get_issue_type_summary(self, issues: List[Any], max_items: int = 20) -> str:
+    def _get_issue_type_summary(self, issues: list[Any], max_items: int = 20) -> str:
         """
         获取问题类型摘要（用于提示词）
 
@@ -209,8 +207,8 @@ class BaseAgent(ABC):
 
     # ===================== 上下文提取函数 =====================
 
-    def _get_common_issues_hint(self, historical_context: Dict[str, Any],
-                                context_name: str = "问题") -> Optional[str]:
+    def _get_common_issues_hint(self, historical_context: dict[str, Any],
+                                context_name: str = "问题") -> str | None:
         """
         获取常见问题提示
 
@@ -231,9 +229,9 @@ class BaseAgent(ABC):
 
         return f"常见{context_name}类型: {', '.join(top_issues)}，请特别注意避免这些问题。"
 
-    def _get_historical_stats_hint(self, historical_context: Dict[str, Any],
-                                   stat_keys: List[str],
-                                   thresholds: Dict[str, tuple] = None) -> List[str]:
+    def _get_historical_stats_hint(self, historical_context: dict[str, Any],
+                                   stat_keys: list[str],
+                                   thresholds: dict[str, tuple] | None = None) -> list[str]:
         """
         获取历史统计信息提示
 
@@ -265,8 +263,8 @@ class BaseAgent(ABC):
 
         return hints
 
-    def _get_historical_issues_hint(self, historical_context: Dict[str, Any],
-                                    context_name: str = "问题") -> Optional[str]:
+    def _get_historical_issues_hint(self, historical_context: dict[str, Any],
+                                    context_name: str = "问题") -> str | None:
         """
         获取历史问题模式提示
 

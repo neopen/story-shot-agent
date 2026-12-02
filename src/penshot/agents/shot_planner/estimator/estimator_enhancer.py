@@ -11,11 +11,19 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/1/19
 """
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
-from penshot.agents.script_parser.script_parser_models import ParsedScript, EmotionType
-from penshot.agents.shot_planner.estimator.estimator_models import CorrectionRecord, CorrectionReason, CorrectionLevel
-from penshot.agents.shot_planner.shot_segmenter_models import ShotSequence, ShotInfo, ShotType
+from penshot.agents.script_parser.script_parser_models import EmotionType, ParsedScript
+from penshot.agents.shot_planner.estimator.estimator_models import (
+    CorrectionLevel,
+    CorrectionReason,
+    CorrectionRecord,
+)
+from penshot.agents.shot_planner.shot_segmenter_models import (
+    ShotInfo,
+    ShotSequence,
+    ShotType,
+)
 from penshot.logger import debug, info
 
 
@@ -49,7 +57,7 @@ class DurationEnhancer:
     def enhance(self,
                 sequence: ShotSequence,
                 script: ParsedScript,
-                base_confidence: float = 0.7) -> Tuple[ShotSequence, List[CorrectionRecord]]:
+                base_confidence: float = 0.7) -> tuple[ShotSequence, list[CorrectionRecord]]:
         """增强时长估算"""
         debug("开始时长增强")
 
@@ -88,7 +96,7 @@ class DurationEnhancer:
                       shot: ShotInfo,
                       script: ParsedScript,
                       position: int,
-                      total_shots: int) -> Optional[CorrectionRecord]:
+                      total_shots: int) -> CorrectionRecord | None:
         """增强单个镜头"""
         original = shot.duration
         new_duration = original
@@ -168,12 +176,11 @@ class DurationEnhancer:
     def _get_scene_mood(self, shot: ShotInfo, script: ParsedScript) -> str:
         """获取场景情绪"""
         for scene in script.scenes:
-            if scene.id == shot.scene_id:
-                if scene.audio_context:
-                    return scene.audio_context.atmosphere
+            if scene.id == shot.scene_id and scene.audio_context:
+                return scene.audio_context.atmosphere
         return "neutral"
 
-    def _update_stats(self, sequence: ShotSequence) -> Dict:
+    def _update_stats(self, sequence: ShotSequence) -> dict:
         """更新统计数据
 
         增强会改变片段时长，因此继承上一阶段的时长报告字段并重算差值，
@@ -183,7 +190,7 @@ class DurationEnhancer:
         previous = sequence.stats or {}
         total_duration = round(sum(s.duration for s in sequence.shots), 2)
         target_duration = previous.get("target_duration")
-        stats: Dict[str, Any] = {
+        stats: dict[str, Any] = {
             "shot_count": len(sequence.shots),
             "total_duration": total_duration,
             "avg_shot_duration": 0.0,

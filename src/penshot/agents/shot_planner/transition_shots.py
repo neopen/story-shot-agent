@@ -11,14 +11,13 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/11/10
 """
 
-from typing import List
 
-from penshot.logger import info
 from penshot.agents.shot_planner.shot_segmenter_models import (
     ShotInfo,
     ShotSequence,
     ShotType,
 )
+from penshot.logger import info
 
 
 def choose_transition_shot_type(adjacent_type: ShotType) -> ShotType:
@@ -43,7 +42,7 @@ def insert_transition_shots(shot_sequence: ShotSequence) -> ShotSequence:
     if len(shots) < 2:
         return shot_sequence
 
-    new_shots: List[ShotInfo] = []
+    new_shots: list[ShotInfo] = []
     inserted = 0
 
     for index, shot in enumerate(shots):

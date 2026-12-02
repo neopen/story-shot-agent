@@ -20,19 +20,19 @@ from dataclasses import is_dataclass
 from datetime import datetime, timezone
 from enum import Enum
 from threading import RLock
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
-from penshot.logger import debug, error, info, warning
 from penshot.agents.base.base_models import VideoStyle
-from penshot.engine.community.workflow.workflow_pipeline import MultiAgentPipeline
 from penshot.config.shot_config import ShotConfig
+from penshot.engine.community.workflow.workflow_pipeline import MultiAgentPipeline
 from penshot.harness.lifecycle.task_models import TaskStage, TaskStatus
-from penshot.plugins import PluginRegistry
 from penshot.harness.security.ssrf import (
     IpValidator,
     post_json_pinned,
     validate_callback_url,
 )
+from penshot.logger import debug, error, info, warning
+from penshot.plugins import PluginRegistry
 from penshot.utils.hash_utils import text_to_id
 from penshot.utils.obj_utils import obj_to_dict
 
@@ -48,7 +48,7 @@ class TaskLifecycleService:
         repository: TaskRepository,
         workflow_registry: WorkflowRegistry,
         task_ttl_seconds: int = 86400,
-        plugin_registry: Optional[PluginRegistry] = None,
+        plugin_registry: PluginRegistry | None = None,
     ):
         self.repository = repository
         self.workflow_registry = workflow_registry
@@ -115,7 +115,7 @@ class TaskLifecycleService:
             debug(f"JSON序列化失败: {e}")
             return str(value)
 
-    def _serialize_config(self, config: Any) -> Dict[str, Any]:
+    def _serialize_config(self, config: Any) -> dict[str, Any]:
         try:
             if config is None:
                 return {}
@@ -127,7 +127,7 @@ class TaskLifecycleService:
             error(f"配置序列化失败: {e}")
             return {"raw": str(config)}
 
-    def _workflow_key(self, config: Any, task_id: Optional[str] = None) -> str:
+    def _workflow_key(self, config: Any, task_id: str | None = None) -> str:
         """生成工作流缓存键（与 get_workflow 使用同一套算法，供缓存清理复用）
 
         键中包含 task_id，保证管线实例按任务隔离：管线内部持有 task_id/script_id
@@ -149,11 +149,11 @@ class TaskLifecycleService:
     def create_task(
         self,
         script: str,
-        script_id: Optional[str] = None,
-        style: Optional[VideoStyle] = None,
-        config: Optional[ShotConfig] = None,
-        asset_manifest: Optional[Dict[str, Any]] = None,
-    ) -> Tuple[str, str]:
+        script_id: str | None = None,
+        style: VideoStyle | None = None,
+        config: ShotConfig | None = None,
+        asset_manifest: dict[str, Any] | None = None,
+    ) -> tuple[str, str]:
         """
         创建任务
 
@@ -234,7 +234,7 @@ class TaskLifecycleService:
         info(f"已恢复任务阶段投影: {task_id}")
         return True
 
-    def get_task(self, task_id: str) -> Optional[Dict[str, Any]]:
+    def get_task(self, task_id: str) -> dict[str, Any] | None:
         """获取任务信息"""
         return self.repository.read_task(task_id)
 
@@ -242,8 +242,8 @@ class TaskLifecycleService:
         self,
         task_id: str,
         stage: TaskStage,
-        progress: Optional[float] = None,
-        details: Optional[Dict[str, Any]] = None,
+        progress: float | None = None,
+        details: dict[str, Any] | None = None,
     ) -> bool:
         """
         更新任务详细进度
@@ -259,7 +259,7 @@ class TaskLifecycleService:
         """
         stage_code = stage.code
 
-        def updater(rec: Dict[str, Any]) -> None:
+        def updater(rec: dict[str, Any]) -> None:
             current_status = rec.get("status")
             if current_status not in [
                 TaskStatus.SUCCESS.value,
@@ -301,7 +301,7 @@ class TaskLifecycleService:
         return updated
 
     def complete_stage(
-        self, task_id: str, stage: TaskStage, result: Optional[Dict[str, Any]] = None
+        self, task_id: str, stage: TaskStage, result: dict[str, Any] | None = None
     ) -> bool:
         """
         完成一个阶段
@@ -315,7 +315,7 @@ class TaskLifecycleService:
             是否成功
         """
 
-        def updater(rec: Dict[str, Any]) -> None:
+        def updater(rec: dict[str, Any]) -> None:
             rec.setdefault("progress_details", {})
 
             if stage.code in rec["progress_details"]:
@@ -346,7 +346,7 @@ class TaskLifecycleService:
             warning(f"完成阶段时未找到任务: {task_id}")
         return updated
 
-    def _calculate_overall_progress(self, progress_details: Dict) -> float:
+    def _calculate_overall_progress(self, progress_details: dict) -> float:
         """计算整体进度"""
         max_progress = 0
         for stage_code, detail in progress_details.items():
@@ -354,18 +354,16 @@ class TaskLifecycleService:
             if stage:
                 weight = stage.weight
                 if detail.get("status") == "completed":
-                    if weight > max_progress:
-                        max_progress = weight
+                    max_progress = max(max_progress, weight)
                 elif detail.get("status") == "processing":
                     stage_progress = weight + (detail.get("progress", 0) / 100) * 10
-                    if stage_progress > max_progress:
-                        max_progress = stage_progress
+                    max_progress = max(max_progress, stage_progress)
         return min(100, max_progress)
 
-    def update_task_result(self, task_id: str, partial_result: Dict[str, Any]) -> bool:
+    def update_task_result(self, task_id: str, partial_result: dict[str, Any]) -> bool:
         """更新任务部分结果"""
 
-        def updater(rec: Dict[str, Any]) -> None:
+        def updater(rec: dict[str, Any]) -> None:
             cur = rec.get("result") or {}
             if not isinstance(cur, dict):
                 cur = {}
@@ -379,7 +377,7 @@ class TaskLifecycleService:
 
         return self.repository.update_task(task_id, updater)
 
-    def complete_task(self, task_id: str, result: Dict[str, Any]) -> None:
+    def complete_task(self, task_id: str, result: dict[str, Any]) -> None:
         """
         完成任务
 
@@ -389,7 +387,7 @@ class TaskLifecycleService:
         """
         success = result.get("success", False)
 
-        def updater(rec: Dict[str, Any]) -> None:
+        def updater(rec: dict[str, Any]) -> None:
             rec.update(
                 {
                     "status": TaskStatus.SUCCESS if success else TaskStatus.FAILED,
@@ -425,7 +423,7 @@ class TaskLifecycleService:
             error_message: 错误信息
         """
 
-        def updater(rec: Dict[str, Any]) -> None:
+        def updater(rec: dict[str, Any]) -> None:
             rec.update(
                 {
                     "status": TaskStatus.FAILED,
@@ -466,7 +464,7 @@ class TaskLifecycleService:
                 {"success": False, "status": "cancelled", "error": error_message},
             )
 
-    def _try_trigger_callback(self, task_id: str, result: Dict[str, Any]) -> None:
+    def _try_trigger_callback(self, task_id: str, result: dict[str, Any]) -> None:
         """尝试触发回调（HTTP 回调用唯一出口，避免同一任务重复通知）"""
         task = self.repository.read_task(task_id)
         if not task:
@@ -517,10 +515,10 @@ class TaskLifecycleService:
         self,
         task_id: str,
         callback_url: str,
-        result: Dict[str, Any],
+        result: dict[str, Any],
         *,
         ssl_verify: Any = True,
-        ip_validator: Optional[IpValidator] = None,
+        ip_validator: IpValidator | None = None,
     ) -> None:
         """异步触发HTTP回调（将实际TCP连接固定到已验证IP，保留原始Host请求头与HTTPS SNI）"""
         try:
@@ -571,7 +569,7 @@ class TaskLifecycleService:
             是否成功
         """
 
-        def updater(rec: Dict[str, Any]) -> None:
+        def updater(rec: dict[str, Any]) -> None:
             rec.update(
                 {
                     "status": status.value if hasattr(status, "value") else status,
@@ -586,7 +584,7 @@ class TaskLifecycleService:
 
     # ==================== 工作流管理 ====================
     def get_workflow(
-        self, script_id: str, task_id: str, config: Optional[Any] = None
+        self, script_id: str, task_id: str, config: Any | None = None
     ) -> Any:
         """获取或创建工作流"""
         if task_id is not None and (config is None or isinstance(config, dict)):
@@ -627,7 +625,7 @@ class TaskLifecycleService:
         return pipeline
 
     # ==================== 工具方法 ====================
-    def list_tasks(self) -> List[str]:
+    def list_tasks(self) -> list[str]:
         """获取所有任务ID"""
         return self.repository.list_task_ids()
 
@@ -650,7 +648,7 @@ class TaskLifecycleService:
 
         return True
 
-    def get_metrics(self) -> Dict[str, int]:
+    def get_metrics(self) -> dict[str, int]:
         """获取任务统计指标"""
         with self._lock:
             return dict(self._metrics)
@@ -659,7 +657,7 @@ class TaskLifecycleService:
         """设置任务回调URL"""
         callback_url = validate_callback_url(callback_url)
 
-        def updater(rec: Dict[str, Any]) -> None:
+        def updater(rec: dict[str, Any]) -> None:
             rec.setdefault("callbacks", [])
             rec["callbacks"] = [callback_url]
             rec["callback_url"] = callback_url
@@ -670,11 +668,11 @@ class TaskLifecycleService:
             info(f"设置任务回调: {task_id} -> {callback_url}")
         return updated
 
-    def export_task_snapshot(self, task_id: str) -> Optional[Dict[str, Any]]:
+    def export_task_snapshot(self, task_id: str) -> dict[str, Any] | None:
         """导出任务快照"""
         return self.repository.read_task(task_id)
 
-    def import_task_snapshot(self, snapshot: Dict[str, Any]) -> str:
+    def import_task_snapshot(self, snapshot: dict[str, Any]) -> str:
         """导入任务快照"""
         return self.repository.import_snapshot(snapshot)
 

@@ -4,8 +4,11 @@
 可解释的 `RoutePlan`。规则命中失败或能力不满足时使用兜底策略，不影响既有输出。
 """
 
-from typing import Any, List, Optional
+from typing import Any
 
+from penshot.agents.prompt_generator.prompt_converter_models import (
+    AIVideoInstructions,
+)
 from penshot.config.config import settings
 from penshot.config.config_models import RoutingConditionConfig, RoutingRuleConfig
 from penshot.providers.model_adapter.capability_registry import (
@@ -25,9 +28,6 @@ from penshot.providers.model_adapter.model_models import (
     RoutePlan,
 )
 from penshot.providers.model_adapter.route_features import extract_route_features
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-)
 
 
 def _condition_matches(
@@ -65,15 +65,10 @@ def _condition_matches(
         and features.duration > conditions.max_duration
     ):
         return False
-    if (
-        conditions.needs_first_last_frame is not None
-        and conditions.needs_first_last_frame != features.needs_first_last_frame
-    ):
-        return False
-    return True
+    return not (conditions.needs_first_last_frame is not None and conditions.needs_first_last_frame != features.needs_first_last_frame)
 
 
-def _select_rule(features: RouteFeatures) -> Optional[RoutingRuleConfig]:
+def _select_rule(features: RouteFeatures) -> RoutingRuleConfig | None:
     """按优先级选择第一条命中且模型已注册的规则"""
     rules = sorted(settings.routing.rules, key=lambda r: (-r.priority, r.name))
     for rule in rules:
@@ -117,21 +112,18 @@ def _duration_fallback(
     ]
     if not candidates:
         return target_model, get_capability(target_model), reason
-    best = sorted(
-        candidates,
-        key=lambda c: (-c.character_consistency, c.max_duration),
-    )[0]
+    best = min(candidates, key=lambda c: (-c.character_consistency, c.max_duration))
     return best.model_name, best, f"{reason}+duration_fallback:{best.model_name}"
 
 
 def build_route_plan(
-    packages: List[AdaptedPromptPackage],
+    packages: list[AdaptedPromptPackage],
     instructions: AIVideoInstructions,
     contract: Any = None,
 ) -> RoutePlan:
     """按规则为每个片段生成路由决策"""
     prompts = {fragment.fragment_id: fragment for fragment in instructions.fragments}
-    decisions: List[RouteDecision] = []
+    decisions: list[RouteDecision] = []
 
     for index, package in enumerate(packages):
         prompt = prompts.get(package.fragment_id)

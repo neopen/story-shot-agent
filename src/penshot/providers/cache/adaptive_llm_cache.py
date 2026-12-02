@@ -11,7 +11,6 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/5/20 18:52
 """
 from datetime import datetime, timedelta
-from typing import Optional
 
 
 class AdaptiveLLMCache:
@@ -22,7 +21,7 @@ class AdaptiveLLMCache:
         self._rejected_keys = set()  # 被用户拒绝的缓存
         self._accepted_keys = set()  # 被用户接受的缓存
 
-    def get(self, key: str) -> Optional[str]:
+    def get(self, key: str) -> str | None:
         # 被拒绝的缓存不再使用
         if key in self._rejected_keys:
             return None

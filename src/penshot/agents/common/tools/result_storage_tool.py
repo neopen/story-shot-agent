@@ -14,10 +14,10 @@ See the LICENSE and NOTICE files for details.
 import json
 import os
 from datetime import datetime
-from typing import Any, Dict, Optional
+from typing import Any
 
 from penshot.config.config import settings
-from penshot.logger import debug, warning, error
+from penshot.logger import debug, error, warning
 from penshot.utils.obj_utils import obj_to_dict
 
 
@@ -27,7 +27,7 @@ class ResultStorage:
     负责智能体结果的保存、加载和管理
     """
 
-    def __init__(self, base_output_dir: Optional[str] = None):
+    def __init__(self, base_output_dir: str | None = None):
         """
         初始化结果存储管理器
         
@@ -65,7 +65,7 @@ class ResultStorage:
         # 转换为字典
         return self.save_json_result(script_id, task_id, obj_to_dict(result_data), result_filename)
 
-    def save_json_result(self, script_id: str, task_id: str, data_dict: Dict[str, Any], result_filename: str):
+    def save_json_result(self, script_id: str, task_id: str, data_dict: dict[str, Any], result_filename: str):
         """保存json"""
         try:
             # 递归检查并处理可能被截断的字符串
@@ -75,11 +75,11 @@ class ResultStorage:
             debug(f"成功保存: data/output/{script_id}/{task_id}/{result_filename}")
             return save_result
         except Exception as save_error:
-            error(f"保存{result_filename}失败: {str(save_error)}")
+            error(f"保存{result_filename}失败: {save_error!s}")
             # 抛出异常以便上层处理
             raise
 
-    def save_result(self, script_id: str, task_id: str, result_data: Dict[str, Any],
+    def save_result(self, script_id: str, task_id: str, result_data: dict[str, Any],
                     result_filename: str = "script_parser_result.json",
                     add_timestamp: bool = True) -> str:
         """
@@ -135,8 +135,8 @@ class ResultStorage:
             return result_path
 
         except Exception as e:
-            error(f"保存结果失败 (UUID: {task_id}): {str(e)}")
-            raise IOError(f"无法保存结果: {str(e)}")
+            error(f"保存结果失败 (UUID: {task_id}): {e!s}")
+            raise OSError(f"无法保存结果: {e!s}")
 
     def _ensure_string_integrity(self, data: Any, context: str = "") -> None:
         """
@@ -200,7 +200,7 @@ class ResultStorage:
             # 尝试标准序列化
             return json.dumps(data, ensure_ascii=False, default=str)
         except Exception as e:
-            warning(f"JSON序列化失败，尝试分段处理: {str(e)}")
+            warning(f"JSON序列化失败，尝试分段处理: {e!s}")
 
             # 如果失败，可能是由于字符串过长，尝试手动处理
             if isinstance(data, dict):
@@ -214,7 +214,7 @@ class ResultStorage:
                 return json.dumps(result, ensure_ascii=False, default=str)
             return json.dumps({"error": "序列化失败", "original": str(data)}, ensure_ascii=False)
 
-    def load_result(self, script_id: str, task_id: str, result_filename: str = "script_parser_result.json") -> Optional[Dict[str, Any]]:
+    def load_result(self, script_id: str, task_id: str, result_filename: str = "script_parser_result.json") -> dict[str, Any] | None:
         """
         从文件加载智能体结果
 
@@ -250,11 +250,11 @@ class ResultStorage:
             return result_data
 
         except json.JSONDecodeError as e:
-            error(f"解析结果文件失败 (UUID: {task_id}): {str(e)}")
-            raise IOError(f"无法解析结果文件: {str(e)}")
+            error(f"解析结果文件失败 (UUID: {task_id}): {e!s}")
+            raise OSError(f"无法解析结果文件: {e!s}")
         except Exception as e:
-            error(f"加载结果失败 (UUID: {task_id}): {str(e)}")
-            raise IOError(f"无法加载结果: {str(e)}")
+            error(f"加载结果失败 (UUID: {task_id}): {e!s}")
+            raise OSError(f"无法加载结果: {e!s}")
 
     def result_exists(self, script_id: str, task_id: str, result_filename: str = "script_parser_result.json") -> bool:
         """
@@ -295,10 +295,10 @@ class ResultStorage:
                 return False
 
         except Exception as e:
-            error(f"删除结果失败 (UUID: {task_id}): {str(e)}")
+            error(f"删除结果失败 (UUID: {task_id}): {e!s}")
             return False
 
-    def list_available_results(self) -> Dict[str, Dict[str, str]]:
+    def list_available_results(self) -> dict[str, dict[str, str]]:
         """
         列出所有可用的结果文件
 
@@ -338,7 +338,7 @@ class ResultStorage:
                         }
 
                     except Exception as e:
-                        warning(f"无法读取结果元数据 (UUID: {uuid_dir}): {str(e)}")
+                        warning(f"无法读取结果元数据 (UUID: {uuid_dir}): {e!s}")
                         results[uuid_dir] = {
                             "result_path": parser_result_path,
                             "saved_at": "未知",
@@ -351,11 +351,11 @@ class ResultStorage:
             return results
 
         except Exception as e:
-            error(f"列出可用结果失败: {str(e)}")
+            error(f"列出可用结果失败: {e!s}")
             return results
 
 
-def create_result_storage(base_output_dir: Optional[str] = None) -> ResultStorage:
+def create_result_storage(base_output_dir: str | None = None) -> ResultStorage:
     """
     创建结果存储实例的工厂函数
 

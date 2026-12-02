@@ -13,12 +13,16 @@ See the LICENSE and NOTICE files for details.
 
 import asyncio
 import time
+from collections.abc import Callable
 from enum import Enum
-from typing import Dict, Any, Optional, Callable
+from typing import Any
 
-from penshot.logger import warning, info, debug, error
 from penshot.engine.community.workflow.workflow_models import PipelineNode
-from penshot.engine.community.workflow.workflow_state_types import ErrorState, ExecutionState
+from penshot.engine.community.workflow.workflow_state_types import (
+    ErrorState,
+    ExecutionState,
+)
+from penshot.logger import debug, error, info, warning
 
 
 class ErrorType(Enum):
@@ -54,7 +58,7 @@ class WorkflowError(Exception):
     """工作流错误基类"""
 
     def __init__(self, message: str, error_type: ErrorType = ErrorType.UNKNOWN,
-                 severity: ErrorSeverity = ErrorSeverity.MEDIUM, source: Optional[PipelineNode] = None):
+                 severity: ErrorSeverity = ErrorSeverity.MEDIUM, source: PipelineNode | None = None):
         super().__init__(message)
         self.message = message
         self.error_type = error_type
@@ -66,28 +70,28 @@ class WorkflowError(Exception):
 class NetworkError(WorkflowError):
     """网络错误"""
 
-    def __init__(self, message: str, source: Optional[PipelineNode] = None):
+    def __init__(self, message: str, source: PipelineNode | None = None):
         super().__init__(message, ErrorType.NETWORK, ErrorSeverity.HIGH, source)
 
 
 class ValidationError(WorkflowError):
     """验证错误"""
 
-    def __init__(self, message: str, source: Optional[PipelineNode] = None):
+    def __init__(self, message: str, source: PipelineNode | None = None):
         super().__init__(message, ErrorType.VALIDATION, ErrorSeverity.MEDIUM, source)
 
 
 class ConfigError(WorkflowError):
     """配置错误"""
 
-    def __init__(self, message: str, source: Optional[PipelineNode] = None):
+    def __init__(self, message: str, source: PipelineNode | None = None):
         super().__init__(message, ErrorType.CONFIG, ErrorSeverity.CRITICAL, source)
 
 
 class BusinessError(WorkflowError):
     """业务逻辑错误"""
 
-    def __init__(self, message: str, source: Optional[PipelineNode] = None):
+    def __init__(self, message: str, source: PipelineNode | None = None):
         super().__init__(message, ErrorType.BUSINESS, ErrorSeverity.MEDIUM, source)
 
 
@@ -104,7 +108,7 @@ class WorkflowErrorHandler:
         """
         self.max_retries = max_retries
         self.max_delay = max_delay
-        self._error_handlers: Dict[ErrorType, Callable] = {}
+        self._error_handlers: dict[ErrorType, Callable] = {}
         self._register_default_handlers()
 
     def _register_default_handlers(self):
@@ -128,7 +132,7 @@ class WorkflowErrorHandler:
         self._error_handlers[error_type] = handler
         info(f"注册自定义错误处理器: {error_type.value}")
 
-    def classify_error(self, exception: Exception, source: Optional[PipelineNode] = None) -> WorkflowError:
+    def classify_error(self, exception: Exception, source: PipelineNode | None = None) -> WorkflowError:
         """
         分类错误
         
@@ -196,7 +200,7 @@ class WorkflowErrorHandler:
 
         return action_map.get(error.error_type, ErrorAction.RETRY)
 
-    def handle_error(self, exception: Exception, source: Optional[PipelineNode],
+    def handle_error(self, exception: Exception, source: PipelineNode | None,
                      error_state: ErrorState, execution_state: ExecutionState) -> ErrorAction:
         """
         处理错误的主入口
@@ -248,20 +252,20 @@ class WorkflowErrorHandler:
             execution_state.increment_stage_retry(error.source)
 
         elif action == ErrorAction.RETRY:
-            info(f"执行重试")
+            info("执行重试")
             execution_state.increment_stage_retry(error.source)
 
         elif action == ErrorAction.REPAIR:
-            info(f"标记需要修复")
+            info("标记需要修复")
             execution_state.recovery_flags['need_repair'] = True
             execution_state.recovery_flags['repair_type'] = "validation"
 
         elif action == ErrorAction.HUMAN:
-            info(f"标记需要人工干预")
+            info("标记需要人工干预")
             execution_state.needs_human_review = True
 
         elif action == ErrorAction.ABORT:
-            info(f"中止流程")
+            info("中止流程")
             execution_state.should_abort = True
 
     def _calculate_delay(self, execution_state: ExecutionState) -> float:
@@ -315,7 +319,7 @@ class WorkflowErrorHandler:
         """处理未知错误"""
         warning(f"未知错误: {error.message}")
 
-    def get_retry_node(self, source: Optional[PipelineNode]) -> PipelineNode:
+    def get_retry_node(self, source: PipelineNode | None) -> PipelineNode:
         """
         根据错误来源获取重试节点
         
@@ -337,7 +341,7 @@ class WorkflowErrorHandler:
 
         return retry_mapping.get(source, PipelineNode.PARSE_SCRIPT)
 
-    def format_error_report(self, error_state: ErrorState) -> Dict[str, Any]:
+    def format_error_report(self, error_state: ErrorState) -> dict[str, Any]:
         """
         格式化错误报告
         

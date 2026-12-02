@@ -11,7 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/1/19
 """
 
-from penshot.agents.script_parser.script_parser_models import ParsedScript, EmotionType
+from penshot.agents.script_parser.script_parser_models import EmotionType, ParsedScript
 from penshot.agents.shot_planner.estimator.base_estimator import BaseDurationEstimator
 from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo, ShotType
 from penshot.logger import debug
@@ -112,9 +112,8 @@ class SceneDurationEstimator(BaseDurationEstimator):
     def _get_scene_mood(self, shot: ShotInfo, script: ParsedScript) -> str:
         """获取场景情绪"""
         for scene in script.scenes:
-            if scene.id == shot.scene_id:
-                if scene.audio_context:
-                    return scene.audio_context.atmosphere
+            if scene.id == shot.scene_id and scene.audio_context:
+                return scene.audio_context.atmosphere
         return "neutral"
 
 

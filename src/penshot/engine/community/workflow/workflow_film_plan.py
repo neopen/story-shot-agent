@@ -11,8 +11,6 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from penshot.core.contracts import FilmPlan
-from penshot.core.contracts.shared.generated import Track
 from penshot.agents.prompt_generator.prompt_converter_models import (
     AIAudioPrompt,
     AIVideoInstructions,
@@ -31,6 +29,8 @@ from penshot.agents.shot_planner.shot_segmenter_models import (
 from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
 )
+from penshot.core.contracts import FilmPlan
+from penshot.core.contracts.shared.generated import Track
 
 PARSER_NAMESPACE = "penshot.parser"
 SEGMENTER_NAMESPACE = "penshot.segmenter"

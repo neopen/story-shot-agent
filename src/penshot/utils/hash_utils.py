@@ -13,7 +13,6 @@ See the LICENSE and NOTICE files for details.
 import hashlib
 
 
-
 def text_to_id(text: str, n: int = 2) -> str:
     """文本转短数字ID（默认6字节 → 最大15位正整数）"""
     # return str(int.from_bytes(hashlib.sha256(text.encode('utf-8')).digest()[:byte_len], 'big'))

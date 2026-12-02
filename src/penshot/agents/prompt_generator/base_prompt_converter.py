@@ -11,7 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/1/26 23:36
 """
 from abc import ABC, abstractmethod
-from typing import Optional, Dict, Any
+from typing import Any
 
 from penshot.agents.prompt_generator.camera_builder import (
     normalize_instructions_shot_phrases,
@@ -19,7 +19,10 @@ from penshot.agents.prompt_generator.camera_builder import (
 from penshot.agents.prompt_generator.prompt_converter_models import AIVideoInstructions
 from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
 from penshot.agents.script_parser.script_parser_models import ParsedScript
-from penshot.agents.storyboard_generator.video_splitter_models import FragmentSequence, VideoFragment
+from penshot.agents.storyboard_generator.video_splitter_models import (
+    FragmentSequence,
+    VideoFragment,
+)
 from penshot.config.shot_config import ShotConfig
 from penshot.logger import info, warning
 
@@ -27,7 +30,7 @@ from penshot.logger import info, warning
 class BasePromptConverter(ABC):
     """提示词转换器抽象基类"""
 
-    def __init__(self, config: Optional[ShotConfig]):
+    def __init__(self, config: ShotConfig | None):
         self.config = config
         self._initialize()
 
@@ -37,9 +40,8 @@ class BasePromptConverter(ABC):
 
     @abstractmethod
     def convert(self, fragment_sequence: FragmentSequence, parsed_script: ParsedScript,
-                repair_params: Optional[QualityRepairParams], historical_context: Optional[Dict[str, Any]]) -> AIVideoInstructions:
+                repair_params: QualityRepairParams | None, historical_context: dict[str, Any] | None) -> AIVideoInstructions:
         """将片段序列转换为AI提示词（抽象方法）"""
-        pass
 
     def post_process(self, instructions: AIVideoInstructions) -> AIVideoInstructions:
         """后处理：填充项目信息等"""

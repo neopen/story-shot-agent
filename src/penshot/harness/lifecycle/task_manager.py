@@ -15,12 +15,12 @@ See the LICENSE and NOTICE files for details.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
-from penshot.logger import debug, info, warning
 from penshot.agents.base.base_models import VideoStyle
 from penshot.config.shot_config import ShotConfig
 from penshot.harness.lifecycle.task_models import TaskStage, TaskStatus
+from penshot.logger import debug, info, warning
 from penshot.plugins import PluginRegistry
 
 from .task_lifecycle_service import TaskLifecycleService
@@ -35,7 +35,7 @@ class TaskManager:
         self,
         max_cache_size: int = 64,
         task_ttl_seconds: int = 86400,
-        plugin_registry: Optional[PluginRegistry] = None,
+        plugin_registry: PluginRegistry | None = None,
     ):
         """
         Args:
@@ -67,10 +67,10 @@ class TaskManager:
     def create_task(
         self,
         script: str,
-        script_id: Optional[str] = None,
-        style: Optional[VideoStyle] = None,
-        config: Optional[ShotConfig] = None,
-        asset_manifest: Optional[Dict[str, Any]] = None,
+        script_id: str | None = None,
+        style: VideoStyle | None = None,
+        config: ShotConfig | None = None,
+        asset_manifest: dict[str, Any] | None = None,
     ) -> (str, str):
         """
         创建任务
@@ -90,7 +90,7 @@ class TaskManager:
         )
 
     # ==================== 任务读取 ====================
-    def get_task(self, task_id: str) -> Optional[Dict[str, Any]]:
+    def get_task(self, task_id: str) -> dict[str, Any] | None:
         """获取任务信息"""
         return self._require_adapter().get_task(task_id)
 
@@ -117,7 +117,7 @@ class TaskManager:
             )
         return updated
 
-    def update_task_progress(self, task_id: str, stage: str, progress: float = None):
+    def update_task_progress(self, task_id: str, stage: str, progress: float | None = None):
         """更新任务进度（兼容旧接口）"""
         return self.update_progress(task_id, stage, progress)
 
@@ -133,7 +133,7 @@ class TaskManager:
 
     # ==================== 阶段完成 ====================
     def complete_stage(
-        self, task_id: str, stage: TaskStage, result: Dict[str, Any] = None
+        self, task_id: str, stage: TaskStage, result: dict[str, Any] | None = None
     ) -> bool:
         """完成一个阶段"""
         updated = self.lifecycle_service.complete_stage(task_id, stage, result)
@@ -143,7 +143,7 @@ class TaskManager:
         return updated
 
     # ==================== 任务完成 ====================
-    def complete_task(self, task_id: str, result: Dict[str, Any]):
+    def complete_task(self, task_id: str, result: dict[str, Any]):
         """完成任务"""
         self.lifecycle_service.complete_task(task_id, result)
 
@@ -153,13 +153,13 @@ class TaskManager:
         self.lifecycle_service.fail_task(task_id, error_message)
 
     # ==================== 任务列表 ====================
-    def list_tasks(self) -> List[str]:
+    def list_tasks(self) -> list[str]:
         """获取所有任务ID"""
         return self._require_adapter().list_tasks()
 
     def list_task_details(
         self, limit: int | None = None, offset: int = 0
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """分页读取原生任务与 PenShot 阶段投影。"""
         return self._require_adapter().list_task_details(limit, offset)
 
@@ -169,13 +169,13 @@ class TaskManager:
         return self._require_adapter().delete_task(task_id, cleanup_workflow)
 
     # ==================== 任务结果更新 ====================
-    def update_task_result(self, task_id: str, partial_result: Dict[str, Any]) -> bool:
+    def update_task_result(self, task_id: str, partial_result: dict[str, Any]) -> bool:
         """更新任务部分结果"""
         return self.lifecycle_service.update_task_result(task_id, partial_result)
 
     # ==================== 工作流管理 ====================
     def get_workflow(
-        self, task_manager, script_id: str, task_id: str, config: Optional[Any] = None
+        self, task_manager, script_id: str, task_id: str, config: Any | None = None
     ) -> Any:
         """获取或创建工作流"""
         return self.lifecycle_service.get_workflow(script_id, task_id, config)
@@ -185,23 +185,23 @@ class TaskManager:
         cache_size = self.workflow_registry.clear(close_workflows=True)
         info(f"清理工作流缓存，共清理 {cache_size} 项")
 
-    def get_cached_workflow_keys(self) -> List[str]:
+    def get_cached_workflow_keys(self) -> list[str]:
         """获取缓存的工作流键"""
         return self.workflow_registry.keys()
 
     # ==================== 指标获取 ====================
-    def get_metrics(self) -> Dict[str, int]:
+    def get_metrics(self) -> dict[str, int]:
         """获取任务统计指标"""
         return self.lifecycle_service.get_metrics()
 
     # ==================== 任务恢复 ====================
-    def get_pending_tasks(self, max_age_hours: int = 2) -> List[Dict[str, Any]]:
+    def get_pending_tasks(self, max_age_hours: int = 2) -> list[dict[str, Any]]:
         """获取所有未完成的任务"""
         return self._require_adapter().get_pending_tasks(max_age_hours)
 
     def get_pending_tasks_with_filter(
-        self, max_age_hours: int = 2, status_filter: Optional[List[TaskStatus]] = None
-    ) -> List[Dict[str, Any]]:
+        self, max_age_hours: int = 2, status_filter: list[TaskStatus] | None = None
+    ) -> list[dict[str, Any]]:
         """获取符合条件的未完成任务"""
         pending = self.get_pending_tasks(max_age_hours)
         if status_filter is None:
@@ -214,7 +214,7 @@ class TaskManager:
         """恢复单个原生 PENDING 任务。"""
         return self._require_adapter().recover_task(task_id)
 
-    def recover_all_pending_tasks(self, max_age_hours: int = 2) -> List[str]:
+    def recover_all_pending_tasks(self, max_age_hours: int = 2) -> list[str]:
         """恢复所有原生 PENDING 任务。"""
         return self._require_adapter().recover_pending_tasks(max_age_hours)
 
@@ -229,11 +229,11 @@ class TaskManager:
         return self.lifecycle_service.set_callback(task_id, callback_url)
 
     # ==================== 快照管理 ====================
-    def export_task_snapshot(self, task_id: str) -> Optional[Dict[str, Any]]:
+    def export_task_snapshot(self, task_id: str) -> dict[str, Any] | None:
         """导出任务快照"""
         return self.lifecycle_service.export_task_snapshot(task_id)
 
-    def import_task_snapshot(self, snapshot: Dict[str, Any]) -> str:
+    def import_task_snapshot(self, snapshot: dict[str, Any]) -> str:
         """导入任务快照"""
         return self.lifecycle_service.import_task_snapshot(snapshot)
 
@@ -252,7 +252,7 @@ class TaskManager:
     def update_task_batch(self, task_id: str, batch_id: str) -> bool:
         """更新任务的批次ID"""
 
-        def updater(rec: Dict[str, Any]) -> None:
+        def updater(rec: dict[str, Any]) -> None:
             rec["batch_id"] = batch_id
             rec["updated_at"] = (
                 __import__("datetime")
@@ -265,7 +265,7 @@ class TaskManager:
             warning(f"更新批次ID时未找到任务: {task_id}")
         return updated
 
-    def get_tasks_by_batch(self, batch_id: str) -> List[Dict[str, Any]]:
+    def get_tasks_by_batch(self, batch_id: str) -> list[dict[str, Any]]:
         """根据批次ID获取所有任务"""
         tasks = [
             task

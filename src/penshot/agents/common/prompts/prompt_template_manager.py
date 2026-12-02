@@ -7,7 +7,12 @@ import shutil
 from datetime import datetime
 from typing import Any
 
-from penshot.logger import debug, warning
+from penshot.agents.common.prompts.ingestion_policy import AUDIT_STATUS_UNKNOWN
+from penshot.agents.common.prompts.recall_status import (
+    RecallFacts,
+    derive_status,
+    summarize_scores,
+)
 from penshot.core.constants.recall import (
     MAX_METADATA_LENGTH,
     PROMPT_TEMPLATE_METADATA_TYPE,
@@ -21,12 +26,7 @@ from penshot.engine.community.retrieval.metadata_policy import (
     MetadataPolicy,
 )
 from penshot.engine.community.retrieval.script_knowledge import ScriptKnowledgeBase
-from penshot.agents.common.prompts.ingestion_policy import AUDIT_STATUS_UNKNOWN
-from penshot.agents.common.prompts.recall_status import (
-    RecallFacts,
-    derive_status,
-    summarize_scores,
-)
+from penshot.logger import debug, warning
 
 
 def is_legacy_template(entry: dict[str, Any]) -> bool:

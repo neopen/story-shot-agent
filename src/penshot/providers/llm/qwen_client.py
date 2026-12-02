@@ -16,6 +16,8 @@ from urllib.parse import urlparse
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseLanguageModel
 from langchain_openai import ChatOpenAI
+
+from penshot.logger import debug, info
 from penshot.providers.base_client import BaseClient
 from penshot.providers.client_config import AIConfig
 from penshot.providers.embedding_compat import (
@@ -23,12 +25,9 @@ from penshot.providers.embedding_compat import (
     supports_dimensions_field,
 )
 
-from penshot.logger import info, debug
-
 # 阿里云公共 DashScope 域名：仅该域名提供原生 DashScope 接口
 PUBLIC_DASHSCOPE_HOST = "dashscope.aliyuncs.com"
 
-from penshot.logger import info
 
 
 class QwenClient(BaseClient):

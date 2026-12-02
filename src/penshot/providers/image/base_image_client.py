@@ -16,7 +16,6 @@ import os
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import List, Optional
 
 import httpx
 
@@ -33,8 +32,8 @@ from penshot.providers.image.image_models import (
 class ImagePayload:
     """供应商返回的原始图片载荷（二选一）"""
 
-    b64_data: Optional[str] = None
-    url: Optional[str] = None
+    b64_data: str | None = None
+    url: str | None = None
 
 
 def get_image_api_key(config: ImageBaseConfig) -> str:
@@ -132,8 +131,8 @@ class BaseImageGenerationClient(ABC):
         )
 
     def generate_batch(
-        self, requests: List[ImageGenerationRequest]
-    ) -> List[ImageGenerationResult]:
+        self, requests: list[ImageGenerationRequest]
+    ) -> list[ImageGenerationResult]:
         """批量生成；逐个执行，单个失败不影响其余资产"""
         return [self.generate(request) for request in requests]
 

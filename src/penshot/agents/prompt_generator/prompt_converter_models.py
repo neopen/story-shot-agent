@@ -13,9 +13,9 @@ See the LICENSE and NOTICE files for details.
 
 from datetime import datetime
 from enum import Enum
-from typing import Dict, Any, List, Literal, Optional
+from typing import Any, Literal
 
-from pydantic import Field, BaseModel
+from pydantic import BaseModel, Field
 from pydantic.v1 import validator
 
 from penshot.agents.base.base_models import AudioModelType, VideoStyle
@@ -43,7 +43,7 @@ class AIAudioPrompt(BaseModel):
         description="核心提示词。对人声：台词文本；对背景声：详细声音描述",
     )
 
-    negative_prompt: Optional[str] = Field(
+    negative_prompt: str | None = Field(
         default="noisy, low quality, distorted, robotic, bad audio",
         description="负面提示词。不想要的声音特性。不同模型有不同默认值",
     )
@@ -60,22 +60,22 @@ class AIAudioPrompt(BaseModel):
         description="AI音频模型类型。台词/旁白用XTTSv2，背景声用AudioLDM_3。其他AI音频模型：ElevenLabs、ChatGPT-4o、Text-to-Speech、Microsoft Azure Speech。",
     )
 
-    voice_type: Optional[AudioVoiceType] = Field(
+    voice_type: AudioVoiceType | None = Field(
         default=AudioVoiceType.CHARACTER_DIALOGUE,
         description="人声类型。仅当model_type为语音模型时有效",
     )
 
-    audio_style: Optional[VideoStyle] = Field(
+    audio_style: VideoStyle | None = Field(
         default=VideoStyle.CINEMATIC, description="音频风格/场景。对音效生成很重要"
     )
 
     # === 说话人配置（语音模型专用）===
-    voice_character: Optional[str] = Field(
+    voice_character: str | None = Field(
         default=None,
         description="说话人ID/名称。可以是：1) 预设语音名 2) 参考音频路径 3) 克隆的语音ID",
     )
 
-    voice_description: Optional[str] = Field(
+    voice_description: str | None = Field(
         default=None,
         description="音色文字描述。例如：'年轻女性，20岁，温柔清澈，略带俏皮'",
     )
@@ -112,7 +112,7 @@ class AIAudioPrompt(BaseModel):
         description="音频时长（秒）。背景声可较长，台词按文本自动",
     )
 
-    sound_attributes: Optional[Dict[str, Any]] = Field(
+    sound_attributes: dict[str, Any] | None = Field(
         default=None,
         description="声音属性。如：{'intensity': 0.8, 'reverb': 0.3, 'stereo_width': 0.7}",
     )
@@ -127,15 +127,15 @@ class AIAudioPrompt(BaseModel):
         default=24000, description="采样率。语音：24000, 背景声：48000"
     )
 
-    seed: Optional[int] = Field(default=None, description="随机种子。用于重现相同结果")
+    seed: int | None = Field(default=None, description="随机种子。用于重现相同结果")
 
     # === 上下文信息（用于多轮对话/场景连贯性）===
-    scene_context: Optional[str] = Field(
+    scene_context: str | None = Field(
         default=None,
         description="场景上下文。如：'激烈战斗后的喘息对话'、'雨夜小巷追逐'",
     )
 
-    previous_audio_id: Optional[str] = Field(
+    previous_audio_id: str | None = Field(
         default=None, description="前一段音频ID。用于保持音色/风格连贯性"
     )
 
@@ -206,7 +206,7 @@ class AIAudioPrompt(BaseModel):
         return v
 
     # === 辅助方法 ===
-    def get_model_specific_config(self) -> Dict[str, Any]:
+    def get_model_specific_config(self) -> dict[str, Any]:
         """获取模型特定配置"""
         base_config = {
             "prompt": self.prompt,
@@ -290,7 +290,7 @@ class CameraControl(BaseModel):
         default=180.0, ge=0.0, le=360.0, description="快门角度"
     )
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """转换为字典表示"""
         return self.model_dump()
 
@@ -308,13 +308,13 @@ class AIVideoPrompt(BaseModel):
     )
 
     # 核心内容关联
-    main_character: Optional[str] = Field(default=None, description="主要角色（如有）")
+    main_character: str | None = Field(default=None, description="主要角色（如有）")
 
     # 基本技术参数
     duration: float = Field(..., ge=0.5, description="视频时长（秒）")
 
     # 随机种子：同一剧本内保持固定值，便于复现与跨片段一致性
-    seed: Optional[int] = Field(default=None, description="视频生成随机种子")
+    seed: int | None = Field(default=None, description="视频生成随机种子")
 
     # 模型选择
     model: str = Field(
@@ -323,7 +323,7 @@ class AIVideoPrompt(BaseModel):
     )
 
     # 简化的风格提示
-    style: Optional[str] = Field(
+    style: str | None = Field(
         default=None, description="风格提示：cinematic/realistic/anime/等"
     )
 
@@ -332,12 +332,12 @@ class AIVideoPrompt(BaseModel):
         default=False, description="需要特殊处理的标记"
     )
 
-    audio: Optional[AIAudioPrompt] = Field(
+    audio: AIAudioPrompt | None = Field(
         default=None, description="关联的音频提示词（如果有）"
     )
 
     # 结构化相机控制（M0.4.3）：由分镜景别与动作描述提取，供支持运镜的模型消费
-    camera: Optional[CameraControl] = Field(
+    camera: CameraControl | None = Field(
         default=None, description="结构化相机控制参数"
     )
 
@@ -355,7 +355,7 @@ class AIVideoInstructions(BaseModel):
     )
 
     # 元数据
-    metadata: Dict[str, Any] = Field(
+    metadata: dict[str, Any] = Field(
         default_factory=lambda: {
             "generated_at": datetime.now().isoformat(),
             "version": "mvp_1.0",
@@ -365,7 +365,7 @@ class AIVideoInstructions(BaseModel):
     )
 
     # 项目信息
-    project_info: Dict[str, Any] = Field(
+    project_info: dict[str, Any] = Field(
         default_factory=lambda: {
             "title": "",
             "total_fragments": 0,
@@ -375,12 +375,12 @@ class AIVideoInstructions(BaseModel):
     )
 
     # 核心指令
-    fragments: List[AIVideoPrompt] = Field(
+    fragments: list[AIVideoPrompt] = Field(
         default_factory=list, description="片段提示词列表"
     )
 
     # 极简全局设置
-    global_settings: Dict[str, Any] = Field(
+    global_settings: dict[str, Any] = Field(
         default_factory=lambda: {
             "style_consistency": True,
             "use_common_negative_prompt": True,
@@ -388,7 +388,7 @@ class AIVideoInstructions(BaseModel):
     )
 
     # 简化的执行建议
-    execution_suggestions: List[str] = Field(
+    execution_suggestions: list[str] = Field(
         default_factory=lambda: [
             "按顺序生成片段",
             "保持相同种子值以获得一致性",
@@ -397,16 +397,16 @@ class AIVideoInstructions(BaseModel):
     )
 
     # 目标模型适配结果（M0.4.3）：由 ROUTE_MODEL 节点填充的路由计划指令包
-    route_plan: Optional[Dict[str, Any]] = Field(
+    route_plan: dict[str, Any] | None = Field(
         default=None,
         description="目标模型路由计划（含每片段的模型专属适配提示词包），可序列化供下游消费",
     )
 
     # 声明式资产计划与下游回填清单（M0.4.2）：下游可只消费指令集完成生图/生视频
-    asset_plan: Optional[Dict[str, Any]] = Field(
+    asset_plan: dict[str, Any] | None = Field(
         default=None, description="资产计划文档（PenShot 产出的声明式生图指令）"
     )
-    asset_manifest: Optional[Dict[str, Any]] = Field(
+    asset_manifest: dict[str, Any] | None = Field(
         default=None, description="下游回填的资产清单（asset_id -> asset_ref）"
     )
 

@@ -13,18 +13,18 @@ See the LICENSE and NOTICE files for details.
 import json
 import os
 from functools import lru_cache
-from typing import Optional, Any
+from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 import redis
 
-from penshot.logger import info, error, debug
+from penshot.logger import debug, error, info
 
 
 class RedisClient:
     """Redis客户端类，从环境变量加载配置"""
 
-    def __init__(self, connection_url: Optional[str] = None):
+    def __init__(self, connection_url: str | None = None):
         """
         初始化Redis客户端
 
@@ -32,7 +32,7 @@ class RedisClient:
             connection_url: Redis连接URL，如果为None则从环境变量加载
         """
         self.connection_url = connection_url or self._get_redis_url_from_env()
-        self.client: Optional[redis.Redis] = None
+        self.client: redis.Redis | None = None
         self._connect()
 
     @staticmethod
@@ -188,7 +188,7 @@ class RedisClient:
         self.close()
 
     # 常用操作方法
-    def set(self, key: str, value: Any, expire: Optional[int] = None) -> bool:
+    def set(self, key: str, value: Any, expire: int | None = None) -> bool:
         """
         设置键值对
 
@@ -272,7 +272,7 @@ class RedisClient:
             error(f"获取TTL失败: {e}")
             return -2
 
-    def incr(self, key: str, amount: int = 1) -> Optional[int]:
+    def incr(self, key: str, amount: int = 1) -> int | None:
         """自增操作"""
         try:
             return self.client.incr(key, amount)

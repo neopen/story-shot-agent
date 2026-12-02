@@ -14,13 +14,16 @@ import hashlib
 import time
 from abc import abstractmethod
 from datetime import datetime, timedelta
-from typing import Any, Dict, Optional
+from typing import Any
 
 from penshot.agents.base.base_agent import BaseAgent
-from penshot.agents.script_parser.script_parser_models import GlobalMetadata, ParsedScript
-from penshot.providers.client_config import AIConfig
 from penshot.agents.common.prompts.prompt_load_manager import prompt_manager
 from penshot.agents.common.tools.json_parser_tool import parse_json_response
+from penshot.agents.script_parser.script_parser_models import (
+    GlobalMetadata,
+    ParsedScript,
+)
+from penshot.providers.client_config import AIConfig
 
 
 class BaseLLMAgent(BaseAgent):
@@ -38,7 +41,7 @@ class BaseLLMAgent(BaseAgent):
 
     # ===================== 抽象方法（子类实现） =====================
     @abstractmethod
-    def _build_history_hint(self, historical_context: Optional[Dict[str, Any]]) -> str:
+    def _build_history_hint(self, historical_context: dict[str, Any] | None) -> str:
         """
         构建历史上下文提示（子类实现）
 
@@ -48,23 +51,22 @@ class BaseLLMAgent(BaseAgent):
         Returns:
             格式化的历史提示字符串
         """
-        pass
 
-    def _parse_llm_response(self, ai_response: str) -> Dict[str, Any]:
+    def _parse_llm_response(self, ai_response: str) -> dict[str, Any]:
         """ 转换LLM响应，必要时需要重写该方法 """
         return parse_json_response(ai_response)
 
-    def process(self, *args, **kwargs) -> Optional[str]:
+    def process(self, *args, **kwargs) -> str | None:
         pass
 
-    def _call_llm_parse_with_retry(self, system_prompt: str, user_prompt, max_retries: int = 2) -> Optional[Dict[str, Any]]:
+    def _call_llm_parse_with_retry(self, system_prompt: str, user_prompt, max_retries: int = 2) -> dict[str, Any] | None:
         """
             调用LLM，返回转换后的对象（支持重试）
             返回 dict
         """
         return self._parse_llm_response(self._call_llm_chat_with_retry(system_prompt, user_prompt, max_retries))
 
-    def _call_llm_chat_with_retry(self, system_prompt: str, user_prompt, max_retries: int = 2) -> Optional[str]:
+    def _call_llm_chat_with_retry(self, system_prompt: str, user_prompt, max_retries: int = 2) -> str | None:
         """
             调用LLM，直接返回json字符串（支持重试）
         """
@@ -82,7 +84,7 @@ class BaseLLMAgent(BaseAgent):
 
             except Exception as e:
                 if attempt == max_retries - 1:
-                    raise Exception(f"LLM调用失败: {str(e)}")
+                    raise RuntimeError(f"LLM调用失败: {e!s}") from e
                 time.sleep(1)
 
 
@@ -121,7 +123,7 @@ class BaseLLMAgent(BaseAgent):
         self._cache[cache_key] = (result, datetime.now(), 1.0)
         return result
 
-    def clear_cache(self, pattern: str = None):
+    def clear_cache(self, pattern: str | None = None):
         """清空缓存"""
         if pattern is None:
             self._cache.clear()
@@ -131,7 +133,7 @@ class BaseLLMAgent(BaseAgent):
                 del self._cache[k]
 
 
-    def _call_llm_with_retry(self, llm, prompt: str, max_retries: int = 2) -> Optional[Any]:
+    def _call_llm_with_retry(self, llm, prompt: str, max_retries: int = 2) -> Any | None:
         """调用LLM，支持重试"""
         for attempt in range(max_retries):
             try:
@@ -139,7 +141,7 @@ class BaseLLMAgent(BaseAgent):
 
             except Exception as e:
                 if attempt == max_retries - 1:
-                    raise Exception(f"LLM调用失败: {str(e)}")
+                    raise RuntimeError(f"LLM调用失败: {e!s}") from e
                 time.sleep(1)
 
     def _get_scene_info(self, scene_id: str, parsed_script: ParsedScript) -> str:
@@ -160,7 +162,7 @@ class BaseLLMAgent(BaseAgent):
                 return f"场景{scene_id}: {scene.location}, 角色[{', '.join(characters)}], 天气{weather}, 时间{time_of_day}"
         return ""
 
-    def _format_global_context(self, global_metadata: GlobalMetadata, scene_id: Optional[str] = None) -> str:
+    def _format_global_context(self, global_metadata: GlobalMetadata, scene_id: str | None = None) -> str:
         """格式化全局上下文 - 从global_metadata获取"""
         if not global_metadata:
             return ""
@@ -224,7 +226,7 @@ class BaseLLMAgent(BaseAgent):
         return "\n\n".join(sections)
 
     def _format_global_metadata(self, global_metadata: GlobalMetadata,
-                                scene_id: Optional[str] = None,
+                                scene_id: str | None = None,
                                 format_type: str = "prompt") -> str:
         """
         统一的全局元数据格式化函数

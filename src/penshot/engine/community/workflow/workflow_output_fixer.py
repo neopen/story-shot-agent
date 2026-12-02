@@ -15,13 +15,12 @@ import asyncio
 import copy
 import time
 from collections.abc import Mapping
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from pydantic import ValidationError
 
-from penshot.core.contracts import FilmPlan
-from penshot.logger import debug, error, info, warning
 from penshot.agents.storyboard_generator.video_splitter_models import FragmentSequence
+from penshot.core.contracts import FilmPlan
 from penshot.engine.community.workflow.workflow_film_plan import (
     PARSER_NAMESPACE,
     PROMPT_NAMESPACE,
@@ -35,6 +34,7 @@ from penshot.engine.community.workflow.workflow_film_plan import (
     shot_sequence_from_film_plan,
 )
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+from penshot.logger import debug, error, info, warning
 from penshot.utils.log_utils import print_log_exception
 from penshot.utils.obj_utils import convert_data_dict_safe, to_dict
 
@@ -159,9 +159,9 @@ class WorkflowOutputFixer:
         self,
         workflow,
         initial_state: WorkflowState,
-        config: Optional[Dict[str, Any]] = None,
+        config: dict[str, Any] | None = None,
         resume: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         增强的workflow调用，确保返回正确的分割片段
 
@@ -202,7 +202,7 @@ class WorkflowOutputFixer:
             return fixed_output
 
         except Exception as e:
-            error(f"增强workflow调用失败: {str(e)}")
+            error(f"增强workflow调用失败: {e!s}")
             print_log_exception()
 
             # 返回错误结果
@@ -214,7 +214,7 @@ class WorkflowOutputFixer:
                 "workflow_status": "exception",
             }
 
-    def parse_result_to_dict(self, result: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    def parse_result_to_dict(self, result: dict[str, Any]) -> dict[str, Any] | None:
         """尝试将数据转换为字典"""
         try:
             data = result.get("data", {})
@@ -222,13 +222,13 @@ class WorkflowOutputFixer:
                 result["data"] = convert_data_dict_safe(data)
 
         except Exception as e:
-            error(f"转换数据为字典时出错: {str(e)}")
+            error(f"转换数据为字典时出错: {e!s}")
 
         return result
 
     def _analyze_and_fix_output(
         self, final_state: Any, initial_state: WorkflowState
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         分析并修复workflow输出
 
@@ -275,12 +275,12 @@ class WorkflowOutputFixer:
                 return self._convert_state_to_result(state_dict, initial_state)
 
         except Exception as e:
-            error(f"分析修复输出时出错: {str(e)}")
+            error(f"分析修复输出时出错: {e!s}")
             return self._build_fallback_result(initial_state)
 
     def _find_correct_fragment_sequence(
-        self, state_dict: Dict[str, Any]
-    ) -> Optional[FragmentSequence]:
+        self, state_dict: dict[str, Any]
+    ) -> FragmentSequence | None:
         """
         查找正确的fragment_sequence
 
@@ -389,12 +389,12 @@ class WorkflowOutputFixer:
             return None
 
         except Exception as e:
-            error(f"查找片段序列时出错: {str(e)}")
+            error(f"查找片段序列时出错: {e!s}")
             return None
 
     def _deep_search_fragment_sequence(
-        self, state_dict: Dict[str, Any]
-    ) -> Optional[FragmentSequence]:
+        self, state_dict: dict[str, Any]
+    ) -> FragmentSequence | None:
         """深度搜索片段序列数据"""
         try:
             visited = set()
@@ -435,7 +435,7 @@ class WorkflowOutputFixer:
             return deep_search(state_dict)
 
         except Exception as e:
-            error(f"深度搜索时出错: {str(e)}")
+            error(f"深度搜索时出错: {e!s}")
             return None
 
     def _is_valid_fragment_sequence(self, candidate: Any) -> bool:
@@ -463,12 +463,12 @@ class WorkflowOutputFixer:
             return False
 
         except Exception as e:
-            debug(f"检查有效性时出错: {str(e)}")
+            debug(f"检查有效性时出错: {e!s}")
             return False
 
     def _convert_to_fragment_sequence(
         self, candidate: Any
-    ) -> Optional[FragmentSequence]:
+    ) -> FragmentSequence | None:
         """转换为FragmentSequence对象"""
         try:
             if isinstance(candidate, FragmentSequence):
@@ -499,15 +499,15 @@ class WorkflowOutputFixer:
             return None
 
         except Exception as e:
-            error(f"转换FragmentSequence时出错: {str(e)}")
+            error(f"转换FragmentSequence时出错: {e!s}")
             return None
 
     def _fix_final_result(
         self,
-        state_dict: Dict[str, Any],
+        state_dict: dict[str, Any],
         correct_fragment_sequence: FragmentSequence,
         initial_state: WorkflowState,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """修复最终结果"""
         try:
             # 状态为嵌套结构（input/domain/execution/errors/output），统一取子状态
@@ -569,12 +569,12 @@ class WorkflowOutputFixer:
             return result
 
         except Exception as e:
-            error(f"修复最终结果时出错: {str(e)}")
+            error(f"修复最终结果时出错: {e!s}")
             return self._build_fallback_result(initial_state)
 
     def _prepare_fragment_sequence_data(
         self, fragment_sequence: FragmentSequence
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """准备片段序列数据"""
         try:
             # 转换为字典
@@ -612,13 +612,13 @@ class WorkflowOutputFixer:
             return fs_dict
 
         except Exception as e:
-            error(f"准备片段序列数据时出错: {str(e)}")
+            error(f"准备片段序列数据时出错: {e!s}")
             return {}
 
     def _add_other_data(
         self,
-        state_dict: Dict[str, Any],
-        inner_data: Dict[str, Any],
+        state_dict: dict[str, Any],
+        inner_data: dict[str, Any],
         fragment_sequence: FragmentSequence,
     ):
         """添加其他数据（优先从 domain 子状态读取，兼容旧的扁平结构）"""
@@ -659,11 +659,11 @@ class WorkflowOutputFixer:
                 )
 
         except Exception as e:
-            error(f"添加其他数据时出错: {str(e)}")
+            error(f"添加其他数据时出错: {e!s}")
 
     def _build_processing_stats(
-        self, state_dict: Dict[str, Any], fragment_sequence: Optional[Any] = None
-    ) -> Dict[str, Any]:
+        self, state_dict: dict[str, Any], fragment_sequence: Any | None = None
+    ) -> dict[str, Any]:
         """构建处理统计（从 domain/execution/errors 子状态读取）"""
         try:
             state_dict = to_dict(state_dict)
@@ -743,10 +743,10 @@ class WorkflowOutputFixer:
             return stats
 
         except Exception as e:
-            error(f"构建处理统计时出错: {str(e)}")
+            error(f"构建处理统计时出错: {e!s}")
             return {}
 
-    def _get_completed_stages(self, state_dict: Dict[str, Any]) -> List[str]:
+    def _get_completed_stages(self, state_dict: dict[str, Any]) -> list[str]:
         """获取完成的阶段（从新状态结构的 domain 子状态读取）"""
         stages = []
 
@@ -787,8 +787,8 @@ class WorkflowOutputFixer:
         return stages
 
     def _convert_state_to_result(
-        self, state_dict: Dict[str, Any], initial_state: WorkflowState
-    ) -> Dict[str, Any]:
+        self, state_dict: dict[str, Any], initial_state: WorkflowState
+    ) -> dict[str, Any]:
         """将状态字典转换为结果格式"""
         try:
             success = False
@@ -861,10 +861,10 @@ class WorkflowOutputFixer:
             return result
 
         except Exception as e:
-            error(f"转换状态到结果时出错: {str(e)}")
+            error(f"转换状态到结果时出错: {e!s}")
             return self._build_fallback_result(initial_state)
 
-    def _build_fallback_result(self, initial_state: WorkflowState) -> Dict[str, Any]:
+    def _build_fallback_result(self, initial_state: WorkflowState) -> dict[str, Any]:
         """构建回退结果"""
         input_state = getattr(initial_state, "input", None)
         return {
@@ -875,7 +875,7 @@ class WorkflowOutputFixer:
             "workflow_status": "failed",
         }
 
-    def _record_fix_history(self, task_id: str, result: Dict[str, Any]):
+    def _record_fix_history(self, task_id: str, result: dict[str, Any]):
         """记录修复历史"""
         fix_record = {
             "task_id": task_id,

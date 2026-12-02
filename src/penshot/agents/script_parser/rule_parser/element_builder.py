@@ -11,7 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/9/17
 """
 
-from typing import Optional, Sequence
+from collections.abc import Sequence
 
 from penshot.agents.base.base_models import ElementType
 from penshot.agents.script_parser.rule_parser.config_vocabulary import (
@@ -159,7 +159,7 @@ class ElementBuilder:
             emotion=self._inference.emotion(draft),
         )
 
-    def _infer_prop_object(self, text: str) -> Optional[str]:
+    def _infer_prop_object(self, text: str) -> str | None:
         """按道具词表取文本中最长的命中项作为元素道具"""
         candidates = [
             word

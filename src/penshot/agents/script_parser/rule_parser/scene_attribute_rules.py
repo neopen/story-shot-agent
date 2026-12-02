@@ -12,7 +12,7 @@ See the LICENSE and NOTICE files for details.
 """
 
 import re
-from typing import Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 from penshot.agents.base.base_models import ElementType
 from penshot.agents.script_parser.rule_parser.rule_contracts import (
@@ -29,7 +29,7 @@ from penshot.config.agents.script_parser_config import ScriptParserConfig
 UNSPECIFIED_LOCATION = "未指定地点"
 
 # 时段别名，统一为中文时段
-_TIME_ALIASES: Dict[str, str] = {
+_TIME_ALIASES: dict[str, str] = {
     "day": "白天",
     "DAY": "白天",
     "白天": "白天",
@@ -87,9 +87,9 @@ _INDOOR_MARKERS = (
 _MAX_DESCRIPTION_LENGTH = 120
 
 
-def _excluded_spans(text: str, exclusions: Sequence[str]) -> List[Tuple[int, int]]:
+def _excluded_spans(text: str, exclusions: Sequence[str]) -> list[tuple[int, int]]:
     """排除词在文本中占据的区间，用于避免「风格」被判成有风"""
-    spans: List[Tuple[int, int]] = []
+    spans: list[tuple[int, int]] = []
     for word in exclusions:
         if not word:
             continue
@@ -100,7 +100,7 @@ def _excluded_spans(text: str, exclusions: Sequence[str]) -> List[Tuple[int, int
     return spans
 
 
-def _is_excluded(position: int, length: int, spans: Sequence[Tuple[int, int]]) -> bool:
+def _is_excluded(position: int, length: int, spans: Sequence[tuple[int, int]]) -> bool:
     """关键字出现位置是否完全落在排除词内部"""
     return any(start <= position and position + length <= end for start, end in spans)
 
@@ -172,7 +172,7 @@ class TimeOfDayAttributeRule(SceneAttributeRule):
         ) or self._scan(scene)
 
     @staticmethod
-    def normalize(raw: Optional[str]) -> Optional[str]:
+    def normalize(raw: str | None) -> str | None:
         """统一时段写法为中文时段"""
         if not raw:
             return None
@@ -188,7 +188,7 @@ class TimeOfDayAttributeRule(SceneAttributeRule):
                 return normalized
         return text or None
 
-    def _scan(self, scene: SceneDraft) -> Optional[str]:
+    def _scan(self, scene: SceneDraft) -> str | None:
         """正文中出现的时段词"""
         haystack = f"{scene.heading} {scene.body_text}"
         for word in sorted(_TIME_ALIASES, key=len, reverse=True):
@@ -227,7 +227,7 @@ class AtmosphereAttributeRule(SceneAttributeRule):
 
     def apply(self, scene: SceneDraft, context: ParseContext) -> None:
         text = _scene_text(scene)
-        best_label: Optional[str] = None
+        best_label: str | None = None
         best_hits = 0
         for label, words in context.vocabulary.atmosphere_keywords.items():
             hits = sum(1 for word in words if word and word in text)
@@ -287,9 +287,9 @@ class SceneMetadataAttributeRule(SceneAttributeRule):
         scene.env_sounds = self._env_sounds(scene, context)
 
     @staticmethod
-    def _env_sounds(scene: SceneDraft, context: ParseContext) -> List[str]:
+    def _env_sounds(scene: SceneDraft, context: ParseContext) -> list[str]:
         """正文里出现的重复音效词，最多取 3 个"""
-        found: List[str] = []
+        found: list[str] = []
         for word in context.vocabulary.recurring_sound_words:
             if word and word in scene.body_text and word not in found:
                 found.append(word)
@@ -315,7 +315,7 @@ class DescriptionAttributeRule(SceneAttributeRule):
         scene.description = text
 
 
-def default_scene_attribute_rules() -> List[SceneAttributeRule]:
+def default_scene_attribute_rules() -> list[SceneAttributeRule]:
     """默认场景属性规则链，顺序即依赖顺序，description 最后执行"""
     return [
         LocationAttributeRule(),

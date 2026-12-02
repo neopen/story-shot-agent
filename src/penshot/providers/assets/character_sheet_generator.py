@@ -12,8 +12,23 @@ See the LICENSE and NOTICE files for details.
 """
 
 import re
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from collections.abc import Mapping, Sequence
+from typing import Any
 
+from penshot.agents.quality_validator.continuity.appearance_anchors import (
+    APPEARANCE_FIELDS,
+    contains_keyword,
+    extract_appearance_anchors,
+    truncate_at_clause_boundary,
+)
+from penshot.agents.quality_validator.continuity.consistency_contract import (
+    GlobalConsistencyContract,
+)
+from penshot.core.constants.appearance import (
+    COLOR_KEYWORDS,
+    GARMENT_NOUNS,
+    MATERIAL_KEYWORDS,
+)
 from penshot.providers.assets.asset_models import (
     AssetConsistency,
     AssetPlanDocument,
@@ -22,23 +37,9 @@ from penshot.providers.assets.asset_models import (
     AssetType,
     AssetUsage,
 )
-from penshot.agents.quality_validator.continuity.appearance_anchors import (
-    APPEARANCE_FIELDS,
-    contains_keyword,
-    extract_appearance_anchors,
-    truncate_at_clause_boundary,
-)
-from penshot.core.constants.appearance import (
-    COLOR_KEYWORDS,
-    GARMENT_NOUNS,
-    MATERIAL_KEYWORDS,
-)
-from penshot.agents.quality_validator.continuity.consistency_contract import (
-    GlobalConsistencyContract,
-)
 
 # 角色三视图统一视角：正/侧/背
-CHARACTER_SHEET_VIEWS: List[str] = ["front", "side", "back"]
+CHARACTER_SHEET_VIEWS: list[str] = ["front", "side", "back"]
 
 # 三视图只做身份参考：中性棚拍光与中性背景，禁止拼接剧情氛围打光（FR-053）
 CHARACTER_SHEET_BASE_PARTS: Sequence[str] = (
@@ -68,7 +69,7 @@ _UNCERTAINTY_RE = re.compile(
 _CLAUSE_TOKEN_RE = re.compile(r"([，,；;。])")
 
 
-def _choose_alternative(segments: Sequence[str], style: str) -> Tuple[str, str]:
+def _choose_alternative(segments: Sequence[str], style: str) -> tuple[str, str]:
     """按 style > 服装名词唯一命中 > 阅读顺序选择备选"""
     style_text = str(style or "").strip().lower()
     if style_text:
@@ -93,14 +94,14 @@ def _has_garment(text: str) -> bool:
     return contains_keyword(str(text or ""), GARMENT_NOUNS)
 
 
-def _missing_outfit_fields(text: str) -> List[str]:
+def _missing_outfit_fields(text: str) -> list[str]:
     """服装描述缺失的要素（类型 / 颜色 / 材质），按固定顺序返回
 
     0.4.5 把“信息不足”纳入人工复核：只有服装名词但没有颜色或材质时，
     三视图会退化成“高中校服”这类无法约束外观的短标签。
     """
     value = str(text or "")
-    missing: List[str] = []
+    missing: list[str] = []
     if not contains_keyword(value, GARMENT_NOUNS):
         missing.append("类型")
     if not contains_keyword(value, COLOR_KEYWORDS):
@@ -151,12 +152,12 @@ def _strip_person_prefix(clause: str, character_name: str = "") -> str:
     return _PERSON_OUTFIT_PREFIX_RE.sub("", text).strip()
 
 
-def _annotation_outfit_phrases(text: str, character_name: str) -> List[str]:
+def _annotation_outfit_phrases(text: str, character_name: str) -> list[str]:
     """提取片段提示词中属于该角色的服装标注"""
     name = str(character_name or "").strip()
     if not name:
         return []
-    phrases: List[str] = []
+    phrases: list[str] = []
     for match in _CHARACTER_CLOTHING_RE.finditer(str(text or "")):
         if match.group(1).strip() != name:
             continue
@@ -166,7 +167,7 @@ def _annotation_outfit_phrases(text: str, character_name: str) -> List[str]:
     return phrases
 
 
-def _outfit_clauses(text: str, character_name: str = "") -> List[Tuple[str, str]]:
+def _outfit_clauses(text: str, character_name: str = "") -> list[tuple[str, str]]:
     """从片段文本提取服装子句，返回 (子句, 服装短语) 列表
 
     片段带角色服装标注时只采信标注：正文可能同时出现其他角色的着装，
@@ -176,7 +177,7 @@ def _outfit_clauses(text: str, character_name: str = "") -> List[Tuple[str, str]
     if annotated:
         return [(phrase, phrase) for phrase in annotated]
 
-    results: List[Tuple[str, str]] = []
+    results: list[tuple[str, str]] = []
     for raw in _CLAUSE_SPLIT_RE.split(str(text or "")):
         clause = _strip_person_prefix(raw, character_name)
         if not clause or not _has_garment(clause):
@@ -216,7 +217,7 @@ def _normalize_outfit_value(value: Any) -> str:
 
 def _merge_outfit_texts(current: str, extra: str) -> str:
     """按子句合并服装文本并去重，避免重复拼入同一段描述"""
-    parts: List[str] = []
+    parts: list[str] = []
     for text in (current, extra):
         for clause in _CLAUSE_SPLIT_RE.split(str(text or "")):
             clause = clause.strip(" ，,；;。")
@@ -225,7 +226,7 @@ def _merge_outfit_texts(current: str, extra: str) -> str:
     return "，".join(parts)
 
 
-def _script_outfit_candidate(current: str, outfit: Any) -> Optional[Tuple[str, str]]:
+def _script_outfit_candidate(current: str, outfit: Any) -> tuple[str, str] | None:
     """用剧本结构化服装补全缺失要素（优先于片段提示词）
 
     ``global_metadata.character_outfits`` 是解析阶段的确定性结论：``material``
@@ -257,7 +258,7 @@ def _script_outfit_candidate(current: str, outfit: Any) -> Optional[Tuple[str, s
     return None
 
 
-def _missing_reason_parts(reason: str) -> List[str]:
+def _missing_reason_parts(reason: str) -> list[str]:
     """拆分 attention_reason，丢弃缺失项与回填说明，只保留其他复核原因"""
     parts = [part.strip() for part in str(reason or "").split("；")]
     return [
@@ -292,8 +293,8 @@ def _apply_outfit_metadata(spec: AssetSpec, phrase: str) -> None:
 
 
 def _best_outfit_candidate(
-    current: str, character_name: str, texts: Sequence[Tuple[str, str]]
-) -> Optional[Tuple[str, str]]:
+    current: str, character_name: str, texts: Sequence[tuple[str, str]]
+) -> tuple[str, str] | None:
     """在片段提示词中挑选信息量最大的服装短语
 
     只在比当前描述更完整时返回，避免用同等信息量的片段文本覆盖原始锚点。
@@ -302,8 +303,8 @@ def _best_outfit_candidate(
     if current_missing == 0:
         return None
 
-    best: Optional[Tuple[str, str]] = None
-    best_key: Optional[Tuple[int, int]] = None
+    best: tuple[str, str] | None = None
+    best_key: tuple[int, int] | None = None
     for fragment_id, text in texts:
         for _, phrase in _outfit_clauses(text, character_name):
             missing = len(_missing_outfit_fields(phrase))
@@ -318,7 +319,7 @@ def _best_outfit_candidate(
 
 def _resolve_clothing_ambiguity(
     clothing: str, style: str = ""
-) -> Tuple[str, str, List[str], bool]:
+) -> tuple[str, str, list[str], bool]:
     """消解服装描述中的“A 或 B / 可能 A”，返回最终文本与消解依据
 
     歧义来自剧本解析结果时无法凭空判定，按确定性顺序选择并交给 metadata
@@ -329,9 +330,9 @@ def _resolve_clothing_ambiguity(
         return "", "none", [], False
 
     resolution = "none"
-    alternatives: List[str] = []
+    alternatives: list[str] = []
     uncertain = False
-    parts: List[str] = []
+    parts: list[str] = []
 
     for token in _CLAUSE_TOKEN_RE.split(text):
         if not token:
@@ -368,9 +369,9 @@ def _resolve_clothing_ambiguity(
 
 def _appearance_metadata(
     clothing: str, resolution: str, alternatives: Sequence[str], uncertain: bool
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """生成服装完整性的审阅标记"""
-    metadata: Dict[str, Any] = {}
+    metadata: dict[str, Any] = {}
     if alternatives or uncertain:
         metadata["outfit_resolution"] = resolution
     if alternatives:
@@ -382,7 +383,7 @@ def _appearance_metadata(
     if clothing:
         metadata["outfit_text"] = clothing
 
-    reasons: List[str] = []
+    reasons: list[str] = []
     if alternatives:
         reasons.append("服装描述存在多个备选")
     if uncertain:
@@ -400,7 +401,7 @@ def _joined_length(parts: Sequence[str]) -> int:
     return len(", ".join(parts))
 
 
-def _outfit_record(parsed_script: Any, character_name: str) -> Dict[str, str]:
+def _outfit_record(parsed_script: Any, character_name: str) -> dict[str, str]:
     """提取某个角色的结构化服装记录（供契约缺失时兜底）"""
     metadata = getattr(parsed_script, "global_metadata", None)
     for outfit in getattr(metadata, "character_outfits", None) or []:
@@ -414,9 +415,9 @@ def _outfit_record(parsed_script: Any, character_name: str) -> Dict[str, str]:
     return {}
 
 
-def _appearance_anchors(parsed_script: Any, contract: Any, name: str) -> Dict[str, Any]:
+def _appearance_anchors(parsed_script: Any, contract: Any, name: str) -> dict[str, Any]:
     """读取角色外观锚点；契约为空时用同一规则从解析结果兜底"""
-    anchors: Dict[str, Any] = {}
+    anchors: dict[str, Any] = {}
     char_contract = (
         getattr(contract, "characters", {}).get(name) if contract is not None else None
     )
@@ -437,7 +438,7 @@ def _appearance_anchors(parsed_script: Any, contract: Any, name: str) -> Dict[st
     return dict(anchors)
 
 
-def _appearance_values(anchors: Dict[str, Any]) -> List[str]:
+def _appearance_values(anchors: dict[str, Any]) -> list[str]:
     """按白名单固定顺序输出外观值"""
     return [
         value
@@ -446,9 +447,9 @@ def _appearance_values(anchors: Dict[str, Any]) -> List[str]:
     ]
 
 
-def _dedupe_values(values: Sequence[str]) -> List[str]:
+def _dedupe_values(values: Sequence[str]) -> list[str]:
     """按出现顺序去重，包含关系视为同一段描述（避免服装被重复拼接）"""
-    result: List[str] = []
+    result: list[str] = []
     for value in values:
         folded = value.strip()
         if not folded:
@@ -461,7 +462,7 @@ def _dedupe_values(values: Sequence[str]) -> List[str]:
 
 def _compose_prompt(name: str, appearance_values: Sequence[str]) -> str:
     """按固定顺序拼装提示词；超限时只在子句/字段边界裁剪，不切半截词"""
-    parts: List[str] = [
+    parts: list[str] = [
         f"character reference sheet of {name}",
         *CHARACTER_SHEET_BASE_PARTS,
     ]
@@ -501,22 +502,22 @@ def _compose_prompt(name: str, appearance_values: Sequence[str]) -> str:
 
 def build_character_sheet_specs(
     parsed_script: Any, contract: GlobalConsistencyContract
-) -> List[AssetSpec]:
+) -> list[AssetSpec]:
     """为契约中的每个角色构建三视图资产规格"""
     if contract is None:
         return []
 
-    names: List[str] = []
+    names: list[str] = []
     for char in getattr(parsed_script, "characters", None) or []:
         name = getattr(char, "name", "")
         if name and name not in names:
             names.append(name)
     # 契约里可能有解析结果未列出的角色（来自场景元素）
-    for name in getattr(contract, "characters", {}).keys():
+    for name in getattr(contract, "characters", {}):
         if name not in names:
             names.append(name)
 
-    specs: List[AssetSpec] = []
+    specs: list[AssetSpec] = []
     for index, name in enumerate(names, start=1):
         anchors = _appearance_anchors(parsed_script, contract, name)
         outfit = _outfit_record(parsed_script, name)
@@ -527,7 +528,7 @@ def build_character_sheet_specs(
         if resolved:
             anchors["clothing"] = resolved
         appearance = _dedupe_values(_appearance_values(anchors))
-        metadata: Dict[str, Any] = {"role": "identity_anchor"}
+        metadata: dict[str, Any] = {"role": "identity_anchor"}
         metadata.update(
             _appearance_metadata(
                 resolved or clothing, resolution, alternatives, uncertain
@@ -554,10 +555,10 @@ def build_character_sheet_specs(
 
 def backfill_character_outfits(
     plan: Any,
-    texts_by_character: Mapping[str, Sequence[Tuple[str, str]]],
-    script_outfits: Optional[Mapping[str, Any]] = None,
-    asset_revisions: Optional[Mapping[str, int]] = None,
-) -> List[str]:
+    texts_by_character: Mapping[str, Sequence[tuple[str, str]]],
+    script_outfits: Mapping[str, Any] | None = None,
+    asset_revisions: Mapping[str, int] | None = None,
+) -> list[str]:
     """回填角色服装缺失要素：剧本结构化服装优先，其次片段提示词（0.4.5 T-016/T-017）
 
     ASSETS 节点早于提示词生成，此时只能依据剧本锚点标记“信息不足”；路由阶段
@@ -586,7 +587,7 @@ def backfill_character_outfits(
         else AssetPlanDocument.model_validate(plan)
     )
     revisions = asset_revisions or {}
-    changed: List[str] = []
+    changed: list[str] = []
     for spec in document.assets:
         if spec.asset_type != AssetType.CHARACTER_SHEET:
             continue
@@ -605,8 +606,8 @@ def backfill_character_outfits(
                 _apply_outfit_metadata(spec, current)
             continue
 
-        phrase: Optional[str] = None
-        source: Optional[str] = None
+        phrase: str | None = None
+        source: str | None = None
         script_candidate = _script_outfit_candidate(
             current, (script_outfits or {}).get(spec.owner_name)
         )

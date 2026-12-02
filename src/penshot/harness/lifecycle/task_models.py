@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -107,7 +107,7 @@ class TaskStage(Enum):
         return self.value.weight
 
     @classmethod
-    def from_code(cls, code: str) -> Optional["TaskStage"]:
+    def from_code(cls, code: str) -> TaskStage | None:
         """根据代码获取阶段"""
         for stage in cls:
             if stage.code == code:
@@ -132,21 +132,21 @@ class ProcessingStatus(BaseModel):
 
     task_id: str
     status: TaskStatus = Field(..., description="任务状态")
-    stage: Optional[str] = Field(default=None, description="当前处理阶段（兼容旧版）")
-    stage_name: Optional[str] = Field(default=None, description="阶段名称")
-    progress: Optional[float] = Field(
+    stage: str | None = Field(default=None, description="当前处理阶段（兼容旧版）")
+    stage_name: str | None = Field(default=None, description="阶段名称")
+    progress: float | None = Field(
         default=None, ge=0, le=100, description="进度百分比"
     )
-    estimated_time_remaining: Optional[int] = Field(
+    estimated_time_remaining: int | None = Field(
         default=None, description="预估剩余时间（秒）"
     )
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    error_message: Optional[str] = None
+    error_message: str | None = None
 
     # 新增详细进度字段
-    current_stage: Optional[str] = None
-    stages_progress: Optional[Dict[str, Any]] = Field(
+    current_stage: str | None = None
+    stages_progress: dict[str, Any] | None = Field(
         default=None, description="各阶段进度详情"
     )
 
@@ -156,8 +156,8 @@ class CallbackPayload(BaseModel):
 
     task_id: str
     status: str
-    data: Optional[Dict[str, Any]] = None
-    error_message: Optional[str] = None
+    data: dict[str, Any] | None = None
+    error_message: str | None = None
     completed_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
@@ -166,8 +166,8 @@ class APIResponse(BaseModel):
 
     success: bool
     code: int = 200
-    message: Optional[str] = None
-    data: Optional[Any] = None
+    message: str | None = None
+    data: Any | None = None
 
 
 @dataclass
@@ -177,13 +177,13 @@ class TaskResponse:
     task_id: str
     success: bool
     status: TaskStatus
-    data: Optional[Dict[str, Any]] = None
-    error: Optional[str] = None
-    processing_time_ms: Optional[int] = None
-    created_at: Optional[datetime] = None
-    completed_at: Optional[datetime] = None
+    data: dict[str, Any] | None = None
+    error: str | None = None
+    processing_time_ms: int | None = None
+    created_at: datetime | None = None
+    completed_at: datetime | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "task_id": self.task_id,
             "success": self.success,
@@ -206,12 +206,12 @@ class BatchTaskResponse:
 
     batch_id: str
     total_tasks: int
-    task_ids: List[str]
+    task_ids: list[str]
     status: TaskStatus
-    results: List[TaskResponse] = field(default_factory=list)
+    results: list[TaskResponse] = field(default_factory=list)
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "batch_id": self.batch_id,
             "total_tasks": self.total_tasks,
@@ -226,11 +226,11 @@ class BatchTaskResponse:
 
 # 兼容导出名
 __all__ = [
-    "ProcessingStatus",
-    "BatchTaskResponse",
-    "TaskResponse",
-    "CallbackPayload",
     "APIResponse",
-    "TaskStatus",
+    "BatchTaskResponse",
+    "CallbackPayload",
+    "ProcessingStatus",
+    "TaskResponse",
     "TaskStage",
+    "TaskStatus",
 ]

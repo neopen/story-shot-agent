@@ -12,8 +12,8 @@ from .processor import AsyncTaskProcessor
 
 __all__ = [
     "DEFAULT_TASK_TTL_SECONDS",
-    "NeoTaskAdapter",
     "AsyncTaskProcessor",
+    "NeoTaskAdapter",
     "TaskFactory",
     "create_task_factory",
     "get_task_factory",

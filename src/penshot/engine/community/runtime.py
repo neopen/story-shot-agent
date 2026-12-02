@@ -6,11 +6,10 @@ import hashlib
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from penshot.engine.execution import InlineExecutionAdapter
-from penshot.engine.execution import CreateShotPlan
-from penshot.core.domain.planning import PlanningPolicy, PlanningRequest, SceneRange
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.planning import PlanningPolicy, PlanningRequest, SceneRange
 from penshot.core.domain.shot_language import ShotLanguage, set_language
+from penshot.engine.execution import CreateShotPlan, InlineExecutionAdapter
 from penshot.engine.ports.execution import ExecutionPort
 from penshot.engine.ports.planning import PlanningEngine
 

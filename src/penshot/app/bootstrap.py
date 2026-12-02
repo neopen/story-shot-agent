@@ -27,7 +27,7 @@ import time
 from abc import abstractmethod
 from typing import final
 
-from penshot.logger import debug, info, warning, error
+from penshot.logger import debug, error, info, warning
 from penshot.utils.env_utils import print_large_ascii
 from penshot.utils.log_utils import print_log_exception
 
@@ -97,7 +97,7 @@ class AppBaseEnv:
             return e
         except Exception as e:
             error(f"[错误] 执行命令时发生异常: {command}")
-            error(f"[错误] 异常信息: {str(e)}")
+            error(f"[错误] 异常信息: {e!s}")
             return None
 
     @final
@@ -124,7 +124,7 @@ class AppBaseEnv:
                 venv_python = os.path.join(VENV_DIR, "bin", "python")
 
             if os.path.isfile(venv_python):
-                debug(f"[成功] 虚拟环境有效，使用现有虚拟环境。")
+                debug("[成功] 虚拟环境有效，使用现有虚拟环境。")
                 return True
             else:
                 warning(f"[警告] 虚拟环境无效，重新创建: {VENV_DIR}")
@@ -146,7 +146,7 @@ class AppBaseEnv:
     def activate_virtual_environment():
         """步骤3: 获取虚拟环境路径并验证可用性"""
         debug("=== 步骤3: 获取虚拟环境路径 ===")
-        python_exe, pip_exe, activate_cmd = get_virtual_environment_paths()
+        python_exe, pip_exe, _activate_cmd = get_virtual_environment_paths()
 
         if not python_exe:
             error("[错误] 无法获取虚拟环境路径。")
@@ -177,7 +177,7 @@ class AppBaseEnv:
             debug("依赖检查通过")
             return True
         except Exception as e:
-            error(f"检查依赖时出错: {str(e)}")
+            error(f"检查依赖时出错: {e!s}")
             return False
 
     @final
@@ -188,7 +188,7 @@ class AppBaseEnv:
             warning(f"[警告] 配置文件 {PYPROJECT_FILE} 不存在！")
             return False
 
-        debug(f"使用虚拟环境pip从 pyproject.toml 安装全量依赖 (.[full])...")
+        debug("使用虚拟环境pip从 pyproject.toml 安装全量依赖 (.[full])...")
 
         # 1. 优先升级 pip 和 build/setuptools 工具
         self.run_command(f'"{pip_exe}" install --upgrade pip setuptools build')
@@ -263,7 +263,7 @@ class AppBaseEnv:
                 retry_count += 1
 
             except Exception as e:
-                error(f"应用程序启动失败！,异常信息: {str(e)}")
+                error(f"应用程序启动失败！,异常信息: {e!s}")
                 retry_count += 1
                 if retry_count < max_retries:
                     info(f"等待2秒后重试 ({retry_count}/{max_retries})\n")

@@ -38,7 +38,6 @@ from neotask import (
     TimeoutError as NeoTaskTimeoutError,
 )
 
-from penshot.logger import debug, error, info, warning
 from penshot.config.shot_config import ShotConfig
 from penshot.harness.lifecycle.task_models import (
     TaskPriority,
@@ -46,6 +45,7 @@ from penshot.harness.lifecycle.task_models import (
     TaskStage,
     TaskStatus,
 )
+from penshot.logger import debug, error, info, warning
 from penshot.utils.log_utils import print_log_exception
 from penshot.utils.obj_utils import dict_to_obj, obj_to_dict
 
@@ -195,7 +195,7 @@ class NeoTaskAdapter:
             watcher = asyncio.run_coroutine_threadsafe(
                 self._wait_and_notify(task_id, callback), self._loop
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             error(f"注册 NeoTask 终态回调失败: {task_id}, error={exc}")
             return True
         with self._progress_lock:
@@ -244,7 +244,7 @@ class NeoTaskAdapter:
             result = callback(task_id, response)
             if asyncio.iscoroutine(result):
                 await result
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             error(f"任务回调执行失败: {task_id}, 错误: {exc}")
             print_log_exception()
 
@@ -324,7 +324,7 @@ class NeoTaskAdapter:
             progress, stage = await queue.get()
             try:
                 await report_progress(progress / 100, stage)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 debug(f"NeoTask 进度上报失败: {exc}")
             finally:
                 queue.task_done()
@@ -511,7 +511,7 @@ class NeoTaskAdapter:
                 TaskStatus.TIMEOUT,
                 error=f"等待超时 ({timeout}秒)",
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             task = self.get_task(task_id)
             status = TaskStatus(task["status"]) if task else TaskStatus.FAILED
             return TaskResponse(
@@ -545,7 +545,7 @@ class NeoTaskAdapter:
                 TaskStatus.TIMEOUT,
                 error=f"等待超时 ({timeout}秒)",
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             native = await self.pool.get_result_async(task_id)
             response = self._response_from_native(task_id, native)
             response.success = False

@@ -13,11 +13,13 @@ See the LICENSE and NOTICE files for details.
 
 from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field, model_validator
 
-from penshot.agents.quality_validator.continuity.consistency_contract import AssetContract
+from penshot.agents.quality_validator.continuity.consistency_contract import (
+    AssetContract,
+)
 from penshot.core.constants.schema import CONTRACT_SCHEMA_VERSION
 
 # 资产计划/回填清单的契约版本号；下游升级字段时据此判断兼容性
@@ -44,16 +46,16 @@ class AssetStatus(str, Enum):
 class AssetUsage(BaseModel):
     """资产使用范围声明；供下游按片段/场景按需生成，而非全量生成"""
 
-    characters: List[str] = Field(default_factory=list, description="使用该角色的角色名")
-    scenes: List[str] = Field(default_factory=list, description="使用该资产的场景地点")
-    fragments: List[str] = Field(default_factory=list, description="使用该资产的片段ID")
+    characters: list[str] = Field(default_factory=list, description="使用该角色的角色名")
+    scenes: list[str] = Field(default_factory=list, description="使用该资产的场景地点")
+    fragments: list[str] = Field(default_factory=list, description="使用该资产的片段ID")
 
 
 class PropStateVariant(BaseModel):
     """道具状态变体：同一道具在不同片段中的形态（如 crumpled -> balled）"""
 
     state: str = Field(..., description="状态名，如 crumpled / balled")
-    fragments: List[str] = Field(
+    fragments: list[str] = Field(
         default_factory=list, description="处于该状态的片段ID（按片段顺序）"
     )
 
@@ -63,7 +65,7 @@ class AssetConsistency(BaseModel):
 
     identity_lock: bool = Field(default=True, description="是否锁定角色身份")
     preferred_view: str = Field(default="front", description="优先使用的视角")
-    seed: Optional[int] = Field(default=None, description="建议的随机种子")
+    seed: int | None = Field(default=None, description="建议的随机种子")
 
 
 class AssetSpec(BaseModel):
@@ -75,7 +77,7 @@ class AssetSpec(BaseModel):
     image_prompt: str = Field(..., min_length=1, description="文生图正向提示词")
     negative_prompt: str = Field(default="", description="文生图负向提示词")
     size: str = Field(default="1024x1024", description="输出尺寸")
-    views: List[str] = Field(
+    views: list[str] = Field(
         default_factory=list, description="视角列表（角色三视图使用）"
     )
     usage: AssetUsage = Field(
@@ -84,13 +86,13 @@ class AssetSpec(BaseModel):
     consistency: AssetConsistency = Field(
         default_factory=AssetConsistency, description="连续性约束"
     )
-    state_variants: List[PropStateVariant] = Field(
+    state_variants: list[PropStateVariant] = Field(
         default_factory=list,
         description="道具状态变体（仅道具资产，随片段顺序推导）",
     )
     status: AssetStatus = Field(default=AssetStatus.PENDING, description="生成状态")
     asset_ref: str = Field(default="", description="落盘后的本地引用")
-    metadata: Dict[str, Any] = Field(default_factory=dict, description="附加信息")
+    metadata: dict[str, Any] = Field(default_factory=dict, description="附加信息")
 
     def to_contract(self) -> AssetContract:
         """转换为契约中的资产锚点"""
@@ -108,10 +110,10 @@ class AssetPromptEdit(BaseModel):
     """人工对资产提示词的编辑记录；仅允许修改提示词字段"""
 
     asset_id: str = Field(..., description="要编辑的资产ID")
-    image_prompt: Optional[str] = Field(
+    image_prompt: str | None = Field(
         default=None, description="新的正向提示词；None 或空表示不修改"
     )
-    negative_prompt: Optional[str] = Field(
+    negative_prompt: str | None = Field(
         default=None, description="新的负向提示词；None 表示不修改"
     )
     source: str = Field(default="human_intervention", description="编辑来源")
@@ -126,15 +128,15 @@ class AssetPlanDocument(BaseModel):
     )
     task_id: str = Field(default="", description="任务ID")
     script_id: str = Field(default="", description="剧本ID")
-    style_anchor: Dict[str, Any] = Field(
+    style_anchor: dict[str, Any] = Field(
         default_factory=dict, description="全局风格锚点，供下游保持风格一致"
     )
-    assets: List[AssetSpec] = Field(default_factory=list, description="资产规格列表")
+    assets: list[AssetSpec] = Field(default_factory=list, description="资产规格列表")
     created_at: str = Field(
         default_factory=lambda: datetime.now().isoformat(), description="计划生成时间"
     )
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """转换为字典表示（JSON 可序列化）"""
         return self.model_dump(mode="json")
 
@@ -146,14 +148,14 @@ class AssetBinding(BaseModel):
     view: str = Field(default="", description="实际生成的视角")
     asset_ref: str = Field(default="", description="下游生成后的资产引用")
     model: str = Field(default="", description="下游使用的生成模型")
-    seed: Optional[int] = Field(default=None, description="下游使用的随机种子")
+    seed: int | None = Field(default=None, description="下游使用的随机种子")
     checksum: str = Field(default="", description="资产内容校验值")
     source: str = Field(default="", description="产出该绑定的执行器标识")
     generated_at: str = Field(default="", description="下游产出的时间戳")
     revision: int = Field(default=0, description="绑定修订号")
     error: str = Field(default="", description="生成失败原因（空表示无错误）")
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """转换为字典表示"""
         return self.model_dump(mode="json")
 
@@ -167,10 +169,10 @@ class AssetManifest(BaseModel):
     task_id: str = Field(default="", description="任务ID")
     script_id: str = Field(default="", description="剧本ID（可选，便于回溯）")
     generated_at: str = Field(default="", description="清单产出时间（可选）")
-    bindings: List[AssetBinding] = Field(
+    bindings: list[AssetBinding] = Field(
         default_factory=list, description="资产绑定列表"
     )
-    asset_id_map: Dict[str, str] = Field(
+    asset_id_map: dict[str, str] = Field(
         default_factory=dict,
         description="下游改名映射：PenShot 规范 asset_id -> 下游实际 asset_id",
     )
@@ -184,7 +186,7 @@ class AssetManifest(BaseModel):
             data["bindings"] = data.pop("assets")
         return data
 
-    def get_binding(self, asset_id: str) -> Optional[AssetBinding]:
+    def get_binding(self, asset_id: str) -> AssetBinding | None:
         """按规范 asset_id 查找绑定；优先使用显式改名映射"""
         if not asset_id:
             return None
@@ -203,7 +205,7 @@ class AssetManifest(BaseModel):
         binding = self.get_binding(asset_id)
         return binding.asset_ref if binding is not None else ""
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """转换为字典表示"""
         return self.model_dump(mode="json")
 
@@ -226,25 +228,25 @@ class AssetGenerationReport(BaseModel):
     pending: int = Field(default=0, description="待生成数")
     skipped: int = Field(default=0, description="跳过数")
     manifest_applied: int = Field(default=0, description="从回填清单应用的绑定数")
-    plan: Optional[AssetPlanDocument] = Field(
+    plan: AssetPlanDocument | None = Field(
         default=None, description="本次产出的资产计划文档"
     )
-    manifest: Optional[AssetManifest] = Field(
+    manifest: AssetManifest | None = Field(
         default=None, description="本次消费或产出的资产回填清单"
     )
-    assets: List[AssetSpec] = Field(default_factory=list, description="资产规格列表")
-    errors: List[str] = Field(default_factory=list, description="失败原因")
+    assets: list[AssetSpec] = Field(default_factory=list, description="资产规格列表")
+    errors: list[str] = Field(default_factory=list, description="失败原因")
 
     @classmethod
     def from_specs(
         cls,
-        specs: List[AssetSpec],
+        specs: list[AssetSpec],
         enabled: bool,
         provider: str = "",
-        errors: Optional[List[str]] = None,
+        errors: list[str] | None = None,
         mode: str = "plan",
-        plan: Optional[AssetPlanDocument] = None,
-        manifest: Optional[AssetManifest] = None,
+        plan: AssetPlanDocument | None = None,
+        manifest: AssetManifest | None = None,
         manifest_applied: int = 0,
     ) -> "AssetGenerationReport":
         """按资产状态汇总统计"""
@@ -264,6 +266,6 @@ class AssetGenerationReport(BaseModel):
             errors=errors or [],
         )
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """转换为字典表示"""
         return self.model_dump(mode="json")

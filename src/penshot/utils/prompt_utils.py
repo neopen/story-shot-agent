@@ -12,14 +12,13 @@ See the LICENSE and NOTICE files for details.
 """
 
 import re
-from typing import List, Dict
 
 
 class PromptUtils:
     """提示词实用工具"""
 
     @staticmethod
-    def split_prompt_by_sections(prompt: str) -> Dict[str, str]:
+    def split_prompt_by_sections(prompt: str) -> dict[str, str]:
         """按部分分割提示词"""
         sections = {
             "subject": "",
@@ -57,7 +56,7 @@ class PromptUtils:
 
     @staticmethod
     def extract_keywords(prompt: str,
-                         max_keywords: int = 10) -> List[str]:
+                         max_keywords: int = 10) -> list[str]:
         """从提示词中提取关键词"""
         # 移除标点
         clean_prompt = re.sub(r'[^\w\s]', ' ', prompt)
@@ -123,7 +122,7 @@ class PromptUtils:
 
     @staticmethod
     def add_emphasis(prompt: str,
-                     elements: List[str],
+                     elements: list[str],
                      emphasis_type: str = "parentheses") -> str:
         """为重点元素添加强调"""
         emphasized_prompt = prompt
@@ -143,7 +142,7 @@ class PromptUtils:
 
     @staticmethod
     def generate_prompt_variations(base_prompt: str,
-                                   variations_count: int = 3) -> List[str]:
+                                   variations_count: int = 3) -> list[str]:
         """生成提示词变体"""
         variations = []
 

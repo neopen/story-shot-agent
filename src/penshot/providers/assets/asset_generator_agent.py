@@ -13,8 +13,17 @@ See the LICENSE and NOTICE files for details.
 
 import copy
 import os
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from collections.abc import Mapping, Sequence
+from typing import Any
 
+from penshot.agents.base.prop_usage import (
+    advance_prop_state,
+    should_reference_prop,
+)
+from penshot.agents.quality_validator.continuity.consistency_contract import (
+    GlobalConsistencyContract,
+)
+from penshot.agents.quality_validator.continuity.style_anchors import build_style_text
 from penshot.logger import debug, info, warning
 from penshot.providers.assets.asset_models import (
     AssetGenerationReport,
@@ -42,14 +51,6 @@ from penshot.providers.assets.prop_scene_asset_generator import (
     build_prop_specs,
     build_scene_specs,
 )
-from penshot.agents.quality_validator.continuity.consistency_contract import (
-    GlobalConsistencyContract,
-)
-from penshot.agents.quality_validator.continuity.style_anchors import build_style_text
-from penshot.agents.base.prop_usage import (
-    advance_prop_state,
-    should_reference_prop,
-)
 from penshot.providers.image import (
     BaseImageGenerationClient,
     get_default_image_client,
@@ -69,8 +70,8 @@ def _field(source: Any, name: str, default: Any = None) -> Any:
 def _fragment_rows(
     fragments: Sequence[Any],
     shots: Any,
-    prompts: Optional[Mapping[str, str]] = None,
-) -> List[Dict[str, str]]:
+    prompts: Mapping[str, str] | None = None,
+) -> list[dict[str, str]]:
     """把片段序列归一为「片段 -> 镜头 -> 场景」扁平行
 
     ``text`` 汇总片段描述与提示词正文，供道具“文本提及”判定使用。
@@ -85,7 +86,7 @@ def _fragment_rows(
         }
 
     prompts = prompts or {}
-    rows: List[Dict[str, str]] = []
+    rows: list[dict[str, str]] = []
     for fragment in fragments or []:
         fragment_id = str(
             _field(fragment, "id", "") or _field(fragment, "fragment_id", "") or ""
@@ -117,9 +118,9 @@ def _fragment_rows(
     return rows
 
 
-def _prompt_texts(instructions: Any) -> Dict[str, str]:
+def _prompt_texts(instructions: Any) -> dict[str, str]:
     """收集片段ID -> 提示词正文，用于道具文本提及判定"""
-    result: Dict[str, str] = {}
+    result: dict[str, str] = {}
     for item in getattr(instructions, "fragments", None) or []:
         fragment_id = str(
             _field(item, "fragment_id", "") or _field(item, "id", "") or ""
@@ -130,9 +131,9 @@ def _prompt_texts(instructions: Any) -> Dict[str, str]:
     return result
 
 
-def _scene_locations(contract: Any, parsed_script: Any) -> Dict[str, str]:
+def _scene_locations(contract: Any, parsed_script: Any) -> dict[str, str]:
     """构建场景ID -> 地点映射；契约优先，解析结果补齐"""
-    locations: Dict[str, str] = {}
+    locations: dict[str, str] = {}
     for scene in getattr(parsed_script, "scenes", None) or []:
         scene_id = str(_field(scene, "id", "") or "")
         location = str(_field(scene, "location", "") or "").strip()
@@ -152,10 +153,10 @@ def _scene_locations(contract: Any, parsed_script: Any) -> Dict[str, str]:
     return locations
 
 
-def _prop_scene_map(parsed_script: Any) -> Dict[str, set[str]]:
+def _prop_scene_map(parsed_script: Any) -> dict[str, set[str]]:
     """道具名 -> 出现场景ID集合（来自 global_metadata.key_props.appears_in）"""
     metadata = getattr(parsed_script, "global_metadata", None)
-    result: Dict[str, set[str]] = {}
+    result: dict[str, set[str]] = {}
     for prop in getattr(metadata, "key_props", None) or []:
         name = str(_field(prop, "name", "") or "").strip()
         scenes = {
@@ -168,12 +169,12 @@ def _prop_scene_map(parsed_script: Any) -> Dict[str, set[str]]:
     return result
 
 
-def _references_by_asset(route_plan: Any) -> Dict[str, List[str]]:
+def _references_by_asset(route_plan: Any) -> dict[str, list[str]]:
     """汇总路由计划中每个片段引用的资产（用于 FR-013 覆盖校验）"""
     packages = _field(route_plan, "adapted_packages", None)
     if packages is None and isinstance(route_plan, Mapping):
         packages = route_plan.get("adapted_packages")
-    result: Dict[str, List[str]] = {}
+    result: dict[str, list[str]] = {}
     for package in packages or []:
         fragment_id = str(_field(package, "fragment_id", "") or "")
         for reference in _field(package, "references", None) or []:
@@ -216,15 +217,15 @@ def _character_match_key(name: str, names: Sequence[str], texts: Sequence[str]) 
 
 
 def _prop_state_variants(
-    owner_name: str, rows: List[Dict[str, str]]
-) -> List[PropStateVariant]:
+    owner_name: str, rows: list[dict[str, str]]
+) -> list[PropStateVariant]:
     """按片段顺序推导道具状态分组；不足两种状态时不产出变体
 
     只有被使用范围覆盖的片段参与推导，且状态只允许单向推进：frag_007 揉成团
     之后，后续片段里残留的“皱巴巴”不再把状态回退成 crumpled。
     """
-    grouped: Dict[str, List[str]] = {}
-    order: List[str] = []
+    grouped: dict[str, list[str]] = {}
+    order: list[str] = []
     current = ""
     for row in rows:
         current = advance_prop_state(current, row["text"], owner_name)
@@ -241,9 +242,9 @@ def _prop_state_variants(
 
 def backfill_usage(
     plan: Any,
-    fragments: Optional[Sequence[Any]] = None,
+    fragments: Sequence[Any] | None = None,
     shots: Any = None,
-    contract: Optional[GlobalConsistencyContract] = None,
+    contract: GlobalConsistencyContract | None = None,
     route_plan: Any = None,
     parsed_script: Any = None,
     instructions: Any = None,
@@ -286,7 +287,7 @@ def backfill_usage(
     prop_scenes = _prop_scene_map(parsed_script)
     referenced = _references_by_asset(route_plan)
 
-    character_names: List[str] = [
+    character_names: list[str] = [
         spec.owner_name
         for spec in document.assets
         if spec.asset_type == AssetType.CHARACTER_SHEET
@@ -361,10 +362,10 @@ def backfill_usage(
     return document
 
 
-def _script_outfits(parsed_script: Any) -> Dict[str, Dict[str, str]]:
+def _script_outfits(parsed_script: Any) -> dict[str, dict[str, str]]:
     """提取剧本结构化服装：角色名 -> {description, material}"""
     metadata = _field(parsed_script, "global_metadata")
-    outfits: Dict[str, Dict[str, str]] = {}
+    outfits: dict[str, dict[str, str]] = {}
     for outfit in _field(metadata, "character_outfits", []) or []:
         character = str(_field(outfit, "character", "") or "").strip()
         if not character:
@@ -379,7 +380,7 @@ def _script_outfits(parsed_script: Any) -> Dict[str, Dict[str, str]]:
     return outfits
 
 
-def _manifest_revisions(manifest: Any) -> Dict[str, int]:
+def _manifest_revisions(manifest: Any) -> dict[str, int]:
     """提取清单中的 asset_id -> revision；兼容改名映射与字典输入"""
     if not manifest:
         return {}
@@ -388,7 +389,7 @@ def _manifest_revisions(manifest: Any) -> Dict[str, int]:
         if isinstance(manifest, AssetManifest)
         else AssetManifest.model_validate(manifest)
     )
-    revisions: Dict[str, int] = {}
+    revisions: dict[str, int] = {}
     for binding in model.bindings:
         revisions[binding.asset_id] = max(
             revisions.get(binding.asset_id, 0), binding.revision
@@ -401,12 +402,12 @@ def _manifest_revisions(manifest: Any) -> Dict[str, int]:
 
 def backfill_outfits(
     plan: Any,
-    fragments: Optional[Sequence[Any]] = None,
+    fragments: Sequence[Any] | None = None,
     shots: Any = None,
     instructions: Any = None,
     parsed_script: Any = None,
     manifest: Any = None,
-) -> List[str]:
+) -> list[str]:
     """路由阶段回填角色服装缺失要素：剧本服装优先，其次片段提示词（0.4.5 T-016/T-017）
 
     ASSETS 节点早于提示词生成，只能标记服装信息不足；路由节点拿到最终提示词后
@@ -418,7 +419,7 @@ def backfill_outfits(
     if manifest is None:
         info("资产回填缺少 asset_manifest，无 revision 信息，按未编辑处理")
     rows = _fragment_rows(fragments or [], shots, _prompt_texts(instructions))
-    texts: Dict[str, List[Tuple[str, str]]] = {}
+    texts: dict[str, list[tuple[str, str]]] = {}
     for row in rows:
         if row["main_character"] and row["text"]:
             texts.setdefault(row["main_character"], []).append((row["id"], row["text"]))
@@ -430,7 +431,7 @@ def backfill_outfits(
     )
 
 
-def _resolve_plan_style_anchor(contract: Any) -> Dict[str, Any]:
+def _resolve_plan_style_anchor(contract: Any) -> dict[str, Any]:
     """生成与片段同源的风格锚点，消解旧 description 与已决议维度的冲突
 
     片段风格由 ``build_style_text`` 在渲染时消解冲突，但契约本身不会被回写；
@@ -463,9 +464,9 @@ class AssetGeneratorAgent:
 
     def __init__(
         self,
-        image_client: Optional[BaseImageGenerationClient] = None,
-        output_dir: Optional[str] = None,
-        execution_adapter: Optional[AssetExecutionAdapter] = None,
+        image_client: BaseImageGenerationClient | None = None,
+        output_dir: str | None = None,
+        execution_adapter: AssetExecutionAdapter | None = None,
         enable_execution: bool = False,
     ):
         self._image_client = image_client
@@ -476,7 +477,7 @@ class AssetGeneratorAgent:
         self._enable_execution = enable_execution
 
     @property
-    def image_client(self) -> Optional[BaseImageGenerationClient]:
+    def image_client(self) -> BaseImageGenerationClient | None:
         """惰性获取默认可用的文生图客户端（default -> fallback）"""
         if not self._client_resolved:
             self._image_client = get_default_image_client()
@@ -486,7 +487,7 @@ class AssetGeneratorAgent:
         return self._image_client
 
     @property
-    def execution_adapter(self) -> Optional[AssetExecutionAdapter]:
+    def execution_adapter(self) -> AssetExecutionAdapter | None:
         """解析执行器：显式注入优先；默认路径不解析任何文生图客户端"""
         if self._execution_adapter is not None:
             return self._execution_adapter
@@ -508,8 +509,8 @@ class AssetGeneratorAgent:
         return self.execution_adapter is not None
 
     def build_specs(
-        self, parsed_script: Any, contract: Optional[GlobalConsistencyContract]
-    ) -> List[AssetSpec]:
+        self, parsed_script: Any, contract: GlobalConsistencyContract | None
+    ) -> list[AssetSpec]:
         """汇总角色三视图、关键道具与场景锚点规格"""
         if contract is None:
             return []
@@ -522,9 +523,9 @@ class AssetGeneratorAgent:
     def plan_assets(
         self,
         parsed_script: Any,
-        contract: Optional[GlobalConsistencyContract],
-        task_id: Optional[str] = None,
-        script_id: Optional[str] = None,
+        contract: GlobalConsistencyContract | None,
+        task_id: str | None = None,
+        script_id: str | None = None,
     ) -> AssetPlanDocument:
         """产出声明式资产计划；无论是否启用生成都始终可用"""
         specs = self.build_specs(parsed_script, contract)
@@ -540,9 +541,9 @@ class AssetGeneratorAgent:
     def apply_prompt_edits(
         self,
         plan: AssetPlanDocument,
-        contract: Optional[GlobalConsistencyContract],
-        edits: List[Any],
-    ) -> List[str]:
+        contract: GlobalConsistencyContract | None,
+        edits: list[Any],
+    ) -> list[str]:
         """把人工编辑的资产提示词写回计划与契约
 
         只允许修改 ``image_prompt`` / ``negative_prompt``；提示词变化后旧资产
@@ -550,7 +551,7 @@ class AssetGeneratorAgent:
         重新生成。返回实际修改的 asset_id 列表。
         """
         by_id = {spec.asset_id: spec for spec in plan.assets}
-        changed: List[str] = []
+        changed: list[str] = []
 
         for raw_edit in edits or []:
             try:
@@ -613,8 +614,8 @@ class AssetGeneratorAgent:
         return changed
 
     def invalidate_manifest(
-        self, manifest: Optional[AssetManifest], asset_ids: List[str]
-    ) -> Optional[AssetManifest]:
+        self, manifest: AssetManifest | None, asset_ids: list[str]
+    ) -> AssetManifest | None:
         """移除指定资产的回填绑定，强制下游按人工编辑后的提示词重新生成"""
         if manifest is None or not asset_ids:
             return manifest
@@ -638,13 +639,13 @@ class AssetGeneratorAgent:
     def generate_assets(
         self,
         parsed_script: Any,
-        contract: Optional[GlobalConsistencyContract],
-        task_id: Optional[str] = None,
+        contract: GlobalConsistencyContract | None,
+        task_id: str | None = None,
         skip_generated: bool = True,
-        manifest: Optional[Any] = None,
-        plan: Optional[AssetPlanDocument] = None,
-        script_id: Optional[str] = None,
-        prompt_edits: Optional[List[Any]] = None,
+        manifest: Any | None = None,
+        plan: AssetPlanDocument | None = None,
+        script_id: str | None = None,
+        prompt_edits: list[Any] | None = None,
     ) -> AssetGenerationReport:
         """产出资产计划，按需消费回填清单或调用执行器，并挂载到契约
 
@@ -673,7 +674,7 @@ class AssetGeneratorAgent:
         # 人工编辑过的资产，旧回填引用已失效，需要下游重新生成
         if coerced_manifest is not None and changed_ids:
             coerced_manifest = self.invalidate_manifest(coerced_manifest, changed_ids)
-        errors: List[str] = []
+        errors: list[str] = []
         applied = 0
         mode = "plan"
 
@@ -732,7 +733,7 @@ class AssetGeneratorAgent:
         )
         return report
 
-    def _coerce_manifest(self, manifest: Optional[Any]) -> Optional[AssetManifest]:
+    def _coerce_manifest(self, manifest: Any | None) -> AssetManifest | None:
         """把字典/模型统一为 AssetManifest；非法输入仅告警不阻断"""
         if manifest is None:
             return None
@@ -745,15 +746,15 @@ class AssetGeneratorAgent:
             return None
 
     def _apply_manifest(
-        self, specs: List[AssetSpec], manifest: AssetManifest
-    ) -> tuple[int, List[str]]:
+        self, specs: list[AssetSpec], manifest: AssetManifest
+    ) -> tuple[int, list[str]]:
         """把回填清单中的绑定写回资产规格，返回应用数与失败原因
 
         引用不可用（``file://`` 缺失、校验和不匹配）时保持 pending 并记录错误，
         避免把坏引用挂进契约后让路由误判为可用的首帧资产。
         """
         applied = 0
-        errors: List[str] = []
+        errors: list[str] = []
         known_ids = {spec.asset_id for spec in specs}
         for item in manifest.bindings:
             if self._canonical_asset_id(item.asset_id, manifest, known_ids) is None:
@@ -793,7 +794,7 @@ class AssetGeneratorAgent:
 
     def _canonical_asset_id(
         self, asset_id: str, manifest: AssetManifest, known_ids: set[str]
-    ) -> Optional[str]:
+    ) -> str | None:
         """把下游实际 ID 还原为计划内 asset_id；无法匹配返回 None"""
         if asset_id in known_ids:
             return asset_id
@@ -802,7 +803,7 @@ class AssetGeneratorAgent:
                 return canonical
         return None
 
-    def _provider(self, manifest: Optional[AssetManifest]) -> str:
+    def _provider(self, manifest: AssetManifest | None) -> str:
         """解析报告中的供应商标识；默认路径不触发客户端解析"""
         client = self._image_client
         if client is not None:
@@ -814,8 +815,8 @@ class AssetGeneratorAgent:
         return ""
 
     def _mark_existing_as_skipped(
-        self, specs: List[AssetSpec], contract: Optional[GlobalConsistencyContract]
-    ) -> List[AssetSpec]:
+        self, specs: list[AssetSpec], contract: GlobalConsistencyContract | None
+    ) -> list[AssetSpec]:
         """契约中已生成且落盘存在的资产不重复生成"""
         if contract is None:
             return specs
@@ -835,7 +836,7 @@ class AssetGeneratorAgent:
         return specs
 
     def _attach_to_contract(
-        self, contract: Optional[GlobalConsistencyContract], specs: List[AssetSpec]
+        self, contract: GlobalConsistencyContract | None, specs: list[AssetSpec]
     ) -> None:
         """把资产规格挂载到全局契约（覆盖同ID资产）"""
         if contract is None:

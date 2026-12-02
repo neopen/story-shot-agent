@@ -12,9 +12,9 @@ See the LICENSE and NOTICE files for details.
 """
 import json
 import re
-from typing import Dict, Any, Optional, Union
+from typing import Any
 
-from penshot.logger import debug, info, warning, error
+from penshot.logger import debug, error, info, warning
 from penshot.utils.log_utils import print_log_exception
 
 
@@ -25,7 +25,7 @@ class JsonResponseParser:
     """
 
     @staticmethod
-    def extract_json(response: Union[str, Any]) -> Optional[dict[str, Any]]:
+    def extract_json(response: str | Any) -> dict[str, Any] | None:
         """
         从LLM响应中提取JSON数据
         支持直接JSON响应和Markdown代码块中的JSON
@@ -143,7 +143,7 @@ class JsonResponseParser:
         return exc
 
     @staticmethod
-    def _extract_from_markdown_codeblock(text: str) -> Dict[str, Any]:
+    def _extract_from_markdown_codeblock(text: str) -> dict[str, Any]:
         """
         从Markdown代码块中提取JSON数据
         
@@ -196,7 +196,7 @@ class JsonResponseParser:
                 continue
             # 跳过以注释符号开头的行（除非在JSON字符串内部）
             stripped = line.strip()
-            if not (stripped.startswith("//") or stripped.startswith("#") or stripped.startswith("/*")):
+            if not (stripped.startswith(("//", "#", "/*"))):
                 cleaned_lines.append(line)
 
         cleaned_text = '\n'.join(cleaned_lines)
@@ -210,7 +210,7 @@ class JsonResponseParser:
         return cleaned_text
 
     @classmethod
-    def parse_with_fallback(cls, response: Union[str, Any], fallback_value: Any = None) -> Dict[str, Any]:
+    def parse_with_fallback(cls, response: str | Any, fallback_value: Any = None) -> dict[str, Any]:
         """
         解析JSON响应，失败时返回fallback值而不是抛出异常
         
@@ -224,14 +224,14 @@ class JsonResponseParser:
         try:
             return cls.extract_json(response)
         except Exception as e:
-            warning(f"JSON解析失败: {str(e)}")
+            warning(f"JSON解析失败: {e!s}")
             print_log_exception()
             # debug(f"原始响应文本: {str(response)[:200]}...")  # 记录部分原始响应用于调试
-            debug(f"原始响应文本: {str(response)}")  # 记录部分原始响应用于调试
+            debug(f"原始响应文本: {response!s}")  # 记录部分原始响应用于调试
             return fallback_value if fallback_value is not None else {}
 
     @classmethod
-    def validate_json_structure(cls, json_data: Dict[str, Any], required_fields: list = None) -> bool:
+    def validate_json_structure(cls, json_data: dict[str, Any], required_fields: list | None = None) -> bool:
         """
         验证解析后的JSON数据是否包含必要的字段
         
@@ -258,7 +258,7 @@ json_parser = JsonResponseParser()
 
 
 # 便捷函数，便于直接调用
-def parse_json_response(response: Union[str, Any], fallback_value: Any = None) -> Dict[str, Any]:
+def parse_json_response(response: str | Any, fallback_value: Any = None) -> dict[str, Any]:
     """
     便捷函数：从LLM响应中解析JSON
     
@@ -272,7 +272,7 @@ def parse_json_response(response: Union[str, Any], fallback_value: Any = None) -
     return json_parser.parse_with_fallback(response, fallback_value)
 
 
-def extract_json_from_markdown(text: str) -> Optional[Dict[str, Any]]:
+def extract_json_from_markdown(text: str) -> dict[str, Any] | None:
     """
     便捷函数：从Markdown文本中提取JSON
     

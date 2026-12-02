@@ -11,8 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2025/10/24 14:01
 """
 import re
-from functools import lru_cache
-from typing import Dict, Any, List
+from typing import Any
 
 import jieba
 
@@ -58,7 +57,7 @@ class ActionDurationEstimatorTool:
                 warning(f"配置缺少必要部分: {section}，使用默认值")
                 self.duration_config[section] = self._get_default_config(section)
 
-    def _get_default_config(self, section: str) -> Dict:
+    def _get_default_config(self, section: str) -> dict:
         """获取默认配置"""
         defaults = {
             "base_actions": {"走": 2.0, "跑": 1.2, "坐": 1.3},
@@ -74,7 +73,6 @@ class ActionDurationEstimatorTool:
         }
         return defaults.get(section, {})
 
-    @lru_cache(maxsize=2048)
     def estimate_action(
             self,
             action_text: str,
@@ -298,7 +296,7 @@ class ActionDurationEstimatorTool:
 
         return emotion_factors.get(emotion, 1.0)
 
-    def batch_estimate(self, actions: List[Dict[str, Any]]) -> List[float]:
+    def batch_estimate(self, actions: list[dict[str, Any]]) -> list[float]:
         """
         批量估算多个动作
 
@@ -329,7 +327,7 @@ class ActionDurationEstimatorTool:
         self.estimate_action.cache_clear()
         debug("动作估算缓存已清空")
 
-    def get_cache_info(self) -> Dict[str, Any]:
+    def get_cache_info(self) -> dict[str, Any]:
         """获取缓存信息"""
         return {
             "hits": self.estimate_action.cache_info().hits,

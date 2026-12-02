@@ -11,12 +11,12 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/3/24 21:48
 """
 
-from penshot.logger import info
 from penshot.adapters.neotask.factory import (
     DEFAULT_TASK_TTL_SECONDS,
     TaskFactory,
     create_task_factory,
 )
+from penshot.logger import info
 
 # TaskFactory 负责装配 NeoTask 适配器与 PenShot 业务投影
 task_factory: TaskFactory = None

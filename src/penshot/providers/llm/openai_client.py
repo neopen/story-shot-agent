@@ -14,7 +14,6 @@ import os
 
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseLanguageModel
-
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 
 from penshot.providers.base_client import BaseClient

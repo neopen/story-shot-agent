@@ -15,8 +15,11 @@ See the LICENSE and NOTICE files for details.
 
 import re
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
+from penshot.agents.prompt_generator.prompt_converter_models import (
+    AIVideoInstructions,
+)
 from penshot.logger import debug, info
 from penshot.providers.model_adapter.first_frame_builder import (
     _QUOTED_RE,
@@ -26,15 +29,12 @@ from penshot.providers.model_adapter.first_frame_builder import (
     _split_clauses,
     _strip_quoted_content,
 )
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-)
 
 _SCENE_ID_PATTERN = re.compile(r"scene_[A-Za-z0-9]+")
 _LOCATION_SPLIT_PATTERN = re.compile(r"[/、·,，]")
 
 # 场景专有陈设：冲突子句命中且计划地点不含同一陈设时必须阻断
-_VENUE_FURNISHINGS: Dict[str, Tuple[str, ...]] = {
+_VENUE_FURNISHINGS: dict[str, tuple[str, ...]] = {
     "教室": (
         "课桌椅",
         "课桌",
@@ -78,8 +78,8 @@ class SceneRealignResult:
     """单片段地点重写结果"""
 
     prompt: str
-    replaced: List[Tuple[str, str]] = field(default_factory=list)
-    conflicts: List[SceneConflict] = field(default_factory=list)
+    replaced: list[tuple[str, str]] = field(default_factory=list)
+    conflicts: list[SceneConflict] = field(default_factory=list)
 
 
 # 非地点的固定搭配：地点词只作为道具/物件名出现（library card=借阅卡），
@@ -107,7 +107,7 @@ def _strip_non_location_collocations(text: str) -> str:
     return stripped
 
 
-def _term_spans(text: str, term: str) -> List[Tuple[int, int]]:
+def _term_spans(text: str, term: str) -> list[tuple[int, int]]:
     """返回地点词的全部命中区间（英文整词忽略大小写，中文子串）"""
     if not text or not term:
         return []
@@ -116,7 +116,7 @@ def _term_spans(text: str, term: str) -> List[Tuple[int, int]]:
             rf"(?<![A-Za-z]){re.escape(term)}(?![A-Za-z])", re.IGNORECASE
         )
         return [match.span() for match in pattern.finditer(text)]
-    spans: List[Tuple[int, int]] = []
+    spans: list[tuple[int, int]] = []
     start = 0
     while True:
         index = text.find(term, start)
@@ -126,7 +126,7 @@ def _term_spans(text: str, term: str) -> List[Tuple[int, int]]:
         start = index + len(term)
 
 
-def _span_covered(span: Tuple[int, int], covered: List[Tuple[int, int]]) -> bool:
+def _span_covered(span: tuple[int, int], covered: list[tuple[int, int]]) -> bool:
     """命中区间是否已被更长的地点词覆盖（coffee shop 内的 shop）"""
     start, end = span
     return any(left <= start and end <= right for left, right in covered)
@@ -154,7 +154,7 @@ def _location_family(plan_location: str) -> set[str]:
     return family
 
 
-def _conflict_terms(family: set[str]) -> List[str]:
+def _conflict_terms(family: set[str]) -> list[str]:
     """计划地点之外的全部已知地点词，按长词优先返回"""
     terms: set[str] = set()
     groups = list(_SCENE_LOCATION_GLOSSARY.items()) + list(
@@ -168,7 +168,7 @@ def _conflict_terms(family: set[str]) -> List[str]:
     return sorted(terms, key=len, reverse=True)
 
 
-def _plan_segments(plan_location: str) -> List[str]:
+def _plan_segments(plan_location: str) -> list[str]:
     """拆分计划的原始地点段，保留书写顺序"""
     return [
         token.strip()
@@ -177,7 +177,7 @@ def _plan_segments(plan_location: str) -> List[str]:
     ]
 
 
-def _plan_phrase(plan_location: str, family: set[str], language: str) -> Optional[str]:
+def _plan_phrase(plan_location: str, family: set[str], language: str) -> str | None:
     """取与冲突词同语言的计划地点短语；无法同语言表达时返回 None"""
     segments = _plan_segments(plan_location)
     if language == "zh":
@@ -220,7 +220,7 @@ def _clause_conflicts_with_furnishing(
 
 def _replace_term_outside_quotes(text: str, term: str, replacement: str) -> str:
     """只替换引号外的地点短语，台词里的地点保持不变"""
-    parts: List[str] = []
+    parts: list[str] = []
     last = 0
     for match in _QUOTED_RE.finditer(text):
         parts.append(_replace_term(text[last : match.start()], term, replacement))
@@ -277,10 +277,10 @@ def realign_scene_prompt(
     if any(_contains_term(unquoted, term) for term in primary_family):
         return SceneRealignResult(prompt=prompt)
 
-    conflicts: List[SceneConflict] = []
-    replaced: List[Tuple[str, str]] = []
+    conflicts: list[SceneConflict] = []
+    replaced: list[tuple[str, str]] = []
     rewritten_clauses: set[str] = set()
-    handled_spans: List[Tuple[int, int]] = []
+    handled_spans: list[tuple[int, int]] = []
     updated = prompt
 
     for term in _conflict_terms(family):
@@ -395,9 +395,9 @@ def _resolve_plan_location(fragment: Any, parsed_script: Any) -> str:
 
 def apply_scene_prompt_realignment(
     instructions: AIVideoInstructions,
-    fragments: List[Any],
+    fragments: list[Any],
     parsed_script: Any,
-) -> Dict[str, int]:
+) -> dict[str, int]:
     """对指令集全部片段执行地点重写，结果写入 ``instructions.metadata``
 
     Returns:
@@ -407,9 +407,9 @@ def apply_scene_prompt_realignment(
     fragment_index = {
         str(getattr(fragment, "id", "")): fragment for fragment in fragments or []
     }
-    realigned_records: List[Dict[str, str]] = []
-    conflict_records: Dict[str, List[Dict[str, str]]] = {}
-    skipped_ids: List[str] = []
+    realigned_records: list[dict[str, str]] = []
+    conflict_records: dict[str, list[dict[str, str]]] = {}
+    skipped_ids: list[str] = []
     stats = {"realigned": 0, "conflicts": 0, "skipped": 0}
 
     for prompt in instructions.fragments:

@@ -12,32 +12,38 @@ See the LICENSE and NOTICE files for details.
 """
 import json
 import time
-from typing import Callable, List, Optional, Dict, Any, Literal
+from collections.abc import Callable
+from typing import Any, Literal
 
-from penshot.logger import info, error, warning
 from penshot.agents.base.base_llm_agent import BaseLLMAgent
 from penshot.agents.base.base_models import ElementType
 from penshot.agents.prompt_generator.base_prompt_converter import BasePromptConverter
 from penshot.agents.prompt_generator.camera_builder import build_camera_control
 from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoPrompt,
-    AIVideoInstructions,
     AIAudioPrompt,
+    AIVideoInstructions,
+    AIVideoPrompt,
     AudioModelType,
     AudioVoiceType,
-    VideoStyle
+    VideoStyle,
 )
 from penshot.agents.prompt_generator.script_language import (
     detect_script_language,
     normalize_audio_language,
     normalize_video_prompt_language,
 )
-from penshot.agents.prompt_generator.template_prompt_converter import TemplatePromptConverter
+from penshot.agents.prompt_generator.template_prompt_converter import (
+    TemplatePromptConverter,
+)
 from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
 from penshot.agents.script_parser.script_parser_models import ParsedScript
-from penshot.agents.storyboard_generator.video_splitter_models import FragmentSequence, VideoFragment
+from penshot.agents.storyboard_generator.video_splitter_models import (
+    FragmentSequence,
+    VideoFragment,
+)
 from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.shot_language import get_language
+from penshot.logger import error, info, warning
 from penshot.utils.log_utils import print_log_exception
 from penshot.utils.str_count_utils import only_count_en
 
@@ -54,7 +60,6 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
         self.script_language: Literal["zh", "en"] = "zh"
         self.last_audio_id = None
         self.element_map = {}  # 元素ID到原始内容的映射
-        #
         self.current_repair_params = None
         self.current_historical_context = None
 
@@ -68,8 +73,8 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
 
 
     def convert(self, fragment_sequence: FragmentSequence, parsed_script: ParsedScript,
-                repair_params: Optional[QualityRepairParams],
-                historical_context: Optional[Dict[str, Any]]) -> AIVideoInstructions:
+                repair_params: QualityRepairParams | None,
+                historical_context: dict[str, Any] | None) -> AIVideoInstructions:
         """使用LLM转换提示词 - 同时生成视频和音频提示词"""
         info(f"使用LLM转换提示词，片段数: {len(fragment_sequence.fragments)}。此过程较耗时，可能需要数分钟，请耐心等待....")
 
@@ -105,7 +110,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
                 prompts.append(prompt)
             except Exception as e:
                 print_log_exception()
-                error(f"片段{fragment.id}转换失败: {str(e)}")
+                error(f"片段{fragment.id}转换失败: {e!s}")
                 # 降级到模板转换
                 template_converter = TemplatePromptConverter(self.config)
                 fallback_prompt = template_converter.convert_fragment(fragment)
@@ -134,7 +139,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
         )
 
         issue_codes = set(self.current_repair_params.issue_codes or [])
-        applied: List[Dict[str, Any]] = []
+        applied: list[dict[str, Any]] = []
 
         def apply_repair(
             issue_code: str, fix: Callable[[AIVideoInstructions], AIVideoInstructions]
@@ -260,7 +265,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
         以多数片段的既有风格为统一目标，避免用默认风格覆盖来源风格；
         契约风格由调用方在同一渲染结果上注入（FR-025）。
         """
-        style_counts: Dict[str, int] = {}
+        style_counts: dict[str, int] = {}
         for prompt in instructions.fragments:
             if prompt.style:
                 style_counts[prompt.style] = style_counts.get(prompt.style, 0) + 1
@@ -287,7 +292,11 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
 
     def _fix_audio_issues(self, instructions: AIVideoInstructions) -> AIVideoInstructions:
         """修复音频问题"""
-        from penshot.agents.prompt_generator.prompt_converter_models import AIAudioPrompt, AudioModelType, AudioVoiceType
+        from penshot.agents.prompt_generator.prompt_converter_models import (
+            AIAudioPrompt,
+            AudioModelType,
+            AudioVoiceType,
+        )
 
         for prompt in instructions.fragments:
             if not prompt.audio:
@@ -314,7 +323,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
         return instructions
 
 
-    def _build_history_hint(self, historical_context: Optional[Dict[str, Any]]) -> str:
+    def _build_history_hint(self, historical_context: dict[str, Any] | None) -> str:
         """构建历史上下文提示"""
         if not historical_context:
             return ""
@@ -363,7 +372,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
 
 
     def _convert_fragment_with_llm(self, fragment: VideoFragment,
-                                   historical_context: Optional[Dict[str, Any]]) -> AIVideoPrompt:
+                                   historical_context: dict[str, Any] | None) -> AIVideoPrompt:
         """使用LLM转换单个片段 - 同时生成视频和音频提示词"""
 
         # 检测原始剧本语言
@@ -488,7 +497,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
 
         return json.dumps(characters_data, ensure_ascii=False, indent=2)
 
-    def _get_audio_context_for_fragment(self, fragment: VideoFragment) -> Dict[str, Any]:
+    def _get_audio_context_for_fragment(self, fragment: VideoFragment) -> dict[str, Any]:
         """从ParsedScript中获取已解析的音频上下文"""
         if not self.parsed_script:
             return {}
@@ -532,7 +541,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
 
         return context
 
-    def _build_audio_prompt_from_llm_result(self, result: Dict[str, Any], fragment: VideoFragment) -> Optional[AIAudioPrompt]:
+    def _build_audio_prompt_from_llm_result(self, result: dict[str, Any], fragment: VideoFragment) -> AIAudioPrompt | None:
         """从LLM返回的数据构建AIAudioPrompt对象"""
         if "audio" in result:
             audio_data = result["audio"]

@@ -11,31 +11,36 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/1/27 0:00
 """
 from collections.abc import Mapping
-from typing import Any, Dict, List, Optional
+from typing import Any
 
-from penshot.logger import info, warning
 from penshot.agents.base.base_models import parse_model_name
-from penshot.agents.quality_validator.continuity.appearance_anchors import (
-    classify_anchor_domains,
-    contains_keyword,
-)
-from penshot.providers.model_adapter.capability_registry import (
-    get_capability,
-    list_model_names,
-)
-from penshot.agents.quality_validator.continuity.style_anchors import (
-    LIGHTING_FAMILY_MARKERS,
-)
-from penshot.core.constants.appearance import EXCLUDE_KEYWORDS
 from penshot.agents.prompt_generator.camera_builder import (
     check_motion_consistency,
     detect_shot_type_from_text,
 )
 from penshot.agents.prompt_generator.prompt_converter_models import AIVideoInstructions
 from penshot.agents.quality_validator.base_quality_auditor import BaseQualityAuditor
-from penshot.agents.quality_validator.quality_auditor_models import IssueType, QualityAuditReport, RuleType, SeverityLevel
-from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.agents.quality_validator.continuity.appearance_anchors import (
+    classify_anchor_domains,
+    contains_keyword,
+)
+from penshot.agents.quality_validator.continuity.style_anchors import (
+    LIGHTING_FAMILY_MARKERS,
+)
+from penshot.agents.quality_validator.quality_auditor_models import (
+    IssueType,
+    QualityAuditReport,
+    RuleType,
+    SeverityLevel,
+)
 from penshot.config.shot_config import ShotConfig
+from penshot.core.constants.appearance import EXCLUDE_KEYWORDS
+from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.logger import info, warning
+from penshot.providers.model_adapter.capability_registry import (
+    get_capability,
+    list_model_names,
+)
 from penshot.utils.str_count_utils import only_count_en
 
 # 半截词尾部标记：子句边界截断不应以这些标记结尾（FR-060）
@@ -45,7 +50,7 @@ _DANGLING_TAIL_MARKERS = ("的", "和", "与", "或", "及", "、", "，", ",", 
 class RuleQualityAuditor(BaseQualityAuditor):
     """基于基本规则的审查器 - MVP版本"""
 
-    def __init__(self, config: Optional[ShotConfig]):
+    def __init__(self, config: ShotConfig | None):
         super().__init__(config)
         self.last_audit_result = None
         self.audit_count = 0
@@ -53,9 +58,9 @@ class RuleQualityAuditor(BaseQualityAuditor):
     def audit(
         self,
         instructions: AIVideoInstructions,
-        historical_context: Optional[Dict[str, Any]] = None,
-        contract: Optional[Any] = None,
-        contract_violations: Optional[List[Dict[str, Any]]] = None,
+        historical_context: dict[str, Any] | None = None,
+        contract: Any | None = None,
+        contract_violations: list[dict[str, Any]] | None = None,
     ) -> QualityAuditReport:
         """执行基本规则审查
 
@@ -68,7 +73,7 @@ class RuleQualityAuditor(BaseQualityAuditor):
         info(f"开始基本规则审查，片段数: {len(instructions.fragments)}")
 
         if self._should_use_cached_result():
-            warning(f"使用缓存的审查结果，避免重复审查")
+            warning("使用缓存的审查结果，避免重复审查")
             return self.last_audit_result
 
         report = QualityAuditReport(
@@ -249,7 +254,7 @@ class RuleQualityAuditor(BaseQualityAuditor):
         else:
             self._add_check(report, check_name, "passed", "所有模型都受支持")
 
-    def _check_appearance_anchor_pollution(self, contract: Optional[Any], report: QualityAuditReport) -> None:
+    def _check_appearance_anchor_pollution(self, contract: Any | None, report: QualityAuditReport) -> None:
         """检查外观锚点污染（FR-060/FR-064）
 
         命中任一条件即为污染：``clothing`` 含情绪/动作/表演词、锚点以半截词
@@ -270,7 +275,7 @@ class RuleQualityAuditor(BaseQualityAuditor):
                 if not text:
                     continue
 
-                reasons: List[str] = []
+                reasons: list[str] = []
                 if field_name == "clothing" and contains_keyword(
                     text, EXCLUDE_KEYWORDS
                 ):
@@ -301,8 +306,8 @@ class RuleQualityAuditor(BaseQualityAuditor):
 
     def _check_contract_violations(
         self,
-        contract: Optional[Any],
-        contract_violations: Optional[List[Dict[str, Any]]],
+        contract: Any | None,
+        contract_violations: list[dict[str, Any]] | None,
         report: QualityAuditReport,
     ) -> None:
         """检查契约校验违规项（FR-060..FR-064 补强）
@@ -491,7 +496,7 @@ class RuleQualityAuditor(BaseQualityAuditor):
             self._add_check(report, check_name, "skipped", "缺少路由计划或资产计划，跳过使用范围校验")
             return
 
-        usage_by_asset: Dict[str, set] = {}
+        usage_by_asset: dict[str, set] = {}
         for spec in self._read_field(asset_plan, "assets", None) or []:
             asset_id = str(self._read_field(spec, "asset_id", "") or "")
             if not asset_id:
@@ -535,7 +540,7 @@ class RuleQualityAuditor(BaseQualityAuditor):
             self._add_check(report, check_name, "failed", f"发现{missing_count}个资产使用范围缺失")
 
     @staticmethod
-    def _find_character_asset_id(contract: Any, name: str) -> Optional[str]:
+    def _find_character_asset_id(contract: Any, name: str) -> str | None:
         """按角色名查找角色设定图资产ID（FR-064 定位用）"""
         assets = getattr(contract, "assets", None) or {}
         for asset in assets.values():

@@ -21,10 +21,12 @@ import asyncio
 import functools
 import ipaddress
 import socket
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeoutError
 from dataclasses import dataclass
 from threading import BoundedSemaphore
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+from typing import Any, Union
 from urllib.parse import urlparse, urlunparse
 
 _IPAddress = Union[ipaddress.IPv4Address, ipaddress.IPv6Address]
@@ -45,11 +47,11 @@ class SsrfPolicy:
     元数据与保留地址仍会被拒绝），或用 ``host_allowlist`` 精确放行特定主机名。
     """
 
-    allowed_schemes: Tuple[str, ...] = ("http", "https")
+    allowed_schemes: tuple[str, ...] = ("http", "https")
     forbidden_hostnames: frozenset[str] = _DEFAULT_FORBIDDEN_HOSTNAMES
-    forbidden_host_suffixes: Tuple[str, ...] = _DEFAULT_FORBIDDEN_HOST_SUFFIXES
+    forbidden_host_suffixes: tuple[str, ...] = _DEFAULT_FORBIDDEN_HOST_SUFFIXES
     allow_private_networks: bool = False
-    host_allowlist: Tuple[str, ...] = ()
+    host_allowlist: tuple[str, ...] = ()
     dns_timeout: float = 5.0
     max_concurrent_lookups: int = 8
 
@@ -62,13 +64,13 @@ class PinnedCallbackTarget:
     pinned_url: str
     pinned_ip: str
     hostname: str
-    headers: Dict[str, str]
-    extensions: Dict[str, Any]
+    headers: dict[str, str]
+    extensions: dict[str, Any]
 
 
 def _extract_embedded_ipv4(
     ip_obj: ipaddress.IPv6Address,
-) -> Optional[ipaddress.IPv4Address]:
+) -> ipaddress.IPv4Address | None:
     """提取 IPv6 过渡机制（IPv4-mapped / 6to4 / Teredo / RFC 6052 NAT64 /96）内嵌的 IPv4 地址。"""
     if ip_obj.ipv4_mapped is not None:
         return ip_obj.ipv4_mapped
@@ -134,7 +136,7 @@ def _format_netloc_host(host_str: str) -> str:
     return f"[{host_str}]" if ":" in host_str else host_str
 
 
-def _format_host_with_port(host_base: str, explicit_port: Optional[int]) -> str:
+def _format_host_with_port(host_base: str, explicit_port: int | None) -> str:
     """按需拼接显式端口。"""
     return f"{host_base}:{explicit_port}" if explicit_port is not None else host_base
 
@@ -145,7 +147,7 @@ class SsrfGuard:
     每个实例自带解析资源，便于按业务分配配额、隔离慢查询，并通过策略定制放行规则。
     """
 
-    def __init__(self, policy: Optional[SsrfPolicy] = None) -> None:
+    def __init__(self, policy: SsrfPolicy | None = None) -> None:
         self.policy = policy or SsrfPolicy()
         self._allowlist = frozenset(h.lower() for h in self.policy.host_allowlist)
         self._semaphore = BoundedSemaphore(self.policy.max_concurrent_lookups)
@@ -167,7 +169,7 @@ class SsrfGuard:
             ip_str, allow_private_networks=self.policy.allow_private_networks
         )
 
-    def _validate_scheme_and_auth(self, parsed: Any) -> Tuple[str, Optional[int]]:
+    def _validate_scheme_and_auth(self, parsed: Any) -> tuple[str, int | None]:
         """校验回调 URL 的协议、认证凭据及端口合法性。"""
         scheme = parsed.scheme.lower()
         if scheme not in self.policy.allowed_schemes:
@@ -189,7 +191,7 @@ class SsrfGuard:
 
     def _parse_and_validate(
         self, callback_url: str, *, ip_validator: IpValidator
-    ) -> Tuple[str, Any, str, Optional[int], str, bool]:
+    ) -> tuple[str, Any, str, int | None, str, bool]:
         """解析回调 URL 并执行静态协议、端口、凭据、主机名及字面量 IP 校验。"""
         if not isinstance(callback_url, str) or not callback_url.strip():
             raise ValueError("callback_url must be a non-empty URL string")
@@ -222,19 +224,19 @@ class SsrfGuard:
 
     def _extract_unique_ips(
         self,
-        addr_infos: List[Any],
+        addr_infos: list[Any],
         hostname: str,
         ip_validator: IpValidator,
         *,
         validate_ips: bool,
-    ) -> List[str]:
+    ) -> list[str]:
         """校验 DNS 记录（可选）并按顺序去重。"""
         if not addr_infos:
             raise ValueError(
                 f"No DNS records resolved for callback_url hostname '{hostname}'"
             )
 
-        validated_ips: List[str] = []
+        validated_ips: list[str] = []
         for info_item in addr_infos:
             resolved_ip = info_item[4][0]
             if validate_ips:
@@ -250,10 +252,10 @@ class SsrfGuard:
         port: int,
         *,
         timeout: float,
-        semaphore: Optional[BoundedSemaphore],
+        semaphore: BoundedSemaphore | None,
         ip_validator: IpValidator,
         validate_ips: bool,
-    ) -> List[str]:
+    ) -> list[str]:
         """在并发信号量与超时限制下执行 DNS 解析，并按需校验记录均为公网 IP。"""
         if timeout <= 0:
             raise ValueError("dns_timeout must be positive")
@@ -296,9 +298,9 @@ class SsrfGuard:
         self,
         callback_url: str,
         *,
-        dns_timeout: Optional[float] = None,
-        semaphore: Optional[BoundedSemaphore] = None,
-        ip_validator: Optional[IpValidator] = None,
+        dns_timeout: float | None = None,
+        semaphore: BoundedSemaphore | None = None,
+        ip_validator: IpValidator | None = None,
     ) -> PinnedCallbackTarget:
         """
         解析并固定回调 URL 的实际 TCP 目标 IP，防范 DNS Rebinding：
@@ -349,7 +351,7 @@ class SsrfGuard:
             )
         )
         host_header = _format_host_with_port(header_host_base, explicit_port)
-        extensions: Dict[str, Any] = (
+        extensions: dict[str, Any] = (
             {"sni_hostname": ascii_host}
             if (scheme == "https" and not is_literal_ip)
             else {}
@@ -369,7 +371,7 @@ class SsrfGuard:
         callback_url: str,
         *,
         resolve_dns: bool = False,
-        dns_timeout: Optional[float] = None,
+        dns_timeout: float | None = None,
     ) -> str:
         """
         校验 Webhook 回调 URL 的安全性以防范 SSRF：
@@ -394,8 +396,8 @@ def validate_callback_url(
     callback_url: str,
     *,
     resolve_dns: bool = False,
-    dns_timeout: Optional[float] = None,
-    guard: Optional[SsrfGuard] = None,
+    dns_timeout: float | None = None,
+    guard: SsrfGuard | None = None,
 ) -> str:
     """使用默认（或指定）防护器校验回调 URL，返回去除首尾空白后的原始 URL。"""
     return (guard or default_guard).validate(
@@ -406,10 +408,10 @@ def validate_callback_url(
 def resolve_and_pin_callback_target(
     callback_url: str,
     *,
-    dns_timeout: Optional[float] = None,
-    semaphore: Optional[BoundedSemaphore] = None,
-    ip_validator: Optional[IpValidator] = None,
-    guard: Optional[SsrfGuard] = None,
+    dns_timeout: float | None = None,
+    semaphore: BoundedSemaphore | None = None,
+    ip_validator: IpValidator | None = None,
+    guard: SsrfGuard | None = None,
 ) -> PinnedCallbackTarget:
     """使用默认（或指定）防护器解析并固定回调目标 IP。"""
     return (guard or default_guard).resolve_and_pin(
@@ -422,12 +424,12 @@ def resolve_and_pin_callback_target(
 
 async def post_json_pinned(
     url: str,
-    payload: Dict[str, Any],
+    payload: dict[str, Any],
     *,
     ssl_verify: Any = True,
-    ip_validator: Optional[IpValidator] = None,
+    ip_validator: IpValidator | None = None,
     timeout: float = 30,
-    guard: Optional[SsrfGuard] = None,
+    guard: SsrfGuard | None = None,
 ) -> PinnedCallbackTarget:
     """校验并将连接固定到目标 IP 后发送 JSON POST，返回固定后的请求参数。
 
@@ -445,11 +447,11 @@ async def post_json_pinned(
 
     import httpx
 
-    client_kwargs: Dict[str, Any] = {"follow_redirects": False, "trust_env": False}
+    client_kwargs: dict[str, Any] = {"follow_redirects": False, "trust_env": False}
     if ssl_verify is not True:
         client_kwargs["verify"] = ssl_verify
     async with httpx.AsyncClient(**client_kwargs) as client:
-        post_kwargs: Dict[str, Any] = {
+        post_kwargs: dict[str, Any] = {
             "json": payload,
             "headers": pinned_target.headers,
             "timeout": timeout,

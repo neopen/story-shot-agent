@@ -10,15 +10,15 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/17 22:03
 """
-from abc import abstractmethod, ABC
-from typing import Optional, Dict, Any
+from abc import ABC, abstractmethod
+from typing import Any
 
 from penshot.agents.base.base_models import ElementType
 from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
-from penshot.agents.script_parser.script_parser_models import ParsedScript, BaseElement
+from penshot.agents.script_parser.script_parser_models import BaseElement, ParsedScript
 from penshot.agents.shot_planner.shot_segmenter_models import ShotSequence, ShotType
 from penshot.config.shot_config import ShotConfig
-from penshot.logger import info, warning, error
+from penshot.logger import error, info, warning
 
 
 class BaseShotSegmenter(ABC):
@@ -33,9 +33,8 @@ class BaseShotSegmenter(ABC):
         info(f"初始化分镜拆分器: {self.__class__.__name__}")
 
     @abstractmethod
-    def split(self, parsed_script: ParsedScript, repair_params: Optional[QualityRepairParams], historical_context: Optional[Dict[str, Any]]) -> ShotSequence:
+    def split(self, parsed_script: ParsedScript, repair_params: QualityRepairParams | None, historical_context: dict[str, Any] | None) -> ShotSequence:
         """拆分剧本为镜头序列（抽象方法）"""
-        pass
 
     def _post_process(self, shot_sequence: ShotSequence) -> ShotSequence:
         """后处理：填充统计数据等"""

@@ -14,7 +14,6 @@ from jsonschema import ValidationError
 
 from penshot.core.contracts import FilmPlan, require_valid_film_plan
 from penshot.core.contracts.shared.registry import validator_for
-
 from penshot.plugins.api.models import (
     PLUGIN_API_VERSION,
     PLUGIN_NAMESPACE,

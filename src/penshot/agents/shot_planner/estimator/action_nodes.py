@@ -12,7 +12,7 @@ See the LICENSE and NOTICE files for details.
 """
 
 import re
-from typing import Dict, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 from penshot.agents.base.base_models import ElementType
 from penshot.agents.prompt_generator.camera_builder import detect_motion_from_text
@@ -23,7 +23,7 @@ from penshot.agents.script_parser.script_parser_models import (
 from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo
 
 # 动作节点词表：只收录可判定的具体动作短语，避免使用“站”“走”等过宽的单字
-ACTION_NODE_PATTERNS: Tuple[str, ...] = tuple(
+ACTION_NODE_PATTERNS: tuple[str, ...] = tuple(
     sorted(
         {
             "看了一眼",
@@ -102,7 +102,7 @@ _PER_ACTION_NODE = 0.6
 _CHARS_PER_SECOND = 4.0
 
 
-def extract_action_nodes(text: str) -> Tuple[str, ...]:
+def extract_action_nodes(text: str) -> tuple[str, ...]:
     """提取文本中的动作节点词
 
     与 :func:`count_action_nodes` 使用同一套确定性词表，便于重复检测比较
@@ -159,8 +159,8 @@ def count_text_dialogue_chars(text: str) -> int:
 
 
 def count_dialogue_chars_by_elements(
-    element_ids: Optional[Sequence[str]],
-    script: Optional[ParsedScript],
+    element_ids: Sequence[str] | None,
+    script: ParsedScript | None,
 ) -> int:
     """按元素 ID 统计台词字数
 
@@ -174,7 +174,7 @@ def count_dialogue_chars_by_elements(
     if script is None or not element_ids:
         return 0
 
-    elements: Dict[str, BaseElement] = {
+    elements: dict[str, BaseElement] = {
         element.id: element for scene in script.scenes for element in scene.elements
     }
 
@@ -190,7 +190,7 @@ def count_dialogue_chars_by_elements(
     return total
 
 
-def count_dialogue_chars(shot: ShotInfo, script: Optional[ParsedScript]) -> int:
+def count_dialogue_chars(shot: ShotInfo, script: ParsedScript | None) -> int:
     """统计镜头关联台词的字数
 
     只统计 ``shot.element_ids`` 中类型为 ``DIALOGUE`` 的元素，并按引号或
@@ -210,7 +210,7 @@ def compute_duration_from_text(
     text: str,
     *,
     dialogue_chars: int = 0,
-    has_motion: Optional[bool] = None,
+    has_motion: bool | None = None,
     max_duration: float = 5.0,
     min_duration: float = 2.5,
 ) -> float:
@@ -243,7 +243,7 @@ def compute_duration_from_text(
 
 def compute_duration(
     shot: ShotInfo,
-    script: Optional[ParsedScript],
+    script: ParsedScript | None,
     *,
     max_duration: float = 5.0,
     min_duration: float = 2.5,

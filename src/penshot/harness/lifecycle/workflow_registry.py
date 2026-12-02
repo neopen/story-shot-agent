@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from threading import RLock
-from typing import Any, List, Optional
+from typing import Any
 
 from penshot.logger import debug, error, info, warning
 
@@ -25,10 +25,10 @@ class WorkflowRegistry:
 
     def __init__(self, max_cache_size: int = 64):
         self.max_cache_size = max_cache_size
-        self._cache: "OrderedDict[str, Any]" = OrderedDict()
+        self._cache: OrderedDict[str, Any] = OrderedDict()
         self._lock = RLock()
 
-    def get(self, key: str) -> Optional[Any]:
+    def get(self, key: str) -> Any | None:
         with self._lock:
             workflow = self._cache.get(key)
             if workflow is None:
@@ -40,7 +40,7 @@ class WorkflowRegistry:
             return workflow
 
     def put(self, key: str, workflow: Any) -> None:
-        evicted: Optional[tuple] = None
+        evicted: tuple | None = None
         with self._lock:
             if self.max_cache_size > 0 and len(self._cache) >= self.max_cache_size:
                 try:
@@ -54,7 +54,7 @@ class WorkflowRegistry:
         if evicted is not None:
             self._try_close_workflow(evicted[0], evicted[1])
 
-    def pop(self, key: str) -> Optional[Any]:
+    def pop(self, key: str) -> Any | None:
         with self._lock:
             workflow = self._cache.pop(key, None)
         if workflow is not None:
@@ -71,14 +71,14 @@ class WorkflowRegistry:
                 self._try_close_workflow(key, workflow)
         return len(items)
 
-    def keys(self) -> List[str]:
+    def keys(self) -> list[str]:
         with self._lock:
             return list(self._cache.keys())
 
     def set_max_cache_size(self, size: int) -> None:
         if not isinstance(size, int) or size < 0:
             raise ValueError("max_cache_size must be a non-negative integer")
-        evicted: List[tuple] = []
+        evicted: list[tuple] = []
         with self._lock:
             old_size = self.max_cache_size
             self.max_cache_size = size

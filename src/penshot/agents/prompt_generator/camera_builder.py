@@ -15,19 +15,19 @@ POV、极特写等特殊视角（FR-031）。
 
 import re
 from functools import lru_cache
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
-from penshot.logger import warning
 from penshot.agents.prompt_generator.prompt_converter_models import (
     CameraControl,
     CameraMotion,
 )
 from penshot.agents.shot_planner.shot_segmenter_models import ShotType
+from penshot.logger import warning
 
 DEFAULT_SHOT_TYPE = ShotType.MEDIUM_SHOT.value
 
 # 规范景别短语（FR-105）：值为 (英文短语, 中文短语)，审计与归一共用同一张表
-SHOT_PHRASE_MAP: Dict[str, Tuple[str, str]] = {
+SHOT_PHRASE_MAP: dict[str, tuple[str, str]] = {
     "close_up": ("close-up shot", "特写镜头"),
     "extreme_close_up": ("extreme close-up shot", "极特写镜头"),
     "medium_shot": ("medium shot", "中景镜头"),
@@ -43,7 +43,7 @@ _STYLE_PREFIX_PATTERN = re.compile(r"^\[Style:[^\]]*\]\s*", re.IGNORECASE)
 _CJK_PATTERN = re.compile(r"[\u4e00-\u9fff]")
 
 # 来源景别精确别名：归一化（小写、空格/连字符转下划线）后精确匹配
-_EXACT_ALIASES: Dict[str, str] = {
+_EXACT_ALIASES: dict[str, str] = {
     "close_up": ShotType.CLOSE_UP.value,
     "closeup": ShotType.CLOSE_UP.value,
     "close": ShotType.CLOSE_UP.value,
@@ -88,7 +88,7 @@ _EXACT_ALIASES: Dict[str, str] = {
 }
 
 # 文本别名（按长度倒序匹配，保证 "extreme close-up" 不被 "close-up" 截胡）
-_TEXT_ALIASES: List[Tuple[str, str]] = sorted(
+_TEXT_ALIASES: list[tuple[str, str]] = sorted(
     [
         ("extreme close-up", ShotType.EXTREME_CLOSE_UP.value),
         ("extreme close up", ShotType.EXTREME_CLOSE_UP.value),
@@ -194,7 +194,7 @@ def _motion_keyword_pattern(keyword: str) -> "re.Pattern[str]":
     return re.compile(escaped, re.IGNORECASE)
 
 
-def _match_motion_candidates(lowered: str) -> List[Tuple[CameraMotion, str]]:
+def _match_motion_candidates(lowered: str) -> list[tuple[CameraMotion, str]]:
     """收集文本命中的运镜关键词（英文按词边界，中文按子串）"""
     return [
         (motion, keyword)
@@ -205,7 +205,7 @@ def _match_motion_candidates(lowered: str) -> List[Tuple[CameraMotion, str]]:
 
 
 # 方向语义相容的运动族：推镜/拉镜/变焦同属 dolly 族，互相不告警
-_MOTION_FAMILIES: Dict[CameraMotion, str] = {
+_MOTION_FAMILIES: dict[CameraMotion, str] = {
     CameraMotion.PAN: "pan",
     CameraMotion.TILT: "tilt",
     CameraMotion.DOLLY: "dolly",
@@ -216,7 +216,7 @@ _MOTION_FAMILIES: Dict[CameraMotion, str] = {
 }
 
 # 提示词明确写死静态时，camera.motion 不应是任何运动族
-_STATIC_PROMPT_MARKERS: Tuple[str, ...] = (
+_STATIC_PROMPT_MARKERS: tuple[str, ...] = (
     "static camera",
     "fixed camera",
     "locked-off",
@@ -228,7 +228,7 @@ _STATIC_PROMPT_MARKERS: Tuple[str, ...] = (
 )
 
 # 判定 static 但文本含明确运镜动词时的自检词（不含已入表词汇）
-_STATIC_CONFLICT_MARKERS: Tuple[str, ...] = (
+_STATIC_CONFLICT_MARKERS: tuple[str, ...] = (
     "camera move",
     "camera follow",
     "camera push",
@@ -240,7 +240,7 @@ _STATIC_CONFLICT_MARKERS: Tuple[str, ...] = (
 )
 
 
-def _keyword_specificity(keyword: str) -> Tuple[int, int]:
+def _keyword_specificity(keyword: str) -> tuple[int, int]:
     """关键词具体度：多词短语优先于单词，同词数时取更长者"""
     tokens = [part for part in re.split(r"[\s_-]+", keyword.strip()) if part]
     return len(tokens), len(keyword)
@@ -252,7 +252,7 @@ def _is_cjk_text(text: str) -> bool:
 
 
 def _build_phrase_pattern(
-    aliases: List[Tuple[str, str]], cjk: bool
+    aliases: list[tuple[str, str]], cjk: bool
 ) -> "re.Pattern[str]":
     """按长词优先把别名编译为正则，英文短语加 ASCII 词边界"""
     phrases = sorted(
@@ -269,14 +269,14 @@ def _build_phrase_pattern(
 
 
 # 景别别名 -> 归一化景别值；探测与归一共用
-_SHOT_ALIAS_TO_TYPE: Dict[str, str] = {
+_SHOT_ALIAS_TO_TYPE: dict[str, str] = {
     alias: normalized for alias, normalized in _TEXT_ALIASES
 }
 _EN_SHOT_PATTERN = _build_phrase_pattern(_TEXT_ALIASES, cjk=False)
 _ZH_SHOT_PATTERN = _build_phrase_pattern(_TEXT_ALIASES, cjk=True)
 
 
-def detect_shot_type_from_text(text: Optional[str]) -> str:
+def detect_shot_type_from_text(text: str | None) -> str:
     """从最终提示词文本探测景别；无法识别返回空串（FR-031/FR-032）
 
     按短语出现位置优先：只有开头的景别表述才是构图主体，靠后的
@@ -291,7 +291,7 @@ def detect_shot_type_from_text(text: Optional[str]) -> str:
     style_prefix = _STYLE_PREFIX_PATTERN.match(lowered)
     if style_prefix:
         lowered = lowered[style_prefix.end() :]
-    best: Optional["re.Match[str]"] = None
+    best: re.Match[str] | None = None
     for pattern in (_EN_SHOT_PATTERN, _ZH_SHOT_PATTERN):
         match = pattern.search(lowered)
         if match is not None and (best is None or match.start() < best.start()):
@@ -303,7 +303,7 @@ def detect_shot_type_from_text(text: Optional[str]) -> str:
 
 def _normalize_paragraph_shot(
     paragraph: str, shot_type: str, en_phrase: str, zh_phrase: str
-) -> Tuple[str, Optional[str]]:
+) -> tuple[str, str | None]:
     """归一单个段落开头的景别短语。
 
     段落含中文时使用中文短语与中文别名，否则使用英文短语与英文别名；
@@ -345,7 +345,7 @@ def _normalize_paragraph_shot(
 
 def normalize_prompt_shot_phrase(
     prompt: str, shot_type: str
-) -> Tuple[str, Optional[str]]:
+) -> tuple[str, str | None]:
     """把提示词开头的景别短语确定性归一为目标景别（FR-104/FR-105）
 
     - 跳过 ``[Style: ...]`` 前缀，只改第一个段落的开头景别短语；
@@ -369,7 +369,7 @@ def normalize_prompt_shot_phrase(
         body = body[prefix_match.end() :]
 
     parts = body.split("\n\n")
-    applied: Optional[str] = None
+    applied: str | None = None
 
     first, applied_phrase = _normalize_paragraph_shot(
         parts[0], str(shot_type).strip(), en_phrase, zh_phrase
@@ -395,9 +395,9 @@ def normalize_prompt_shot_phrase(
     return prefix + "\n\n".join(parts), applied
 
 
-def normalize_instructions_shot_phrases(instructions: Any) -> List[Dict[str, str]]:
+def normalize_instructions_shot_phrases(instructions: Any) -> list[dict[str, str]]:
     """对指令集内全部片段执行景别归一，返回实际发生改动的片段清单"""
-    changes: List[Dict[str, str]] = []
+    changes: list[dict[str, str]] = []
     for prompt in getattr(instructions, "fragments", None) or []:
         camera = getattr(prompt, "camera", None)
         if camera is None:
@@ -425,7 +425,7 @@ def normalize_instructions_shot_phrases(instructions: Any) -> List[Dict[str, str
     return changes
 
 
-def _normalize_source(shot_type: Optional[str]) -> str:
+def _normalize_source(shot_type: str | None) -> str:
     """把来源景别归一化为精确匹配键（小写、空格/连字符转下划线）"""
     raw = str(shot_type or "").strip().lower()
     return raw.replace("-", "_").replace(" ", "_")
@@ -442,8 +442,8 @@ def _resolve_source(source: str) -> str:
 
 
 def _normalize_shot_type(
-    shot_type: Optional[str], description: str
-) -> Tuple[str, str, str]:
+    shot_type: str | None, description: str
+) -> tuple[str, str, str]:
     """按「来源景别 > 提示词文本 > 默认值」归一化景别（FR-031~034）
 
     来源景别是镜头计划的事实源，优先直接采用，避免 LLM 提示词里的
@@ -508,7 +508,7 @@ def _detect_motion(description: str) -> tuple[CameraMotion, float]:
     return motion, intensity
 
 
-def detect_motion_from_text(text: str) -> Tuple[Optional[CameraMotion], str]:
+def detect_motion_from_text(text: str) -> tuple[CameraMotion | None, str]:
     """从文本探测最具体的运镜方式，返回 ``(运镜, 命中关键词)``
 
     与 ``_detect_motion`` 共用词表与具体度排序，但不再默认 static：
@@ -525,7 +525,7 @@ def detect_motion_from_text(text: str) -> Tuple[Optional[CameraMotion], str]:
     return motion, keyword
 
 
-def _normalize_motion(motion: Any) -> Optional[CameraMotion]:
+def _normalize_motion(motion: Any) -> CameraMotion | None:
     """把 CameraMotion / 字符串归一为枚举；未知值返回 None"""
     if isinstance(motion, CameraMotion):
         return motion
@@ -538,7 +538,7 @@ def _normalize_motion(motion: Any) -> Optional[CameraMotion]:
         return None
 
 
-def check_motion_consistency(text: str, motion: Any) -> Optional[Tuple[str, str]]:
+def check_motion_consistency(text: str, motion: Any) -> tuple[str, str] | None:
     """反向校验 camera.motion 与最终提示词运镜表述（0.4.5 任务 5）
 
     - 提示词没写运镜、motion=static：一致，不告警；
@@ -563,8 +563,8 @@ def check_motion_consistency(text: str, motion: Any) -> Optional[Tuple[str, str]
         if static_hits:
             return (
                 "warning",
-                f"camera.motion={declared.value} 但提示词明确写为静止镜头"
-                f"（{'/'.join(static_hits)}）",
+                (f"camera.motion={declared.value} 但提示词明确写为静止镜头"
+                f"（{'/'.join(static_hits)}）"),
             )
         return (
             "info",
@@ -580,14 +580,14 @@ def check_motion_consistency(text: str, motion: Any) -> Optional[Tuple[str, str]
         return None
     return (
         "warning",
-        f"camera.motion={declared.value} 与提示词运镜「{keyword}」"
-        f"（{detected.value}）不一致",
+        (f"camera.motion={declared.value} 与提示词运镜「{keyword}」"
+        f"（{detected.value}）不一致"),
     )
 
 
 def repair_motion_conflict(
     text: str, motion: Any
-) -> Optional[Tuple[CameraMotion, str]]:
+) -> tuple[CameraMotion, str] | None:
     """运镜冲突的确定性修复：按提示词里的具体短语收敛 camera.motion
 
     只处理可判定的一侧：提示词明确写了运镜或静止镜头时，结构化运镜跟随该具体
@@ -620,13 +620,13 @@ def repair_motion_conflict(
         return None
     return (
         CameraMotion.STATIC,
-        "运镜冲突取具体短语: "
-        f"{declared.value} -> static（提示词写为 {'/'.join(static_hits)}）",
+        ("运镜冲突取具体短语: "
+        f"{declared.value} -> static（提示词写为 {'/'.join(static_hits)}）"),
     )
 
 
 def build_camera_control(
-    description: str, shot_type: Optional[str] = None
+    description: str, shot_type: str | None = None
 ) -> CameraControl:
     """构建片段的结构化相机控制参数"""
     normalized, source_normalized, source_raw = _normalize_shot_type(

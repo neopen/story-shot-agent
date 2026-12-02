@@ -11,16 +11,15 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/3/30
 """
 
-from typing import Optional
 
 import uvicorn
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from penshot.sdk.client import create_penshot_agent
 from penshot.core.domain.shot_language import ShotLanguage
 from penshot.harness.lifecycle.task_models import TaskStage
+from penshot.sdk.client import create_penshot_agent
 
 app = FastAPI(title="Penshot MCP Server", version="1.0.0")
 
@@ -51,7 +50,7 @@ class TaskRequest(BaseModel):
 
 
 class StatusFilterRequest(BaseModel):
-    status_filter: Optional[str] = None
+    status_filter: str | None = None
     limit: int = 20
 
 
