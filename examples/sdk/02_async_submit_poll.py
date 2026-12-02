@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Optional
 
 from penshot import ShotLanguage
-from penshot.api import PenshotFunction, PenshotResult
+from penshot.sdk import PenshotFunction, PenshotResult
 from penshot.neopen.task.task_models import TaskStatus
 
 SCRIPT_A = "深夜的客厅里，张三紧张地环顾四周，桌上放着一封信，他犹豫着是否拆开。"

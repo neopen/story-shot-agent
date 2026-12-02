@@ -6,7 +6,7 @@ from unittest.mock import Mock
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from penshot.api import rest_api
+from penshot.adapters.rest import routes as rest_api
 from penshot.neopen.task.task_models import BatchTaskResponse, TaskStatus
 
 

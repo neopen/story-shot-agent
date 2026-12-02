@@ -17,7 +17,7 @@ from enum import IntEnum, Enum
 from typing import Any, Dict, List, Optional
 
 from penshot import ShotLanguage
-from penshot.api import PenshotFunction, PenshotResult
+from penshot.sdk import PenshotFunction, PenshotResult
 
 # A2A 层的任务 ID 由调用方指定，仅用于跨代理编排；调用 Penshot 时通过 script_id 关联，
 # 真正用于轮询/等待的 task_id 由 breakdown_script_async 返回并存入 backend_task_id。

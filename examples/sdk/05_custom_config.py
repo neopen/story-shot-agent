@@ -16,7 +16,7 @@ import sys
 from pydantic import SecretStr
 
 from penshot import ShotConfig, ShotLanguage
-from penshot.api import PenshotFunction
+from penshot.sdk import PenshotFunction
 from penshot.config import LLMBaseConfig
 
 SAMPLE_SCRIPT = "雨夜，街角的咖啡店门外，女孩蹲在长椅旁擦拭被雨水浸湿的诗集。"

@@ -152,13 +152,13 @@ Issues = "https://github.com/neopen/story-shot-agent/issues"
 
 # 注意：这里引用的是内部 Python 包名 penshot
 [project.scripts]
-penshot = "penshot.cli:main"
-story-shot-agent = "penshot.cli:main"
+penshot = "penshot.adapters.cli:main"
+story-shot-agent = "penshot.adapters.cli:main"
 vs-agent = "penshot.cli:main"
 
 # FastAPI 服务命令
 [project.entry-points."console_scripts"]
-story-shot-agent-serve = "penshot.cli:serve"
+story-shot-agent-serve = "penshot.adapters.cli:serve"
 
 [tool.setuptools]
 package-dir = { "" = "src" }

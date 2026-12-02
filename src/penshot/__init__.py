@@ -25,9 +25,9 @@ __all__ = [
 ]
 
 _LAZY_IMPORTS = {
-    "HttpServer": ("penshot.http_server", "HttpServer"),
-    "PenshotFunction": ("penshot.api", "PenshotFunction"),
-    "PenshotMCPServer": ("penshot.mcp_server", "PenshotMCPServer"),
+    "HttpServer": ("penshot.adapters.rest.server", "HttpServer"),
+    "PenshotFunction": ("penshot.sdk", "PenshotFunction"),
+    "PenshotMCPServer": ("penshot.adapters.mcp.server", "PenshotMCPServer"),
     "ShotConfig": ("penshot.neopen.shot_config", "ShotConfig"),
     "ShotLanguage": ("penshot.neopen.shot_language", "ShotLanguage"),
 }
@@ -46,16 +46,15 @@ def plan(
     asset_manifest: "Mapping[str, object] | None" = None,
 ) -> "FilmPlan":
     """执行一次社区版同步分镜规划。"""
-    from penshot.engine.community.runtime import CommunityRuntime
+    from penshot.sdk.facade import plan as _plan
 
-    return CommunityRuntime(
-        engine=engine,
-        executor=executor,
-        plugin_registry=plugin_registry,
-    ).plan(
+    return _plan(
         script,
         policy=policy,
         metadata=metadata,
+        engine=engine,
+        executor=executor,
+        plugin_registry=plugin_registry,
         scene_range=scene_range,
         continuity_context=continuity_context,
         asset_manifest=asset_manifest,

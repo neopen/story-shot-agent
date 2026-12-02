@@ -23,7 +23,7 @@ except ImportError:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from mcp_client import MCPStdioClient, TERMINAL_STATUS  # noqa: E402
 
-# 前置：pip install -e . 使 penshot 可用（demo 会用当前解释器 spawn `python -m penshot.mcp_server`）。
+# 前置：pip install -e . 使 penshot 可用（demo 会用当前解释器 spawn `python -m penshot.adapters.mcp.server`）。
 # 未配置 LLM key 时任务无法真正完成，脚本会优雅结束并给出提示。
 
 
@@ -54,7 +54,7 @@ def print_instructions_summary(result: dict) -> None:
 
 def main():
     """本地拉起 mcp_server → initialize/tools/list → 异步提交 → 轮询 → 结果/队列/统计。"""
-    client = MCPStdioClient(server_module="penshot.mcp_server")
+    client = MCPStdioClient(server_module="penshot.adapters.mcp.server")
     try:
         client.start()
 

@@ -21,7 +21,7 @@ from langgraph.graph.state import CompiledStateGraph
 from pydantic import BaseModel, Field
 
 from penshot import ShotLanguage
-from penshot.api import PenshotFunction, PenshotResult
+from penshot.sdk import PenshotFunction, PenshotResult
 from penshot.neopen.task import TaskStatus
 
 # 说明：

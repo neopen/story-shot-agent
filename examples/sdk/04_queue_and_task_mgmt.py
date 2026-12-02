@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 from penshot import ShotLanguage
-from penshot.api import PenshotFunction
+from penshot.sdk import PenshotFunction
 
 
 def llm_env_configured() -> bool:

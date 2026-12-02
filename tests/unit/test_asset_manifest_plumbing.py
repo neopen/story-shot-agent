@@ -19,7 +19,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from pydantic import ValidationError
 
-from penshot.api.rest_api import (
+from penshot.adapters.rest.routes import (
     BatchProcessRequest,
     ProcessRequest,
     SyncProcessRequest,

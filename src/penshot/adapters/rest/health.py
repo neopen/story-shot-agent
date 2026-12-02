@@ -11,10 +11,9 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/10/22 23:40
 """
-import uvicorn
 from fastapi import APIRouter
 
-from penshot.logger import info, error
+from penshot.neopen.agent.base_models import VideoStyle
 
 router = APIRouter(tags=["Penshot"])
 
@@ -45,22 +44,9 @@ def get_supported_styles():
     获取支持的视频风格列表
     """
     return {
-        "supported_styles": get_supported_styles(),
+        "supported_styles": [style.value for style in VideoStyle],
         "default_style": "realistic"
     }
 
 
-if __name__ == "__main__":
-    # 启动FastAPI服务器
-    try:
-        info("正在启动FastAPI服务器...")
-        info("访问 http://127.0.0.1:8000/docs 查看API文档")
-        uvicorn.run(
-            "penshot.neopen.app_fast:app",
-            host="127.0.0.1",
-            port=8000,
-            reload=True  # 开发环境启用自动重载
-        )
-    except Exception as e:
-        error(f"FastAPI服务器启动失败: {str(e)}")
-        raise
+

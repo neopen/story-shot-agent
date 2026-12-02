@@ -13,8 +13,9 @@ FORBIDDEN_IMPORTS = {
     "langchain_core",
     "langgraph",
     "neotask",
+    "penshot.adapters",
     "penshot.app",
-    "penshot.api",
+    "penshot.sdk",
     "penshot.neopen",
     "redis",
 }

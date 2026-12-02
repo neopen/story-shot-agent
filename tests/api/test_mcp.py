@@ -11,7 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/3/30
 """
 
-# 集成演示脚本：需真实启动 penshot.mcp_server 子进程并通过 stdio 交互，非单元测试。
+# 集成演示脚本：需真实启动 penshot.adapters.mcp.server 子进程并通过 stdio 交互，非单元测试。
 # 标记为不可被 pytest 收集，避免其阻塞/挂起整个测试套件；如需手动验证可直接运行本文件。
 __test__ = False
 
@@ -26,7 +26,7 @@ class SimpleMCPClient:
     """简单的 MCP 客户端，通过 stdio 与 Server 通信"""
 
     def __init__(self, server_script: str = None):
-        self.server_script = server_script or "penshot.mcp_server"
+        self.server_script = server_script or "penshot.adapters.mcp.server"
         self.process = None
         self._request_id = 0
 
@@ -170,7 +170,7 @@ def test_mcp_server():
 
     print("启动 MCP Server...")
     process = subprocess.Popen(
-        [sys.executable, "-m", "penshot.mcp_server"],
+        [sys.executable, "-m", "penshot.adapters.mcp.server"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,

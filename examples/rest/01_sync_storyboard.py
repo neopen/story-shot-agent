@@ -16,7 +16,7 @@ import httpx
 
 # 先启动 REST 服务，再运行本脚本：
 #   story-shot-agent serve-rest --host 127.0.0.1 --port 8000
-#   或 python -m penshot.http_server --host 127.0.0.1 --port 8000
+#   或 python -m penshot.adapters.rest.server --host 127.0.0.1 --port 8000
 BASE_URL = "http://127.0.0.1:8000"
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "data" / "scripts"

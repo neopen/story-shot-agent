@@ -13,7 +13,6 @@ See the LICENSE and NOTICE files for details.
 
 import asyncio
 import threading
-from dataclasses import dataclass
 from typing import Dict, Optional, List, Any, Callable
 
 from penshot.logger import info, error
@@ -25,29 +24,8 @@ from penshot.neopen.task.task_factory import (
     create_task_factory, TaskFactory, TaskResponse, TaskPriority, DEFAULT_TASK_TTL_SECONDS,
 )
 from penshot.neopen.task.task_models import TaskStatus
+from penshot.sdk.types import PenshotResult
 from penshot.utils.log_utils import print_log_exception
-
-
-@dataclass
-class PenshotResult:
-    """Penshot 执行结果"""
-    task_id: str
-    success: bool
-    status: TaskStatus  # pending, processing, completed, failed, timeout, not_found
-    data: Optional[Dict[str, Any]] = None
-    error: Optional[str] = None
-    processing_time_ms: Optional[int] = None
-
-    def to_dict(self) -> Dict[str, Any]:
-        """转换为字典"""
-        return {
-            "task_id": self.task_id,
-            "success": self.success,
-            "status": self.status,
-            "data": self.data,
-            "error": self.error,
-            "processing_time_ms": self.processing_time_ms
-        }
 
 
 class PenshotFunction:

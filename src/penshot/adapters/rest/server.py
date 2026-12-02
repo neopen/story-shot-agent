@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 from penshot.config.config import settings
 from penshot.logger import debug, info, error, get_logging_manager
 from penshot.utils.log_utils import print_log_exception
-from penshot.app.setup_env import AppBaseEnv
+from penshot.app.bootstrap import AppBaseEnv
 
 
 class HttpServer(AppBaseEnv):

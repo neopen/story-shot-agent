@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import List
 
 from penshot import ShotLanguage
-from penshot.api import PenshotFunction, PenshotResult
+from penshot.sdk import PenshotFunction, PenshotResult
 
 SCRIPTS = [
     "一个男人在海边慢跑，日出时分，浪花拍打着沙滩。",

@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 from penshot import ShotLanguage
-from penshot.api import PenshotFunction
+from penshot.sdk import PenshotFunction
 
 # examples/data/scripts 下内置多份不同格式的样例剧本
 SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "data" / "scripts"

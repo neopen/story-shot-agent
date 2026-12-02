@@ -18,7 +18,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from penshot.api.function_calls import create_penshot_agent
+from penshot.sdk.client import create_penshot_agent
 from penshot.neopen.shot_language import ShotLanguage
 from penshot.neopen.task.task_models import TaskStage
 

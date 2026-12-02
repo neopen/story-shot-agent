@@ -27,7 +27,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
-from penshot.api.rest_api import (
+from penshot.adapters.rest.routes import (
     BatchProcessRequest,
     ProcessRequest,
     PublicConfigResponse,

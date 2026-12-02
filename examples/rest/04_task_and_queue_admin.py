@@ -15,7 +15,7 @@ import argparse
 import httpx
 
 # 先启动 REST 服务：
-#   story-shot-agent serve-rest 或 python -m penshot.http_server
+#   story-shot-agent serve-rest 或 python -m penshot.adapters.rest.server
 BASE_URL = "http://127.0.0.1:8000"
 
 

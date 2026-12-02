@@ -42,13 +42,13 @@ def llm_env_configured() -> bool:
 
 
 class MCPStdioClient:
-    """与 `python -m penshot.mcp_server` 通信的 stdio JSON-RPC 客户端。
+    """与 `python -m penshot.adapters.mcp.server` 通信的 stdio JSON-RPC 客户端。
 
     后台线程持续读取 stdout 并把 JSON 响应放入队列；请求按自增 id 匹配响应，
     避免阻塞式 readline 在 Windows 上的兼容问题。
     """
 
-    def __init__(self, python: Optional[str] = None, server_module: str = "penshot.mcp_server"):
+    def __init__(self, python: Optional[str] = None, server_module: str = "penshot.adapters.mcp.server"):
         self.python = python or sys.executable
         self.server_module = server_module
         self.process: Optional[subprocess.Popen] = None

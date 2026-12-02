@@ -36,7 +36,7 @@ from penshot.neopen.shot_language import ShotLanguage
 
 def _create_agent(**kwargs):
     """惰性创建 PenshotFunction 实例（避免 --version/--help 等轻量命令触发全量重依赖初始化）"""
-    from penshot.api import PenshotFunction
+    from penshot.sdk import PenshotFunction
 
     return PenshotFunction(**kwargs)
 
@@ -490,7 +490,7 @@ def cmd_serve(args):
     print_info("启动中... (按 Ctrl+C 停止)")
 
     try:
-        from penshot.mcp_server import run_mcp_server
+        from penshot.adapters.mcp.server import run_mcp_server
 
         run_mcp_server()
     except KeyboardInterrupt:
@@ -689,7 +689,7 @@ def main():
 def serve():
     """console_scripts 入口：直接启动 REST API 服务器
 
-    对应 pyproject 中的 `story-shot-agent-serve = "penshot.cli:serve"`。
+    对应 pyproject 中的 `story-shot-agent-serve = "penshot.adapters.cli:serve"`。
     用法: story-shot-agent-serve [--host HOST] [--port PORT]
     """
     parser = argparse.ArgumentParser(

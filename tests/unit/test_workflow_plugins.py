@@ -8,7 +8,7 @@ import pytest
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
-from penshot.api.function_calls import create_penshot_agent
+from penshot.sdk.client import create_penshot_agent
 from penshot.neopen.agent.workflow.workflow_nodes import WorkflowNodes
 from penshot.neopen.agent.workflow.workflow_plugin_host import apply_before_workflow
 from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
@@ -296,10 +296,10 @@ def test_public_sdk_forwards_registry_to_task_factory(monkeypatch) -> None:
         return FakeFactory()
 
     monkeypatch.setattr(
-        "penshot.api.function_calls.create_task_factory", create_factory
+        "penshot.sdk.client.create_task_factory", create_factory
     )
     monkeypatch.setattr(
-        "penshot.api.function_calls.PenshotFunction._start_background_loop",
+        "penshot.sdk.client.PenshotFunction._start_background_loop",
         lambda self: None,
     )
 

@@ -5,7 +5,7 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: cli_runner.py
-@Description: CLI 示例：用 Python 子进程依次驱动 `python -m penshot.cli` 各子命令
+@Description: CLI 示例：用 Python 子进程依次驱动 `python -m penshot.adapters.cli` 各子命令
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/9/6 09:40
@@ -54,9 +54,9 @@ def penshot_importable() -> bool:
 
 
 def run_cli(args: list, timeout: float = 60.0, cwd: Path = REPO_ROOT) -> dict:
-    """以子进程运行 `python -m penshot.cli <args>`，返回 {ok, returncode, stdout, stderr}。"""
-    cmd = [sys.executable, "-m", "penshot.cli", *args]
-    print(f"\n$ python -m penshot.cli {' '.join(args)}")
+    """以子进程运行 `python -m penshot.adapters.cli <args>`，返回 {ok, returncode, stdout, stderr}。"""
+    cmd = [sys.executable, "-m", "penshot.adapters.cli", *args]
+    print(f"\n$ python -m penshot.adapters.cli {' '.join(args)}")
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", timeout=timeout, cwd=cwd)
     except subprocess.TimeoutExpired:

@@ -37,7 +37,7 @@ class PenshotMCPServer:
 
     def __init__(self, max_concurrent: int = 10, queue_size: int = 1000):
         # 延迟导入
-        from penshot.api import create_penshot_agent
+        from penshot.sdk import create_penshot_agent
         from penshot import ShotLanguage
 
         setLog()

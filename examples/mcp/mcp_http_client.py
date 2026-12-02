@@ -5,7 +5,7 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: mcp_http_client.py
-@Description: MCP HTTP 客户端示例：直连 penshot.mcp_http_server 的 /tools 路由
+@Description: MCP HTTP 客户端示例：直连 penshot.adapters.mcp.http_server 的 /tools 路由
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/9/6 09:30
@@ -17,7 +17,7 @@ from typing import Optional
 import httpx
 
 # 先启动 MCP HTTP 服务（默认 127.0.0.1:8000，与 REST 服务不同，二者不要同时占用同一端口）：
-#   python -m penshot.mcp_http_server
+#   python -m penshot.adapters.mcp.http_server
 #   story-shot-agent --help 查看有无对应子命令；若无请用上方模块方式启动
 BASE_URL = os.getenv("PENSHOT_MCP_HTTP", "http://127.0.0.1:8000")
 
@@ -26,7 +26,7 @@ TERMINAL_STATUS = {"success", "failed", "cancelled"}
 
 
 class HTTPMCPClient:
-    """封装 penshot.mcp_http_server 暴露的 HTTP 工具路由（httpx 客户端）。"""
+    """封装 penshot.adapters.mcp.http_server 暴露的 HTTP 工具路由（httpx 客户端）。"""
 
     def __init__(self, base_url: str = BASE_URL, timeout: float = 30.0):
         self._client = httpx.Client(
@@ -140,7 +140,7 @@ def main():
               f"完成={stats.get('total_completed')}, 失败={stats.get('total_failed')}")
     except Exception as exc:  # noqa: BLE001 - 示例统一兜底
         print(f"调用失败: {exc}")
-        print("请确认已先启动服务：python -m penshot.mcp_http_server")
+        print("请确认已先启动服务：python -m penshot.adapters.mcp.http_server")
     finally:
         client.close()
 

@@ -21,15 +21,15 @@ from fastapi.responses import JSONResponse
 
 #
 # 导入模型API路由器
-from penshot.api.index_api import router as index_router
-from penshot.api.rest_api import router as rest_router
+from penshot.adapters.rest.health import router as index_router
+from penshot.adapters.rest.routes import router as rest_router
 from penshot.config.config import settings
 from penshot.logger import error
 from penshot.neopen.shot_context import RequestContextMiddleware
 
 from ..neopen.task.task_init import startup_with_recovery
 from ..utils.path_utils import PathResolver
-from .proxy import router as proxy_router
+from penshot.adapters.rest.dev_proxy import router as proxy_router
 
 
 async def app_startup():

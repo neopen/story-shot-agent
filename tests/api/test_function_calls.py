@@ -10,8 +10,8 @@ See the LICENSE and NOTICE files for details.
 @GitHub: https://github.com/neopen/story-shot-agent
 @Time: 2026/3/24 12:23
 """
-from penshot.api import PenshotResult
-from penshot.api.function_calls import create_penshot_agent
+from penshot.sdk import PenshotResult
+from penshot.sdk.client import create_penshot_agent
 
 # ==================== 使用示例 ====================
 

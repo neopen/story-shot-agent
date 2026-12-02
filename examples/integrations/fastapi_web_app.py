@@ -18,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from penshot import ShotConfig, ShotLanguage
-from penshot.api import create_penshot_agent
+from penshot.sdk import create_penshot_agent
 
 # 说明：
 # - breakdown_script*/batch_breakdown 用 script_id 关联调用方 ID；task_id 由返回值提供。

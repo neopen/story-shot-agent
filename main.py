@@ -26,7 +26,7 @@ from pathlib import Path
 # 添加src目录到Python路径（必须在导入 penshot 之前执行，否则未安装包时无法独立运行）
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
-from penshot.app.setup_env import AppBaseEnv
+from penshot.app.bootstrap import AppBaseEnv
 from penshot.app import app
 from penshot.config.config import settings
 from penshot.logger import debug, info, warning, error, get_logging_manager

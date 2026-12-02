@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from penshot import ShotLanguage
-from penshot.api import PenshotFunction
+from penshot.sdk import PenshotFunction
 
 SAMPLE_RESULT_JSON = Path(__file__).resolve().parents[1] / "data" / "results" / "function_calls_data.json"
 
