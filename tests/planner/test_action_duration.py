@@ -10,7 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/10/24 14:21
 """
-from penshot.core.services.tools.action_duration_tool import ActionDurationEstimatorTool
+from penshot.agents.common.tools.action_duration_tool import ActionDurationEstimatorTool
 from types import SimpleNamespace
 from typing import Any, Dict, List
 import json

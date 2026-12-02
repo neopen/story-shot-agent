@@ -25,7 +25,7 @@ from penshot.engine.community.workflow.workflow_models import PipelineNode
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 from penshot.engine.community.retrieval.memory.memory_manager import MemoryManager
 from penshot.engine.community.retrieval.memory.memory_models import MemoryLevel
-from penshot.core.services.tools.result_storage_tool import ResultStorage
+from penshot.agents.common.tools.result_storage_tool import ResultStorage
 
 
 class WorkflowOutputWriter:

@@ -23,7 +23,7 @@ from penshot.agents.script_parser.base_script_parser import BaseScriptParser
 from penshot.agents.script_parser.scene_metadata import fill_scene_metadata
 from penshot.agents.script_parser.script_parser_models import ParsedScript
 from penshot.providers.client_config import AIConfig
-from penshot.core.services.tools.json_parser_tool import parse_json_response
+from penshot.agents.common.tools.json_parser_tool import parse_json_response
 
 
 class LLMScriptParser(BaseScriptParser, BaseLLMAgent):

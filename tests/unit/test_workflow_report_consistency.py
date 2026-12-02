@@ -21,7 +21,7 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
 )
 from penshot.engine.community.workflow.workflow_output import WorkflowOutputWriter
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
-from penshot.core.services.tools.result_storage_tool import ResultStorage
+from penshot.agents.common.tools.result_storage_tool import ResultStorage
 
 
 def _state() -> WorkflowState:

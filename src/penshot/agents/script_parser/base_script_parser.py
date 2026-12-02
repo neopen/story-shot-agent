@@ -19,7 +19,7 @@ from penshot.agents.base.base_models import ScriptType, ElementType
 from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
 from penshot.agents.script_parser.script_parser_models import ParsedScript, SceneInfo, CharacterInfo, BaseElement, \
     GlobalMetadata, PropItem, CharacterOutfit, LocationItem, ElementAudioContext, SceneAudioContext, EnvironmentSound, CharacterType
-from penshot.core.services.tools.script_assessor_tool import ComplexityAssessor
+from penshot.agents.common.tools.script_assessor_tool import ComplexityAssessor
 
 
 class BaseScriptParser(ABC):

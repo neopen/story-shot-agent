@@ -20,7 +20,7 @@ from penshot.agents.base.base_agent import BaseAgent
 from penshot.agents.script_parser.script_parser_models import GlobalMetadata, ParsedScript
 from penshot.providers.client_config import AIConfig
 from penshot.agents.common.prompts.prompt_load_manager import prompt_manager
-from penshot.core.services.tools.json_parser_tool import parse_json_response
+from penshot.agents.common.tools.json_parser_tool import parse_json_response
 
 
 class BaseLLMAgent(BaseAgent):

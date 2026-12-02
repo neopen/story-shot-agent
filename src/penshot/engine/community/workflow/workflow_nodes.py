@@ -110,7 +110,7 @@ from penshot.agents.common.prompts.ingestion_policy import (
 from penshot.agents.common.prompts.prompt_template_manager import PromptTemplateManager
 from penshot.agents.common.prompts.recall_status import build_anchor_recall
 from penshot.harness.lifecycle.task_models import TaskStage, TaskStatus
-from penshot.core.services.tools.result_storage_tool import create_result_storage
+from penshot.agents.common.tools.result_storage_tool import create_result_storage
 from penshot.plugins import PluginError, PluginRegistry
 from penshot.utils.log_utils import print_log_exception
 

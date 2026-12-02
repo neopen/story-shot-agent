@@ -10,7 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/12/18
 """
-from penshot.core.services.tools.action_duration_tool import ActionDurationEstimatorTool
+from penshot.agents.common.tools.action_duration_tool import ActionDurationEstimatorTool
 
 
 def test_time_annotations():
