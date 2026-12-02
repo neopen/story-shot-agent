@@ -52,6 +52,18 @@ class DefaultModelAdapter:
         self._get_adapter = get_adapter
         self._available = tuple(ADAPTER_REGISTRY.keys())
 
+    @staticmethod
+    def create_community_adapter(model_name: str) -> Any:
+        """Pro 版可安全调用的公共入口：返回指定模型的适配器实例。
+
+        本方法封装了对 ``providers.model_adapter`` 内部实现的调用，
+        Pro 版只需从 ``penshot.engine.ports`` 导入即可使用，
+        避免触发对 ``penshot.providers`` 的直接 import。
+        """
+        from penshot.providers.model_adapter.model_adapter_factory import get_adapter
+
+        return get_adapter(model_name)
+
     def adapt_prompt(
         self,
         prompt: Any,
