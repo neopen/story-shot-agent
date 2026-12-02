@@ -10,8 +10,11 @@ from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.planning import PlanningPolicy, PlanningRequest, SceneRange
 from penshot.core.domain.shot_language import ShotLanguage, set_language
 from penshot.engine.execution import CreateShotPlan, InlineExecutionAdapter
+from penshot.engine.ports.cache import CachePort, InMemoryCache
+from penshot.engine.ports.embedding import EmbeddingPort, NoOpEmbedding
 from penshot.engine.ports.execution import ExecutionPort
 from penshot.engine.ports.knowledge import EmptyKnowledge, KnowledgePort
+from penshot.engine.ports.model_adapter import DefaultModelAdapter, ModelAdapterPort
 from penshot.engine.ports.planning import PlanningEngine
 
 from .engine import CommunityEngine
@@ -100,17 +103,45 @@ class CommunityRuntime:
         executor: ExecutionPort | None = None,
         plugin_registry: PluginRegistry | None = None,
         knowledge_port: KnowledgePort | None = None,
+        cache_port: CachePort | None = None,
+        model_adapter_port: ModelAdapterPort | None = None,
+        embedding_port: EmbeddingPort | None = None,
     ) -> None:
         self._engine = engine
         self._executor = executor or InlineExecutionAdapter()
         self._plugin_registry = plugin_registry
-        # 优先级：显式传入 > PluginRegistry.resolve_port > 默认 EmptyKnowledge
+
+        # KnowledgePort: 显式 > PluginRegistry > EmptyKnowledge
         if knowledge_port is not None:
             self._knowledge = knowledge_port
         elif plugin_registry is not None:
             self._knowledge = plugin_registry.resolve_port("knowledge") or EmptyKnowledge()
         else:
             self._knowledge = EmptyKnowledge()
+
+        # CachePort: 显式 > PluginRegistry > InMemoryCache
+        if cache_port is not None:
+            self._cache = cache_port
+        elif plugin_registry is not None:
+            self._cache = plugin_registry.resolve_port("cache") or InMemoryCache()
+        else:
+            self._cache = InMemoryCache()
+
+        # ModelAdapterPort: 显式 > PluginRegistry > DefaultModelAdapter
+        if model_adapter_port is not None:
+            self._model_adapter = model_adapter_port
+        elif plugin_registry is not None:
+            self._model_adapter = plugin_registry.resolve_port("model_adapter") or DefaultModelAdapter()
+        else:
+            self._model_adapter = DefaultModelAdapter()
+
+        # EmbeddingPort: 显式 > PluginRegistry > NoOpEmbedding
+        if embedding_port is not None:
+            self._embedding = embedding_port
+        elif plugin_registry is not None:
+            self._embedding = plugin_registry.resolve_port("embedding") or NoOpEmbedding()
+        else:
+            self._embedding = NoOpEmbedding()
 
     def plan(
         self,
