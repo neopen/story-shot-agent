@@ -30,6 +30,7 @@ from penshot.plugins.api.models import (
     PluginManifest,
     PluginPermission,
     PluginPermissionError,
+    PortProvider,
 )
 
 _VALID_PERMISSIONS = frozenset(get_args(PluginPermission))
@@ -42,6 +43,7 @@ class _Registration:
     plugin: Plugin
     capabilities: Mapping[str, Capability]
     enhancers: tuple[FilmPlanEnhancer, ...]
+    ports: Mapping[str, PortProvider]
 
 
 class PluginRegistry:
@@ -63,6 +65,7 @@ class PluginRegistry:
         self._granted_permissions = frozenset(granted_permissions)
         self._registrations: dict[str, _Registration] = {}
         self._capabilities: dict[str, tuple[str, Capability]] = {}
+        self._ports: dict[str, tuple[str, PortProvider]] = {}
         for plugin in plugins:
             self.register(plugin)
 
@@ -98,18 +101,29 @@ class PluginRegistry:
         declared = self._declared_capabilities(manifest, plugin_id)
         capabilities = self._runtime_capabilities(plugin, manifest, declared)
         enhancers = self._runtime_enhancers(plugin, manifest)
+        ports = self._runtime_ports(plugin, manifest)
         for capability_id in capabilities:
             existing = self._capabilities.get(capability_id)
             if existing is not None:
                 raise PluginConfigurationError(
                     f"能力 {capability_id} 已由 {existing[0]} 提供"
                 )
+        for port_name in ports:
+            existing = self._ports.get(port_name)
+            if existing is not None:
+                raise PluginConfigurationError(
+                    f"端口 {port_name} 已由 {existing[0]} 提供"
+                )
 
-        registration = _Registration(plugin, capabilities, enhancers)
+        registration = _Registration(plugin, capabilities, enhancers, ports)
         self._registrations[plugin_id] = registration
         self._capabilities.update(
             (capability_id, (plugin_id, capability))
             for capability_id, capability in capabilities.items()
+        )
+        self._ports.update(
+            (port_name, (plugin_id, provider))
+            for port_name, provider in ports.items()
         )
         return self
 
@@ -217,6 +231,25 @@ class PluginRegistry:
     def capabilities(self) -> tuple[str, ...]:
         """已激活插件提供的全部能力 ID。"""
         return tuple(self._capabilities)
+
+    @property
+    def ports(self) -> tuple[str, ...]:
+        """已激活插件提供的全部端口名。"""
+        return tuple(self._ports)
+
+    def resolve_port(self, port_name: str) -> Any | None:
+        """按名字查找端口提供者并实例化。找不到返回 None。"""
+        entry = self._ports.get(port_name)
+        if entry is None:
+            return None
+        plugin_id, provider = entry
+        context = self._context(
+            plugin_id,
+            (),  # 端口不消耗额外权限
+            task_id=None,
+            script_id=None,
+        )
+        return provider.factory()
 
     def has_enhancers(self, phase: FilmPlanPhase) -> bool:
         """判断指定阶段是否存在已激活增强钩子。"""
@@ -343,6 +376,30 @@ class PluginRegistry:
                     f"增强权限未在清单声明: {', '.join(sorted(undeclared))}"
                 )
         return enhancers
+
+    @staticmethod
+    def _runtime_ports(
+        plugin: Plugin, manifest: PluginManifest
+    ) -> dict[str, PortProvider]:
+        """收集插件提供的端口，默认不强制实现。"""
+        ports: dict[str, PortProvider] = {}
+        raw = getattr(plugin, "ports", None)
+        if not callable(raw):
+            return ports
+        items = tuple(raw())
+        for item in items:
+            if not isinstance(item, PortProvider):
+                raise PluginConfigurationError("ports() 必须返回 PortProvider")
+            if not isinstance(item.port_name, str) or not item.port_name:
+                raise PluginConfigurationError("PortProvider.port_name 必须为非空字符串")
+            if not callable(item.factory):
+                raise PluginConfigurationError("PortProvider.factory 必须可调用")
+            if item.port_name in ports:
+                raise PluginConfigurationError(
+                    f"插件重复提供端口: {item.port_name}"
+                )
+            ports[item.port_name] = item
+        return ports
 
     @staticmethod
     def _validate_candidate(

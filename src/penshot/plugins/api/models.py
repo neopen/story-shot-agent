@@ -134,6 +134,23 @@ class FilmPlanEnhancer:
     permissions: frozenset[str] = frozenset({"workflow.extend"})
 
 
+PluginName: TypeAlias = Literal["knowledge"]
+
+
+class PortProvider:
+    """一个端口提供者记录。
+
+    Plugin 可选地通过 ``ports()`` 返回 ``PortProvider`` 元组，
+    每个 ``PortProvider`` 声明一个端口名和工厂函数，由宿主在装配期调用。
+    """
+
+    __slots__ = ("port_name", "factory")
+
+    def __init__(self, port_name: str, factory: Callable[[], Any]) -> None:
+        self.port_name = port_name
+        self.factory = factory
+
+
 class Plugin:
     """插件作者可继承的公共基类。"""
 
@@ -145,6 +162,10 @@ class Plugin:
 
     def enhancers(self) -> tuple[FilmPlanEnhancer, ...]:
         """返回受控 FilmPlan 增强钩子。"""
+        return ()
+
+    def ports(self) -> tuple[PortProvider, ...]:
+        """返回宿主可注入的端口实现，默认不提供任何端口。"""
         return ()
 
 
