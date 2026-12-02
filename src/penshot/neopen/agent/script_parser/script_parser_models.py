@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -177,6 +177,20 @@ class SceneInfo(BaseModel):
     description: Optional[str] = Field(
         default=None,
         description="场景简要描述（如有）"
+    )
+
+    # 原始文本行范围（0-based，end 不含），仅规则解析路径提供
+    line_start: Optional[int] = Field(
+        default=None,
+        description="场景原文起始行"
+    )
+    line_end: Optional[int] = Field(
+        default=None,
+        description="场景原文结束行（不含）"
+    )
+    has_heading: bool = Field(
+        default=False,
+        description="是否识别到显式场景标题"
     )
 
     # 时间信息

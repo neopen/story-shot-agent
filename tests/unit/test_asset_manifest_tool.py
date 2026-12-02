@@ -1,7 +1,7 @@
 """
 @FileName: test_asset_manifest_tool.py
 @Description: 资产回填清单工具单测（模板生成 / 校验 / 离线回填）
-@Author: HiPeng
+@Author: neopen
 @Time: 2026/11/12
 """
 

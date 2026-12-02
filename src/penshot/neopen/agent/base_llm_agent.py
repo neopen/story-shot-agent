@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -19,7 +19,6 @@ from typing import Any, Dict, Optional
 from penshot.neopen.agent.base_agent import BaseAgent
 from penshot.neopen.agent.script_parser.script_parser_models import GlobalMetadata, ParsedScript
 from penshot.neopen.client.client_config import AIConfig
-from penshot.neopen.client.client_factory import llm_chat_complete
 from penshot.neopen.prompts.prompt_load_manager import prompt_manager
 from penshot.neopen.tools.json_parser_tool import parse_json_response
 
@@ -76,6 +75,9 @@ class BaseLLMAgent(BaseAgent):
 
         for attempt in range(max_retries):
             try:
+                # 延迟导入：未启用 LLM 时无需加载 LangChain 依赖
+                from penshot.neopen.client.client_factory import llm_chat_complete
+
                 return llm_chat_complete(self.llm, messages)
 
             except Exception as e:

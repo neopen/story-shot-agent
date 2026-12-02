@@ -214,6 +214,11 @@ class PluginRegistry:
         require_valid_film_plan(enhanced)
         return enhanced
 
+    @property
+    def capabilities(self) -> tuple[str, ...]:
+        """已激活插件提供的全部能力 ID。"""
+        return tuple(self._capabilities)
+
     def has_enhancers(self, phase: FilmPlanPhase) -> bool:
         """判断指定阶段是否存在已激活增强钩子。"""
         return any(

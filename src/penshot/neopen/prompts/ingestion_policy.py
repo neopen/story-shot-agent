@@ -1,7 +1,7 @@
 """
 @FileName: ingestion_policy.py
 @Description: 成功提示词入库统一策略（纯函数，无 I/O、无外部检索依赖）
-@Author: HiPeng
+@Author: neopen
 @Time: 2026/11/10
 
 两个入库点（quality_audit_node 与 WorkflowMemory）共用本策略，

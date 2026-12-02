@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -597,7 +597,9 @@ class NeoTaskAdapter:
         self._peak_queue_size = max(self._peak_queue_size, stats["queue_size"])
         return {
             "queue_length": stats["queue_size"],
-            "queue_waiting": stats["pending"],
+            # 排队等待数直接取调度队列长度：NeoTask 的 lifecycle pending
+            # 在暂停/调度切换窗口内可能短暂为 0，与真实队列长度不一致。
+            "queue_waiting": stats["queue_size"],
             "active_tasks": stats["running"],
             "max_concurrent": self.max_concurrent,
             "queue_max_size": self._queue_max_size,
@@ -611,11 +613,16 @@ class NeoTaskAdapter:
     def get_stats(self) -> dict[str, Any]:
         """暴露 NeoTask 原生统计并保留旧汇总字段。"""
         native = self.pool.get_stats()
+        # lifecycle 聚合在暂停/调度窗口内可能滞后；metrics 计数器才是
+        # 提交量、完成量等累计值的权威来源，缺失时回退到原生聚合字段。
+        metrics = native.get("metrics") or {}
         return {
-            "total_submitted": native["total"],
-            "total_completed": native["completed_count"],
-            "total_failed": native["failed_count"],
-            "total_cancelled": native["cancelled"],
+            "total_submitted": metrics.get("total_submitted", native["total"]),
+            "total_completed": metrics.get(
+                "total_completed", native["completed_count"]
+            ),
+            "total_failed": metrics.get("total_failed", native["failed_count"]),
+            "total_cancelled": metrics.get("total_cancelled", native["cancelled"]),
             "peak_queue_size": self._peak_queue_size,
             "avg_wait_time_ms": 0.0,
             "queue_status": self.get_queue_status(),

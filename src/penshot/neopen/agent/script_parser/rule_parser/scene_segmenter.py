@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -445,6 +445,15 @@ class SceneSegmenter:
             heading_payload=dict(heading.payload) if heading is not None else {},
         )
         scene.body_text = self._join_text(body, spans)
+        # 记录原始行范围，供窗口规划截取场景原文
+        if heading is not None:
+            scene.line_start = heading.index
+        elif body:
+            scene.line_start = body[0].index
+        if body:
+            scene.line_end = body[-1].index + 1
+        elif heading is not None:
+            scene.line_end = heading.index + 1
         # 场记行不产生元素，但「画面：空教室全景」「关键道具：- 同学录」这类字段值
         # 仍要参与地点与氛围识别；文档附录里的说明性散文不属于任何场景
         regions = _note_regions(body)

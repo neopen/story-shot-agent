@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -31,9 +31,7 @@ import time
 from typing import Dict
 
 from penshot import __version__
-from penshot.api import PenshotFunction
 from penshot.neopen.shot_language import ShotLanguage
-from penshot.neopen.task import TaskStatus
 
 
 def _create_agent(**kwargs):
@@ -166,12 +164,14 @@ def format_progress_bar(progress: float, width: int = 30) -> str:
 
 
 def wait_for_task_with_progress(
-    agent: PenshotFunction,
+    agent,
     task_id: str,
     timeout: float = 300,
     poll_interval: float = 1.0,
 ) -> Dict:
     """等待任务完成并显示进度"""
+    from penshot.neopen.task import TaskStatus
+
     print_info(f"任务ID: {task_id}")
     print_info(f"开始处理... (超时时间: {format_duration(timeout)})")
 
@@ -232,56 +232,56 @@ def cmd_breakdown(args):
         script = args.script
         print_info(f"剧本长度: {len(script)}字符")
 
-    # 创建智能体
-    language = ShotLanguage.ZH if args.language == "zh" else ShotLanguage.EN
-    agent = _create_agent(language=language, max_concurrent=5)
-
     # 执行分镜
     print_info("正在处理...")
 
     if args.sync:
-        # 同步模式
-        result = agent.breakdown_script(script, wait_timeout=args.timeout)
+        # 同步模式：社区版原生流水线，不依赖任务队列或工作流适配器
+        from penshot.community.response import plan_to_breakdown
 
-        if result.success:
-            print_success("分镜生成成功")
-
-            # 统计信息
-            data = result.data or {}
-            shots, stats = _extract_summary(data)
-
-            print_info(f"镜头数量: {stats.get('shot_count', len(shots))}")
-            print_info(f"总时长: {stats.get('total_duration', 0):.1f}秒")
-            print_info(f"处理时间: {result.processing_time_ms}ms")
-
-            # 输出结果
-            output_data = {
-                "task_id": result.task_id,
-                "success": True,
-                "shots_count": stats.get("shot_count", len(shots)),
-                "total_duration": stats.get("total_duration", 0),
-                "shots": shots[:10] if args.verbose else shots[:3],
-                "full_result": data if args.verbose else None,
-            }
-
-            if args.output:
-                save_result_to_file(output_data, args.output)
-            else:
-                print("\n预览 (前3个镜头):")
-                for i, shot in enumerate(shots[:3], 1):
-                    desc = shot.get("description", "无描述")
-                    print(
-                        f"  {i}. {desc[:80]}..." if len(desc) > 80 else f"  {i}. {desc}"
-                    )
-
-                if args.verbose:
-                    print("\n完整结果:")
-                    print(json.dumps(output_data, ensure_ascii=False, indent=2))
-        else:
-            print_error(f"分镜生成失败: {result.error}")
+        try:
+            outcome = plan_to_breakdown(script, language=args.language)
+        except Exception as e:
+            print_error(f"分镜生成失败: {e}")
             sys.exit(1)
+
+        print_success("分镜生成成功")
+
+        # 统计信息
+        data = outcome.data
+        shots, stats = _extract_summary(data)
+
+        print_info(f"镜头数量: {stats.get('shot_count', len(shots))}")
+        print_info(f"总时长: {stats.get('total_duration', 0):.1f}秒")
+        print_info(f"处理时间: {outcome.processing_time_ms}ms")
+
+        # 输出结果
+        output_data = {
+            "task_id": outcome.task_id,
+            "success": True,
+            "shots_count": stats.get("shot_count", len(shots)),
+            "total_duration": stats.get("total_duration", 0),
+            "shots": shots[:10] if args.verbose else shots[:3],
+            "full_result": data if args.verbose else None,
+        }
+
+        if args.output:
+            save_result_to_file(output_data, args.output)
+        else:
+            print("\n预览 (前3个镜头):")
+            for i, shot in enumerate(shots[:3], 1):
+                desc = shot.get("description", "无描述")
+                print(
+                    f"  {i}. {desc[:80]}..." if len(desc) > 80 else f"  {i}. {desc}"
+                )
+
+            if args.verbose:
+                print("\n完整结果:")
+                print(json.dumps(output_data, ensure_ascii=False, indent=2))
     else:
-        # 异步模式
+        # 异步模式（可选任务队列适配器）
+        language = ShotLanguage.ZH if args.language == "zh" else ShotLanguage.EN
+        agent = _create_agent(language=language, max_concurrent=5)
         task_id = agent.breakdown_script_async(script)
         print_info(f"任务已提交: {task_id}")
         print_info(f"查询状态: story-shot-agent status {task_id}")
@@ -299,6 +299,8 @@ def cmd_breakdown(args):
 
 def cmd_status(args):
     """查询任务状态"""
+    from penshot.neopen.task import TaskStatus
+
     agent = _create_agent(max_concurrent=5)
     task = agent.get_task_status(args.task_id)
 
@@ -559,7 +561,7 @@ def cmd_queue_status(args):
 def cmd_version(args):
     """显示版本信息"""
     print(f"Penshot v{__version__}")
-    print("作者: HiPeng")
+    print("作者: neopen")
     print("GitHub: https://github.com/neopen/story-shot-agent")
 
 

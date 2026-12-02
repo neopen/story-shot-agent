@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -172,6 +172,17 @@ class RuleParserEngine:
         )
         debug(f"规则解析诊断: {context.diagnostics.classifier_hits}")
         return parsed
+
+    def scene_spans(self, script_text: str) -> list[tuple[int, int, bool]]:
+        """返回规则场景的原文行范围与标题标记，供 LLM 结果补齐元数据。"""
+        text = script_text if isinstance(script_text, str) else ""
+        if not text.strip():
+            return []
+        context = self._segment(text)
+        return [
+            (scene.line_start, scene.line_end, bool(scene.heading))
+            for scene in context.scenes
+        ]
 
     # ---------------------------- 流水线各步 ----------------------------
     def _segment(self, text: str) -> ParseContext:

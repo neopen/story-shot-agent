@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -143,24 +143,25 @@ class PenshotMCPServer:
 
         language = arguments.get("language", "zh")
         wait = arguments.get("wait", False)
-        timeout = arguments.get("timeout", 300)
         asset_manifest = arguments.get("asset_manifest")
         lang = ShotLanguage.ZH if language == "zh" else ShotLanguage.EN
 
         if wait:
-            result = self.penshot.breakdown_script(
+            # 同步等待：走社区版原生流水线，不经过任务队列
+            from penshot.community.response import plan_to_breakdown
+
+            outcome = plan_to_breakdown(
                 script,
-                language=lang,
-                wait_timeout=timeout,
+                language=lang.value,
                 asset_manifest=asset_manifest,
             )
             return {
-                "task_id": result.task_id,
-                "status": result.status,
-                "success": result.success,
-                "data": result.data,
-                "error": result.error,
-                "processing_time_ms": result.processing_time_ms
+                "task_id": outcome.task_id,
+                "status": "completed",
+                "success": True,
+                "data": outcome.data,
+                "error": None,
+                "processing_time_ms": outcome.processing_time_ms,
             }
         else:
             task_id = self.penshot.breakdown_script_async(

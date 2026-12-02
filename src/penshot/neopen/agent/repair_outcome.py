@@ -1,7 +1,7 @@
 """
 @FileName: repair_outcome.py
 @Description: 修复结果统一记录：零修复必须显式报错并标记人工处理
-@Author: HiPeng
+@Author: neopen
 @Time: 2026/11/14
 
 修复器被调用但策略表为空时，旧实现只打印"执行了0个修复操作"并正常返回，

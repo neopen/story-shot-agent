@@ -1,7 +1,7 @@
 """
 @FileName: recall_status.py
 @Description: 提示词模板召回状态判定纯策略（无 I/O、无外部检索依赖）
-@Author: HiPeng
+@Author: neopen
 @Time: 2026/11/9
 
 本模块只负责把「事实 + 分数 + 命中数」映射为 FR-041 规定的状态字符串，

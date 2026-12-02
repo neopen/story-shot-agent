@@ -1,7 +1,7 @@
 """
 @FileName: test_recall_threshold_gate.py
 @Description: 0.4.4 M0 召回阈值门禁单测（常量锁定 + AC-041/042/048 确定性断言）
-@Author: HiPeng
+@Author: neopen
 @Time: 2026/11/9
 """
 

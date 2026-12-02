@@ -5,6 +5,15 @@
 include LICENSE
 include NOTICE
 
+# 社区版根目录规范文件
+include AGENTS.md
+include README.md
+include README_en.md
+include CHANGELOG.md
+include CONTRIBUTING.md
+include SECURITY.md
+include CODE_OF_CONDUCT.md
+
 # 配置文件
 include src/penshot/*.yaml
 include src/penshot/*.yml
@@ -25,7 +34,8 @@ global-exclude .env.*.local
 global-exclude settings.local.json
 
 # 数据文件
-recursive-include example *
+recursive-include examples *.py *.md *.json *.yaml *.yml
+recursive-include docs *.md
 recursive-include src/penshot/templates *
 
 # 排除测试文件
@@ -36,7 +46,6 @@ prune .github
 global-exclude *.pyc
 global-exclude __pycache__
 global-exclude .env
-global-exclude .env.*
 global-exclude *.so
 global-exclude *.dll
 global-exclude .gitignore

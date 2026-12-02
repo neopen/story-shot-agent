@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -12,12 +12,14 @@ See the LICENSE and NOTICE files for details.
 """
 from dataclasses import dataclass, field
 from enum import Enum, unique
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 from urllib.parse import urlparse
 
-from langchain_core.embeddings import Embeddings
-from langchain_core.language_models import BaseLanguageModel
 from pydantic import Field
+
+if TYPE_CHECKING:
+    from langchain_core.embeddings import Embeddings
+    from langchain_core.language_models import BaseLanguageModel
 
 from penshot.config.config_models import LLMBaseConfig, EmbeddingBaseConfig
 
@@ -112,11 +114,11 @@ class AIConfig:
         return self.embed and self.embed.model_name and self.embed.base_url
 
     # LLM
-    def get_llm_by_config(self) -> Optional[BaseLanguageModel]:
+    def get_llm_by_config(self) -> "Optional[BaseLanguageModel]":
         from penshot.neopen.client.client_factory import get_llm_client, get_default_llm
         return get_llm_client(self) if self.has_llm_config() else get_default_llm()
 
     # Embeddings
-    def get_embed_by_config(self) -> Optional[Embeddings]:
+    def get_embed_by_config(self) -> "Optional[Embeddings]":
         from penshot.neopen.client.client_factory import get_embedding_client, get_default_embedding
         return get_embedding_client(self) if self.has_embed_config() else get_default_embedding()

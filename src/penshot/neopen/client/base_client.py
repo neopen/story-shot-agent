@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -10,12 +10,15 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/10 23:12
 """
+from __future__ import annotations
+
 import importlib.util
 from abc import ABC, abstractmethod
-from typing import Sequence, Tuple
+from typing import TYPE_CHECKING, Sequence, Tuple
 
-from langchain_core.embeddings import Embeddings
-from langchain_core.language_models import BaseLanguageModel
+if TYPE_CHECKING:
+    from langchain_core.embeddings import Embeddings
+    from langchain_core.language_models import BaseLanguageModel
 
 from penshot.logger import warning
 from penshot.neopen.client.client_config import AIConfig

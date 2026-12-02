@@ -1,0 +1,44 @@
+import ast
+from pathlib import Path
+
+import pytest
+
+SOURCE_ROOT = Path(__file__).resolve().parents[2] / "src" / "penshot"
+CORE_PACKAGES = ("domain", "ports", "application")
+FORBIDDEN_IMPORTS = {
+    "fastapi",
+    "langchain",
+    "langchain_community",
+    "langchain_core",
+    "langgraph",
+    "neotask",
+    "penshot.app",
+    "penshot.api",
+    "penshot.neopen",
+    "redis",
+}
+
+
+def _import_roots(path: Path):
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                yield alias.name
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            yield node.module
+
+
+@pytest.mark.parametrize("package", CORE_PACKAGES)
+def test_core_packages_do_not_import_frameworks_or_legacy_internals(package):
+    for path in (SOURCE_ROOT / package).rglob("*.py"):
+        for imported in _import_roots(path):
+            assert imported not in FORBIDDEN_IMPORTS, f"{path} imports {imported}"
+
+
+def test_community_runtime_does_not_import_agent_frameworks_or_entry_layers():
+    """社区版默认运行时不得依赖 LangGraph、任务队列或 API 装配层。"""
+    forbidden = FORBIDDEN_IMPORTS - {"penshot.neopen"}
+    for path in (SOURCE_ROOT / "community").rglob("*.py"):
+        for imported in _import_roots(path):
+            assert imported not in forbidden, f"{path} imports {imported}"

@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -275,37 +275,28 @@ async def generate_storyboard_sync(
             {"script_length": len(request.script)}
         )
 
-        set_language(request.language)
+        # 社区版同步入口：原生流水线，不依赖任务队列
+        from penshot.community.response import plan_to_breakdown
 
-        factory = get_task_factory()
-
-        result: TaskResponse = await asyncio.to_thread(
-            lambda: factory.submit_and_wait(
-                script=request.script,
-                script_id=request.script_id,
-                config=request.config,
-                language=request.language,
-                timeout=request.timeout,
-                asset_manifest=request.asset_manifest,
-            )
+        outcome = await asyncio.to_thread(
+            plan_to_breakdown,
+            request.script,
+            language=request.language.value,
+            asset_manifest=request.asset_manifest,
+            script_id=request.script_id,
         )
 
-        if result.success:
-            return ProcessResult(
-                task_id=result.task_id,
-                script_id=request.script_id,
-                success=True,
-                status=TaskStatus.SUCCESS,
-                data=result.data,
-                processing_time_ms=result.processing_time_ms,
-                created_at=result.created_at,
-                completed_at=result.completed_at
-            )
-        else:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=result.error or "任务处理失败"
-            )
+        now = datetime.now(timezone.utc)
+        return ProcessResult(
+            task_id=outcome.task_id,
+            script_id=outcome.script_id,
+            success=True,
+            status=TaskStatus.SUCCESS,
+            data=outcome.data,
+            processing_time_ms=outcome.processing_time_ms,
+            created_at=now,
+            completed_at=now,
+        )
 
     except HTTPException:
         raise

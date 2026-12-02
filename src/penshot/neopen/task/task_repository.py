@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -35,8 +35,11 @@ class TaskRepository:
         self._update_locks: Dict[str, RLock] = {}
 
         self.use_redis = False
-        self.redis_client = RedisClient()
+        self.redis_client = None
         try:
+            # RedisClient 在连接不可用时构造即抛错，必须纳入回退范围，
+            # 否则 Redis 未启动会导致仓库初始化直接失败。
+            self.redis_client = RedisClient()
             self.redis = self.redis_client.get_client()
             self.use_redis = True
             debug("Redis 客户端初始化成功")

@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -93,6 +93,8 @@ class SceneDraft:
     elements: List[BaseElement] = field(default_factory=list)
     body_text: str = ""
     meta_text: str = ""
+    line_start: int = 0
+    line_end: int = 0
     has_dialogue: bool = False
     has_voiceover: bool = False
     env_sounds: List[str] = field(default_factory=list)

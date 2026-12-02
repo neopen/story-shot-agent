@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -107,6 +107,9 @@ class ParsedScriptBuilder:
             id=scene.id,
             location=scene.location or UNSPECIFIED_LOCATION,
             description=scene.description,
+            line_start=scene.line_start,
+            line_end=scene.line_end,
+            has_heading=bool(scene.heading),
             time_of_day=scene.time_of_day,
             weather=scene.weather,
             audio_context=SceneAudioContext(

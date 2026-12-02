@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -10,31 +10,37 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/10 23:13
 """
+from __future__ import annotations
+
 import hashlib
 import threading
-from typing import Any, Callable, Dict, Optional, Tuple, Type, List
+from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, Tuple, Type, List
 
-from langchain_core.embeddings import Embeddings
-from langchain_core.language_models import BaseLanguageModel
-from langchain_core.messages import HumanMessage, SystemMessage, AIMessage
+if TYPE_CHECKING:
+    from langchain_core.embeddings import Embeddings
+    from langchain_core.language_models import BaseLanguageModel
 
 from penshot.config.config import settings
 from penshot.config.config_models import LLMBaseConfig, EmbeddingBaseConfig
 from penshot.logger import error, warning, info, debug
 from penshot.neopen.client.base_client import BaseClient
 from penshot.neopen.client.client_config import ClientType, AIConfig, detect_ai_provider_by_url
-from penshot.neopen.client.llm.deepseek_client import DeepSeekClient
-from penshot.neopen.client.llm.ollama_client import OllamaClient
-from penshot.neopen.client.llm.openai_client import OpenAIClient
-from penshot.neopen.client.llm.qwen_client import QwenClient
 from penshot.utils.log_utils import print_log_exception
 
-CLIENT_REGISTRY: Dict[ClientType, Type[BaseClient]] = {
-    ClientType.OPENAI: OpenAIClient,
-    ClientType.OLLAMA: OllamaClient,
-    ClientType.DEEPSEEK: DeepSeekClient,
-    ClientType.QWEN: QwenClient,
-}
+
+def _client_registry() -> Dict[ClientType, Type[BaseClient]]:
+    """按需导入具体客户端，避免最小安装被迫加载 LangChain。"""
+    from penshot.neopen.client.llm.deepseek_client import DeepSeekClient
+    from penshot.neopen.client.llm.ollama_client import OllamaClient
+    from penshot.neopen.client.llm.openai_client import OpenAIClient
+    from penshot.neopen.client.llm.qwen_client import QwenClient
+
+    return {
+        ClientType.OPENAI: OpenAIClient,
+        ClientType.OLLAMA: OllamaClient,
+        ClientType.DEEPSEEK: DeepSeekClient,
+        ClientType.QWEN: QwenClient,
+    }
 
 # 进程级嵌入模型缓存：同一配置只初始化一次，避免重建 pipeline 时重复创建客户端
 _EMBEDDING_CACHE: Dict[Tuple[Any, ...], Embeddings] = {}
@@ -106,7 +112,7 @@ def get_supported_clients() -> Dict[ClientType, Type[BaseClient]]:
     Returns:
         支持的客户端类型字典
     """
-    return CLIENT_REGISTRY
+    return _client_registry()
 
 
 ################################ 获取 LLM 客户端实例 #################################
@@ -121,10 +127,11 @@ def get_client(provider: ClientType, config: AIConfig) -> BaseClient:
     Returns:
         BaseClient 实例
     """
-    if provider not in CLIENT_REGISTRY:
-        raise ValueError(f"Unsupported provider: {provider}. Choose from {list(CLIENT_REGISTRY.keys())}")
+    registry = _client_registry()
+    if provider not in registry:
+        raise ValueError(f"Unsupported provider: {provider}. Choose from {list(registry.keys())}")
 
-    client_class = CLIENT_REGISTRY[provider]
+    client_class = registry[provider]
     return client_class(config)
 
 
@@ -234,6 +241,8 @@ def llm_chat_complete_with_metadata(
 
 def _convert_messages(messages: List[Dict[str, str]]):
     """Convert dict messages to LangChain message objects"""
+    from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+
     lc_messages = []
     for msg in messages:
         role = msg["role"]

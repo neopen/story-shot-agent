@@ -1,7 +1,7 @@
 """
 @FileName: appearance_anchors.py
 @Description: 角色外观锚点共享模块 - 子句切分、白名单分类、规范化与子句边界截断
-@Author: HiPeng
+@Author: neopen
 @Time: 2026/11/9
 
 设计约束（0.4.4 Spec FR-001..FR-005）：

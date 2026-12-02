@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -317,30 +317,39 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
 
         # 步骤2：AI深度解析（如果提供了修复参数，传递给LLM）
         # debug(" 调用AI进行深度解析...")
-        try:
-            info(
-                "通过 LLM 进行深度解析剧本中，此过程较慢，可能需要数分钟，请耐心等待...."
-            )
-            parsed_script = self.script_parser.get(AgentMode.LLM).parser(
-                script_text,
-                format_type,
-                self.current_repair_params,
-                self.current_historical_context,
-            )
-
-            # 步骤3：规则校验和补全
-            if self.use_local_rules:
-                info("使用本地规则校验和补全...")
-                # parsed_script = self.script_parser.get(ParserType.RULE_PARSER).parser(script_text,format_type)
-
-        except Exception as e:
-            warning(f"使用LLM 解析异常: {str(e)}，尝试使用本地规则方式解析")
+        if not getattr(self.config, "enable_llm", True):
+            # 未启用 LLM 时直接走规则解析，保证社区版最小安装可运行
             parsed_script = self.script_parser.get(AgentMode.RULE).parser(
                 script_text,
                 format_type,
                 self.current_repair_params,
                 self.current_historical_context,
             )
+        else:
+            try:
+                info(
+                    "通过 LLM 进行深度解析剧本中，此过程较慢，可能需要数分钟，请耐心等待...."
+                )
+                parsed_script = self.script_parser.get(AgentMode.LLM).parser(
+                    script_text,
+                    format_type,
+                    self.current_repair_params,
+                    self.current_historical_context,
+                )
+
+                # 步骤3：规则校验和补全
+                if self.use_local_rules:
+                    info("使用本地规则校验和补全...")
+                    # parsed_script = self.script_parser.get(ParserType.RULE_PARSER).parser(script_text,format_type)
+
+            except Exception as e:
+                warning(f"使用LLM 解析异常: {str(e)}，尝试使用本地规则方式解析")
+                parsed_script = self.script_parser.get(AgentMode.RULE).parser(
+                    script_text,
+                    format_type,
+                    self.current_repair_params,
+                    self.current_historical_context,
+                )
 
         # 步骤4：质量评估 - 生成问题列表
         completeness_score, warnings, issues = self._evaluate_completeness(

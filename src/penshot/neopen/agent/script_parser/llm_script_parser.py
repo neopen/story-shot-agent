@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -13,11 +13,14 @@ See the LICENSE and NOTICE files for details.
 import json
 from typing import Any, Dict, Optional
 
-from penshot.logger import warning, error, debug
+from penshot.logger import debug, error, warning
 from penshot.neopen.agent.base_llm_agent import BaseLLMAgent
 from penshot.neopen.agent.base_models import ScriptType
-from penshot.neopen.agent.quality_auditor.quality_auditor_models import QualityRepairParams
+from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
+    QualityRepairParams,
+)
 from penshot.neopen.agent.script_parser.base_script_parser import BaseScriptParser
+from penshot.neopen.agent.script_parser.scene_metadata import fill_scene_metadata
 from penshot.neopen.agent.script_parser.script_parser_models import ParsedScript
 from penshot.neopen.client.client_config import AIConfig
 from penshot.neopen.tools.json_parser_tool import parse_json_response
@@ -101,6 +104,9 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
 
         # 转换为模型对象
         parsed_script = self._build_parsed_script(parsed_data)
+
+        # 用规则场景边界补齐原文行号与标题标记
+        parsed_script = fill_scene_metadata(parsed_script, script_text)
 
         # 后处理
         parsed_script = self.post_process(parsed_script)

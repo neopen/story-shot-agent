@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -35,7 +35,8 @@ class RedisClient:
         self.client: Optional[redis.Redis] = None
         self._connect()
 
-    def _get_redis_url_from_env(self) -> str:
+    @staticmethod
+    def _get_redis_url_from_env() -> str:
         """
         从环境变量获取Redis连接URL
 
@@ -308,8 +309,17 @@ class RedisClient:
 
 @lru_cache(maxsize=1)
 def get_redis_url() -> str:
-    redis_client = RedisClient()
-    return redis_client.connection_url
+    """返回配置的 Redis URL。
+
+    Redis 在社区版属于可选依赖：连接不可用时不阻断模块导入与本地规划，
+    仅返回按环境变量解析出的 URL。
+    """
+    try:
+        redis_client = RedisClient()
+        return redis_client.connection_url
+    except Exception as e:
+        debug(f"Redis 不可用，使用环境配置 URL: {e}")
+        return RedisClient._get_redis_url_from_env()
 
 # 使用示例
 if __name__ == "__main__":

@@ -7,6 +7,22 @@
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- 新增 `penshot.plan()` 社区版同步规划入口和轻量 Application Stage Runner。
+- 新增 `domain`、`ports`、`application`、`engines`、`adapters` 公共分层边界。
+- 新增 Community / Professional 架构规范与最小安装 CI 检查。
+
+### Changed
+
+- LangGraph、LangChain、NeoTask、Redis 和 FastAPI 改为可选依赖。
+- SDK、CLI、REST、MCP 文档统一到 Community 定位与 `FilmPlan` 输出契约。
+- Docker Compose 默认不再要求 Redis。
+
+---
+
 ## [0.4.9](https://github.com/neopen/story-shot-agent/compare/v0.4.8...v0.4.9) (2026-11-26)
 
 

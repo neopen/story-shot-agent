@@ -1,7 +1,7 @@
 """
 @FileName: asset_manifest_tool.py
 @Description: 资产回填清单工具（模板生成 / 校验 / 离线回填），不触发任何生成调用
-@Author: HiPeng
+@Author: neopen
 @Time: 2026/11/12
 
 用途：
