@@ -15,14 +15,21 @@ class KnowledgePort(Protocol):
 
     Community 用 EmptyKnowledge 作为空实现；
     Professional 可注入基于 LlamaIndex 的 RAG 实现。
+    所有三个方法都支持 namespace 分区，保证命名空间对称。
     """
 
     def query(
-        self, query: str, *, limit: int = 5, metadata_filter: Mapping[str, Any] | None = None
+        self,
+        query: str,
+        *,
+        limit: int = 5,
+        metadata_filter: Mapping[str, Any] | None = None,
+        namespace: str = "default",
     ) -> Sequence[Mapping[str, Any]]:
-        """根据查询文本返回知识条目序列，每个条目至少包含 `text` 字段。
+        """在指定命名空间检索知识条目。
 
-        社区版空实现返回空序列；Pro 版实现可能返回包含 source、score、metadata 等字段的条目。
+        每个返回条目至少包含 ``text`` 字段，Pro 版实现可能额外返回
+        ``score``、``metadata``、``source``。
         """
         ...
 
@@ -31,7 +38,7 @@ class KnowledgePort(Protocol):
     ) -> None:
         """将知识条目持久化到指定命名空间。
 
-        每个条目至少应包含 `text` 字段。社区版空实现为 no-op。
+        每个条目至少应包含 ``text`` 字段。社区版空实现为 no-op。
         """
         ...
 
@@ -55,6 +62,7 @@ class EmptyKnowledge:
         *,
         limit: int = 5,
         metadata_filter: Mapping[str, Any] | None = None,
+        namespace: str = "default",
     ) -> tuple[Mapping[str, Any], ...]:
         return ()
 
