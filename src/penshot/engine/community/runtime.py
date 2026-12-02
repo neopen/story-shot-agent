@@ -16,6 +16,7 @@ from penshot.engine.ports.execution import ExecutionPort
 from penshot.engine.ports.knowledge import EmptyKnowledge, KnowledgePort
 from penshot.engine.ports.model_adapter import DefaultModelAdapter, ModelAdapterPort
 from penshot.engine.ports.planning import PlanningEngine
+from penshot.providers.client_factory import set_llm_cache
 
 from .engine import CommunityEngine
 from .pipeline import NativeCommunityPipeline
@@ -149,6 +150,9 @@ class CommunityRuntime:
             self._embedding = plugin_registry.resolve_port("embedding") or NoOpEmbedding()
         else:
             self._embedding = NoOpEmbedding()
+
+        # 将 CachePort 注册到 LLM 客户端全局 hook
+        set_llm_cache(self._cache)
 
     # ------------------------------------------------------------------
     # 公共端口属性（只读，供 Pipeline / Engine / LLM 客户端使用）
