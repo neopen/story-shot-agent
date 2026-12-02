@@ -11,6 +11,7 @@ from penshot.core.domain.planning import PlanningPolicy, PlanningRequest, SceneR
 from penshot.core.domain.shot_language import ShotLanguage, set_language
 from penshot.engine.execution import CreateShotPlan, InlineExecutionAdapter
 from penshot.engine.ports.execution import ExecutionPort
+from penshot.engine.ports.knowledge import EmptyKnowledge, KnowledgePort
 from penshot.engine.ports.planning import PlanningEngine
 
 from .engine import CommunityEngine
@@ -98,10 +99,18 @@ class CommunityRuntime:
         engine: PlanningEngine | None = None,
         executor: ExecutionPort | None = None,
         plugin_registry: PluginRegistry | None = None,
+        knowledge_port: KnowledgePort | None = None,
     ) -> None:
         self._engine = engine
         self._executor = executor or InlineExecutionAdapter()
         self._plugin_registry = plugin_registry
+        # 优先级：显式传入 > PluginRegistry.resolve_port > 默认 EmptyKnowledge
+        if knowledge_port is not None:
+            self._knowledge = knowledge_port
+        elif plugin_registry is not None:
+            self._knowledge = plugin_registry.resolve_port("knowledge") or EmptyKnowledge()
+        else:
+            self._knowledge = EmptyKnowledge()
 
     def plan(
         self,
