@@ -9,13 +9,13 @@
 
 import logging
 
-from penshot.neopen.agent.prompt_converter.camera_builder import (
+from penshot.agents.prompt_generator.camera_builder import (
     build_camera_control,
     check_motion_consistency,
     detect_motion_from_text,
     repair_motion_conflict,
 )
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.agents.prompt_generator.prompt_converter_models import (
     CameraMotion,
 )
 

@@ -6,20 +6,20 @@
 
 from types import SimpleNamespace
 
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
-from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
+from penshot.agents.quality_validator.quality_auditor_models import (
     AuditStatus,
     QualityAuditReport,
 )
-from penshot.neopen.agent.workflow.workflow_film_plan import (
+from penshot.engine.community.workflow.workflow_film_plan import (
     PROMPT_NAMESPACE,
 )
-from penshot.neopen.agent.workflow.workflow_nodes import WorkflowNodes
-from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
-from penshot.neopen.prompts.ingestion_policy import REASON_BELOW_THRESHOLD
+from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+from penshot.agents.common.prompts.ingestion_policy import REASON_BELOW_THRESHOLD
 
 
 def _instructions() -> AIVideoInstructions:

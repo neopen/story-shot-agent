@@ -9,14 +9,14 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
 from penshot.sdk.client import create_penshot_agent
-from penshot.neopen.agent.workflow.workflow_nodes import WorkflowNodes
-from penshot.neopen.agent.workflow.workflow_plugin_host import apply_before_workflow
-from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
-from penshot.neopen.shot_config import ShotConfig
-from penshot.neopen.task.task_factory import TaskFactory
-from penshot.neopen.task.task_lifecycle_service import TaskLifecycleService
-from penshot.neopen.task.task_repository import TaskRepository
-from penshot.neopen.task.workflow_registry import WorkflowRegistry
+from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
+from penshot.engine.community.workflow.workflow_plugin_host import apply_before_workflow
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+from penshot.config.shot_config import ShotConfig
+from penshot.adapters.neotask.factory import TaskFactory
+from penshot.harness.lifecycle.task_lifecycle_service import TaskLifecycleService
+from penshot.harness.lifecycle.task_repository import TaskRepository
+from penshot.harness.lifecycle.workflow_registry import WorkflowRegistry
 from penshot.plugins import (
     FilmPlanEnhancer,
     Plugin,
@@ -238,7 +238,7 @@ def test_task_lifecycle_injects_registry_into_default_pipeline(monkeypatch) -> N
             captured.update(kwargs)
 
     monkeypatch.setattr(
-        "penshot.neopen.task.task_lifecycle_service.MultiAgentPipeline",
+        "penshot.harness.lifecycle.task_lifecycle_service.MultiAgentPipeline",
         FakePipeline,
     )
 
@@ -273,8 +273,8 @@ def test_task_factory_forwards_registry_to_default_manager(monkeypatch) -> None:
         def __init__(self, **kwargs):
             captured["adapter_manager"] = kwargs["task_manager"]
 
-    monkeypatch.setattr("penshot.neopen.task.task_factory.TaskManager", FakeManager)
-    monkeypatch.setattr("penshot.neopen.task.task_factory.NeoTaskAdapter", FakeAdapter)
+    monkeypatch.setattr("penshot.adapters.neotask.factory.TaskManager", FakeManager)
+    monkeypatch.setattr("penshot.adapters.neotask.factory.NeoTaskAdapter", FakeAdapter)
 
     factory = TaskFactory(plugin_registry=registry)
 

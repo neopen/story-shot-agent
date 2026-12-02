@@ -127,7 +127,7 @@ def demo_decision():
 def demo_live_enums() -> None:
     """可选用例：在装有 penshot 的环境里对照真实枚举定义。"""
     try:
-        from penshot.neopen.agent.workflow.workflow_models import PipelineNode, PipelineState
+        from penshot.engine.community.workflow.workflow_models import PipelineNode, PipelineState
     except Exception as exc:  # noqa: BLE001 - 环境缺依赖时提示
         print(f"\n[--with-penshot] 导入 penshot 失败（{exc}），无法对照真实枚举，已跳过。")
         return

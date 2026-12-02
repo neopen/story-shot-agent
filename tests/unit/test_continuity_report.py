@@ -3,23 +3,23 @@
 覆盖问题结构化、单轮记录、修复前后对比与修复历史聚合。
 """
 
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_models import (
+from penshot.agents.quality_validator.continuity.continuity_guardian_models import (
     ContinuityCheckResult,
     ContinuityIssue,
     ContinuityIssueType,
     ContinuitySeverity,
 )
-from penshot.neopen.agent.continuity_guardian.continuity_report import (
+from penshot.agents.quality_validator.continuity.continuity_report import (
     build_continuity_report,
     build_repair_entries,
     build_repair_history,
     build_round_record,
     issue_to_dict,
 )
-from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
+from penshot.agents.quality_validator.quality_auditor_models import (
     QualityRepairParams,
 )
-from penshot.neopen.agent.workflow.workflow_models import PipelineNode
+from penshot.engine.community.workflow.workflow_models import PipelineNode
 
 
 def _issue(

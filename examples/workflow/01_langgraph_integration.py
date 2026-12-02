@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 
 from penshot import ShotLanguage
 from penshot.sdk import PenshotFunction, PenshotResult
-from penshot.neopen.task import TaskStatus
+from penshot.harness.lifecycle import TaskStatus
 
 # 说明：
 # - breakdown_script_async(script_text, script_id=..., ...) 立即返回真实 task_id；

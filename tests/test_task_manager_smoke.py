@@ -12,8 +12,8 @@ See the LICENSE and NOTICE files for details.
 
 import pytest
 
-from penshot.neopen.shot_config import ShotConfig
-from penshot.neopen.task.task_manager import TaskManager
+from penshot.config.shot_config import ShotConfig
+from penshot.harness.lifecycle.task_manager import TaskManager
 
 
 def _status_value(value):

@@ -19,8 +19,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from penshot.sdk.client import create_penshot_agent
-from penshot.neopen.shot_language import ShotLanguage
-from penshot.neopen.task.task_models import TaskStage
+from penshot.core.domain.shot_language import ShotLanguage
+from penshot.harness.lifecycle.task_models import TaskStage
 
 app = FastAPI(title="Penshot MCP Server", version="1.0.0")
 

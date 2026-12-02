@@ -5,37 +5,37 @@
 报 ``shot_type_prompt_mismatch``。
 """
 
-from penshot.neopen.agent.prompt_converter.camera_builder import (
+from penshot.agents.prompt_generator.camera_builder import (
     SHOT_PHRASE_MAP,
     build_camera_control,
     detect_shot_type_from_text,
     normalize_instructions_shot_phrases,
     normalize_prompt_shot_phrase,
 )
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
     CameraControl,
     CameraMotion,
 )
-from penshot.neopen.agent.prompt_converter.template_prompt_converter import (
+from penshot.agents.prompt_generator.template_prompt_converter import (
     TemplatePromptConverter,
 )
-from penshot.neopen.agent.prompt_converter_agent import PromptConverterAgent
-from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
+from penshot.agents.prompt_generator.agent import PromptConverterAgent
+from penshot.agents.quality_validator.quality_auditor_models import (
     BasicViolation,
     RuleType,
     SeverityLevel,
 )
-from penshot.neopen.agent.quality_auditor.rule_quality_auditor import (
+from penshot.agents.quality_validator.rule_quality_auditor import (
     RuleQualityAuditor,
 )
-from penshot.neopen.agent.video_splitter.video_splitter_models import (
+from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
-from penshot.neopen.agent.workflow.workflow_models import PipelineNode
-from penshot.neopen.shot_config import ShotConfig
+from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.config.shot_config import ShotConfig
 
 
 def _fragment(prompt: str, **overrides) -> AIVideoPrompt:

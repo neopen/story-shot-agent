@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from penshot.engine.community.pipeline import NativeCommunityPipeline
 from penshot.core.domain.planning import SceneRange
-from penshot.neopen.agent.script_parser.scene_metadata import fill_scene_metadata
-from penshot.neopen.agent.script_parser.script_parser_models import (
+from penshot.agents.script_parser.scene_metadata import fill_scene_metadata
+from penshot.agents.script_parser.script_parser_models import (
     ParsedScript,
     SceneInfo,
 )

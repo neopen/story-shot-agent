@@ -10,14 +10,14 @@ import itertools
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING
 
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_models import (
+from penshot.agents.quality_validator.continuity.continuity_guardian_models import (
     ContinuityIssue,
     ContinuityIssueType,
     ContinuitySeverity,
 )
 
 if TYPE_CHECKING:
-    from penshot.neopen.agent.continuity_guardian.consistency_contract import (
+    from penshot.agents.quality_validator.continuity.consistency_contract import (
         GlobalConsistencyContract,
     )
 

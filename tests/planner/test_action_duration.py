@@ -10,32 +10,32 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/10/24 14:21
 """
-from penshot.neopen.tools.action_duration_tool import ActionDurationEstimatorTool
+from penshot.core.services.tools.action_duration_tool import ActionDurationEstimatorTool
 from types import SimpleNamespace
 from typing import Any, Dict, List
 import json
 
-import penshot.neopen.agent.shot_segmenter.estimator.estimator_factory as estimator_factory_module
-import penshot.neopen.agent.workflow.workflow_nodes as workflow_nodes_module
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+import penshot.agents.shot_planner.estimator.estimator_factory as estimator_factory_module
+import penshot.engine.community.workflow.workflow_nodes as workflow_nodes_module
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
-from penshot.neopen.agent.script_parser.script_parser_models import ParsedScript
-from penshot.neopen.agent.shot_segmenter.estimator.estimator_factory import (
+from penshot.agents.script_parser.script_parser_models import ParsedScript
+from penshot.agents.shot_planner.estimator.estimator_factory import (
     DurationEstimatorFactory,
 )
-from penshot.neopen.agent.shot_segmenter.shot_segmenter_models import (
+from penshot.agents.shot_planner.shot_segmenter_models import (
     ShotInfo,
     ShotSequence,
     ShotType,
 )
-from penshot.neopen.agent.video_splitter.video_splitter_models import (
+from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
-from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
-from penshot.neopen.agent.workflow.workflow_nodes import WorkflowNodes
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 
 
 def extract_verbs_from_script(script: str) -> List[Dict[str, Any]]:

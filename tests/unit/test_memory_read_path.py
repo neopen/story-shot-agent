@@ -4,12 +4,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from penshot.neopen.agent.workflow.workflow_memory import WorkflowMemory
-from penshot.neopen.knowledge.memory import script_memory as script_memory_module
-from penshot.neopen.knowledge.memory.base_memory_layer import BaseMemoryLayer
-from penshot.neopen.knowledge.memory.long_term_memory import LongTermMemory
-from penshot.neopen.knowledge.memory.memory_manager import MemoryManager
-from penshot.neopen.knowledge.memory.memory_models import MemoryConfig, MemoryLevel
+from penshot.engine.community.workflow.workflow_memory import WorkflowMemory
+from penshot.engine.community.retrieval.memory import script_memory as script_memory_module
+from penshot.engine.community.retrieval.memory.base_memory_layer import BaseMemoryLayer
+from penshot.engine.community.retrieval.memory.long_term_memory import LongTermMemory
+from penshot.engine.community.retrieval.memory.memory_manager import MemoryManager
+from penshot.engine.community.retrieval.memory.memory_models import MemoryConfig, MemoryLevel
 
 
 class FakeLLM:

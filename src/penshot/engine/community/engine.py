@@ -8,12 +8,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from penshot.neopen.agent.prompt_converter_agent import PromptConverterAgent
-from penshot.neopen.agent.quality_auditor_agent import QualityAuditorAgent
-from penshot.neopen.agent.script_parser_agent import ScriptParserAgent
-from penshot.neopen.agent.shot_segmenter_agent import ShotSegmenterAgent
-from penshot.neopen.agent.video_splitter_agent import VideoSplitterAgent
-from penshot.neopen.shot_config import ShotConfig
+from penshot.agents.prompt_generator.agent import PromptConverterAgent
+from penshot.agents.quality_validator.agent import QualityAuditorAgent
+from penshot.agents.script_parser.agent import ScriptParserAgent
+from penshot.agents.shot_planner.agent import ShotSegmenterAgent
+from penshot.agents.storyboard_generator.agent import VideoSplitterAgent
+from penshot.config.shot_config import ShotConfig
 
 
 class CommunityEngine:

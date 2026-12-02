@@ -15,32 +15,32 @@ from types import SimpleNamespace
 
 import pytest
 
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
-from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
+from penshot.agents.quality_validator.quality_auditor_models import (
     QualityAuditReport,
 )
-from penshot.neopen.agent.script_parser.script_parser_models import (
+from penshot.agents.script_parser.script_parser_models import (
     ParsedScript,
     SceneInfo,
 )
-from penshot.neopen.agent.shot_segmenter.shot_segmenter_models import (
+from penshot.agents.shot_planner.shot_segmenter_models import (
     ShotInfo,
     ShotSequence,
     ShotType,
 )
-from penshot.neopen.agent.video_splitter.video_splitter_models import (
+from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
-from penshot.neopen.agent.workflow.workflow_models import AgentStage
-from penshot.neopen.agent.workflow.workflow_orchestrator import WorkflowOrchestrator
-from penshot.neopen.agent.workflow.workflow_output_fixer import WorkflowOutputFixer
-from penshot.neopen.agent.workflow.workflow_pipeline import MultiAgentPipeline
-from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
-from penshot.neopen.task.task_repository import TaskRepository
+from penshot.engine.community.workflow.workflow_models import AgentStage
+from penshot.engine.community.workflow.workflow_orchestrator import WorkflowOrchestrator
+from penshot.engine.community.workflow.workflow_output_fixer import WorkflowOutputFixer
+from penshot.engine.community.workflow.workflow_pipeline import MultiAgentPipeline
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+from penshot.harness.lifecycle.task_repository import TaskRepository
 
 
 def _canonical_state_dict():

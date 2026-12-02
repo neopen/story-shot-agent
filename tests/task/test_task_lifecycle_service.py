@@ -13,10 +13,10 @@ See the LICENSE and NOTICE files for details.
 
 import pytest
 
-from penshot.neopen.task.task_lifecycle_service import TaskLifecycleService
-from penshot.neopen.task.task_models import TaskStage, TaskStatus
-from penshot.neopen.task.task_repository import TaskRepository
-from penshot.neopen.task.workflow_registry import WorkflowRegistry
+from penshot.harness.lifecycle.task_lifecycle_service import TaskLifecycleService
+from penshot.harness.lifecycle.task_models import TaskStage, TaskStatus
+from penshot.harness.lifecycle.task_repository import TaskRepository
+from penshot.harness.lifecycle.workflow_registry import WorkflowRegistry
 
 
 class TestTaskLifecycleService:

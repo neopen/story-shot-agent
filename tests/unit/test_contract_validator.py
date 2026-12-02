@@ -5,11 +5,11 @@
 
 from types import SimpleNamespace
 
-from penshot.neopen.agent.continuity_guardian.contract_validator import (
+from penshot.agents.quality_validator.continuity.contract_validator import (
     validate_fragment_sequence,
     validate_shot_sequence,
 )
-from penshot.neopen.agent.script_parser_agent import build_contract_from_parsed
+from penshot.agents.script_parser.agent import build_contract_from_parsed
 
 
 def _contract(character_names):

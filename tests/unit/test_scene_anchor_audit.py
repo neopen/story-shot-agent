@@ -7,26 +7,26 @@
 
 from types import SimpleNamespace
 
-from penshot.neopen.agent.continuity_guardian.consistency_contract import (
+from penshot.agents.quality_validator.continuity.consistency_contract import (
     AssetContract,
     GlobalConsistencyContract,
     SceneContract,
 )
-from penshot.neopen.agent.model_adapter.image_to_video import (
+from penshot.providers.model_adapter.image_to_video import (
     collect_plan_scene_violations,
 )
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
-from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
+from penshot.agents.quality_validator.quality_auditor_models import (
     AuditStatus,
     SeverityLevel,
 )
-from penshot.neopen.agent.quality_auditor.rule_quality_auditor import (
+from penshot.agents.quality_validator.rule_quality_auditor import (
     RuleQualityAuditor,
 )
-from penshot.neopen.shot_config import ShotConfig
+from penshot.config.shot_config import ShotConfig
 
 VIOLATION_CODE = "scene_anchor_mismatch"
 

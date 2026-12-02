@@ -13,15 +13,15 @@ See the LICENSE and NOTICE files for details.
 
 from typing import List, Optional, Tuple
 
-from penshot.neopen.agent.shot_segmenter.estimator.action_nodes import (
+from penshot.agents.shot_planner.estimator.action_nodes import (
     extract_action_nodes,
 )
-from penshot.neopen.agent.shot_segmenter.shot_segmenter_models import (
+from penshot.agents.shot_planner.shot_segmenter_models import (
     ShotInfo,
     ShotSequence,
     ShotType,
 )
-from penshot.neopen.agent.video_splitter.fragment_dedupe import (
+from penshot.agents.storyboard_generator.fragment_dedupe import (
     ACTION_RESPLIT,
     ACTION_TRUNCATE,
     CRITERIA_CHARACTER,
@@ -39,12 +39,12 @@ from penshot.neopen.agent.video_splitter.fragment_dedupe import (
     resplit_duplicate_pair,
     split_text_units,
 )
-from penshot.neopen.agent.video_splitter.rule_video_splitter import RuleVideoSplitter
-from penshot.neopen.agent.video_splitter.video_splitter_models import (
+from penshot.agents.storyboard_generator.rule_video_splitter import RuleVideoSplitter
+from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
-from penshot.neopen.shot_config import ShotConfig
+from penshot.config.shot_config import ShotConfig
 
 PLATFORM_DESCRIPTION = (
     "全景镜头：深夜11点47分，空旷的地铁站台笼罩在冷白色灯光中。"

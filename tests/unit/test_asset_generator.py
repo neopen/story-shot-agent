@@ -9,7 +9,7 @@ import logging
 from types import SimpleNamespace
 
 from penshot.config.config_models import ImageBaseConfig
-from penshot.neopen.agent.asset_generator import (
+from penshot.providers.assets import (
     ASSET_SCHEMA_VERSION,
     AssetBinding,
     AssetGeneratorAgent,
@@ -22,15 +22,15 @@ from penshot.neopen.agent.asset_generator import (
     build_prop_specs,
     build_scene_specs,
 )
-from penshot.neopen.agent.asset_generator import (
+from penshot.providers.assets import (
     character_sheet_generator,
     prop_scene_asset_generator,
 )
-from penshot.neopen.agent.continuity_guardian.consistency_contract import (
+from penshot.agents.quality_validator.continuity.consistency_contract import (
     GlobalConsistencyContract,
 )
-from penshot.neopen.agent.script_parser_agent import build_contract_from_parsed
-from penshot.neopen.client.image_generation import (
+from penshot.agents.script_parser.agent import build_contract_from_parsed
+from penshot.providers.image import (
     BaseImageGenerationClient,
     ImageGenerationRequest,
     ImagePayload,
@@ -226,7 +226,7 @@ def test_character_sheet_keeps_unambiguous_clothing():
 
 def test_default_agent_never_resolves_image_client(monkeypatch):
     """默认工作流只声明资产，不得惰性解析任何文生图客户端"""
-    import penshot.neopen.agent.asset_generator.asset_generator_agent as module
+    import penshot.providers.assets.asset_generator_agent as module
 
     def _boom():
         raise AssertionError("默认路径不得解析文生图客户端")

@@ -12,7 +12,7 @@ import json
 
 import pytest
 
-from penshot.neopen.tools.json_parser_tool import JsonResponseParser
+from penshot.core.services.tools.json_parser_tool import JsonResponseParser
 
 TRUNCATED_RESPONSE = """{
   "title": "记忆墙",

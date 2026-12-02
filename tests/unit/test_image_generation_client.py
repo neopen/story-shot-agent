@@ -7,7 +7,7 @@
 import base64
 
 from penshot.config.config_models import ImageBaseConfig
-from penshot.neopen.client.image_generation import (
+from penshot.providers.image import (
     BaseImageGenerationClient,
     ImageGenerationRequest,
     ImagePayload,

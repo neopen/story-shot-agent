@@ -13,9 +13,9 @@ from langchain_community.embeddings import DashScopeEmbeddings
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 
 from penshot.config.config_models import EmbeddingBaseConfig, LLMBaseConfig
-from penshot.neopen.client.client_config import AIConfig
-from penshot.neopen.client.embedding_compat import DimensionFallbackEmbeddings
-from penshot.neopen.client.llm.qwen_client import QwenClient
+from penshot.providers.client_config import AIConfig
+from penshot.providers.embedding_compat import DimensionFallbackEmbeddings
+from penshot.providers.llm.qwen_client import QwenClient
 
 MAAS_API_URL = "https://llm-demo.cn-beijing.maas.aliyuncs.com/api/v1"
 MAAS_COMPAT_URL = "https://llm-demo.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"

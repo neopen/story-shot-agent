@@ -14,23 +14,23 @@ See the LICENSE and NOTICE files for details.
 
 import json
 
-from penshot.neopen.agent.asset_generator import (
+from penshot.providers.assets import (
     AssetBinding,
     AssetGeneratorAgent,
     AssetManifest,
     backfill_usage,
 )
-from penshot.neopen.agent.continuity_guardian.consistency_contract import (
+from penshot.agents.quality_validator.continuity.consistency_contract import (
     GlobalConsistencyContract,
 )
-from penshot.neopen.agent.model_adapter import (
+from penshot.providers.model_adapter import (
     RouteDecision,
     RoutePlan,
     adapt_instructions,
     apply_image_to_video_routing,
     get_capability,
 )
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )

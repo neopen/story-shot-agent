@@ -13,7 +13,7 @@ Naming:
 
 - `story-shot-agent` — workspace directory and GitHub repository name
 - `penshot` — Python package and PyPI distribution name
-- `neopen` — legacy internal implementation namespace; not a public API
+- `neopen` — legacy internal namespace removed in W3; not a public API
 
 Stack: Python 3.10+, Pydantic v2, `helpenx-shared-contracts`, local JSON/lexical
 retrieval, and optional provider/runtime adapters.
@@ -68,11 +68,11 @@ The current architecture baseline is
 `docs/PENSHOT-ARCH-COMMUNITY-001.md`. Historical documents under `docs/` are
 context only.
 
-The target structure for the ongoing restructuring is defined in
-`docs/architecture/PENSHOT-MIGRATION-001.md` (Draft, pending approval). The code
-is currently in a transitional layout; new code should follow the target package
-boundaries described there. The empty `engines/` placeholder has been removed;
-deterministic processors will live in `agents/`.
+The target structure is defined in
+`docs/architecture/PENSHOT-MIGRATION-001.md` (Draft, pending approval). W0–W3
+have been applied; new code should follow the target package boundaries
+described there. The empty `engines/` placeholder has been removed, and
+deterministic processors live in `agents/`.
 
 **Public core**
 
@@ -86,6 +86,11 @@ deterministic processors will live in `agents/`.
 - `engine/community/` — default Community runtime assembly.
 - `adapters/` — REST, MCP, CLI, NeoTask, and other inbound integrations.
 - `plugins/` — stable public plugin SPI.
+- `agents/` — business agents for parsing, shot planning, fragment splitting,
+  prompt generation and quality validation.
+- `providers/` — LLM, image, cache, asset and model-adapter providers.
+- `harness/` — run lifecycle, context, human intervention and security.
+- `config/` — runtime settings plus agent locale configs.
 
 `FilmPlan` is the only serialized domain aggregate. Every public planning entry
 must return the same contract and pass schema plus production semantic
@@ -103,11 +108,11 @@ FastAPI. `penshot.plan()` is the unified synchronous entry point.
 
 **Legacy internals**
 
-`neopen/` contains the mature parser, planner, workflow, memory, task, and client
-implementations. New public code must not expose `penshot.neopen.*` as a stable
-API. Migrate reusable capabilities into `core/services/` and `adapters/`
-incrementally;
-do not move the entire namespace just to match a directory diagram.
+`neopen/` has been removed. Its capabilities now live in the target packages:
+`agents/` (business agents), `providers/` (LLM, image, cache, assets, model
+adapter), `harness/` (lifecycle, context, human intervention, security),
+`engine/community/` (default wiring, optional workflow and retrieval), and
+`adapters/neotask/` (external task-system mapping). New code must not re-introduce `penshot.neopen.*` imports.
 
 The legacy LangGraph workflow remains available through the optional
 `workflow` extra. NeoTask remains available through the optional `task` extra.
@@ -118,12 +123,12 @@ conflated.
 
 The existing agent implementations follow:
 
-1. `script_parser` — script to structured scenes, characters, dialogue and actions.
-2. `shot_segmenter` — narrative units to shots with durations.
-3. `video_splitter` — shots to video fragments of at most 5 seconds.
-4. `prompt_converter` — fragments to visual prompts and audio intent.
-5. `quality_auditor` — rule and optional LLM audit of planning output.
-6. `continuity_guardian` — character, scene, style, prop and lighting continuity.
+1. `agents/script_parser` — script to structured scenes, characters, dialogue and actions.
+2. `agents/shot_planner` — narrative units to shots with durations.
+3. `agents/storyboard_generator` — shots to video fragments of at most 5 seconds.
+4. `agents/prompt_generator` — fragments to visual prompts and audio intent.
+5. `agents/quality_validator` — rule and optional LLM audit of planning output.
+6. `agents/quality_validator/continuity` — character, scene, style, prop and lighting continuity.
 
 **Knowledge and context**
 
@@ -149,8 +154,9 @@ contract.
 
 Professional may import `penshot`, `penshot.core.contracts`,
 `penshot.core.domain`, `penshot.engine.ports`, and `penshot.plugins`, but must
-not import `penshot.neopen.*`, `penshot.app.*`, `penshot.engine.community.*`,
-`penshot.agents.*`, or other private implementation modules.
+not import `penshot.app.*`, `penshot.engine.community.*`, `penshot.agents.*`,
+`penshot.providers.*`, `penshot.harness.*`, `penshot.adapters.*`, or other
+private implementation modules.
 
 ### Config system
 

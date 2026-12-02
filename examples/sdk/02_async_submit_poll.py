@@ -19,7 +19,7 @@ from typing import Optional
 
 from penshot import ShotLanguage
 from penshot.sdk import PenshotFunction, PenshotResult
-from penshot.neopen.task.task_models import TaskStatus
+from penshot.harness.lifecycle.task_models import TaskStatus
 
 SCRIPT_A = "深夜的客厅里，张三紧张地环顾四周，桌上放着一封信，他犹豫着是否拆开。"
 SCRIPT_B = "清晨的海边，一个女孩沿着沙滩奔跑，海鸥在头顶盘旋，远处日出正缓缓升起。"

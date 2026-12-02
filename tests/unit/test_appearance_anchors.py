@@ -6,7 +6,7 @@
 
 from types import SimpleNamespace
 
-from penshot.neopen.agent.continuity_guardian.appearance_anchors import (
+from penshot.agents.quality_validator.continuity.appearance_anchors import (
     APPEARANCE_FIELDS,
     contains_keyword,
     extract_appearance_anchors,
@@ -16,12 +16,12 @@ from penshot.neopen.agent.continuity_guardian.appearance_anchors import (
     normalize_clothing_value,
     truncate_at_clause_boundary,
 )
-from penshot.neopen.constants.appearance import GARMENT_NOUNS
-from penshot.neopen.agent.continuity_guardian.consistency_contract import (
+from penshot.core.constants.appearance import GARMENT_NOUNS
+from penshot.agents.quality_validator.continuity.consistency_contract import (
     CharacterContract,
     GlobalConsistencyContract,
 )
-from penshot.neopen.agent.script_parser_agent import build_contract_from_parsed
+from penshot.agents.script_parser.agent import build_contract_from_parsed
 
 # 取自 data 下真实剧本解析结果，防止测试数据与线上漂移
 LIN_DESCRIPTION = (
@@ -80,7 +80,7 @@ def test_ac002_chen_clothing_contains_garment_and_excludes_actions():
 
 def test_ac003_suffix_identical_across_ten_fragments():
     """AC-003：同一角色在所有片段中的锚点后缀完全一致且只用白名单字段"""
-    from penshot.neopen.agent.prompt_converter_agent import PromptConverterAgent
+    from penshot.agents.prompt_generator.agent import PromptConverterAgent
 
     character = CharacterContract(name="林小雨")
     character._extract_appearance_features(LIN_DESCRIPTION, LIN_OUTFIT)

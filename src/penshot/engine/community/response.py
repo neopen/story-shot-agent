@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 
 from penshot.core.contracts import FilmPlan
 from penshot.core.domain.planning import PlanningPolicy
-from penshot.neopen.agent.workflow.workflow_film_plan import (
+from penshot.engine.community.workflow.workflow_film_plan import (
     fragment_sequence_from_film_plan,
     instructions_from_film_plan,
     parsed_script_from_film_plan,

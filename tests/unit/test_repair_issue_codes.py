@@ -10,15 +10,15 @@
 
 from types import SimpleNamespace
 
-from penshot.neopen.agent.base_models import ElementType
-from penshot.neopen.agent.prompt_converter.llm_prompt_converter import (
+from penshot.agents.base.base_models import ElementType
+from penshot.agents.prompt_generator.llm_prompt_converter import (
     LLMPromptConverter,
 )
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
-from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
+from penshot.agents.quality_validator.quality_auditor_models import (
     AuditStatus,
     BasicViolation,
     IssueType,
@@ -26,21 +26,21 @@ from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
     QualityRepairParams,
     SeverityLevel,
 )
-from penshot.neopen.agent.quality_auditor_agent import QualityAuditorAgent
-from penshot.neopen.agent.repair_outcome import REPAIR_STATUS_MANUAL
-from penshot.neopen.agent.script_parser.rule_script_parser import RuleScriptParser
-from penshot.neopen.agent.script_parser.script_parser_models import (
+from penshot.agents.quality_validator.agent import QualityAuditorAgent
+from penshot.agents.base.repair_outcome import REPAIR_STATUS_MANUAL
+from penshot.agents.script_parser.rule_script_parser import RuleScriptParser
+from penshot.agents.script_parser.script_parser_models import (
     BaseElement,
     ParsedScript,
     SceneInfo,
 )
-from penshot.neopen.agent.video_splitter.video_splitter_models import (
+from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
-from penshot.neopen.agent.workflow.workflow_models import PipelineNode
-from penshot.neopen.agent.workflow.workflow_nodes import WorkflowNodes
-from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
+from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
 
 def _instructions() -> AIVideoInstructions:

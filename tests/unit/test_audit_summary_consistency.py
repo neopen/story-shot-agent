@@ -4,13 +4,13 @@
 结论不得输出“0 个警告问题”。
 """
 
-from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
+from penshot.agents.quality_validator.quality_auditor_models import (
     AuditStatus,
     QualityAuditReport,
 )
-from penshot.neopen.agent.quality_auditor.rule_quality_auditor import RuleQualityAuditor
-from penshot.neopen.agent.quality_auditor_agent import QualityAuditorAgent
-from penshot.neopen.shot_config import ShotConfig
+from penshot.agents.quality_validator.rule_quality_auditor import RuleQualityAuditor
+from penshot.agents.quality_validator.agent import QualityAuditorAgent
+from penshot.config.shot_config import ShotConfig
 
 
 def _auditor() -> RuleQualityAuditor:

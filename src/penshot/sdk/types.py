@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
-from penshot.neopen.task.task_models import TaskStatus
+from penshot.harness.lifecycle.task_models import TaskStatus
 
 
 @dataclass

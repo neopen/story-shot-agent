@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from penshot.adapters.rest import routes as rest_api
-from penshot.neopen.task.task_models import BatchTaskResponse, TaskStatus
+from penshot.harness.lifecycle.task_models import BatchTaskResponse, TaskStatus
 
 
 def _client(factory, monkeypatch):

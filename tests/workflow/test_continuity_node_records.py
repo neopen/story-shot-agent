@@ -3,27 +3,27 @@
 验证节点把每轮检查与修复动作写入 State，并可供报告直接消费。
 """
 
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_checker import (
+from penshot.agents.quality_validator.continuity.continuity_guardian_checker import (
     ContinuityGuardianChecker,
 )
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_models import (
+from penshot.agents.quality_validator.continuity.continuity_guardian_models import (
     ContinuityCheckResult,
     ContinuityIssue,
     ContinuityIssueType,
     ContinuitySeverity,
 )
-from penshot.neopen.agent.continuity_guardian.continuity_repair_generator import (
+from penshot.agents.quality_validator.continuity.continuity_repair_generator import (
     ContinuityRepairGenerator,
 )
-from penshot.neopen.agent.continuity_guardian.continuity_report import (
+from penshot.agents.quality_validator.continuity.continuity_report import (
     build_continuity_report,
 )
-from penshot.neopen.agent.continuity_guardian.prompt_style_guardian import (
+from penshot.agents.quality_validator.continuity.prompt_style_guardian import (
     PromptStyleGuardian,
 )
-from penshot.neopen.agent.workflow.workflow_models import PipelineNode
-from penshot.neopen.agent.workflow.workflow_nodes import WorkflowNodes
-from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
+from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
 
 class _FakeChecker(ContinuityGuardianChecker):

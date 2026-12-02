@@ -5,19 +5,19 @@
 @Time: 2026/11/13
 """
 
-from penshot.neopen.agent.base_models import ElementType
-from penshot.neopen.agent.script_parser.script_parser_models import (
+from penshot.agents.base.base_models import ElementType
+from penshot.agents.script_parser.script_parser_models import (
     BaseElement,
     ParsedScript,
     SceneInfo,
 )
-from penshot.neopen.agent.shot_segmenter.estimator.action_nodes import (
+from penshot.agents.shot_planner.estimator.action_nodes import (
     compute_duration,
     compute_duration_from_text,
     count_action_nodes,
     count_dialogue_chars,
 )
-from penshot.neopen.agent.shot_segmenter.shot_segmenter_models import ShotInfo
+from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo
 
 FRAG_003_DESCRIPTION = (
     "中景镜头：林晚低头看着手中的皱巴巴的白色纸条，上面写着一个地址。"

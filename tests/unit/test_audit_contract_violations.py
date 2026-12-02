@@ -9,43 +9,43 @@ BasicViolation 包装契约违规在分镜修复器中的确定性收敛、审�
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from penshot.neopen.agent.continuity_guardian.consistency_contract import (
+from penshot.agents.quality_validator.continuity.consistency_contract import (
     GlobalConsistencyContract,
 )
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
     CameraControl,
 )
-from penshot.neopen.agent.quality_auditor.llm_quality_auditor import (
+from penshot.agents.quality_validator.llm_quality_auditor import (
     LLMQualityAuditor,
 )
-from penshot.neopen.agent.quality_auditor_agent import (
+from penshot.agents.quality_validator.agent import (
     QualityAuditorAgent,
 )
-from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
+from penshot.agents.quality_validator.quality_auditor_models import (
     AuditStatus,
     BasicViolation,
     IssueType,
     QualityAuditReport,
     SeverityLevel,
 )
-from penshot.neopen.agent.quality_auditor.rule_quality_auditor import (
+from penshot.agents.quality_validator.rule_quality_auditor import (
     RuleQualityAuditor,
 )
-from penshot.neopen.agent.shot_segmenter.shot_segmenter_models import (
+from penshot.agents.shot_planner.shot_segmenter_models import (
     ShotInfo,
     ShotSequence,
 )
-from penshot.neopen.agent.shot_segmenter_agent import ShotSegmenterAgent
-from penshot.neopen.agent.video_splitter.video_splitter_models import (
+from penshot.agents.shot_planner.agent import ShotSegmenterAgent
+from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
-from penshot.neopen.agent.workflow.workflow_models import PipelineNode
-from penshot.neopen.agent.workflow.workflow_nodes import WorkflowNodes
-from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
-from penshot.neopen.shot_config import ShotConfig
+from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+from penshot.config.shot_config import ShotConfig
 
 PROMPT = (
     "close-up of a young man in a yellow raincoat standing by the cafe window at dusk"

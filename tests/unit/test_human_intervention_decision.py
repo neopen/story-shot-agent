@@ -6,9 +6,9 @@
 
 from langgraph.graph import END
 
-from penshot.neopen.agent.workflow.workflow_decision import PipelineDecision
-from penshot.neopen.agent.workflow.workflow_models import PipelineNode, PipelineState
-from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
+from penshot.engine.community.workflow.workflow_decision import PipelineDecision
+from penshot.engine.community.workflow.workflow_models import PipelineNode, PipelineState
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
 
 def _state() -> WorkflowState:

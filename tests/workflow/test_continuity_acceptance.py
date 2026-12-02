@@ -8,28 +8,28 @@ import json
 
 from langgraph.graph import END
 
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_checker import (
+from penshot.agents.quality_validator.continuity.continuity_guardian_checker import (
     ContinuityGuardianChecker,
 )
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_models import (
+from penshot.agents.quality_validator.continuity.continuity_guardian_models import (
     ContinuityCheckResult,
     ContinuityIssue,
     ContinuityIssueType,
     ContinuitySeverity,
 )
-from penshot.neopen.agent.continuity_guardian.continuity_repair_generator import (
+from penshot.agents.quality_validator.continuity.continuity_repair_generator import (
     ContinuityRepairGenerator,
 )
-from penshot.neopen.agent.continuity_guardian.prompt_style_guardian import (
+from penshot.agents.quality_validator.continuity.prompt_style_guardian import (
     PromptStyleGuardian,
 )
-from penshot.neopen.agent.workflow.workflow_decision import PipelineDecision
-from penshot.neopen.agent.workflow.workflow_models import PipelineNode, PipelineState
-from penshot.neopen.agent.workflow.workflow_nodes import WorkflowNodes
-from penshot.neopen.agent.workflow.workflow_orchestrator import WorkflowOrchestrator
-from penshot.neopen.agent.workflow.workflow_output import WorkflowOutputWriter
-from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
-from penshot.neopen.tools.result_storage_tool import ResultStorage
+from penshot.engine.community.workflow.workflow_decision import PipelineDecision
+from penshot.engine.community.workflow.workflow_models import PipelineNode, PipelineState
+from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
+from penshot.engine.community.workflow.workflow_orchestrator import WorkflowOrchestrator
+from penshot.engine.community.workflow.workflow_output import WorkflowOutputWriter
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+from penshot.core.services.tools.result_storage_tool import ResultStorage
 
 
 class _SequencedChecker(ContinuityGuardianChecker):

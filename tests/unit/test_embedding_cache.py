@@ -11,8 +11,8 @@ See the LICENSE and NOTICE files for details.
 import pytest
 
 from penshot.config.config_models import EmbeddingBaseConfig
-from penshot.neopen.client import client_factory
-from penshot.neopen.client.client_config import AIConfig
+from penshot.providers import client_factory
+from penshot.providers.client_config import AIConfig
 
 
 @pytest.fixture(autouse=True)

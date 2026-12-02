@@ -7,20 +7,20 @@
 
 import pytest
 
-from penshot.neopen.agent.prompt_converter import camera_builder
-from penshot.neopen.agent.prompt_converter.camera_builder import (
+from penshot.agents.prompt_generator import camera_builder
+from penshot.agents.prompt_generator.camera_builder import (
     build_camera_control,
     check_motion_consistency,
     detect_motion_from_text,
     detect_shot_type_from_text,
 )
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import CameraMotion
-from penshot.neopen.agent.prompt_converter.template_prompt_converter import (
+from penshot.agents.prompt_generator.prompt_converter_models import CameraMotion
+from penshot.agents.prompt_generator.template_prompt_converter import (
     TemplatePromptConverter,
 )
-from penshot.neopen.agent.shot_segmenter.shot_segmenter_models import ShotType
-from penshot.neopen.agent.video_splitter.video_splitter_models import VideoFragment
-from penshot.neopen.shot_config import ShotConfig
+from penshot.agents.shot_planner.shot_segmenter_models import ShotType
+from penshot.agents.storyboard_generator.video_splitter_models import VideoFragment
+from penshot.config.shot_config import ShotConfig
 
 
 @pytest.mark.parametrize(
@@ -161,7 +161,7 @@ def test_template_converter_keeps_source_shot_type():
 
 def test_llm_converter_keeps_source_shot_type(monkeypatch):
     """0.4.5：LLM 转换器保留来源镜头景别，提示词措辞漂移不改结构化字段"""
-    from penshot.neopen.agent.prompt_converter.llm_prompt_converter import (
+    from penshot.agents.prompt_generator.llm_prompt_converter import (
         LLMPromptConverter,
     )
 

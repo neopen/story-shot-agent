@@ -6,31 +6,31 @@ from types import SimpleNamespace
 from typing import Any
 
 from penshot.core.contracts import validate_film_plan
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIAudioPrompt,
     AIVideoInstructions,
     AIVideoPrompt,
     CameraControl,
 )
-from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
+from penshot.agents.quality_validator.quality_auditor_models import (
     QualityAuditReport,
 )
-from penshot.neopen.agent.script_parser.script_parser_models import (
+from penshot.agents.script_parser.script_parser_models import (
     BaseElement,
     CharacterInfo,
     ParsedScript,
     SceneInfo,
 )
-from penshot.neopen.agent.shot_segmenter.shot_segmenter_models import (
+from penshot.agents.shot_planner.shot_segmenter_models import (
     ShotInfo,
     ShotSequence,
     ShotType,
 )
-from penshot.neopen.agent.video_splitter.video_splitter_models import (
+from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
-from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
 VIEW_NAMES = (
     "parsed_script",

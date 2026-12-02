@@ -6,26 +6,26 @@
 3. 分镜节点循环超限保留 ``NEEDS_HUMAN`` 语义，且循环计数只自增一次。
 """
 
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_checker import (
+from penshot.agents.quality_validator.continuity.continuity_guardian_checker import (
     ContinuityGuardianChecker,
 )
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_models import (
+from penshot.agents.quality_validator.continuity.continuity_guardian_models import (
     ContinuityCheckResult,
     ContinuityIssueType,
 )
-from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
+from penshot.agents.quality_validator.quality_auditor_models import (
     QualityRepairParams,
 )
-from penshot.neopen.agent.shot_segmenter.llm_shot_segmenter import LLMShotSegmenter
-from penshot.neopen.agent.shot_segmenter.shot_segmenter_models import (
+from penshot.agents.shot_planner.llm_shot_segmenter import LLMShotSegmenter
+from penshot.agents.shot_planner.shot_segmenter_models import (
     ShotInfo,
     ShotSequence,
     ShotType,
 )
-from penshot.neopen.agent.shot_segmenter_agent import ShotSegmenterAgent
-from penshot.neopen.agent.workflow.workflow_decision import PipelineDecision
-from penshot.neopen.agent.workflow.workflow_models import PipelineNode, PipelineState
-from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
+from penshot.agents.shot_planner.agent import ShotSegmenterAgent
+from penshot.engine.community.workflow.workflow_decision import PipelineDecision
+from penshot.engine.community.workflow.workflow_models import PipelineNode, PipelineState
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
 
 def _shot(shot_id: str, scene_id: str, shot_type: ShotType, **kwargs) -> ShotInfo:

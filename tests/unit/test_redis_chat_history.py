@@ -14,10 +14,10 @@ import json
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 
-from penshot.neopen.knowledge.memory import redis_chat_history
-from penshot.neopen.knowledge.memory.memory_models import MemoryConfig
-from penshot.neopen.knowledge.memory.redis_chat_history import RedisChatMessageHistory
-from penshot.neopen.knowledge.memory.short_term_memory import ShortTermMemory
+from penshot.engine.community.retrieval.memory import redis_chat_history
+from penshot.engine.community.retrieval.memory.memory_models import MemoryConfig
+from penshot.engine.community.retrieval.memory.redis_chat_history import RedisChatMessageHistory
+from penshot.engine.community.retrieval.memory.short_term_memory import ShortTermMemory
 
 
 class _FakeRedisClient:

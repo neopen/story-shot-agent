@@ -7,15 +7,15 @@
 from types import SimpleNamespace
 from typing import Optional
 
-from penshot.neopen.agent.prompt_converter.llm_prompt_converter import (
+from penshot.agents.prompt_generator.llm_prompt_converter import (
     LLMPromptConverter,
 )
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIAudioPrompt,
     AIVideoInstructions,
     AIVideoPrompt,
 )
-from penshot.neopen.agent.prompt_converter.script_language import (
+from penshot.agents.prompt_generator.script_language import (
     detect_script_language,
     normalize_audio_language,
     normalize_video_prompt_language,

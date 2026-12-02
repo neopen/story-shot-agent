@@ -12,7 +12,7 @@ See the LICENSE and NOTICE files for details.
 """
 import asyncio
 
-from penshot.neopen.task.task_factory import create_task_factory
+from penshot.adapters.neotask.factory import create_task_factory
 
 
 # ==================== 使用示例 ====================

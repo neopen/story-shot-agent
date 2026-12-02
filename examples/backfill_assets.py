@@ -39,7 +39,7 @@ sys.path.insert(0, str(_REPO_ROOT / "scripts"))
 
 import asset_manifest_tool as tool  # noqa: E402
 
-from penshot.neopen.agent.asset_generator.asset_ref_validation import (  # noqa: E402
+from penshot.providers.assets.asset_ref_validation import (  # noqa: E402
     compute_sha256,
     resolve_local_path,
 )

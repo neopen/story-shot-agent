@@ -15,7 +15,7 @@ import json
 
 import pytest
 
-from penshot.neopen.agent.model_adapter import (
+from penshot.providers.model_adapter import (
     AdaptedPromptPackage,
     AestheticBias,
     ModelCapability,
@@ -29,8 +29,8 @@ from penshot.neopen.agent.model_adapter import (
     register_model,
     resolve_model_name,
 )
-from penshot.neopen.agent.model_adapter.model_adapter import RunwayGen4Adapter
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.providers.model_adapter.model_adapter import RunwayGen4Adapter
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )

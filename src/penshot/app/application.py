@@ -25,7 +25,7 @@ from penshot.adapters.rest.health import router as index_router
 from penshot.adapters.rest.routes import router as rest_router
 from penshot.config.config import settings
 from penshot.logger import error
-from penshot.neopen.shot_context import RequestContextMiddleware
+from penshot.harness.context.shot_context import RequestContextMiddleware
 
 from ..neopen.task.task_init import startup_with_recovery
 from ..utils.path_utils import PathResolver

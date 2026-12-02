@@ -11,14 +11,14 @@ import pytest
 from neotask import TaskPriority as NeoTaskPriority
 from neotask import TaskStatus as NeoTaskStatus
 
-from penshot.neopen.task.neotask_adapter import (
+from penshot.adapters.neotask.adapter import (
     NeoTaskAdapter,
     map_native_progress,
     map_task_priority,
     map_task_status,
 )
-from penshot.neopen.task.task_factory import TaskFactory
-from penshot.neopen.task.task_models import TaskPriority, TaskStage, TaskStatus
+from penshot.adapters.neotask.factory import TaskFactory
+from penshot.harness.lifecycle.task_models import TaskPriority, TaskStage, TaskStatus
 
 
 class _Workflow:
@@ -276,7 +276,7 @@ async def test_recover_single_and_all_native_pending_tasks(factory, monkeypatch)
 async def test_sqlite_restart_restores_projection_and_input(tmp_path, monkeypatch):
     """SQLite 重启后恢复原生任务、阶段投影和资产输入。"""
     monkeypatch.setattr(
-        "penshot.neopen.task.task_lifecycle_service.validate_callback_url",
+        "penshot.harness.lifecycle.task_lifecycle_service.validate_callback_url",
         lambda value: value,
     )
     database = str(tmp_path / "neotask.db")

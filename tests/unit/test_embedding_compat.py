@@ -12,7 +12,7 @@ import pytest
 from langchain_core.embeddings import Embeddings
 from langchain_openai import OpenAIEmbeddings
 
-from penshot.neopen.client.embedding_compat import (
+from penshot.providers.embedding_compat import (
     DimensionFallbackEmbeddings,
     is_dimensions_error,
     supports_dimensions_field,

@@ -3,44 +3,44 @@
 import time
 from types import SimpleNamespace
 
-from penshot.neopen.agent.base_repairable_agent import BaseRepairableAgent
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_checker import (
+from penshot.agents.base.base_repairable_agent import BaseRepairableAgent
+from penshot.agents.quality_validator.continuity.continuity_guardian_checker import (
     ContinuityGuardianChecker,
     _canonical_action,
 )
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_models import (
+from penshot.agents.quality_validator.continuity.continuity_guardian_models import (
     ContinuityIssueType,
 )
-from penshot.neopen.agent.prompt_converter.llm_prompt_converter import (
+from penshot.agents.prompt_generator.llm_prompt_converter import (
     LLMPromptConverter,
 )
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoPrompt,
 )
-from penshot.neopen.agent.quality_auditor.llm_quality_auditor import (
+from penshot.agents.quality_validator.llm_quality_auditor import (
     LLMQualityAuditor,
 )
-from penshot.neopen.agent.quality_auditor.quality_auditor_enum import (
+from penshot.agents.quality_validator.quality_auditor_enum import (
     AuditStatus,
     IssueType,
 )
-from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
+from penshot.agents.quality_validator.quality_auditor_models import (
     BasicViolation,
     QualityAuditReport,
     SeverityLevel,
 )
-from penshot.neopen.agent.workflow.workflow_decision import PipelineDecision
-from penshot.neopen.agent.workflow.workflow_memory import (
+from penshot.engine.community.workflow.workflow_decision import PipelineDecision
+from penshot.engine.community.workflow.workflow_memory import (
     WorkflowMemory,
     stage_issues_key,
     unwrap_stage_stats,
 )
-from penshot.neopen.agent.workflow.workflow_models import PipelineNode, PipelineState
-from penshot.neopen.agent.workflow.workflow_nodes import WorkflowNodes
-from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
-from penshot.neopen.knowledge.memory.memory_models import MemoryLevel
-from penshot.neopen.agent.script_parser.script_parser_models import ParsedScript
-from penshot.neopen.shot_config import ShotConfig
+from penshot.engine.community.workflow.workflow_models import PipelineNode, PipelineState
+from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+from penshot.engine.community.retrieval.memory.memory_models import MemoryLevel
+from penshot.agents.script_parser.script_parser_models import ParsedScript
+from penshot.config.shot_config import ShotConfig
 
 
 # ===================== 历史统计包装解包 =====================

@@ -4,21 +4,21 @@
 连续性检查节点的枚举引用。
 """
 
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_models import (
+from penshot.agents.quality_validator.continuity.continuity_guardian_models import (
     ContinuityIssue,
     ContinuityIssueType,
     ContinuitySeverity,
 )
-from penshot.neopen.agent.continuity_guardian.continuity_repair_generator import (
+from penshot.agents.quality_validator.continuity.continuity_repair_generator import (
     ContinuityRepairGenerator,
 )
-from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
+from penshot.agents.quality_validator.quality_auditor_models import (
     QualityRepairParams,
 )
-from penshot.neopen.agent.video_splitter.llm_video_splitter import LLMVideoSplitter
-from penshot.neopen.agent.video_splitter.video_splitter_models import VideoFragment
-from penshot.neopen.agent.workflow.workflow_models import PipelineNode
-from penshot.neopen.agent.workflow.workflow_nodes import WorkflowNodes
+from penshot.agents.storyboard_generator.llm_video_splitter import LLMVideoSplitter
+from penshot.agents.storyboard_generator.video_splitter_models import VideoFragment
+from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 
 
 def _time_gap_issue() -> ContinuityIssue:

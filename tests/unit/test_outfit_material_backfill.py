@@ -13,23 +13,23 @@ from types import SimpleNamespace
 
 import pytest
 
-from penshot.neopen.agent.asset_generator.asset_generator_agent import backfill_outfits
-from penshot.neopen.agent.asset_generator.asset_models import (
+from penshot.providers.assets.asset_generator_agent import backfill_outfits
+from penshot.providers.assets.asset_models import (
     AssetPlanDocument,
     AssetSpec,
     AssetStatus,
     AssetType,
 )
-from penshot.neopen.agent.asset_generator.character_sheet_generator import (
+from penshot.providers.assets.character_sheet_generator import (
     SCRIPT_MATERIAL_SOURCE,
     SCRIPT_OUTFIT_SOURCE,
     _missing_outfit_fields,
     backfill_character_outfits,
 )
-from penshot.neopen.agent.continuity_guardian.appearance_anchors import (
+from penshot.agents.quality_validator.continuity.appearance_anchors import (
     contains_keyword,
 )
-from penshot.neopen.constants.appearance import MATERIAL_KEYWORDS
+from penshot.core.constants.appearance import MATERIAL_KEYWORDS
 
 NEW_MATERIAL_WORDS = ["布料", "面料", "化纤", "织物", "制服布料"]
 

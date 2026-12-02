@@ -10,10 +10,10 @@
 
 from types import SimpleNamespace
 
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_checker import (
+from penshot.agents.quality_validator.continuity.continuity_guardian_checker import (
     ContinuityGuardianChecker,
 )
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_models import (
+from penshot.agents.quality_validator.continuity.continuity_guardian_models import (
     ContinuityCheckResult,
     ContinuityIssueType,
 )

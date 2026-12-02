@@ -16,24 +16,24 @@ from types import SimpleNamespace
 
 import pytest
 
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
-from penshot.neopen.agent.quality_auditor.quality_auditor_enum import (
+from penshot.agents.quality_validator.quality_auditor_enum import (
     AuditStatus,
     IssueType,
     SeverityLevel,
 )
-from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
+from penshot.agents.quality_validator.quality_auditor_models import (
     BasicViolation,
     QualityAuditReport,
 )
-from penshot.neopen.agent.workflow.workflow_memory import WorkflowMemory
-from penshot.neopen.agent.workflow.workflow_nodes import WorkflowNodes
-from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
-from penshot.neopen.constants.schema import CONTRACT_SCHEMA_VERSION
-from penshot.neopen.prompts.ingestion_policy import (
+from penshot.engine.community.workflow.workflow_memory import WorkflowMemory
+from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+from penshot.core.constants.schema import CONTRACT_SCHEMA_VERSION
+from penshot.agents.common.prompts.ingestion_policy import (
     AUDIT_STATUS_UNKNOWN,
     REASON_BELOW_THRESHOLD,
     REASON_COLD_START,
@@ -44,7 +44,7 @@ from penshot.neopen.prompts.ingestion_policy import (
     SOURCE_QUALITY_AUDIT_SCORE,
     decide_ingestion,
 )
-from penshot.neopen.prompts.prompt_template_manager import PromptTemplateManager
+from penshot.agents.common.prompts.prompt_template_manager import PromptTemplateManager
 
 # ---------------------------------------------------------------------------
 # 策略判定（FR-045 / AC-043D）

@@ -1,14 +1,14 @@
 """Community local lexical and script knowledge retrieval tests."""
 
-from penshot.neopen.agent.base_models import ElementType
-from penshot.neopen.agent.script_parser.script_parser_models import (
+from penshot.agents.base.base_models import ElementType
+from penshot.agents.script_parser.script_parser_models import (
     BaseElement,
     CharacterInfo,
     ParsedScript,
     SceneInfo,
 )
-from penshot.neopen.knowledge.lexical import lexical_score, rank_documents, tokenize
-from penshot.neopen.knowledge.script_knowledge import ScriptKnowledgeBase
+from penshot.engine.community.retrieval.lexical import lexical_score, rank_documents, tokenize
+from penshot.engine.community.retrieval.script_knowledge import ScriptKnowledgeBase
 
 
 def test_tokenize_supports_english_and_cjk():

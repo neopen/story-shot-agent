@@ -12,15 +12,15 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
 from penshot.core.contracts import FilmPlan
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_checker import (
+from penshot.agents.quality_validator.continuity.continuity_guardian_checker import (
     ContinuityGuardianChecker,
 )
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_models import (
+from penshot.agents.quality_validator.continuity.continuity_guardian_models import (
     ContinuityCheckResult,
     ContinuitySeverity,
 )
-from penshot.neopen.agent.script_parser_agent import build_contract_from_parsed
-from penshot.neopen.agent.workflow.workflow_film_plan import (
+from penshot.agents.script_parser.agent import build_contract_from_parsed
+from penshot.engine.community.workflow.workflow_film_plan import (
     create_film_plan,
     upsert_fragment_sequence,
     upsert_instructions,

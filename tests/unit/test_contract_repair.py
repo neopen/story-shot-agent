@@ -6,20 +6,20 @@ RePairer（ContinuityRepairGenerator）按契约注入修复建议。
 
 from types import SimpleNamespace
 
-from penshot.neopen.agent.continuity_guardian.consistency_contract import (
+from penshot.agents.quality_validator.continuity.consistency_contract import (
     AssetContract,
     GlobalConsistencyContract,
     SceneContract,
 )
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_models import (
+from penshot.agents.quality_validator.continuity.continuity_guardian_models import (
     ContinuityIssue,
     ContinuityIssueType,
     ContinuitySeverity,
 )
-from penshot.neopen.agent.continuity_guardian.continuity_repair_generator import (
+from penshot.agents.quality_validator.continuity.continuity_repair_generator import (
     ContinuityRepairGenerator,
 )
-from penshot.neopen.agent.continuity_guardian.contract_repair import (
+from penshot.agents.quality_validator.continuity.contract_repair import (
     build_contract_repair_params,
     describe_character_anchors,
     describe_prop_anchors,
@@ -32,11 +32,11 @@ from penshot.neopen.agent.continuity_guardian.contract_repair import (
     resolve_script_character_violations,
     split_script_character_violations,
 )
-from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
+from penshot.agents.quality_validator.quality_auditor_models import (
     QualityRepairParams,
 )
-from penshot.neopen.agent.shot_segmenter.shot_segmenter_models import ShotInfo
-from penshot.neopen.agent.workflow.workflow_models import PipelineNode
+from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo
+from penshot.engine.community.workflow.workflow_models import PipelineNode
 
 
 def _contract(character_names) -> GlobalConsistencyContract:

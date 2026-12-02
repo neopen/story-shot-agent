@@ -2,22 +2,22 @@
 
 from types import SimpleNamespace
 
-from penshot.neopen.agent.base_models import ElementType
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_checker import (
+from penshot.agents.base.base_models import ElementType
+from penshot.agents.quality_validator.continuity.continuity_guardian_checker import (
     ContinuityGuardianChecker,
 )
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_models import (
+from penshot.agents.quality_validator.continuity.continuity_guardian_models import (
     ContinuityCheckResult,
     ContinuityIssueType,
 )
-from penshot.neopen.agent.script_parser.base_script_parser import BaseScriptParser
-from penshot.neopen.agent.script_parser.rule_parser.element_builder import ElementBuilder
-from penshot.neopen.agent.script_parser.script_parser_models import (
+from penshot.agents.script_parser.base_script_parser import BaseScriptParser
+from penshot.agents.script_parser.rule_parser.element_builder import ElementBuilder
+from penshot.agents.script_parser.script_parser_models import (
     BaseElement,
     GlobalMetadata,
     PropItem,
 )
-from penshot.neopen.agent.script_parser_agent import build_contract_from_parsed
+from penshot.agents.script_parser.agent import build_contract_from_parsed
 
 
 def _element(content: str, prop_object=None, character="小明", sequence=1):

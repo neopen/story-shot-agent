@@ -7,47 +7,47 @@ from types import SimpleNamespace
 
 import pytest
 
-from penshot.neopen.agent.base_models import ElementType
-from penshot.neopen.agent.continuity_guardian.consistency_contract import (
+from penshot.agents.base.base_models import ElementType
+from penshot.agents.quality_validator.continuity.consistency_contract import (
     CharacterContract,
     GlobalConsistencyContract,
     SceneContract,
 )
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_checker import (
+from penshot.agents.quality_validator.continuity.continuity_guardian_checker import (
     ContinuityGuardianChecker,
 )
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_models import (
+from penshot.agents.quality_validator.continuity.continuity_guardian_models import (
     ContinuityCheckResult,
     ContinuityIssueType,
     StateSnapshot,
     StateTimeline,
 )
-from penshot.neopen.agent.continuity_guardian.continuity_windows import (
+from penshot.agents.quality_validator.continuity.continuity_windows import (
     iter_continuity_windows,
     summarize_window,
 )
-from penshot.neopen.agent.continuity_guardian.prompt_style_guardian import (
+from penshot.agents.quality_validator.continuity.prompt_style_guardian import (
     PromptStyleGuardian,
 )
-from penshot.neopen.agent.model_adapter.model_adapter_factory import get_adapter
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.providers.model_adapter.model_adapter_factory import get_adapter
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
-from penshot.neopen.agent.prompt_converter_agent import PromptConverterAgent
-from penshot.neopen.agent.script_parser.script_parser_models import ParsedScript
-from penshot.neopen.agent.script_parser_agent import build_contract_from_parsed
-from penshot.neopen.agent.video_splitter.llm_video_splitter import LLMVideoSplitter
-from penshot.neopen.agent.video_splitter.video_splitter_models import VideoFragment
-from penshot.neopen.constants import (
+from penshot.agents.prompt_generator.agent import PromptConverterAgent
+from penshot.agents.script_parser.script_parser_models import ParsedScript
+from penshot.agents.script_parser.agent import build_contract_from_parsed
+from penshot.agents.storyboard_generator.llm_video_splitter import LLMVideoSplitter
+from penshot.agents.storyboard_generator.video_splitter_models import VideoFragment
+from penshot.core.constants import (
     ACTION_SYNONYM_GROUPS_ZH,
     HOLDING_VERBS_ZH,
     get_action_synonym_groups,
     get_holding_verbs,
     get_prop_object_pattern_template,
 )
-from penshot.neopen.prompts.prompt_template_manager import PromptTemplateManager
-from penshot.neopen.shot_config import ShotConfig
+from penshot.agents.common.prompts.prompt_template_manager import PromptTemplateManager
+from penshot.config.shot_config import ShotConfig
 
 # ============================ 快照 ============================
 

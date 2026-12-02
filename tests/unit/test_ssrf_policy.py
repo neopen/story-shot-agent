@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 import pytest
 
-from penshot.security.ssrf import SsrfGuard, SsrfPolicy
+from penshot.harness.security.ssrf import SsrfGuard, SsrfPolicy
 
 
 def _guard(**kwargs) -> SsrfGuard:

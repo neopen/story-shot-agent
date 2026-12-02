@@ -5,7 +5,7 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: test_env_resolver.py
-@Description: 安全工具模块 penshot.security.env_refs 独立单元测试
+@Description: 安全工具模块 penshot.harness.security.env_refs 独立单元测试
 """
 
 import os
@@ -18,7 +18,7 @@ from penshot.config.config_models import (
     ImageBaseConfig,
     LLMBaseConfig,
 )
-from penshot.security.env_refs import (
+from penshot.harness.security.env_refs import (
     is_trusted_env_expansion_active,
     parse_env_reference,
     resolve_api_key_value,

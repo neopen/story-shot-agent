@@ -8,21 +8,21 @@ from pathlib import Path
 import pytest
 from langgraph.graph import END, START, StateGraph
 
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
-from penshot.neopen.agent.workflow.workflow_checkpointer import (
+from penshot.engine.community.workflow.workflow_checkpointer import (
     CheckpointerFactory,
     CheckpointMode,
     WorkflowCheckpointer,
     create_checkpointer,
 )
-from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
-from penshot.neopen.shot_config import ShotConfig
-from penshot.neopen.task.task_lifecycle_service import TaskLifecycleService
-from penshot.neopen.task.task_repository import TaskRepository
-from penshot.neopen.task.workflow_registry import WorkflowRegistry
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+from penshot.config.shot_config import ShotConfig
+from penshot.harness.lifecycle.task_lifecycle_service import TaskLifecycleService
+from penshot.harness.lifecycle.task_repository import TaskRepository
+from penshot.harness.lifecycle.workflow_registry import WorkflowRegistry
 
 
 def _config(tmp_path: Path, mode: str = "sqlite") -> ShotConfig:

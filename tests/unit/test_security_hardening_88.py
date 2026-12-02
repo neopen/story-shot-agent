@@ -40,15 +40,15 @@ from penshot.config.config_models import (
     ImageBaseConfig,
     LLMBaseConfig,
 )
-from penshot.neopen.shot_config import ShotConfig
-from penshot.neopen.task.task_lifecycle_service import TaskLifecycleService
-from penshot.security.env_refs import trusted_env_expansion
-from penshot.security.ssrf import (
+from penshot.config.shot_config import ShotConfig
+from penshot.harness.lifecycle.task_lifecycle_service import TaskLifecycleService
+from penshot.harness.security.env_refs import trusted_env_expansion
+from penshot.harness.security.ssrf import (
     resolve_and_pin_callback_target,
     validate_callback_url,
 )
-from penshot.neopen.task.task_repository import TaskRepository
-from penshot.neopen.task.workflow_registry import WorkflowRegistry
+from penshot.harness.lifecycle.task_repository import TaskRepository
+from penshot.harness.lifecycle.workflow_registry import WorkflowRegistry
 
 
 # ============================================================================

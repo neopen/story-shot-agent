@@ -24,7 +24,7 @@ from penshot.adapters.rest.routes import (
     ProcessRequest,
     SyncProcessRequest,
 )
-from penshot.neopen.task.task_factory import TaskFactory
+from penshot.adapters.neotask.factory import TaskFactory
 
 
 def _manifest() -> dict:
@@ -102,21 +102,21 @@ def _plan_sync_state():
     """构造路由后回填所需的最小状态（资产计划 + 片段/镜头/场景）"""
     from types import SimpleNamespace
 
-    from penshot.neopen.agent.asset_generator.asset_models import (
+    from penshot.providers.assets.asset_models import (
         AssetPlanDocument,
         AssetSpec,
         AssetType,
     )
-    from penshot.neopen.agent.continuity_guardian.consistency_contract import (
+    from penshot.agents.quality_validator.continuity.consistency_contract import (
         AssetContract,
         GlobalConsistencyContract,
         SceneContract,
     )
-    from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+    from penshot.agents.prompt_generator.prompt_converter_models import (
         AIVideoInstructions,
         AIVideoPrompt,
     )
-    from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
+    from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
     state = WorkflowState.from_raw_script("剧本", task_id="t1", script_id="s1")
     contract = GlobalConsistencyContract(script_id="s1", task_id="t1")
@@ -189,8 +189,8 @@ class _RecordingStorage:
 
 def test_route_model_node_syncs_backfilled_asset_plan():
     """AC-017/FR-014：两份资产计划的 usage 一致且均来自回填结果"""
-    from penshot.neopen.agent.asset_generator.asset_models import AssetPlanDocument
-    from penshot.neopen.agent.workflow.workflow_nodes import WorkflowNodes
+    from penshot.providers.assets.asset_models import AssetPlanDocument
+    from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 
     nodes = object.__new__(WorkflowNodes)
     nodes.storage = _RecordingStorage()

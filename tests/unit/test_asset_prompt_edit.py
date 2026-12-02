@@ -5,19 +5,19 @@
 
 from types import SimpleNamespace
 
-from penshot.neopen.agent.asset_generator import (
+from penshot.providers.assets import (
     AssetBinding,
     AssetGeneratorAgent,
     AssetManifest,
     AssetStatus,
     AssetType,
 )
-from penshot.neopen.agent.continuity_guardian.consistency_contract import (
+from penshot.agents.quality_validator.continuity.consistency_contract import (
     GlobalConsistencyContract,
 )
-from penshot.neopen.agent.workflow.workflow_decision import PipelineDecision
-from penshot.neopen.agent.workflow.workflow_models import PipelineNode, PipelineState
-from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
+from penshot.engine.community.workflow.workflow_decision import PipelineDecision
+from penshot.engine.community.workflow.workflow_models import PipelineNode, PipelineState
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
 
 def _parsed_script() -> SimpleNamespace:

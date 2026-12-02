@@ -20,21 +20,21 @@ from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator
 
 from penshot.logger import info, error, log_with_context
-from penshot.neopen.agent.base_models import VideoStyle
-from penshot.neopen.shot_config import ShotConfig
-from penshot.neopen.shot_context import script_id_ctx
-from penshot.neopen.shot_language import set_language, ShotLanguage
-from penshot.neopen.task.task_init import get_task_factory
-from penshot.neopen.task.task_models import (
+from penshot.agents.base.base_models import VideoStyle
+from penshot.config.shot_config import ShotConfig
+from penshot.harness.context.shot_context import script_id_ctx
+from penshot.core.domain.shot_language import set_language, ShotLanguage
+from penshot.adapters.neotask.init import get_task_factory
+from penshot.harness.lifecycle.task_models import (
     ProcessingStatus, TaskStatus, TaskResponse, TaskStage
 )
-from penshot.security.request_config import (
+from penshot.harness.security.request_config import (
     sanitize_batch_config as sanitize_request_batch_config,
 )
-from penshot.security.request_config import (
+from penshot.harness.security.request_config import (
     sanitize_shot_config as sanitize_request_shot_config,
 )
-from penshot.security.ssrf import validate_callback_url
+from penshot.harness.security.ssrf import validate_callback_url
 from penshot.utils.log_utils import print_log_exception
 
 

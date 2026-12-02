@@ -15,8 +15,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from penshot.neopen.agent.workflow.workflow_models import PipelineNode, PipelineState
-from penshot.neopen.agent.workflow.workflow_orchestrator import WorkflowOrchestrator
+from penshot.engine.community.workflow.workflow_models import PipelineNode, PipelineState
+from penshot.engine.community.workflow.workflow_orchestrator import WorkflowOrchestrator
 
 
 class TestWorkflowOrchestrator:

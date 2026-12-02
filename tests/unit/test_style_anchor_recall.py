@@ -11,33 +11,33 @@
 
 from types import SimpleNamespace
 
-from penshot.neopen.agent.continuity_guardian.anchor_recall import (
+from penshot.agents.quality_validator.continuity.anchor_recall import (
     build_fragment_anchor_query,
     build_issue_anchor_query,
 )
-from penshot.neopen.agent.continuity_guardian.consistency_contract import (
+from penshot.agents.quality_validator.continuity.consistency_contract import (
     GlobalConsistencyContract,
     SceneContract,
 )
-from penshot.neopen.agent.continuity_guardian.style_anchors import (
+from penshot.agents.quality_validator.continuity.style_anchors import (
     build_style_prefix,
     infer_style_anchor,
     infer_style_anchor_with_provenance,
 )
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
-from penshot.neopen.agent.shot_segmenter.shot_segmenter_models import (
+from penshot.agents.shot_planner.shot_segmenter_models import (
     ShotInfo,
     ShotSequence,
 )
-from penshot.neopen.agent.video_splitter.video_splitter_models import (
+from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
-from penshot.neopen.agent.workflow.workflow_nodes import WorkflowNodes
-from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
+from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
 # ---------------------------------------------------------------------------
 # 风格锚点（英文前缀）
@@ -202,7 +202,7 @@ def test_youth_scene_with_melancholic_arc_keeps_single_mood():
 
 def test_process_with_contract_sets_english_style_anchor(monkeypatch):
     """process_with_contract 将英文风格锚点写入契约"""
-    from penshot.neopen.agent.script_parser_agent import ScriptParserAgent
+    from penshot.agents.script_parser.agent import ScriptParserAgent
 
     agent = object.__new__(ScriptParserAgent)
     parsed = _parsed_script(
@@ -353,7 +353,7 @@ def test_generate_prompts_node_persists_recall_statistics():
 
 def test_process_with_style_consistency_injects_english_prefix():
     """带风格一致性转换会把英文风格前缀加到每个片段 prompt 前"""
-    from penshot.neopen.agent.prompt_converter_agent import PromptConverterAgent
+    from penshot.agents.prompt_generator.agent import PromptConverterAgent
 
     agent = object.__new__(PromptConverterAgent)
     contract = GlobalConsistencyContract(script_id="s1", task_id="t1")
@@ -376,7 +376,7 @@ def test_process_with_style_consistency_injects_english_prefix():
 
 def test_fragment_style_shares_render_with_prefix():
     """T-207：fragment.style 与 [Style: ...] 前缀同源（FR-025/AC-022）"""
-    from penshot.neopen.agent.prompt_converter_agent import PromptConverterAgent
+    from penshot.agents.prompt_generator.agent import PromptConverterAgent
 
     agent = object.__new__(PromptConverterAgent)
     contract = GlobalConsistencyContract(script_id="s1", task_id="t1")
@@ -411,8 +411,8 @@ def test_fragment_style_shares_render_with_prefix():
 
 def test_repair_prompts_keeps_uniform_contract_style():
     """T-207：修复风格不一致时保留同源风格，不用默认风格覆盖"""
-    from penshot.neopen.agent.prompt_converter_agent import PromptConverterAgent
-    from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
+    from penshot.agents.prompt_generator.agent import PromptConverterAgent
+    from penshot.agents.quality_validator.quality_auditor_models import (
         BasicViolation,
         RuleType,
     )
@@ -439,7 +439,7 @@ def test_repair_prompts_keeps_uniform_contract_style():
 
 def test_llm_fix_style_consistency_uses_dominant_style():
     """T-207：转换器修复风格时统一到多数片段风格，不另取默认风格"""
-    from penshot.neopen.agent.prompt_converter.llm_prompt_converter import (
+    from penshot.agents.prompt_generator.llm_prompt_converter import (
         LLMPromptConverter,
     )
 

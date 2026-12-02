@@ -7,19 +7,20 @@ from pathlib import Path
 
 import yaml
 
-from penshot.neopen.constants.recall import MAX_METADATA_LENGTH
-from penshot.neopen.knowledge.metadata_policy import (
+from penshot.core.constants.recall import MAX_METADATA_LENGTH
+from penshot.engine.community.retrieval.metadata_policy import (
     PROMPT_TEMPLATE_METADATA_POLICY,
 )
-from penshot.neopen.prompts.prompt_load_manager import PromptManager
-from penshot.neopen.prompts.prompt_template_manager import PromptTemplateManager
-from penshot.neopen.shot_language import ShotLanguage
+from penshot.agents.common.prompts.prompt_load_manager import PromptManager
+from penshot.agents.common.prompts.prompt_template_manager import PromptTemplateManager
+from penshot.core.domain.shot_language import ShotLanguage
 
 _TEMPLATE_ROOT = (
     Path(__file__).resolve().parents[2]
     / "src"
     / "penshot"
-    / "neopen"
+    / "agents"
+    / "common"
     / "prompts"
     / "v1"
 )

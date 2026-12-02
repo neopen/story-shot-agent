@@ -15,12 +15,12 @@ import os
 import sys
 
 from penshot import ShotConfig
-from penshot.neopen.client.client_factory import get_default_llm
+from penshot.providers.client_factory import get_default_llm
 
 # 添加项目根目录到Python路径
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
-from penshot.neopen.agent.script_parser_agent import ScriptParserAgent
+from penshot.agents.script_parser.agent import ScriptParserAgent
 
 
 def example_basic_script_parsing():

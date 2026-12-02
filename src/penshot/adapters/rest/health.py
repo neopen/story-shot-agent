@@ -13,7 +13,7 @@ See the LICENSE and NOTICE files for details.
 """
 from fastapi import APIRouter
 
-from penshot.neopen.agent.base_models import VideoStyle
+from penshot.agents.base.base_models import VideoStyle
 
 router = APIRouter(tags=["Penshot"])
 

@@ -1,4 +1,4 @@
-from penshot.neopen.task.workflow_registry import WorkflowRegistry
+from penshot.harness.lifecycle.workflow_registry import WorkflowRegistry
 
 
 def test_workflow_registry_reuses_cached_instance():

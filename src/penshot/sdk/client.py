@@ -16,14 +16,14 @@ import threading
 from typing import Dict, Optional, List, Any, Callable
 
 from penshot.logger import info, error
-from penshot.neopen.agent.base_models import VideoStyle
+from penshot.agents.base.base_models import VideoStyle
 from penshot.plugins import PluginRegistry
-from penshot.neopen.shot_config import ShotConfig
-from penshot.neopen.shot_language import ShotLanguage, set_language
-from penshot.neopen.task.task_factory import (
+from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.shot_language import ShotLanguage, set_language
+from penshot.adapters.neotask.factory import (
     create_task_factory, TaskFactory, TaskResponse, TaskPriority, DEFAULT_TASK_TTL_SECONDS,
 )
-from penshot.neopen.task.task_models import TaskStatus
+from penshot.harness.lifecycle.task_models import TaskStatus
 from penshot.sdk.types import PenshotResult
 from penshot.utils.log_utils import print_log_exception
 

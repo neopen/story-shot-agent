@@ -15,7 +15,7 @@ import json
 import logging
 import sys
 
-from penshot.neopen.task.task_models import TaskStage
+from penshot.harness.lifecycle.task_models import TaskStage
 
 
 def setLog():
@@ -134,8 +134,8 @@ class PenshotMCPServer:
         ]
 
     def _handle_breakdown_script(self, arguments: dict) -> dict:
-        from penshot.neopen.shot_language import ShotLanguage
-        from penshot.neopen.task.task_models import TaskStatus
+        from penshot.core.domain.shot_language import ShotLanguage
+        from penshot.harness.lifecycle.task_models import TaskStatus
 
         script = arguments.get("script")
         if not script:

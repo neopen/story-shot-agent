@@ -8,9 +8,9 @@ from penshot.version import __version__
 if TYPE_CHECKING:
     from penshot.core.contracts.shared.generated import FilmPlan
     from penshot.core.domain.planning import PlanningPolicy, SceneRange
-    from penshot.plugins import PluginRegistry
     from penshot.engine.ports.execution import ExecutionPort
     from penshot.engine.ports.planning import PlanningEngine
+    from penshot.plugins import PluginRegistry
 
 __author__ = "neopen"
 
@@ -28,8 +28,8 @@ _LAZY_IMPORTS = {
     "HttpServer": ("penshot.adapters.rest.server", "HttpServer"),
     "PenshotFunction": ("penshot.sdk", "PenshotFunction"),
     "PenshotMCPServer": ("penshot.adapters.mcp.server", "PenshotMCPServer"),
-    "ShotConfig": ("penshot.neopen.shot_config", "ShotConfig"),
-    "ShotLanguage": ("penshot.neopen.shot_language", "ShotLanguage"),
+    "ShotConfig": ("penshot.config.shot_config", "ShotConfig"),
+    "ShotLanguage": ("penshot.core.domain.shot_language", "ShotLanguage"),
 }
 
 

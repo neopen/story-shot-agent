@@ -31,7 +31,7 @@ import time
 from typing import Dict
 
 from penshot import __version__
-from penshot.neopen.shot_language import ShotLanguage
+from penshot.core.domain.shot_language import ShotLanguage
 
 
 def _create_agent(**kwargs):
@@ -170,7 +170,7 @@ def wait_for_task_with_progress(
     poll_interval: float = 1.0,
 ) -> Dict:
     """等待任务完成并显示进度"""
-    from penshot.neopen.task import TaskStatus
+    from penshot.harness.lifecycle import TaskStatus
 
     print_info(f"任务ID: {task_id}")
     print_info(f"开始处理... (超时时间: {format_duration(timeout)})")
@@ -299,7 +299,7 @@ def cmd_breakdown(args):
 
 def cmd_status(args):
     """查询任务状态"""
-    from penshot.neopen.task import TaskStatus
+    from penshot.harness.lifecycle import TaskStatus
 
     agent = _create_agent(max_concurrent=5)
     task = agent.get_task_status(args.task_id)

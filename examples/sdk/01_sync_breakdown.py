@@ -16,7 +16,7 @@ from pathlib import Path
 
 from penshot import ShotLanguage
 from penshot.sdk import PenshotFunction
-from penshot.neopen.agent.base_models import VideoStyle
+from penshot.agents.base.base_models import VideoStyle
 
 # 脚本内容：任意格式的剧本（自然语言 / 标准剧本 / 结构化场景均可）
 SAMPLE_SCRIPT = """

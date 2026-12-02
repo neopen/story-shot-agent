@@ -7,9 +7,9 @@ import asyncio
 import pytest
 from neotask import QueueFullError
 
-from penshot.neopen.task.neotask_adapter import NeoTaskAdapter
-from penshot.neopen.task.task_factory import TaskFactory
-from penshot.neopen.task.task_processor import AsyncTaskProcessor
+from penshot.adapters.neotask.adapter import NeoTaskAdapter
+from penshot.adapters.neotask.factory import TaskFactory
+from penshot.adapters.neotask.processor import AsyncTaskProcessor
 
 
 class _Workflow:

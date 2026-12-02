@@ -7,28 +7,28 @@
 
 from types import SimpleNamespace
 
-from penshot.neopen.agent.continuity_guardian.consistency_contract import (
+from penshot.agents.quality_validator.continuity.consistency_contract import (
     AssetContract,
     GlobalConsistencyContract,
     SceneContract,
 )
-from penshot.neopen.agent.model_adapter.image_to_video import (
+from penshot.providers.model_adapter.image_to_video import (
     apply_image_to_video_routing,
 )
-from penshot.neopen.agent.model_adapter.model_models import AdaptedPromptPackage
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.providers.model_adapter.model_models import AdaptedPromptPackage
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
-from penshot.neopen.agent.prompt_converter.scene_prompt_realign import (
+from penshot.agents.prompt_generator.scene_prompt_realign import (
     apply_scene_prompt_realignment,
     realign_scene_prompt,
 )
-from penshot.neopen.agent.script_parser.script_parser_models import (
+from penshot.agents.script_parser.script_parser_models import (
     ParsedScript,
     SceneInfo,
 )
-from penshot.neopen.agent.video_splitter.video_splitter_models import VideoFragment
+from penshot.agents.storyboard_generator.video_splitter_models import VideoFragment
 
 
 def _script() -> ParsedScript:

@@ -154,7 +154,7 @@ Issues = "https://github.com/neopen/story-shot-agent/issues"
 [project.scripts]
 penshot = "penshot.adapters.cli:main"
 story-shot-agent = "penshot.adapters.cli:main"
-vs-agent = "penshot.cli:main"
+vs-agent = "penshot.adapters.cli:main"
 
 # FastAPI 服务命令
 [project.entry-points."console_scripts"]
@@ -181,8 +181,8 @@ penshot = [
     "config/*.yaml",
     "config/**/*.yaml",
     "core/contracts/shared/snapshots/**/*.json",
-    "neopen/prompts/**/*.yaml",
-    "neopen/config/**/*.yaml",
+    "agents/common/prompts/**/*.yaml",
+    "config/agents/**/*.yaml",
     ".env.example",
 ]
 

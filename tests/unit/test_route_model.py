@@ -7,48 +7,48 @@
 import pytest
 
 from penshot.config.config import settings
-from penshot.neopen.agent.asset_generator.asset_models import (
+from penshot.providers.assets.asset_models import (
     AssetPlanDocument,
     AssetSpec,
     AssetStatus,
     AssetType,
 )
-from penshot.neopen.agent.continuity_guardian.consistency_contract import (
+from penshot.agents.quality_validator.continuity.consistency_contract import (
     AssetContract,
     GlobalConsistencyContract,
     SceneContract,
 )
-from penshot.neopen.agent.model_adapter import (
+from penshot.providers.model_adapter import (
     adapt_instructions,
     get_adapter,
     get_capability,
 )
-from penshot.neopen.agent.model_adapter.model_models import (
+from penshot.providers.model_adapter.model_models import (
     AestheticBias,
     ConsistencyNeed,
     MotionComplexity,
     RouteMode,
 )
-from penshot.neopen.agent.model_adapter.model_router import build_route_plan
-from penshot.neopen.agent.model_adapter.route_features import extract_route_features
-from penshot.neopen.agent.prompt_converter.camera_builder import build_camera_control
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.providers.model_adapter.model_router import build_route_plan
+from penshot.providers.model_adapter.route_features import extract_route_features
+from penshot.agents.prompt_generator.camera_builder import build_camera_control
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
     CameraMotion,
 )
-from penshot.neopen.agent.shot_segmenter.shot_segmenter_models import (
+from penshot.agents.shot_planner.shot_segmenter_models import (
     ShotInfo,
     ShotSequence,
 )
-from penshot.neopen.agent.video_splitter.video_splitter_models import (
+from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
-from penshot.neopen.agent.workflow.workflow_models import PipelineNode
-from penshot.neopen.agent.workflow.workflow_nodes import WorkflowNodes
-from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
-from penshot.neopen.constants.schema import CONTRACT_SCHEMA_VERSION
+from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+from penshot.core.constants.schema import CONTRACT_SCHEMA_VERSION
 
 
 def _prompt(
