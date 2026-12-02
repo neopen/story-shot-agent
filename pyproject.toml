@@ -186,6 +186,26 @@ penshot = [
     ".env.example",
 ]
 
+# --- Ruff lint 配置 ---
+[tool.ruff.lint]
+# 排除规则说明：
+# - BLE001: 业务代码大量使用 except Exception 做容错，是有意设计
+# - SIM102: 嵌套 if 合并会影响可读性，团队倾向保留显式结构
+# - S110: try-except-pass 多数出现在配置缺失 fallback 场景
+# - S112: try-except-continue 同上，循环内容错的标准写法
+ignore = [
+    "BLE001",
+    "SIM102",
+    "S110",
+    "S112",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# CLI 入口的用户提示必须 catch 所有异常
+"penshot/adapters/cli/*.py" = ["BLE001"]
+# Workflow 节点的容错需要 catch 最宽异常
+"penshot/engine/community/workflow/*.py" = ["BLE001"]
+
 [tool.black]
 line-length = 88
 target-version = ["py310"]
