@@ -6,8 +6,30 @@
 
 - [Community 架构规范](PENSHOT-ARCH-COMMUNITY-001.md)
 - [Professional 架构规范](PENSHOT-ARCH-PRO-001.md)
+- [社区版结构迁移清单](architecture/PENSHOT-MIGRATION-001.md)
 - [全局架构设计规范](PenShot%20全局架构设计规范.md)
 - [仓库现状审查与架构改造建议](PenShot%20仓库现状审查与架构改造建议.md)
+
+## 目录结构现状
+
+Community 已完成 `PENSHOT-MIGRATION-001` 的 W0–W4 波次，当前包结构为：
+
+```text
+src/penshot/
+├── adapters/     # REST、MCP、CLI、NeoTask 映射
+├── agents/       # 解析、镜头规划、片段切分、Prompt、质量校验
+├── app/          # 应用装配与进程引导
+├── config/       # 运行时配置与 Agent 语言资源
+├── core/         # 领域模型、契约绑定、校验与确定性服务
+├── engine/       # ports、execution 与 Community 默认装配
+├── harness/      # 生命周期、上下文、人工介入与安全
+├── plugins/      # 插件 SPI
+├── providers/    # LLM、图像、缓存、资产与模型适配
+├── sdk/          # 公共 SDK 与 `penshot.plan()`
+└── utils/
+```
+
+`neopen/` 命名空间已移除；历史文档中的旧路径仅用于说明演进背景。
 
 ## 使用指南
 

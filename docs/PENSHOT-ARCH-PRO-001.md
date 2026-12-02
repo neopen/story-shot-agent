@@ -6,7 +6,8 @@
 > 文档状态：Architecture Proposal  
 > 适用版本：PenShot Pro  
 > 目标内容规模：约 2 小时内容，支持多次输入和持续修订  
-> 核心定位：基于 Community Core 的长时、多轮、知识增强型剧本规划系统
+> 核心定位：基于 Community Core 的长时、多轮、知识增强型剧本规划系统  
+> 实现状态：Pro 包为 `penshot_pro`，仅通过 Community 公开包与 SPI 扩展；Community 侧结构迁移见 [PENSHOT-MIGRATION-001](architecture/PENSHOT-MIGRATION-001.md)
 
 ---
 

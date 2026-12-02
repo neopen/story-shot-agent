@@ -144,7 +144,7 @@ for plugin in discover_plugins():
     registry.register(plugin)
 ```
 
-Professional 不得导入 `penshot.neopen.*` 等社区版私有实现。
+Professional 不得导入 `penshot.agents.*`、`penshot.engine.community.*`、`penshot.adapters.*`、`penshot.harness.*` 等社区版私有实现。
 
 ## 开发
 

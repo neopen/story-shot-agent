@@ -1,8 +1,8 @@
 # PenShot 社区版结构迁移清单
 
 > 文档编号：PENSHOT-MIGRATION-001  
-> 文档版本：0.9.0  
-> 文档状态：Draft（关键决策已在讨论中确认，待正式评审批准）  
+> 文档版本：1.0.0  
+> 文档状态：Draft（W0–W4 已执行，待正式评审批准）  
 > 依据：`PENSHOT-AUDIT-001` §8.1、`PENSHOT-ARCH-COMMUNITY-001`  
 > 适用仓库：`neopen/story-shot-agent`（Community）  
 > 适用包名：`penshot`  
@@ -752,3 +752,4 @@ Pro 能独立增强的前提是 Community 提供稳定、可版本化的扩展�
 | 0.7.0 | 2026-12-02 | 冻结 6 项最终边界：contracts 唯一权威、engine/harness 单向职责、lifecycle≠NeoTask、agents 只放业务智能体、embedding 仅抽象、sdk 与 adapters 分离 |
 | 0.8.0 | 2026-12-02 | W1 执行完成：`core/domain`、`engine/ports`、`engine/execution`、`engine/community`、`core/contracts/shared`、`core/validation`、`plugins/{api,registry}` 迁移；共享契约快照按 `0.6.0` 存放；986 unit + 7 architecture + 48 Pro tests 通过 |
 | 0.9.0 | 2026-12-02 | W2 执行完成：`api/function_calls` → `sdk/{client,types,facade}`，REST/MCP/CLI 入口迁入 `adapters/`，`app/setup_env` → `bootstrap`，`app/proxy` → `adapters/rest/dev_proxy`，`penshot.plan()` 下沉 `sdk/facade`；修复 `/config/styles` 自递归与失效 `app_fast` 引用；986 unit 通过 |
+| 1.0.0 | 2026-12-02 | W3/W4 执行完成：`neopen/` 全部迁出并删除，Agent → `agents/`、LLM/图像/缓存/资产 → `providers/`、运行生命周期 → `harness/`、队列映射 → `adapters/neotask/`、知识检索 → `engine/community/retrieval/`；入口点、`package-data` 与 `AGENTS.md` 收口；1082 tests 通过 |

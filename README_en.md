@@ -121,7 +121,7 @@ See [Asset handoff and downstream integration](docs/api/资产交接与下游接
 
 Community exposes a stable SPI through `penshot.plugins`. Plugins declare capabilities and permissions explicitly and enhance deep copies of `FilmPlan`. Entry Point discovery does not register or authorize a plugin.
 
-Professional must not import private Community modules such as `penshot.neopen.*`.
+Professional must not import private Community modules such as `penshot.agents.*`, `penshot.engine.community.*`, `penshot.adapters.*`, or `penshot.harness.*`.
 
 ## Development
 
