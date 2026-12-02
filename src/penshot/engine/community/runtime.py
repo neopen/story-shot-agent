@@ -64,9 +64,11 @@ class _NativePlanningEngine:
         self,
         policy: PlanningPolicy,
         plugin_registry: PluginRegistry | None = None,
+        knowledge_port: KnowledgePort | None = None,
     ) -> None:
         self._policy = policy
         self._plugin_registry = plugin_registry
+        self._knowledge = knowledge_port
 
     def plan(self, request: PlanningRequest) -> FilmPlan:
         script = request.script
@@ -84,6 +86,7 @@ class _NativePlanningEngine:
             task_id=str(task_id) if task_id is not None else None,
             engine=engine,
             plugin_registry=self._plugin_registry,
+            knowledge_port=self._knowledge,
         )
         return pipeline.run(
             script,
@@ -95,7 +98,11 @@ class _NativePlanningEngine:
 
 
 class CommunityRuntime:
-    """组装社区版同步规划用例。"""
+    """组装社区版同步规划用例。
+
+    通过 :meth:`plan` 执行规划，运行时持有 4 个端口的装配结果，
+    外部可通过只读属性访问当前实际使用的端口实例，便于日志和调试。
+    """
 
     def __init__(
         self,
@@ -143,6 +150,34 @@ class CommunityRuntime:
         else:
             self._embedding = NoOpEmbedding()
 
+    # ------------------------------------------------------------------
+    # 公共端口属性（只读，供 Pipeline / Engine / LLM 客户端使用）
+    # ------------------------------------------------------------------
+
+    @property
+    def knowledge(self) -> KnowledgePort:
+        """当前装配的 KnowledgePort 实例。"""
+        return self._knowledge
+
+    @property
+    def cache(self) -> CachePort:
+        """当前装配的 CachePort 实例。"""
+        return self._cache
+
+    @property
+    def model_adapter(self) -> ModelAdapterPort:
+        """当前装配的 ModelAdapterPort 实例。"""
+        return self._model_adapter
+
+    @property
+    def embedding(self) -> EmbeddingPort:
+        """当前装配的 EmbeddingPort 实例。"""
+        return self._embedding
+
+    # ------------------------------------------------------------------
+    # 公共 API
+    # ------------------------------------------------------------------
+
     def plan(
         self,
         script: str,
@@ -163,7 +198,9 @@ class CommunityRuntime:
             continuity_context=dict(continuity_context or {}) or None,
             asset_manifest=dict(asset_manifest) if asset_manifest else None,
         )
-        engine = self._engine or _NativePlanningEngine(resolved, self._plugin_registry)
+        engine = self._engine or _NativePlanningEngine(
+            resolved, self._plugin_registry, knowledge_port=self._knowledge
+        )
         return CreateShotPlan(engine, self._executor).execute(request)
 
 

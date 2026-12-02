@@ -34,6 +34,7 @@ from .engine import CommunityEngine
 
 if TYPE_CHECKING:
     from penshot.core.domain.planning import SceneRange
+    from penshot.engine.ports.knowledge import KnowledgePort
     from penshot.plugins import FilmPlanPhase, PluginRegistry
 
 
@@ -160,11 +161,13 @@ class NativeCommunityPipeline:
         task_id: str | None = None,
         engine: CommunityEngine | None = None,
         plugin_registry: PluginRegistry | None = None,
+        knowledge_port: "KnowledgePort | None" = None,
     ) -> None:
         self.script_id = script_id
         self.task_id = task_id
         self.engine = engine or CommunityEngine()
         self.plugin_registry = plugin_registry
+        self.knowledge = knowledge_port
         self.script_parser = self.engine.create_script_parser()
         self.shot_segmenter = self.engine.create_shot_segmenter()
         self.video_splitter = self.engine.create_video_splitter()
@@ -208,6 +211,24 @@ class NativeCommunityPipeline:
                 )
         plan = upsert_parsed_script(plan, parsed)
 
+        # [知识积累] 剧本解析完成 → 角色档案 + 场景词汇
+        self._knowledge_store(
+            [
+                {
+                    "document_id": f"{self.script_id}_char_{getattr(c, 'character_id', i)}",
+                    "text": str(getattr(c, 'name', '')),
+                    "metadata": {
+                        "kind": "character",
+                        "script_id": self.script_id,
+                        "role": str(getattr(c, 'role_type', '')),
+                        "desc": str(getattr(c, 'description', ''))[:500],
+                    },
+                }
+                for i, c in enumerate(getattr(parsed, 'characters', []))
+            ],
+            namespace="characters",
+        )
+
         shots = self.shot_segmenter.process(parsed)
         if shots is None:
             raise CommunityPlanningError("分镜生成未返回镜头序列")
@@ -231,6 +252,25 @@ class NativeCommunityPipeline:
             # 下游回填的资产清单透传到指令集，供调用方按 asset_ref 落地
             instructions.asset_manifest = dict(asset_manifest)
         plan = upsert_instructions(plan, instructions)
+
+        # [知识积累] Prompt 生成完成 → 高质量 Prompt 片段
+        self._knowledge_store(
+            [
+                {
+                    "document_id": f"{self.script_id}_prompt_{getattr(f, 'fragment_id', i)}",
+                    "text": str(getattr(f, 'prompt', ''))[:2000],
+                    "metadata": {
+                        "kind": "prompt_fragment",
+                        "script_id": self.script_id,
+                        "shot_type": str(getattr(f, 'shot_type', '')),
+                        "duration": getattr(f, 'duration', 0),
+                    },
+                }
+                for i, f in enumerate(getattr(instructions, 'fragments', []))
+                if getattr(f, 'prompt', None)
+            ],
+            namespace="prompt_fragments",
+        )
 
         report = self.quality_auditor.qa_process(instructions)
         if report is not None:
@@ -267,6 +307,25 @@ class NativeCommunityPipeline:
 
         if continuity is not None:
             plan = apply_continuity_result(plan, continuity)
+
+        # [知识积累] 最终返回前 → 规划摘要
+        self._knowledge_store(
+            [
+                {
+                    "document_id": f"{self.script_id}_plan_summary",
+                    "text": str(plan.script.content)[:1000],
+                    "metadata": {
+                        "kind": "plan_summary",
+                        "script_id": self.script_id,
+                        "num_scenes": len(plan.scenes),
+                        "num_shots": len(plan.shots),
+                        "continuity_score": getattr(getattr(plan, 'continuity', None), 'score', None),
+                        "issue_count": len(getattr(getattr(plan, 'continuity', None), 'issues', [])),
+                    },
+                }
+            ],
+            namespace="plan_summaries",
+        )
 
         if window is not None:
             plan = _attach_window(plan, window)
@@ -313,3 +372,18 @@ class NativeCommunityPipeline:
         if registry is None or not registry.has_enhancers(phase):
             return plan
         return _enhance_sync(registry, plan, phase, self.task_id, self.script_id)
+
+    def _knowledge_store(
+        self,
+        items: list[dict[str, object]],
+        *,
+        namespace: str,
+    ) -> None:
+        """安全写入 KnowledgePort；未配置时 no-op。"""
+        if self.knowledge is None or not items:
+            return
+        try:
+            self.knowledge.store(items, namespace=namespace)
+        except Exception:
+            # 知识积累失败不阻断主流程
+            pass
