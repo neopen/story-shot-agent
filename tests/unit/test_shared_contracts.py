@@ -17,7 +17,7 @@ from penshot.core.contracts.shared._source import (
 )
 
 ROOT = Path(__file__).resolve().parents[2]
-CONTRACTS_ROOT = ROOT / "third_party" / "helpenx-community-contracts"
+SNAPSHOTS = ROOT / "src" / "penshot" / "core" / "contracts" / "shared" / "snapshots"
 FIXTURES = ROOT / "tests" / "fixtures" / "contracts"
 
 
@@ -26,13 +26,13 @@ def _load_example(name: str) -> dict:
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
-def test_contract_snapshot_matches_submodule_manifest() -> None:
-    """包内快照版本必须与子模块清单一致。"""
-    manifest = json.loads(
-        (CONTRACTS_ROOT / "publication-community.json").read_text(encoding="utf-8")
-    )
-    assert CONTRACT_REPOSITORY_VERSION == manifest["version"]
+def test_contract_snapshot_metadata_matches_vendored_snapshot() -> None:
+    """来源元数据必须指向仓库内已提交的快照目录。"""
+    snapshot = SNAPSHOTS / CONTRACT_REPOSITORY_VERSION
+    assert (snapshot / "index.json").is_file()
+    assert (snapshot / "production" / "film-plan.schema.json").is_file()
     assert len(CONTRACT_COMMIT) == 40
+    assert all(char in "0123456789abcdef" for char in CONTRACT_COMMIT)
 
 
 def test_official_film_plan_example_passes_offline_validation() -> None:
