@@ -35,11 +35,9 @@ ROOT = Path(__file__).resolve().parents[2]
 @pytest.fixture
 def plan() -> FilmPlan:
     """读取共享契约官方示例作为有效计划基线。"""
-    example = ROOT / "third_party" / "helpenx-shared-contracts"
+    example = ROOT / "tests" / "fixtures" / "contracts"
     data = json.loads(
-        (example / "examples" / "production" / "film-plan.json").read_text(
-            encoding="utf-8"
-        )
+        (example / "film-plan.json").read_text(encoding="utf-8")
     )
     return FilmPlan.model_validate(data)
 

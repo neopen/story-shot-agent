@@ -1,0 +1,269 @@
+{
+  "schema": "penshot.film_plan",
+  "schema_version": "1.0",
+  "plan_id": "film_plan_001",
+  "revision": 1,
+  "timeline_origin": "2026-11-29T12:00:00Z",
+  "project_id": null,
+  "status": "READY",
+  "script": {
+    "script_id": "script_01JEXAMPLE0001",
+    "title": "雨夜来电",
+    "content": "深夜，林然裹着毯子蜷在沙发上，手机屏幕亮起。",
+    "format": "plain_text",
+    "language": "zh-CN",
+    "target_duration_seconds": 60
+  },
+  "storyboard": {
+    "storyboard_id": "storyboard_01JEXAMPLE0001",
+    "script_id": "script_01JEXAMPLE0001",
+    "title": "雨夜来电分镜",
+    "sequence_ids": [
+      "sequence_001"
+    ],
+    "total_duration_seconds": 4.63
+  },
+  "characters": [
+    {
+      "character_id": "elem_001",
+      "script_id": "script_01JEXAMPLE0001",
+      "name": "林然",
+      "aliases": [
+        "然然"
+      ],
+      "description": "独自居住在城市的年轻女性。",
+      "appearance": "灰色旧羊毛毯，黑色长发。"
+    }
+  ],
+  "scenes": [
+    {
+      "scene_id": "scene_001",
+      "script_id": "script_01JEXAMPLE0001",
+      "name": "城市公寓客厅",
+      "description": "深夜下雨的公寓客厅。",
+      "location": "城市公寓",
+      "time_of_day": "night",
+      "atmosphere": "安静",
+      "character_ids": [
+        "elem_001"
+      ]
+    }
+  ],
+  "shots": [
+    {
+      "shot_id": "shot_001",
+      "storyboard_id": "storyboard_01JEXAMPLE0001",
+      "sequence_id": "sequence_001",
+      "scene_id": "scene_001",
+      "shot_number": 1,
+      "duration_seconds": 4.63,
+      "shot_type": "wide",
+      "camera": {
+        "angle": "eye_level",
+        "movement": "static",
+        "lens": "35mm"
+      },
+      "visual_description": {
+        "environment": "昏暗的公寓客厅",
+        "lighting": "冷色屏幕光",
+        "visual_style": "cinematic realism"
+      },
+      "character_ids": [
+        "elem_001"
+      ],
+      "prompt_ids": [
+        "prompt_001"
+      ]
+    }
+  ],
+  "fragments": [
+    {
+      "schema": "penshot.fragment",
+      "schema_version": "1.0",
+      "fragment_id": "fragment_001",
+      "shot_id": "shot_001_segment_0",
+      "scene_id": "scene_001",
+      "start_time": "2026-11-29T12:00:00Z",
+      "start_seconds": 0,
+      "duration_seconds": 2.5,
+      "description": "林然裹着毯子蜷在沙发上。",
+      "shot_type": "wide",
+      "main_character": "elem_001",
+      "source_shot_id": "shot_001",
+      "segment_index": 1,
+      "total_segments": 2,
+      "provenance": {
+        "producer": "penshot",
+        "generated_at": "2026-11-29T12:00:00Z",
+        "source_shot_revision": 1
+      }
+    },
+    {
+      "schema": "penshot.fragment",
+      "schema_version": "1.0",
+      "fragment_id": "fragment_002",
+      "shot_id": "shot_001_segment_1",
+      "scene_id": "scene_001",
+      "start_time": "2026-11-29T12:00:02.500Z",
+      "start_seconds": 2.5,
+      "duration_seconds": 2.13,
+      "description": "手机屏幕亮起，林然抬头看向手机。",
+      "shot_type": "wide",
+      "main_character": "elem_001",
+      "source_shot_id": "shot_001",
+      "segment_index": 2,
+      "total_segments": 2,
+      "provenance": {
+        "producer": "penshot",
+        "generated_at": "2026-11-29T12:00:00Z",
+        "source_shot_revision": 1
+      }
+    }
+  ],
+  "prompts": [
+    {
+      "prompt_id": "prompt_001",
+      "target_type": "video",
+      "target_id": "fragment_001",
+      "content": "wide shot, late night apartment, woman wrapped in a blanket, subtle screen light",
+      "prompt_type": "video_generation",
+      "language": "en",
+      "negative_prompt": "bright lighting, cartoon style, blurry details"
+    },
+    {
+      "prompt_id": "prompt_002",
+      "target_type": "video",
+      "target_id": "fragment_002",
+      "content": "wide shot, phone screen lights up, woman looks toward the phone, cinematic realism",
+      "prompt_type": "video_generation",
+      "language": "en"
+    }
+  ],
+  "assets": [
+    {
+      "resource_id": "asset_style_001",
+      "resource_type": "IMAGE",
+      "media_type": "image/png"
+    },
+    {
+      "resource_id": "asset_audio_001",
+      "resource_type": "AUDIO",
+      "media_type": "audio/wav"
+    }
+  ],
+  "style_profile": {
+    "style_id": "style_001",
+    "name": "低饱和电影现实主义",
+    "description": "低饱和灰蓝色调、克制的屏幕光与自然表演。",
+    "reference_asset_ids": [
+      "asset_style_001"
+    ]
+  },
+  "story_analysis": {
+    "logline": "一个深夜独处的女人被突如其来的来电打破平静。",
+    "genres": [
+      "短剧",
+      "悬疑"
+    ],
+    "themes": [
+      "孤独",
+      "未知"
+    ],
+    "character_arcs": [
+      {
+        "character_id": "elem_001",
+        "arc": "从安静独处转向警觉和期待。"
+      }
+    ],
+    "narrative_beats": [
+      {
+        "beat_id": "beat_001",
+        "sequence": 0,
+        "summary": "建立人物和雨夜环境。"
+      },
+      {
+        "beat_id": "beat_002",
+        "sequence": 1,
+        "summary": "手机亮起，制造悬念。"
+      }
+    ]
+  },
+  "audio_plan": {
+    "total_duration_seconds": 4.63,
+    "tracks": [
+      {
+        "track_id": "audio_track_001",
+        "track_type": "AMBIENCE",
+        "start_seconds": 0,
+        "duration_seconds": 4.63,
+        "description": "低音量雨声与室内环境声。",
+        "asset_id": "asset_audio_001"
+      }
+    ]
+  },
+  "model_route_plan": {
+    "routes": [
+      {
+        "target_type": "FRAGMENT",
+        "target_id": "fragment_001",
+        "provider": "example_provider",
+        "model": "video-model-v1",
+        "parameters": {
+          "aspect_ratio": "16:9"
+        }
+      }
+    ]
+  },
+  "continuity": {
+    "score": 95,
+    "character_states": [
+      {
+        "character_id": "elem_001",
+        "shot_id": "shot_001",
+        "appearance": "灰色旧羊毛毯，黑色长发。",
+        "prop_ids": [
+          "prop_phone"
+        ]
+      }
+    ],
+    "scene_states": [
+      {
+        "scene_id": "scene_001",
+        "shot_id": "shot_001",
+        "time_of_day": "night",
+        "lighting": "冷色屏幕光",
+        "prop_ids": [
+          "prop_phone"
+        ]
+      }
+    ],
+    "issues": []
+  },
+  "quality_report": {
+    "report_id": "report_quality_001",
+    "script_id": "script_01JEXAMPLE0001",
+    "generated_at": "2026-11-29T12:01:00Z",
+    "overall_score": 95,
+    "verdict": "PASS",
+    "dimensions": {
+      "structure": 100,
+      "completeness": 100,
+      "consistency": 95,
+      "efficiency": 85
+    },
+    "findings": []
+  },
+  "provenance": {
+    "source_kind": "AGENT",
+    "producer": "penshot",
+    "generated_at": "2026-11-29T12:01:00Z",
+    "source_script_ids": [
+      "script_01JEXAMPLE0001"
+    ],
+    "input_artifact_ids": [],
+    "tool_versions": {
+      "penshot": "0.5.0"
+    }
+  },
+  "extensions": {}
+}

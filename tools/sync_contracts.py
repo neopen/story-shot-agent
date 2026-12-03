@@ -12,21 +12,10 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-CONTRACTS_ROOT = ROOT / "third_party" / "helpenx-shared-contracts"
+CONTRACTS_ROOT = ROOT / "third_party" / "helpenx-community-contracts"
 PACKAGE_ROOT = ROOT / "src" / "penshot" / "core" / "contracts" / "shared"
 SCHEMA_SOURCE = CONTRACTS_ROOT / "schemas"
-
-
-def _contract_commit() -> str:
-    """读取子模块固定的提交号。"""
-    result = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        cwd=CONTRACTS_ROOT,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return result.stdout.strip()
+PUBLICATION = CONTRACTS_ROOT / "publication-community.json"
 
 
 def _write_source_metadata(version: str, commit: str) -> None:
@@ -141,9 +130,7 @@ def main() -> None:
     parser.add_argument("--generate-models", action="store_true")
     args = parser.parse_args()
 
-    manifest = json.loads(
-        (CONTRACTS_ROOT / "contract-manifest.json").read_text(encoding="utf-8")
-    )
+    manifest = json.loads(PUBLICATION.read_text(encoding="utf-8"))
     film_plan = json.loads(
         (SCHEMA_SOURCE / "production" / "film-plan.schema.json").read_text(
             encoding="utf-8"
@@ -160,7 +147,7 @@ def main() -> None:
         shutil.rmtree(snapshot_dir)
     snapshot_dir.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(SCHEMA_SOURCE, snapshot_dir)
-    _write_source_metadata(manifest["version"], _contract_commit())
+    _write_source_metadata(manifest["version"], manifest["commit"])
     if args.generate_models:
         _generate_models()
     print(f"已同步共享契约 {manifest['version']} 的 Schema 快照")

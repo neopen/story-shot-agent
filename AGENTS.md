@@ -15,7 +15,7 @@ Naming:
 - `penshot` — Python package and PyPI distribution name
 - `neopen` — legacy internal namespace removed in W3; not a public API
 
-Stack: Python 3.10+, Pydantic v2, `helpenx-shared-contracts`, local JSON/lexical
+Stack: Python 3.10+, Pydantic v2, `helpenx-community-contracts`, local JSON/lexical
 retrieval, and optional provider/runtime adapters.
 
 ## Commands

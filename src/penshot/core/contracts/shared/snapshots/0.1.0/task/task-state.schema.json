@@ -95,6 +95,11 @@
       "type": "string",
       "format": "date-time"
     },
+    "reported_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "该状态快照的生成时间，用于对账时的顺序与陈旧判定。"
+    },
     "cost": {
       "$ref": "./cost-tracking.schema.json"
     },

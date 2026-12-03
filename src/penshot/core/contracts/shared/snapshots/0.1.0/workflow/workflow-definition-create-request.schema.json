@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/workflow/workflow-definition-create-request.schema.json",
+  "title": "创建工作流定义请求",
+  "description": "创建新工作流及其首个定义版本的请求载荷；租户身份由传输层认证上下文提供，不放入请求体。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "definition_format": {
+      "type": "string",
+      "enum": [
+        "yaml"
+      ],
+      "description": "定义文档的序列化格式。"
+    },
+    "definition_document": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1048576,
+      "description": "定义文档正文，结构由 NeoFlow 定义文档规范约束。"
+    }
+  },
+  "required": [
+    "definition_format",
+    "definition_document"
+  ]
+}

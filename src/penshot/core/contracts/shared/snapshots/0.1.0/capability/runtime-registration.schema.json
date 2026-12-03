@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/capability/runtime-registration.schema.json",
+  "title": "运行时注册",
+  "description": "NeoTask 运行时实例向 NeoFlow 注册自身身份、版本与能力声明；后续由心跳维持注册有效。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "registration_id": {
+      "$ref": "../common/identifier.schema.json",
+      "description": "本次注册请求的幂等标识；重复投递必须返回同一注册结果。"
+    },
+    "contract_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "neotask_instance_id": {
+      "$ref": "../common/identifier.schema.json",
+      "description": "NeoTask 运行时实例标识，作为执行授权的目标实例。"
+    },
+    "worker_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "worker_instance_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "runtime_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "NeoTask 运行时版本，用于兼容性诊断，不参与能力匹配。"
+    },
+    "advertisements": {
+      "type": "array",
+      "description": "该运行时实例上各 Agent 的能力声明；同一实例可承载多个 Agent。",
+      "minItems": 1,
+      "items": {
+        "$ref": "capability-advertisement.schema.json"
+      }
+    },
+    "registered_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "注册有效期。缺省表示由心跳超时决定注册失效。"
+    },
+    "metadata": {
+      "type": "object",
+      "description": "非敏感注册元数据，例如部署区域或运行时标签。",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "registration_id",
+    "contract_version",
+    "neotask_instance_id",
+    "worker_id",
+    "worker_instance_id",
+    "runtime_version",
+    "advertisements",
+    "registered_at"
+  ]
+}

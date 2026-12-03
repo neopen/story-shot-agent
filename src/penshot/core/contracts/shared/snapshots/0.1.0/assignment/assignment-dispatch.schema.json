@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/assignment/assignment-dispatch.schema.json",
+  "title": "执行授权派发",
+  "description": "NeoFlow 向 NeoTask 下发 execution.assign 时的完整载荷：执行授权与任务内容必须作为同一份消息原子投递。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "assignment": {
+      "$ref": "./assignment.schema.json",
+      "description": "本次执行授权、租约、FencingToken 与目标实例。"
+    },
+    "task": {
+      "$ref": "../task/task.schema.json",
+      "description": "本次授权对应的逻辑任务及其输入载荷。"
+    }
+  },
+  "required": [
+    "assignment",
+    "task"
+  ]
+}

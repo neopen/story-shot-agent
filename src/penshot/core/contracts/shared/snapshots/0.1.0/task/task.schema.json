@@ -49,6 +49,12 @@
     "parent_task_id": {
       "$ref": "../common/identifier.schema.json"
     },
+    "task_group": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "执行端业务分组，用于分组并发与速率限制；不参与控制面调度决策。缺省表示不分组。"
+    },
     "timeout_ms": {
       "type": "integer",
       "minimum": 1

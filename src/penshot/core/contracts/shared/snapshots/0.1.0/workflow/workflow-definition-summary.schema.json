@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/workflow/workflow-definition-summary.schema.json",
+  "title": "工作流定义摘要",
+  "description": "工作流定义当前状态的只读摘要，由 NeoFlow 权威管理。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "workflow_id": {
+      "$ref": "../common/identifier.schema.json",
+      "description": "工作流定义的稳定标识。"
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "工作流定义的展示名称。"
+    },
+    "workflow_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20,
+      "pattern": "^[1-9][0-9]*$",
+      "description": "当前定义版本，单调递增的十进制字符串。"
+    },
+    "state": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Z][A-Z0-9_]*$",
+      "description": "工作流生命周期状态，语义以 Lifecycle 契约与 NeoFlow 规范为准。"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "乐观并发版本号，每次成功变更递增。"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "创建时间，必须使用 UTC。"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "最近变更时间，必须使用 UTC。"
+    }
+  },
+  "required": [
+    "workflow_id",
+    "display_name",
+    "workflow_version",
+    "state",
+    "revision",
+    "created_at",
+    "updated_at"
+  ]
+}

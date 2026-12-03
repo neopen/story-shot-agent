@@ -17,20 +17,19 @@ from penshot.core.contracts.shared._source import (
 )
 
 ROOT = Path(__file__).resolve().parents[2]
-CONTRACTS_ROOT = ROOT / "third_party" / "helpenx-shared-contracts"
+CONTRACTS_ROOT = ROOT / "third_party" / "helpenx-community-contracts"
+FIXTURES = ROOT / "tests" / "fixtures" / "contracts"
 
 
 def _load_example(name: str) -> dict:
-    """读取共享契约仓库中的官方示例。"""
-    return json.loads(
-        (CONTRACTS_ROOT / "examples" / "production" / name).read_text(encoding="utf-8")
-    )
+    """读取仓库内固定保存的契约示例夹具。"""
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
 def test_contract_snapshot_matches_submodule_manifest() -> None:
     """包内快照版本必须与子模块清单一致。"""
     manifest = json.loads(
-        (CONTRACTS_ROOT / "contract-manifest.json").read_text(encoding="utf-8")
+        (CONTRACTS_ROOT / "publication-community.json").read_text(encoding="utf-8")
     )
     assert CONTRACT_REPOSITORY_VERSION == manifest["version"]
     assert len(CONTRACT_COMMIT) == 40

@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/workflow/workflow-definition.schema.json",
+  "title": "工作流定义版本",
+  "description": "工作流定义版本的规范化只读投影；定义文档的权威解释与校验由 NeoFlow 负责。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "workflow_id": {
+      "$ref": "../common/identifier.schema.json",
+      "description": "工作流定义的稳定标识。"
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "工作流定义的展示名称。"
+    },
+    "workflow_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20,
+      "pattern": "^[1-9][0-9]*$",
+      "description": "定义版本，单调递增的十进制字符串。"
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1000,
+      "description": "任务节点定义，不包含运行时状态。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "node_id": {
+            "$ref": "../common/identifier.schema.json",
+            "description": "图内稳定的节点标识。"
+          },
+          "task_type": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "逻辑任务类型，不是运行时实现类。"
+          },
+          "agent": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "可选的目标 Agent 标识。"
+          },
+          "join_policy": {
+            "type": "string",
+            "enum": [
+              "all"
+            ],
+            "description": "多前驱汇聚策略；当前仅支持全部成功。"
+          }
+        },
+        "required": [
+          "node_id",
+          "task_type",
+          "join_policy"
+        ]
+      }
+    },
+    "edges": {
+      "type": "array",
+      "maxItems": 5000,
+      "description": "依赖边；端点可以是真实节点，也可以是保留的 START/END 虚拟节点。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "from_node_id": {
+            "$ref": "../common/identifier.schema.json",
+            "description": "依赖起点。"
+          },
+          "to_node_id": {
+            "$ref": "../common/identifier.schema.json",
+            "description": "依赖终点。"
+          }
+        },
+        "required": [
+          "from_node_id",
+          "to_node_id"
+        ]
+      }
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "该定义版本创建时间，必须使用 UTC。"
+    }
+  },
+  "required": [
+    "workflow_id",
+    "display_name",
+    "workflow_version",
+    "nodes",
+    "edges",
+    "created_at"
+  ]
+}
