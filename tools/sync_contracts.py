@@ -13,9 +13,8 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACTS_ROOT = ROOT / "third_party" / "helpenx-shared-contracts"
-PACKAGE_ROOT = ROOT / "src" / "penshot" / "contracts"
+PACKAGE_ROOT = ROOT / "src" / "penshot" / "core" / "contracts" / "shared"
 SCHEMA_SOURCE = CONTRACTS_ROOT / "schemas"
-SCHEMA_TARGET = PACKAGE_ROOT / "schemas"
 
 
 def _contract_commit() -> str:
@@ -156,9 +155,11 @@ def main() -> None:
         raise RuntimeError("共享契约 FilmPlan 版本不兼容")
 
     PACKAGE_ROOT.mkdir(parents=True, exist_ok=True)
-    if SCHEMA_TARGET.exists():
-        shutil.rmtree(SCHEMA_TARGET)
-    shutil.copytree(SCHEMA_SOURCE, SCHEMA_TARGET)
+    snapshot_dir = PACKAGE_ROOT / "snapshots" / manifest["version"]
+    if snapshot_dir.exists():
+        shutil.rmtree(snapshot_dir)
+    snapshot_dir.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(SCHEMA_SOURCE, snapshot_dir)
     _write_source_metadata(manifest["version"], _contract_commit())
     if args.generate_models:
         _generate_models()
