@@ -111,12 +111,11 @@ def resolve_api_key_value(v: Any) -> Any:
     if raw_str is None:
         return v
 
-    # 序列化落库时 SecretStr 会被掩码为占位符；反序列化回读时视为空值，
-    # 避免把占位符当成真实密钥，同时确保明文永不进入持久化层。
-    if raw_str.strip() == SECRET_MASK:
-        return ""
-
     stripped = raw_str.strip()
+    # 掩码占位符（Pydantic json 模式输出 '**********'）回读时视为空值，
+    # 避免把占位符当成真实密钥，同时确保明文永不进入持久化层。
+    if stripped == SECRET_MASK or (stripped and set(stripped) == {"*"}):
+        return ""
     if not stripped.startswith("$"):
         return v
 

@@ -287,6 +287,12 @@ class NeoTaskAdapter:
                     "asset_manifest", data.get("asset_manifest")
                 ),
             )
+            # 对外结果默认精简 FilmPlan 的阶段全量转储，避免响应与落库体积过大
+            from penshot.engine.community.workflow.workflow_film_plan import (
+                slim_result_data,
+            )
+
+            result = slim_result_data(result)
             await progress_queue.join()
             self.lifecycle_service.update_progress(task_id, TaskStage.COMPLETE, 100)
             response = self._build_response(task_id, result)

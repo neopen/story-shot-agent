@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import os
 import re
 from collections import Counter
 from collections.abc import Mapping
@@ -38,6 +39,70 @@ SPLITTER_NAMESPACE = "penshot.splitter"
 PROMPT_NAMESPACE = "penshot.prompt_converter"
 QUALITY_NAMESPACE = "penshot.quality_auditor"
 WORKFLOW_NAMESPACE = "penshot.workflow"
+
+# 对外输出默认剔除的各阶段全量转储；内部仍完整保留，仅在调试开关下恢复
+_HEAVY_STAGE_NAMESPACES = frozenset(
+    {
+        PARSER_NAMESPACE,
+        SEGMENTER_NAMESPACE,
+        SPLITTER_NAMESPACE,
+        PROMPT_NAMESPACE,
+        QUALITY_NAMESPACE,
+    }
+)
+
+
+def _include_stage_dumps() -> bool:
+    """读取调试开关，默认不在对外输出中保留各阶段全量转储。"""
+    flag = os.getenv("PENSHOT_INCLUDE_STAGE_DUMPS", "")
+    return flag.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def slim_film_plan_payload(
+    value: Any, *, include_stage_dumps: bool | None = None
+) -> dict[str, Any] | None:
+    """把 FilmPlan（模型或字典）转为对外 JSON，并按配置剔除阶段全量转储。
+
+    契约要求 ``extensions`` 存在，但不要求携带各 Agent 的完整中间产物；
+    这里只保留轻量元数据（窗口、连续性、工作流等），避免响应体膨胀。
+    """
+    if value is None:
+        return None
+    if isinstance(value, FilmPlan):
+        data: dict[str, Any] = value.model_dump(mode="json", by_alias=True)
+    elif isinstance(value, Mapping):
+        data = dict(value)
+    else:
+        return None
+
+    keep = _include_stage_dumps() if include_stage_dumps is None else include_stage_dumps
+    if keep:
+        return data
+
+    extensions = data.get("extensions")
+    if isinstance(extensions, Mapping):
+        data = dict(data)
+        data["extensions"] = {
+            key: item
+            for key, item in extensions.items()
+            if key not in _HEAVY_STAGE_NAMESPACES
+        }
+    return data
+
+
+def slim_result_data(result: Any, *, include_stage_dumps: bool | None = None) -> Any:
+    """精简任务结果中的 film_plan，其余字段保持不变。"""
+    if not isinstance(result, dict):
+        return result
+    data = result.get("data")
+    if not isinstance(data, dict) or "film_plan" not in data:
+        return result
+    slimmed = slim_film_plan_payload(
+        data.get("film_plan"), include_stage_dumps=include_stage_dumps
+    )
+    if slimmed is None:
+        return result
+    return {**result, "data": {**data, "film_plan": slimmed}}
 
 _SHOT_TYPE_MAP = {
     "close_up": "close_up",

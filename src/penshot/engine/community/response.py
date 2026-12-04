@@ -22,6 +22,7 @@ from penshot.engine.community.workflow.workflow_film_plan import (
     parsed_script_from_film_plan,
     quality_report_from_film_plan,
     shot_sequence_from_film_plan,
+    slim_film_plan_payload,
 )
 
 from .runtime import CommunityRuntime
@@ -67,7 +68,7 @@ def film_plan_to_breakdown_data(
     return {
         "task_id": task_id,
         "script_id": str(plan.script.script_id),
-        "film_plan": plan.model_dump(mode="json", by_alias=True),
+        "film_plan": slim_film_plan_payload(plan),
         "script_analysis": _dump(parsed),
         "shot_sequence": _dump(shot_sequence),
         "fragment_sequence": _dump(fragment_sequence),

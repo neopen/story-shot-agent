@@ -137,7 +137,9 @@ def obj_to_dict(
     # Pydantic v2
     if hasattr(obj, "model_dump") and callable(obj.model_dump):
         try:
-            dumped = obj.model_dump(mode='python')  # mode='python' 确保不序列化 Enum
+            # 用 json 模式 + 别名导出：契约模型按 JSON 别名（如 schema）输出，
+            # 时间转 ISO 8601（含 T），枚举转值，保证结果可直接通过契约校验
+            dumped = obj.model_dump(mode='json', by_alias=True)
             return obj_to_dict(dumped, enum_mode, max_depth, current_depth + 1)
         except Exception:
             pass
@@ -274,8 +276,8 @@ def obj_to_dict_safe(
     if hasattr(obj, "model_dump") and callable(obj.model_dump):
         try:
             _seen.add(obj_id)
-            # mode='python' 返回 Python 对象，mode='json' 会直接序列化
-            dumped = obj.model_dump(mode='python', exclude_none=False)
+            # 与 obj_to_dict 保持一致：json 模式 + 别名，产出契约合规的 JSON 结构
+            dumped = obj.model_dump(mode='json', by_alias=True, exclude_none=False)
             result = obj_to_dict_safe(dumped, enum_mode, max_depth, current_depth + 1, _seen)
             _seen.discard(obj_id)
             return result
