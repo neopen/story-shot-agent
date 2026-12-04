@@ -62,7 +62,76 @@ def _id_text(value: object) -> str:
     return str(getattr(value, "root", value))
 
 
-def apply_continuity_result(plan: FilmPlan, result: ContinuityCheckResult) -> FilmPlan:
+def _build_continuity_states(
+    plan: FilmPlan, contract: object
+) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """按镜���持久化角色/场景的外观锚点，供下一片段提示词直接引用。
+
+    锚点与提示词后缀同源（``GlobalConsistencyContract.appearance_anchors``），
+    因此写回 continuity 后，下游或下一片段可直接读取同一份外观描述。
+    """
+    contract_characters = getattr(contract, "characters", {}) or {}
+    scenes_by_id = {_id_text(scene.scene_id): scene for scene in plan.scenes}
+    character_names = {
+        _id_text(character.character_id): str(
+            getattr(character, "name", "") or _id_text(character.character_id)
+        )
+        for character in plan.characters
+    }
+
+    character_states: list[dict[str, object]] = []
+    scene_states: list[dict[str, object]] = []
+    for shot in plan.shots:
+        shot_id = _id_text(shot.shot_id)
+        scene = scenes_by_id.get(_id_text(getattr(shot, "scene_id", "")))
+        if scene is not None:
+            scene_states.append(
+                {
+                    "scene_id": _id_text(scene.scene_id),
+                    "shot_id": shot_id,
+                    "time_of_day": str(getattr(scene, "time_of_day", "") or "")[:128],
+                    "lighting": str(getattr(scene, "atmosphere", "") or "")[:512],
+                    "prop_ids": [],
+                }
+            )
+        for character_id in getattr(shot, "character_ids", []) or []:
+            key = _id_text(character_id)
+            name = character_names.get(key, key)
+            char_contract = contract_characters.get(key) or contract_characters.get(name)
+            anchors = getattr(char_contract, "appearance_anchors", {}) or {}
+            appearance = "; ".join(
+                f"{anchor_key}: {value}"
+                for anchor_key, value in anchors.items()
+                if value
+            )
+            if not appearance:
+                source = next(
+                    (
+                        character
+                        for character in plan.characters
+                        if _id_text(character.character_id) == key
+                    ),
+                    None,
+                )
+                appearance = str(getattr(source, "description", "") or "")
+            character_states.append(
+                {
+                    "character_id": key,
+                    "shot_id": shot_id,
+                    "appearance": (appearance or name)[:4096],
+                    "prop_ids": [],
+                }
+            )
+    return character_states, scene_states
+
+
+def apply_continuity_result(
+    plan: FilmPlan,
+    result: ContinuityCheckResult,
+    *,
+    character_states: list[dict[str, object]] | None = None,
+    scene_states: list[dict[str, object]] | None = None,
+) -> FilmPlan:
     """把连续性检查结果写入 FilmPlan 的 continuity 段。"""
     valid_scene_ids = {_id_text(scene.scene_id) for scene in plan.scenes}
     valid_shot_ids = {_id_text(shot.shot_id) for shot in plan.shots}
@@ -92,6 +161,16 @@ def apply_continuity_result(plan: FilmPlan, result: ContinuityCheckResult) -> Fi
             **plan.continuity.model_dump(),
             "score": max(0.0, 100.0 - penalty),
             "issues": issues,
+            "character_states": (
+                character_states
+                if character_states is not None
+                else plan.continuity.character_states
+            ),
+            "scene_states": (
+                scene_states
+                if scene_states is not None
+                else plan.continuity.scene_states
+            ),
         }
     )
     return plan.model_copy(update={"continuity": continuity})
@@ -306,7 +385,13 @@ class NativeCommunityPipeline:
                 continuity.total_issues = len(continuity.issues)
 
         if continuity is not None:
-            plan = apply_continuity_result(plan, continuity)
+            character_states, scene_states = _build_continuity_states(plan, contract)
+            plan = apply_continuity_result(
+                plan,
+                continuity,
+                character_states=character_states,
+                scene_states=scene_states,
+            )
 
         # [知识积累] 最终返回前 → 规划摘要
         self._knowledge_store(

@@ -115,3 +115,105 @@ def test_continuity_result_is_written_into_film_plan():
     assert updated.continuity.issues[0].severity == "ERROR"
     assert [item.root for item in updated.continuity.issues[0].scene_ids] == [scene_id]
     assert [item.root for item in updated.continuity.issues[0].shot_ids] == [shot_id]
+
+
+def test_continuity_states_persist_appearance_anchors():
+    """角色/场景外观锚点应按镜头持久化，供下一片段提示词直接引用。"""
+    from types import SimpleNamespace
+
+    from penshot.engine.community.pipeline import _build_continuity_states
+
+    plan = SimpleNamespace(
+        characters=[SimpleNamespace(character_id="林然", name="林然", description="")],
+        scenes=[
+            SimpleNamespace(
+                scene_id="scene_001", time_of_day="深夜", atmosphere="low_key"
+            )
+        ],
+        shots=[
+            SimpleNamespace(
+                shot_id="shot_001", scene_id="scene_001", character_ids=["林然"]
+            )
+        ],
+    )
+    contract = SimpleNamespace(
+        characters={
+            "林然": SimpleNamespace(
+                appearance_anchors={
+                    "hairstyle": "long black hair",
+                    "clothing": "gray-brown worn wool blanket",
+                    "props": "old phone",
+                }
+            )
+        }
+    )
+
+    character_states, scene_states = _build_continuity_states(plan, contract)
+
+    assert character_states == [
+        {
+            "character_id": "林然",
+            "shot_id": "shot_001",
+            "appearance": (
+                "hairstyle: long black hair; "
+                "clothing: gray-brown worn wool blanket; "
+                "props: old phone"
+            ),
+            "prop_ids": [],
+        }
+    ]
+    assert scene_states == [
+        {
+            "scene_id": "scene_001",
+            "shot_id": "shot_001",
+            "time_of_day": "深夜",
+            "lighting": "low_key",
+            "prop_ids": [],
+        }
+    ]
+
+
+def test_continuity_states_persist_and_remain_contract_valid():
+    """持久化后的 continuity 仍必须通过 film-plan 契约校验。"""
+    from penshot.core.contracts.shared.registry import (
+        FILM_PLAN_SCHEMA,
+        validator_for,
+    )
+    from penshot.utils.obj_utils import obj_to_dict
+
+    plan = penshot.plan(SCRIPT)
+    shot_id = plan.shots[0].shot_id
+    scene_id = plan.scenes[0].scene_id
+    result = ContinuityCheckResult(
+        passed=True, total_issues=0, issues=[], major_count=0
+    )
+
+    updated = apply_continuity_result(
+        plan,
+        result,
+        character_states=[
+            {
+                "character_id": "女孩",
+                "shot_id": shot_id,
+                "appearance": "clothing: white dress",
+                "prop_ids": [],
+            }
+        ],
+        scene_states=[
+            {
+                "scene_id": scene_id,
+                "shot_id": shot_id,
+                "time_of_day": "早晨",
+                "lighting": "soft",
+                "prop_ids": [],
+            }
+        ],
+    )
+
+    assert updated.continuity.character_states[0].appearance == "clothing: white dress"
+    assert updated.continuity.scene_states[0].time_of_day == "早晨"
+
+    errors = list(validator_for(FILM_PLAN_SCHEMA).iter_errors(obj_to_dict(updated)))
+    assert errors == [], "\n".join(
+        f"{list(error.path)}: {error.message}" for error in errors
+    )
