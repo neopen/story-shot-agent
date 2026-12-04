@@ -11,9 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/4/1
 """
 import json
-from typing import Any
-
-from langchain_core.language_models import BaseLanguageModel
+from typing import TYPE_CHECKING, Any
 
 from penshot.engine.community.retrieval.memory.memory_context import MemoryContext
 from penshot.engine.community.retrieval.memory.memory_models import (
@@ -23,6 +21,9 @@ from penshot.engine.community.retrieval.memory.memory_models import (
 from penshot.engine.community.retrieval.memory.script_memory import ScriptMemory
 from penshot.logger import debug, info
 
+if TYPE_CHECKING:
+    from langchain_core.language_models import BaseLanguageModel
+
 # 区分“键不存在”和“值为 None”
 _MISSING = object()
 
@@ -30,13 +31,18 @@ _MISSING = object()
 class MemoryManager:
     """全局记忆管理器 - 统一记忆检索接口"""
 
-    def __init__(self, script_id, llm: BaseLanguageModel, config: MemoryConfig | None = None):
+    def __init__(
+        self,
+        script_id,
+        llm: "BaseLanguageModel | None" = None,
+        config: MemoryConfig | None = None,
+    ):
         """
         初始化记忆管理器
 
         Args:
             script_id: 脚本ID
-            llm: 语言模型
+            llm: 语言模型；仅中期动态摘要需要，社区默认关闭中期层时可传 None
             config: 记忆配置
         """
         self.llm = llm
@@ -342,6 +348,8 @@ class MemoryManager:
         if level == MemoryLevel.SHORT_TERM:
             return script.short_term.get_value(key, _MISSING)
         if level == MemoryLevel.MEDIUM_TERM:
+            if script.medium_term is None:
+                return _MISSING
             return script.medium_term.get_value(key, _MISSING)
         if level == MemoryLevel.LONG_TERM:
             if script.long_term is None:

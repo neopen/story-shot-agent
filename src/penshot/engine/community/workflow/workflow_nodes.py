@@ -182,6 +182,8 @@ class WorkflowNodes:
             config=MemoryConfig(
                 short_term_size=20,
                 short_term_ttl=3600,
+                # 可选工作流显式开启中期/长期层；社区默认配置保持短期-only
+                medium_term_enabled=True,
                 medium_term_max_tokens=500,
                 long_term_enabled=True,
                 long_term_k=3,

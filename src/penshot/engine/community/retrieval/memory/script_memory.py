@@ -13,12 +13,7 @@ See the LICENSE and NOTICE files for details.
 from datetime import datetime
 from typing import Any
 
-from langchain_core.language_models import BaseLanguageModel
-
 from penshot.engine.community.retrieval.memory.long_term_memory import LongTermMemory
-from penshot.engine.community.retrieval.memory.medium_term_memory import (
-    MediumTermMemory,
-)
 from penshot.engine.community.retrieval.memory.memory_context import MemoryContext
 from penshot.engine.community.retrieval.memory.memory_models import (
     MemoryConfig,
@@ -31,31 +26,31 @@ from penshot.logger import debug, info
 class ScriptMemory:
     """剧本级记忆（组合三种记忆）"""
 
-    def __init__(self, script_id: str, llm: BaseLanguageModel, config: MemoryConfig):
+    def __init__(self, script_id: str, llm: Any = None, config: MemoryConfig | None = None):
         self.script_id = script_id
-        self.config = config
+        self.config = config or MemoryConfig()
 
-        # 初始化三种记忆
-        self.short_term = ShortTermMemory(config, script_id)
-        self.medium_term = MediumTermMemory(llm, config, script_id)
+        # 短期记忆：单次请求内的临时工作状态，社区版默认唯一启用的层
+        self.short_term = ShortTermMemory(self.config, script_id)
 
-        self.long_term = None
-        if config.long_term_enabled:
-            self.long_term = LongTermMemory(config, script_id)
+        # 中期记忆：动态摘要属于 Pro/Enterprise 能力，需显式开启并提供 LLM
+        self.medium_term = None
+        if self.config.medium_term_enabled and llm is not None:
+            # 延迟导入，避免默认路径加载 LangChain
+            from penshot.engine.community.retrieval.memory.medium_term_memory import (
+                MediumTermMemory,
+            )
+
+            self.medium_term = MediumTermMemory(llm, self.config, script_id)
         else:
-            # 检查是否已有长期记忆数据
-            try:
-                test_long_term = LongTermMemory(config, script_id)
-                stats = test_long_term.get_stats()
-                if stats.get("document_count", 0) > 0:
-                    self.long_term = test_long_term
-                    info(f"检测到已有长期记忆数据({stats['document_count']}条)，自动启用")
-                    # 更新配置标记
-                    config.long_term_enabled = True
-                else:
-                    debug(f"长期记忆未启用且无数据: {script_id}")
-            except Exception as e:
-                debug(f"检查长期记忆数据失败: {e}")
+            debug(f"中期记忆未启用: {script_id}")
+
+        # 长期记忆：跨运行持久化属于 Pro/Enterprise 能力，需显式开启
+        self.long_term = None
+        if self.config.long_term_enabled:
+            self.long_term = LongTermMemory(self.config, script_id)
+        else:
+            debug(f"长期记忆未启用: {script_id}")
 
         # 元数据
         self.metadata: dict[str, Any] = {
@@ -73,9 +68,10 @@ class ScriptMemory:
         # 始终添加到短期记忆
         self.short_term.add(input_text, output_text, metadata)
 
-        # 根据级别或重要性决定是否流转到中期/长期
+        # 根据级别或重要性决定是否流转到中期/长期；未启用的层直接跳过
         if level == MemoryLevel.MEDIUM_TERM:
-            self.medium_term.add(input_text, output_text, metadata)
+            if self.medium_term is not None:
+                self.medium_term.add(input_text, output_text, metadata)
         elif level == MemoryLevel.LONG_TERM and self.long_term:
             # KV 精确读取与本地词法检索互为补充
             self.long_term.set_value(input_text, output_text)
@@ -83,12 +79,15 @@ class ScriptMemory:
             self.long_term.add(combined, {**(metadata or {}), "memory_key": input_text})
         else:
             # 自动流转：重要的短期记忆提升到中期
-            if metadata and metadata.get("important", False):
+            if metadata and metadata.get("important", False) and self.medium_term is not None:
                 self.medium_term.add(input_text, output_text, metadata)
 
             # 达到一定数量后，压缩到中期记忆
             short_term_stats = self.short_term.get_stats()
-            if short_term_stats.get("message_count", 0) >= self.short_term.max_size * 0.8:
+            if (
+                self.medium_term is not None
+                and short_term_stats.get("message_count", 0) >= self.short_term.max_size * 0.8
+            ):
                 # 将短期记忆摘要添加到中期
                 recent = self.short_term.get_recent(5)
                 summary_content = "\n".join([f"Q: {m['content']}\nA: {m.get('output', '')}" for m in recent])
@@ -98,8 +97,9 @@ class ScriptMemory:
         """添加阶段记忆（特殊处理）"""
         self.metadata["last_accessed"] = datetime.now().isoformat()
 
-        # 添加到中期记忆
-        self.medium_term.add(stage_name, content, metadata)
+        # 添加到中期记忆；未启用时仅保留在短期层
+        if self.medium_term is not None:
+            self.medium_term.add(stage_name, content, metadata)
 
         # 如果内容重要，也添加到长期记忆
         if metadata and metadata.get("important") and self.long_term:
@@ -129,7 +129,7 @@ class ScriptMemory:
                     recent = matched
             context.short_term = recent
 
-        if level is None or level == MemoryLevel.MEDIUM_TERM:
+        if (level is None or level == MemoryLevel.MEDIUM_TERM) and self.medium_term is not None:
             # 优先按 key 精确取值，否则返回整体摘要
             if self.medium_term.has_value(query):
                 context.medium_term = self.medium_term.get_value(query)
@@ -183,7 +183,7 @@ class ScriptMemory:
         return {
             "script_id": self.script_id,
             "short_term": self.short_term.get_stats(),
-            "medium_term": self.medium_term.get_stats(),
+            "medium_term": self.medium_term.get_stats() if self.medium_term else {"enabled": False},
             "long_term": self.long_term.get_stats() if self.long_term else {"enabled": False},
             "metadata": self.metadata
         }
@@ -191,7 +191,8 @@ class ScriptMemory:
     def clear(self):
         """清空所有记忆"""
         self.short_term.clear()
-        self.medium_term.clear()
+        if self.medium_term:
+            self.medium_term.clear()
         if self.long_term:
             self.long_term.clear()
         self.metadata["cleared_at"] = datetime.now().isoformat()

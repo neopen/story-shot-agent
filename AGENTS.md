@@ -137,6 +137,11 @@ template retrieval, bounded context, and temporary planning state. Long-term
 memory, vector search, RAG, hierarchical retrieval, and dynamic summary belong
 to Professional.
 
+`MemoryManager` therefore enables only the short-term working layer by default.
+Medium-term dynamic summary and long-term persistence are opt-in adapters and
+must not become default runtime dependencies; the default synchronous planning
+path does not use memory at all.
+
 **Continuity windows**
 
 Community has no long-script chunker or cross-chunk validator. Above 30 scenes,

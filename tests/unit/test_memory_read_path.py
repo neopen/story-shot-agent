@@ -4,12 +4,17 @@ from types import SimpleNamespace
 
 import pytest
 
-from penshot.engine.community.workflow.workflow_memory import WorkflowMemory
-from penshot.engine.community.retrieval.memory import script_memory as script_memory_module
+from penshot.engine.community.retrieval.memory import (
+    script_memory as script_memory_module,
+)
 from penshot.engine.community.retrieval.memory.base_memory_layer import BaseMemoryLayer
 from penshot.engine.community.retrieval.memory.long_term_memory import LongTermMemory
 from penshot.engine.community.retrieval.memory.memory_manager import MemoryManager
-from penshot.engine.community.retrieval.memory.memory_models import MemoryConfig, MemoryLevel
+from penshot.engine.community.retrieval.memory.memory_models import (
+    MemoryConfig,
+    MemoryLevel,
+)
+from penshot.engine.community.workflow.workflow_memory import WorkflowMemory
 
 
 class FakeLLM:
@@ -46,6 +51,7 @@ def memory_manager(tmp_path, monkeypatch):
     config = MemoryConfig(
         term_persist_path=str(tmp_path),
         short_term_redis_url=None,
+        medium_term_enabled=True,
         long_term_enabled=True,
     )
     return MemoryManager("SN_MEM", FakeLLM(), config)
@@ -83,6 +89,7 @@ def test_medium_term_roundtrip_list_count_and_persistence(tmp_path, monkeypatch)
     config = MemoryConfig(
         term_persist_path=str(tmp_path),
         short_term_redis_url=None,
+        medium_term_enabled=True,
         long_term_enabled=True,
     )
     manager = MemoryManager("SN_MEM", FakeLLM(), config)
@@ -185,3 +192,25 @@ def test_long_term_persists_and_prunes_oldest_documents(tmp_path):
 
     assert reloaded.get_stats()["document_count"] == 2
     assert {item["content"] for item in results} == {"text_2", "text_3"}
+
+
+def test_default_config_keeps_short_term_only():
+    """社区默认只启用短期工作记忆，中期/长期层安全降级且不报错。"""
+    config = MemoryConfig(term_persist_path=None, short_term_redis_url=None)
+    manager = MemoryManager("SN_DEFAULT", None, config)
+
+    manager.add("short_key", {"value": 1}, MemoryLevel.SHORT_TERM)
+    manager.add("medium_key", {"value": 2}, MemoryLevel.MEDIUM_TERM)
+    manager.add("long_key", {"value": 3}, MemoryLevel.LONG_TERM)
+
+    assert manager.get("short_key", MemoryLevel.SHORT_TERM) == {"value": 1}
+    assert manager.get("medium_key", MemoryLevel.MEDIUM_TERM, default=None) is None
+    assert manager.get("long_key", MemoryLevel.LONG_TERM, default=None) is None
+    assert manager.get_list("long_key", MemoryLevel.LONG_TERM) == []
+
+    script = manager.get_script("SN_DEFAULT")
+    assert script.medium_term is None
+    assert script.long_term is None
+    stats = script.get_stats()
+    assert stats["medium_term"] == {"enabled": False}
+    assert stats["long_term"] == {"enabled": False}
