@@ -54,6 +54,10 @@ except ImportError:
             return self._value
 
 
+# 敏感字段（SecretStr）序列化掩码：任何落库、日志、任务记录中只出现该占位符
+SECRET_MASK = "**********"
+
+
 # ================================== obj 转 dict ==================================
 # 辅助函数：将对象转换为字典
 def to_dict(obj):
@@ -100,6 +104,10 @@ def obj_to_dict(
     # None 或基本类型
     if obj is None or isinstance(obj, (str, int, float, bool)):
         return obj
+
+    # pydantic SecretStr：一律输出掩码，禁止把明文写入数据库/日志/任务记录
+    if isinstance(obj, SecretStr):
+        return SECRET_MASK
 
     # Enum 类型处理（优先级高）
     if isinstance(obj, Enum):

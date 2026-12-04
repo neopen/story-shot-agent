@@ -585,3 +585,33 @@ def test_batch_process_request_blocks_env_expansion_across_llm_embed_and_image(
     """BatchProcessRequest 应对 llm、embed、image 的平铺及 default/fallback 配置统一阻断环境变量展开"""
     with pytest.raises(ValueError, match="trusted local configuration"):
         BatchProcessRequest(scripts=["测试剧本"], config=untrusted_batch_cfg)
+
+
+def test_secret_str_masked_on_serialize_and_blank_on_restore():
+    """配置序列化落库/日志时 SecretStr 必须掩码，禁止明文；回读时掩码还原为空值。"""
+    from pydantic import SecretStr
+
+    from penshot.utils.obj_utils import (
+        SECRET_MASK,
+        dict_to_obj,
+        obj_to_dict,
+    )
+
+    secret = "sk-super-secret-shaped-key-99887766"
+    cfg = ShotConfig()
+    cfg.llm.api_key = SecretStr(secret)
+    cfg.embed.api_key = SecretStr(secret)
+
+    dumped = obj_to_dict(cfg)
+    payload = json.dumps(dumped, ensure_ascii=False)
+
+    # 落库结构只允许出现掩码，绝不允许明文或内部字段泄漏
+    assert dumped["llm"]["api_key"] == SECRET_MASK
+    assert dumped["embed"]["api_key"] == SECRET_MASK
+    assert secret not in payload
+    assert "_secret_value" not in payload
+
+    # 回读时占位符不得被当作真实密钥，应还原为空值（执行期改用服务端配置）
+    restored = dict_to_obj(dumped, ShotConfig)
+    assert restored.llm.api_key.get_secret_value() == ""
+    assert restored.embed.api_key.get_secret_value() == ""

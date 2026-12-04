@@ -20,6 +20,8 @@ from typing import Any
 
 from pydantic import SecretStr
 
+from penshot.utils.obj_utils import SECRET_MASK
+
 _ALLOW_ENV_EXPANSION: ContextVar[bool] = ContextVar(
     "_ALLOW_ENV_EXPANSION", default=False
 )
@@ -108,6 +110,11 @@ def resolve_api_key_value(v: Any) -> Any:
     raw_str = _extract_raw_string(v)
     if raw_str is None:
         return v
+
+    # 序列化落库时 SecretStr 会被掩码为占位符；反序列化回读时视为空值，
+    # 避免把占位符当成真实密钥，同时确保明文永不进入持久化层。
+    if raw_str.strip() == SECRET_MASK:
+        return ""
 
     stripped = raw_str.strip()
     if not stripped.startswith("$"):

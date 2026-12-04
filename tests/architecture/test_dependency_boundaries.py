@@ -16,7 +16,6 @@ FORBIDDEN_IMPORTS = {
     "penshot.adapters",
     "penshot.app",
     "penshot.sdk",
-    "penshot.neopen",
     "redis",
 }
 

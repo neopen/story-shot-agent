@@ -29,8 +29,8 @@ from penshot.config.config import settings
 from penshot.harness.context.shot_context import RequestContextMiddleware
 from penshot.logger import error
 
-from ..neopen.task.task_init import startup_with_recovery
-from ..utils.path_utils import PathResolver
+from penshot.adapters.neotask import startup_with_recovery
+from penshot.utils.path_utils import PathResolver
 
 
 async def app_startup():
@@ -58,10 +58,10 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         # 关闭任务工厂，并兜底释放所有检查点 SQLite 连接
-        from ..neopen.agent.workflow.workflow_checkpointer import (
+        from penshot.adapters.neotask import shutdown_event
+        from penshot.engine.community.workflow.workflow_checkpointer import (
             close_all_checkpointers,
         )
-        from ..neopen.task.task_init import shutdown_event
 
         await shutdown_event()
         close_all_checkpointers()
