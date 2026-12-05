@@ -832,15 +832,20 @@ Checkpoint 必须保存：
 
 不能盲目序列化整个 Agent Framework Runtime 对象。
 
-### 10.4 任务生命周期与端口
+### 10.4 异步任务与 NeoTask
 
-Community 的任务生命周期遵循以下边界：
+Community 的异步任务能力以 NeoTask 为底座：
 
-- `harness/lifecycle/` 只管理任务状态机、进度投影、任务记录仓储与工作流实例缓存，不创建具体工作流实现。
-- 业务阶段词表 `PlanStage` 位于 `core/domain/plan_stages.py`；运行生命周期阶段由 `harness/lifecycle/task_models.py` 的 `TaskStage` 维护，`TaskStage.from_code()` 同时解析两类阶段。
-- 任务记录存储通过 `engine/ports/task.py` 的 `TaskStorePort` 注入，默认实现为进程内内存存储；Redis 后端由 `providers/cache/redis_task_store.py` 提供，仅在显式装配时导入驱动。
-- 工作流创建通过 `WorkflowFactoryPort` 注入，Community 默认装配由 `adapters/neotask` 或应用装配层提供，Harness 不再直接引用 `engine.community` 的管线实现。
-- NeoTask 仍是可选执行适配，通过 `adapters/neotask/` 映射，不进入 Harness 的必需依赖。
+- NeoTask 统一管理任务状态、优先级、队列、存储（memory/sqlite/redis）、批次、取消、重试、恢复与进度上报。
+- PenShot 不再维护独立的任务状态机、任务仓储或工作流实例缓存。
+- `core/domain/tasks.py` 只保留对外任务状态、优先级与响应模型；`core/domain/plan_stages.py` 保留业务阶段词表。
+- `adapters/neotask/` 直接使用 `TaskPool` 提交与执行任务，并负责：
+  - 根据业务参数构造任务输入；
+  - 通过 `WorkflowFactoryPort` 创建 PenShot 工作流；
+  - 把业务阶段映射为 NeoTask 进度消息；
+  - 校验回调 URL 的 SSRF 风险；
+  - 把工作流结果转换为对外 `TaskResponse`。
+- 同步入口 `penshot.plan()` 不依赖 NeoTask；异步入口需要安装 `task` extra。
 
 ---
 
@@ -911,7 +916,6 @@ Community 必须向 Pro 提供稳定的扩展接口。
 | PromptCompilerProvider | Prompt 编译器 |
 | RuntimeAdapter | Agent Runtime 适配 |
 | CheckpointStore | 状态存储 |
-| TaskStorePort | 任务记录存储后端 |
 | WorkflowFactoryPort | 按任务创建工作流的工厂 |
 | HumanInteractionProvider | 人工交互 |
 | ObservabilityExporter | Trace / Metrics 导出 |

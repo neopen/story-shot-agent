@@ -156,7 +156,7 @@ src/penshot/
 - 目标树中的 `harness/*` 与 `agents/*` 允许先只迁移已有内容，未实现的子目录不预先创建。
 - 不在 Community 预置 Pro 专属目录：层级记忆、动态摘要、知识库、高级 RAG、层级规划、高级评估、企业插件等能力不进入本树。
 - `providers/embedding/` 只提供 `base.py`、`models.py`、`exceptions.py` 抽象；Community 不默认安装向量数据库或 `sentence-transformers`，Pro 通过 Provider 扩展。
-- `harness/lifecycle/` 只负责 Agent Run / Step / Checkpoint / 人工介入；NeoTask 的队列、Worker、调度属于外部项目，通过 `adapters/neotask/` 映射。
+- `adapters/neotask/` 直接使用 NeoTask 的队列、Worker、调度、存储与恢复能力；PenShot 不维护第二套任务生命周期（原 `harness/lifecycle/` 已于 1.2.0 移除）。
 - `core/contracts/schemas/` 只放 PenShot 自有领域 Schema；共享契约快照仅允许放在 `core/contracts/shared/snapshots/<source_version>/`，用于离线分发或兼容性测试，必须注明来源版本且不得独立修改。
 
 ---
@@ -231,16 +231,12 @@ Harness
 
 Engine 决定业务上执行什么，Harness 决定执行过程如何受到治理。
 
-#### 4.1.3 `harness/lifecycle` 不等于 NeoTask
+#### 4.1.3 异步任务由 NeoTask 统一管理
 
-- `harness/lifecycle`：管理 PenShot 内部 Agent Run、Step、Checkpoint、人工介入和恢复。
-- `adapters/neotask`：把 PenShot 执行生命周期映射到 NeoTask 任务生命周期。
-- NeoTask 是可选集成，不是 PenShot 的强制运行依赖。
-
-运行模式至少支持：
-
-1. **Standalone Runtime**：独立运行，不依赖 NeoTask。
-2. **NeoTask Runtime**：通过 NeoTask 执行外部任务调度。
+- NeoTask 是异步任务底座（必需），统一管理任务状态、优先级、队列、存储、批次、取消、重试、恢复与进度。
+- PenShot 只保留业务执行适配：工作流工厂、`PlanStage` 词表、对外 `TaskResponse` 与 FilmPlan 契约校验。
+- `harness/lifecycle/` 不再承担任务状态机、任务仓储或工作流缓存职责，已于 1.2.0 移除。
+- 同步入口 `penshot.plan()` 不依赖 NeoTask；异步入口通过 `adapters/neotask/` 使用 NeoTask。
 
 #### 4.1.4 `agents/` 只放业务智能体
 
@@ -753,4 +749,5 @@ Pro 能独立增强的前提是 Community 提供稳定、可版本化的扩展�
 | 0.8.0 | 2026-12-02 | W1 执行完成：`core/domain`、`engine/ports`、`engine/execution`、`engine/community`、`core/contracts/shared`、`core/validation`、`plugins/{api,registry}` 迁移；共享契约快照按 `0.6.0` 存放；986 unit + 7 architecture + 48 Pro tests 通过 |
 | 0.9.0 | 2026-12-02 | W2 执行完成：`api/function_calls` → `sdk/{client,types,facade}`，REST/MCP/CLI 入口迁入 `adapters/`，`app/setup_env` → `bootstrap`，`app/proxy` → `adapters/rest/dev_proxy`，`penshot.plan()` 下沉 `sdk/facade`；修复 `/config/styles` 自递归与失效 `app_fast` 引用；986 unit 通过 |
 | 1.0.0 | 2026-12-02 | W3/W4 执行完成：`neopen/` 全部迁出并删除，Agent → `agents/`、LLM/图像/缓存/资产 → `providers/`、运行生命周期 → `harness/`、队列映射 → `adapters/neotask/`、知识检索 → `engine/community/retrieval/`；入口点、`package-data` 与 `AGENTS.md` 收口；1082 tests 通过 |
-| 1.1.0 | 2026-12-05 | 共享契约快照同步至 `0.2.0`；`core/validation` 增加通用契约与实体校验，`core/contracts` 公开 Schema 入口，可选 workflow 输出补 `require_valid_film_plan`；新增 `TaskStorePort` / `WorkflowFactoryPort`，业务阶段 `PlanStage` 下沉 `core/domain`；`harness/lifecycle` 移除对 `engine.community`、`agents`、`config`、`plugins` 与 Redis 的运行期依赖，Redis 任务存储改由 `providers/cache` 注入；架构边界测试覆盖 `harness/lifecycle` |
+| 1.1.0 | 2026-12-05 | 共享契约快照同步至 `0.2.0`；`core/validation` 增加通用契约与实体校验，`core/contracts` 公开 Schema 入口，可选 workflow 输出补 `require_valid_film_plan`；新增 `WorkflowFactoryPort`，业务阶段 `PlanStage` 下沉 `core/domain` |
+| 1.2.0 | 2026-12-05 | 异步任务收敛到 NeoTask：删除 `harness/lifecycle` 的任务状态机、仓储、工作流缓存与 `TaskManager`；任务模型迁入 `core/domain/tasks.py`，业务阶段统一 `PlanStage`；`adapters/neotask` 直接使用 `TaskPool` 管理状态、队列、存储、批次、恢复与进度；同步入口保持不依赖 NeoTask |

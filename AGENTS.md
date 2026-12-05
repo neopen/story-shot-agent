@@ -82,10 +82,12 @@ deterministic processors live in `agents/`.
 - `core/contracts/` — Shared Contracts bindings, pinned snapshots and PenShot
   domain schemas; validation lives in `core/validation/`.
 - `engine/ports/` — stable `LLMPort`, `PlanningEngine`, `ExecutionPort`,
-  `FilmPlanRepository`, `TaskStorePort`, and `WorkflowFactoryPort` protocols.
-- `harness/lifecycle/` — task state machine and progress projection; concrete
-  workflow and task storage implementations are injected through the ports
-  above, so Harness never imports `engine.community`, `agents`, or Redis.
+  `FilmPlanRepository`, and `WorkflowFactoryPort` protocols.
+- `adapters/neotask/` — async task service. NeoTask owns task state, queue,
+  storage, batching and recovery; PenShot only supplies the workflow factory,
+  business stages and result contract.
+- `harness/` — context, human intervention and security. It no longer owns task
+  state machines or task repositories.
 - `engine/execution/` — use cases, execution adapters and the lightweight stage
   runner.
 - `engine/community/` — default Community runtime assembly.
@@ -94,7 +96,6 @@ deterministic processors live in `agents/`.
 - `agents/` — business agents for parsing, shot planning, fragment splitting,
   prompt generation and quality validation.
 - `providers/` — LLM, image, cache, asset and model-adapter providers.
-- `harness/` — run lifecycle, context, human intervention and security.
 - `config/` — runtime settings plus agent locale configs.
 
 `FilmPlan` is the only serialized domain aggregate. Every public planning entry
