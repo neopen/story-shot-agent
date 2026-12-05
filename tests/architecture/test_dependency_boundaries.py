@@ -20,21 +20,35 @@ FORBIDDEN_IMPORTS = {
 }
 
 
+def _is_type_checking(test: ast.expr) -> bool:
+    """识别 ``if TYPE_CHECKING:`` 分支，其中的导入不产生运行期依赖。"""
+    return isinstance(test, ast.Name) and test.id == "TYPE_CHECKING"
+
+
 def _import_roots(path: Path):
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                yield alias.name
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            yield node.module
+
+    def walk(node: ast.AST):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.If) and _is_type_checking(child.test):
+                # 类型注解导入不计入运行期依赖，但仍检查 else 分支
+                for statement in child.orelse:
+                    yield from walk(statement)
+                continue
+            if isinstance(child, ast.Import):
+                for alias in child.names:
+                    yield alias.name
+            elif isinstance(child, ast.ImportFrom) and child.module:
+                yield child.module
+            yield from walk(child)
+
+    yield from walk(tree)
 
 
 def _is_forbidden(imported: str, forbidden: set[str]) -> bool:
     """按模块前缀判断，覆盖 `penshot.agents` 这类子模块导入。"""
     return any(
-        imported == name or imported.startswith(f"{name}.")
-        for name in forbidden
+        imported == name or imported.startswith(f"{name}.") for name in forbidden
     )
 
 
@@ -53,9 +67,29 @@ def test_contract_packages_do_not_import_frameworks_or_internal_layers(package):
     forbidden = FORBIDDEN_IMPORTS | {"penshot.engine.community"}
     for path in (SOURCE_ROOT / package).rglob("*.py"):
         for imported in _import_roots(path):
-            assert not _is_forbidden(imported, forbidden), (
-                f"{path} imports {imported}"
-            )
+            assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
+
+
+def test_harness_lifecycle_only_depends_on_core_ports_and_harness():
+    """Harness 生命周期不得反向依赖引擎、智能体、提供者或可选适配器。"""
+    forbidden = {
+        "penshot.engine.community",
+        "penshot.agents",
+        "penshot.providers",
+        "penshot.adapters",
+        "penshot.app",
+        "penshot.sdk",
+        "fastapi",
+        "langchain",
+        "langchain_community",
+        "langchain_core",
+        "langgraph",
+        "neotask",
+        "redis",
+    }
+    for path in (SOURCE_ROOT / "harness" / "lifecycle").rglob("*.py"):
+        for imported in _import_roots(path):
+            assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
 
 
 def test_community_runtime_does_not_import_agent_frameworks_or_entry_layers():
@@ -73,6 +107,4 @@ def test_community_runtime_does_not_import_agent_frameworks_or_entry_layers():
         if any(relative_parts[: len(p)] == p for p in optional_prefixes):
             continue
         for imported in _import_roots(path):
-            assert not _is_forbidden(imported, forbidden), (
-                f"{path} imports {imported}"
-            )
+            assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"

@@ -10,13 +10,18 @@ See the LICENSE and NOTICE files for details.
 @GitHub: https://github.com/neopen/story-shot-agent
 @Time: 2026/3/17 15:39
 """
+from __future__ import annotations
+
 import json
 import os
 from functools import lru_cache
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
-import redis
+try:  # Redis 属于可选依赖，未安装时不影响核心路径导入
+    import redis
+except ImportError:  # pragma: no cover - 仅在未安装 redis 时触发
+    redis = None  # type: ignore[assignment]
 
 from penshot.logger import debug, error, info
 
@@ -126,6 +131,8 @@ class RedisClient:
 
     def _connect(self):
         """建立Redis连接"""
+        if redis is None:
+            raise RuntimeError("Redis 支持需要安装 penshot[redis]")
         try:
             if os.getenv('PENSHOT_REDIS_CLUSTER', 'false').lower() == 'true':
                 # 集群模式连接

@@ -35,7 +35,7 @@ class TestTaskLifecycleService:
         before = set(repository.list_task_ids())
         service = TaskLifecycleService(repository, workflow_registry)
         yield service
-        # 清理本用例新建的任务，避免污染共享 Redis（历史遗留数据不影响断言）
+        # 清理本用例新建的任务，避免用例间互相污染
         try:
             for task_id in set(repository.list_task_ids()) - before:
                 service.delete_task(task_id)
@@ -206,7 +206,7 @@ class TestTaskLifecycleServiceIntegration:
         before = set(repository.list_task_ids())
         service = TaskLifecycleService(repository, workflow_registry)
         yield service
-        # 清理本用例新建的任务，避免污染共享 Redis
+        # 清理本用例新建的任务，避免用例间互相污染
         try:
             for task_id in set(repository.list_task_ids()) - before:
                 service.delete_task(task_id)

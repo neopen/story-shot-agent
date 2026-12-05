@@ -53,10 +53,14 @@ class TaskFactory:
         sqlite_path: str = "data/neotask.db",
         plugin_registry: PluginRegistry | None = None,
     ):
+        store = self._build_store(storage_type, task_ttl_seconds)
         self.task_manager = task_manager or TaskManager(
             max_cache_size=max_cache_size,
             task_ttl_seconds=task_ttl_seconds,
             plugin_registry=plugin_registry,
+            store=store,
+            workflow_factory=self._create_workflow,
+            default_config_factory=ShotConfig,
         )
         self.plugin_registry = plugin_registry or getattr(
             self.task_manager, "plugin_registry", None
@@ -76,6 +80,33 @@ class TaskFactory:
         self._batch_tasks: dict[str, list[str]] = {}
 
         info(f"任务工厂初始化完成，最大并发: {max_concurrent}")
+
+    @staticmethod
+    def _build_store(storage_type: str, task_ttl_seconds: int):
+        """按存储类型装配任务仓储后端，Redis 不可用时回退内存。"""
+        if storage_type != "redis":
+            return None
+        try:
+            from penshot.providers.cache.redis_task_store import RedisTaskStore
+
+            return RedisTaskStore(task_ttl_seconds=task_ttl_seconds)
+        except Exception as exc:
+            error(f"Redis 任务存储不可用，回退内存存储: {exc}")
+            return None
+
+    def _create_workflow(self, script_id: str, task_id: str, config: Any):
+        """按任务创建工作流；具体实现延迟导入，避免核心路径依赖可选框架。"""
+        from penshot.engine.community.workflow.workflow_pipeline import (
+            MultiAgentPipeline,
+        )
+
+        return MultiAgentPipeline(
+            script_id,
+            task_id,
+            config,
+            self.task_manager.lifecycle_service,
+            plugin_registry=self.plugin_registry,
+        )
 
     # ==================== 核心提交方法 ====================
 

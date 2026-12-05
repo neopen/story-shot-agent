@@ -2,6 +2,10 @@
 
 from typing import Any
 
+from penshot.core.contracts.shared._source import (
+    CONTRACT_COMMIT,
+    CONTRACT_REPOSITORY_VERSION,
+)
 from penshot.core.contracts.shared.generated import (
     AudioPlan,
     Character,
@@ -21,20 +25,50 @@ from penshot.core.contracts.shared.generated import (
     Storyboard,
     StyleProfile,
 )
-from penshot.core.contracts.shared.registry import FILM_PLAN_SCHEMA, FRAGMENT_SCHEMA
+from penshot.core.contracts.shared.registry import (
+    CHARACTER_SCHEMA,
+    FILM_PLAN_SCHEMA,
+    FRAGMENT_SCHEMA,
+    PROMPT_SCHEMA,
+    SCENE_SCHEMA,
+    SCHEMA_ROOT,
+    SCRIPT_SCHEMA,
+    SHOT_SCHEMA,
+    STORYBOARD_SCHEMA,
+    load_schema,
+    schema_registry,
+    validator_for,
+)
 
 FragmentProvenance = Provenance1
 
 _VALIDATION_NAMES = {
     "ContractValidationError",
+    "require_valid_contract",
     "require_valid_film_plan",
+    "validate_character",
+    "validate_contract",
     "validate_film_plan",
     "validate_fragment",
+    "validate_prompt",
+    "validate_scene",
+    "validate_script",
+    "validate_shot",
+    "validate_storyboard",
 }
 
 __all__ = [
+    "CHARACTER_SCHEMA",
+    "CONTRACT_COMMIT",
+    "CONTRACT_REPOSITORY_VERSION",
     "FILM_PLAN_SCHEMA",
     "FRAGMENT_SCHEMA",
+    "PROMPT_SCHEMA",
+    "SCENE_SCHEMA",
+    "SCHEMA_ROOT",
+    "SCRIPT_SCHEMA",
+    "SHOT_SCHEMA",
+    "STORYBOARD_SCHEMA",
     "AudioPlan",
     "Character",
     "Continuity",
@@ -53,9 +87,20 @@ __all__ = [
     "StoryAnalysis",
     "Storyboard",
     "StyleProfile",
+    "load_schema",
+    "require_valid_contract",
     "require_valid_film_plan",
+    "schema_registry",
+    "validate_character",
+    "validate_contract",
     "validate_film_plan",
     "validate_fragment",
+    "validate_prompt",
+    "validate_scene",
+    "validate_script",
+    "validate_shot",
+    "validate_storyboard",
+    "validator_for",
 ]
 
 

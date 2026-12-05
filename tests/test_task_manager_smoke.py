@@ -27,7 +27,7 @@ def _projection(manager, task_id):
 
 @pytest.fixture(scope="module")
 def manager():
-    """模块级 TaskManager；Redis 可用时走 Redis，否则自动回退内存存储。"""
+    """模块级 TaskManager；默认使用进程内内存存储。"""
     return TaskManager()
 
 

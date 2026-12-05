@@ -8,8 +8,14 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from penshot.core.contracts.shared.registry import (
+    CHARACTER_SCHEMA,
     FILM_PLAN_SCHEMA,
     FRAGMENT_SCHEMA,
+    PROMPT_SCHEMA,
+    SCENE_SCHEMA,
+    SCRIPT_SCHEMA,
+    SHOT_SCHEMA,
+    STORYBOARD_SCHEMA,
     validator_for,
 )
 
@@ -41,6 +47,48 @@ def _schema_errors(
         f"{'/'.join(map(str, error.absolute_path))}: {error.message}"
         for error in errors
     )
+
+
+def validate_contract(value: Any, schema_path: str) -> list[str]:
+    """按共享契约 Schema 校验任意契约对象的结构。"""
+    return _schema_errors(value, schema_path)
+
+
+def require_valid_contract(value: Any, schema_path: str) -> None:
+    """要求任意契约对象通过指定 Schema 的结构校验。"""
+    errors = validate_contract(value, schema_path)
+    if errors:
+        raise ContractValidationError(errors)
+
+
+def validate_script(script: Any) -> list[str]:
+    """校验剧本结构。"""
+    return _schema_errors(script, SCRIPT_SCHEMA)
+
+
+def validate_storyboard(storyboard: Any) -> list[str]:
+    """校验分镜板结构。"""
+    return _schema_errors(storyboard, STORYBOARD_SCHEMA)
+
+
+def validate_character(character: Any) -> list[str]:
+    """校验角色结构。"""
+    return _schema_errors(character, CHARACTER_SCHEMA)
+
+
+def validate_scene(scene: Any) -> list[str]:
+    """校验场景结构。"""
+    return _schema_errors(scene, SCENE_SCHEMA)
+
+
+def validate_shot(shot: Any) -> list[str]:
+    """校验镜头结构。"""
+    return _schema_errors(shot, SHOT_SCHEMA)
+
+
+def validate_prompt(prompt: Any) -> list[str]:
+    """校验提示词结构。"""
+    return _schema_errors(prompt, PROMPT_SCHEMA)
 
 
 def validate_fragment(fragment: Any) -> list[str]:

@@ -15,17 +15,21 @@ See the LICENSE and NOTICE files for details.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from penshot.agents.base.base_models import VideoStyle
-from penshot.config.shot_config import ShotConfig
 from penshot.harness.lifecycle.task_models import TaskStage, TaskStatus
 from penshot.logger import debug, info, warning
-from penshot.plugins import PluginRegistry
 
 from .task_lifecycle_service import TaskLifecycleService
 from .task_repository import TaskRepository
+from .task_store import InMemoryTaskStore
 from .workflow_registry import WorkflowRegistry
+
+if TYPE_CHECKING:
+    from penshot.agents.base.base_models import VideoStyle
+    from penshot.config.shot_config import ShotConfig
+    from penshot.engine.ports.task import TaskStorePort, WorkflowFactoryPort
+    from penshot.plugins import PluginRegistry
 
 
 class TaskManager:
@@ -36,13 +40,22 @@ class TaskManager:
         max_cache_size: int = 64,
         task_ttl_seconds: int = 86400,
         plugin_registry: PluginRegistry | None = None,
+        store: TaskStorePort | None = None,
+        workflow_factory: WorkflowFactoryPort | None = None,
+        default_config_factory: Any | None = None,
     ):
         """
         Args:
             max_cache_size: 工作流缓存最大数量
             task_ttl_seconds: 任务数据过期时间（秒），默认24小时
+            store: 任务记录存储后端，默认进程内内存
+            workflow_factory: 工作流工厂，由装配层注入具体实现
+            default_config_factory: 默认运行配置工厂
         """
-        self.repository = TaskRepository(task_ttl_seconds=task_ttl_seconds)
+        self.repository = TaskRepository(
+            task_ttl_seconds=task_ttl_seconds,
+            store=store or InMemoryTaskStore(task_ttl_seconds=task_ttl_seconds),
+        )
         self.workflow_registry = WorkflowRegistry(max_cache_size=max_cache_size)
         self.plugin_registry = plugin_registry
         self.lifecycle_service = TaskLifecycleService(
@@ -50,6 +63,8 @@ class TaskManager:
             workflow_registry=self.workflow_registry,
             task_ttl_seconds=task_ttl_seconds,
             plugin_registry=plugin_registry,
+            workflow_factory=workflow_factory,
+            default_config_factory=default_config_factory,
         )
 
         self.use_redis = self.repository.use_redis
@@ -62,6 +77,10 @@ class TaskManager:
         if self._adapter is None:
             raise RuntimeError("TaskManager 原生任务操作必须由 TaskFactory 初始化")
         return self._adapter
+
+    def set_adapter(self, adapter: Any) -> None:
+        """由外部任务适配层注册自身，避免适配层直接写入私有属性。"""
+        self._adapter = adapter
 
     # ==================== 任务创建 ====================
     def create_task(
@@ -98,7 +117,7 @@ class TaskManager:
     def update_progress(
         self,
         task_id: str,
-        stage: TaskStage,
+        stage: Any,
         progress: float | None = None,
         details: dict[str, Any] | None = None,
     ) -> bool:
@@ -117,7 +136,9 @@ class TaskManager:
             )
         return updated
 
-    def update_task_progress(self, task_id: str, stage: str, progress: float | None = None):
+    def update_task_progress(
+        self, task_id: str, stage: str, progress: float | None = None
+    ):
         """更新任务进度（兼容旧接口）"""
         return self.update_progress(task_id, stage, progress)
 
@@ -133,7 +154,7 @@ class TaskManager:
 
     # ==================== 阶段完成 ====================
     def complete_stage(
-        self, task_id: str, stage: TaskStage, result: dict[str, Any] | None = None
+        self, task_id: str, stage: Any, result: dict[str, Any] | None = None
     ) -> bool:
         """完成一个阶段"""
         updated = self.lifecycle_service.complete_stage(task_id, stage, result)

@@ -16,15 +16,13 @@ from __future__ import annotations
 import asyncio
 import json
 import random
+from collections.abc import Callable
 from dataclasses import is_dataclass
 from datetime import datetime, timezone
 from enum import Enum
 from threading import RLock
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from penshot.agents.base.base_models import VideoStyle
-from penshot.config.shot_config import ShotConfig
-from penshot.engine.community.workflow.workflow_pipeline import MultiAgentPipeline
 from penshot.harness.lifecycle.task_models import TaskStage, TaskStatus
 from penshot.harness.security.ssrf import (
     IpValidator,
@@ -32,12 +30,17 @@ from penshot.harness.security.ssrf import (
     validate_callback_url,
 )
 from penshot.logger import debug, error, info, warning
-from penshot.plugins import PluginRegistry
 from penshot.utils.hash_utils import text_to_id
 from penshot.utils.obj_utils import obj_to_dict
 
 from .task_repository import TaskRepository
 from .workflow_registry import WorkflowRegistry
+
+if TYPE_CHECKING:
+    from penshot.agents.base.base_models import VideoStyle
+    from penshot.config.shot_config import ShotConfig
+    from penshot.engine.ports.task import WorkflowFactoryPort
+    from penshot.plugins import PluginRegistry
 
 
 class TaskLifecycleService:
@@ -49,16 +52,27 @@ class TaskLifecycleService:
         workflow_registry: WorkflowRegistry,
         task_ttl_seconds: int = 86400,
         plugin_registry: PluginRegistry | None = None,
+        workflow_factory: WorkflowFactoryPort | None = None,
+        default_config_factory: Callable[[], Any] | None = None,
     ):
         self.repository = repository
         self.workflow_registry = workflow_registry
         self.task_ttl_seconds = task_ttl_seconds
         self.plugin_registry = plugin_registry
+        self.workflow_factory = workflow_factory
+        # 兼容旧调用方：pipeline_factory(task_id, config) 优先于新工厂
+        self.pipeline_factory = None
+        self.default_config_factory = default_config_factory
         self._metrics = {"created": 0, "completed": 0, "failed": 0}
         self._lock = RLock()
         # 保存后台回调任务引用，防止任务被垃圾回收提前中断
         self._callback_tasks: set = set()
-        self.pipeline_factory = None
+
+    def _default_config(self) -> Any:
+        """生成默认运行配置；未装配工厂时返回空映射。"""
+        if self.default_config_factory is None:
+            return {}
+        return self.default_config_factory()
 
     # ==================== ID生成方法 ====================
     def _generate_script_code(self, script: str) -> str:
@@ -173,9 +187,13 @@ class TaskLifecycleService:
         script_code = self._generate_script_code(script)
         script_id = script_id or self._generate_script_id(script_code)
         task_id = self._generate_task_id(script_code)
-        shot_config = config or ShotConfig()
-        if style:
-            shot_config.default_style = style.value
+        shot_config = config or self._default_config()
+        if style is not None:
+            style_value = getattr(style, "value", style)
+            if isinstance(shot_config, dict):
+                shot_config["default_style"] = style_value
+            else:
+                shot_config.default_style = style_value
 
         record = {
             "task_id": task_id,
@@ -241,7 +259,7 @@ class TaskLifecycleService:
     def update_progress(
         self,
         task_id: str,
-        stage: TaskStage,
+        stage: Any,
         progress: float | None = None,
         details: dict[str, Any] | None = None,
     ) -> bool:
@@ -250,13 +268,18 @@ class TaskLifecycleService:
 
         Args:
             task_id: 任务ID
-            stage: 当前阶段
+            stage: 当前阶段（运行生命周期或业务阶段，也接受阶段代码字符串）
             progress: 该阶段进度百分比
             details: 阶段详细信息
 
         Returns:
             是否成功
         """
+        if isinstance(stage, str):
+            stage = TaskStage.from_code(stage)
+        if stage is None:
+            warning(f"未知阶段: {stage}")
+            return False
         stage_code = stage.code
 
         def updater(rec: dict[str, Any]) -> None:
@@ -301,19 +324,24 @@ class TaskLifecycleService:
         return updated
 
     def complete_stage(
-        self, task_id: str, stage: TaskStage, result: dict[str, Any] | None = None
+        self, task_id: str, stage: Any, result: dict[str, Any] | None = None
     ) -> bool:
         """
         完成一个阶段
 
         Args:
             task_id: 任务ID
-            stage: 完成的阶段
+            stage: 完成的阶段（运行生命周期或业务阶段）
             result: 阶段结果
 
         Returns:
             是否成功
         """
+        if isinstance(stage, str):
+            stage = TaskStage.from_code(stage)
+        if stage is None:
+            warning(f"未知阶段: {stage}")
+            return False
 
         def updater(rec: dict[str, Any]) -> None:
             rec.setdefault("progress_details", {})
@@ -607,15 +635,12 @@ class TaskLifecycleService:
 
         try:
             if self.pipeline_factory is not None:
+                # 兼容旧签名：pipeline_factory(task_id, config)
                 pipeline = self.pipeline_factory(task_id, config)
+            elif self.workflow_factory is not None:
+                pipeline = self.workflow_factory(script_id, task_id, config)
             else:
-                pipeline = MultiAgentPipeline(
-                    script_id,
-                    task_id,
-                    config,
-                    self,
-                    plugin_registry=self.plugin_registry,
-                )
+                raise RuntimeError("未装配工作流工厂，请通过 workflow_factory 注入实现")
             info(f"创建新工作流: {key}")
         except Exception as e:
             error(f"创建工作流失败: {e}")

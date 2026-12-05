@@ -76,6 +76,8 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     VideoFragment,
 )
 from penshot.config.config import settings
+from penshot.core.domain.plan_stages import PlanStage
+from penshot.core.validation import require_valid_film_plan
 from penshot.engine.community.retrieval.memory.memory_manager import MemoryManager
 from penshot.engine.community.retrieval.memory.memory_models import (
     MemoryConfig,
@@ -264,7 +266,7 @@ class WorkflowNodes:
         try:
             # 更新状态：开始解析
             self._update_task_status(state.input.task_id, TaskStatus.PROCESSING)
-            self._update_task_progress(state.input.task_id, TaskStage.PARSING_START, 0)
+            self._update_task_progress(state.input.task_id, PlanStage.PARSING_START, 0)
 
             # 1. 加载历史上下文（使用 workflow_memory）
             recent_strategy = self.workflow_memory.get_memory_dict(
@@ -310,7 +312,7 @@ class WorkflowNodes:
 
             # 更新状态：解析中
             self._update_task_progress(
-                state.input.task_id, TaskStage.PARSING_SCRIPT, 30
+                state.input.task_id, PlanStage.PARSING_SCRIPT, 30
             )
 
             # 3. 执行解析（同时构建全局一致性契约，供后续阶段消费）
@@ -329,11 +331,11 @@ class WorkflowNodes:
 
             # 更新状态：解析完成
             self._update_task_progress(
-                state.input.task_id, TaskStage.PARSING_COMPLETE, 100
+                state.input.task_id, PlanStage.PARSING_COMPLETE, 100
             )
             self._complete_stage(
                 state.input.task_id,
-                TaskStage.PARSING_COMPLETE,
+                PlanStage.PARSING_COMPLETE,
                 {
                     "scene_count": len(parsed_script.scenes),
                     "character_count": len(parsed_script.characters),
@@ -497,7 +499,7 @@ class WorkflowNodes:
         """
         try:
             # 更新状态：开始拆分
-            self._update_task_progress(state.input.task_id, TaskStage.SEGMENT_START, 0)
+            self._update_task_progress(state.input.task_id, PlanStage.SEGMENT_START, 0)
 
             # 1. 加载历史上下文（使用 workflow_memory）
             historical_shot_stats = unwrap_stage_stats(
@@ -544,18 +546,18 @@ class WorkflowNodes:
                 debug("分镜生成节点执行（无修复参数）")
 
             # 更新状态：拆分中
-            self._update_task_progress(state.input.task_id, TaskStage.SEGMENTING, 50)
+            self._update_task_progress(state.input.task_id, PlanStage.SEGMENTING, 50)
 
             # 3. 执行分镜生成
             shot_sequence = self.shot_segmenter.process(state.domain.parsed_script)
 
             # 更新状态：拆分完成
             self._update_task_progress(
-                state.input.task_id, TaskStage.SEGMENT_COMPLETE, 100
+                state.input.task_id, PlanStage.SEGMENT_COMPLETE, 100
             )
             self._complete_stage(
                 state.input.task_id,
-                TaskStage.SEGMENT_COMPLETE,
+                PlanStage.SEGMENT_COMPLETE,
                 {
                     "shot_count": len(shot_sequence.shots),
                     "total_duration": sum(s.duration for s in shot_sequence.shots),
@@ -667,7 +669,7 @@ class WorkflowNodes:
         """
         try:
             # 更新状态：开始分段
-            self._update_task_progress(state.input.task_id, TaskStage.SPLIT_START, 0)
+            self._update_task_progress(state.input.task_id, PlanStage.SPLIT_START, 0)
 
             # 1. 加载历史上下文（使用 workflow_memory）
             historical_split_stats = unwrap_stage_stats(
@@ -712,7 +714,7 @@ class WorkflowNodes:
                 debug("视频分割节点执行（无修复参数）")
 
             # 更新状态：分段中
-            self._update_task_progress(state.input.task_id, TaskStage.SPLITTING, 50)
+            self._update_task_progress(state.input.task_id, PlanStage.SPLITTING, 50)
 
             # 3. 执行视频分割
             fragment_sequence = self.video_splitter.process(
@@ -728,11 +730,11 @@ class WorkflowNodes:
 
             # 更新状态：分段完成
             self._update_task_progress(
-                state.input.task_id, TaskStage.SPLIT_COMPLETE, 100
+                state.input.task_id, PlanStage.SPLIT_COMPLETE, 100
             )
             self._complete_stage(
                 state.input.task_id,
-                TaskStage.SPLIT_COMPLETE,
+                PlanStage.SPLIT_COMPLETE,
                 {
                     "fragment_count": len(fragment_sequence.fragments),
                     "total_duration": sum(
@@ -819,7 +821,7 @@ class WorkflowNodes:
         """
         try:
             # 更新状态：开始转换
-            self._update_task_progress(state.input.task_id, TaskStage.CONVERT_START, 0)
+            self._update_task_progress(state.input.task_id, PlanStage.CONVERT_START, 0)
 
             # 1. 回填片段主角色（从镜头继承），供锚点召回与契约外观锚点注入
             if state.domain.shot_sequence and state.domain.fragment_sequence:
@@ -889,7 +891,7 @@ class WorkflowNodes:
                 debug("提示词转换节点执行（无修复参数）")
 
             # 更新状态：转换中
-            self._update_task_progress(state.input.task_id, TaskStage.CONVERTING, 50)
+            self._update_task_progress(state.input.task_id, PlanStage.CONVERTING, 50)
 
             # 4. 执行提示词转换（契约存在时注入风格/角色一致性约束）
             if state.domain.contract:
@@ -906,11 +908,11 @@ class WorkflowNodes:
 
             # 更新状态：转换完成
             self._update_task_progress(
-                state.input.task_id, TaskStage.CONVERT_COMPLETE, 100
+                state.input.task_id, PlanStage.CONVERT_COMPLETE, 100
             )
             self._complete_stage(
                 state.input.task_id,
-                TaskStage.CONVERT_COMPLETE,
+                PlanStage.CONVERT_COMPLETE,
                 {
                     "prompt_count": len(instructions.fragments),
                     "audio_prompt_count": sum(
@@ -1416,7 +1418,7 @@ class WorkflowNodes:
         )
 
         # 更新状态：开始审查
-        self._update_task_progress(state.input.task_id, TaskStage.AUDIT_START, 0)
+        self._update_task_progress(state.input.task_id, PlanStage.AUDIT_START, 0)
 
         # 从记忆模块获取各阶段问题（使用 workflow_memory）
         all_stage_issues = {
@@ -1449,7 +1451,7 @@ class WorkflowNodes:
         }
 
         # 更新状态：审查中
-        self._update_task_progress(state.input.task_id, TaskStage.AUDITING, 20)
+        self._update_task_progress(state.input.task_id, PlanStage.AUDITING, 20)
 
         try:
             # 审计前对最终产物复检契约一致性（FR-060..FR-064 补强）：
@@ -1492,11 +1494,11 @@ class WorkflowNodes:
 
             # 更新状态：审查完成
             self._update_task_progress(
-                state.input.task_id, TaskStage.AUDIT_COMPLETE, 100
+                state.input.task_id, PlanStage.AUDIT_COMPLETE, 100
             )
             self._complete_stage(
                 state.input.task_id,
-                TaskStage.AUDIT_COMPLETE,
+                PlanStage.AUDIT_COMPLETE,
                 {
                     "status": result.status.value,
                     "score": result.score,
@@ -1845,7 +1847,7 @@ class WorkflowNodes:
             更新后的工作流状态
         """
         # 更新状态：开始检查
-        self._update_task_progress(state.input.task_id, TaskStage.CONTINUITY_START, 0)
+        self._update_task_progress(state.input.task_id, PlanStage.CONTINUITY_START, 0)
 
         try:
             # 初始化或获取重试计数
@@ -1874,7 +1876,7 @@ class WorkflowNodes:
 
             # 更新状态：检查中
             self._update_task_progress(
-                state.input.task_id, TaskStage.CONTINUITY_CHECKING, 50
+                state.input.task_id, PlanStage.CONTINUITY_CHECKING, 50
             )
 
             # 2. 执行连续性检查（快照 + 契约锚点 + 风格守护）
@@ -1906,11 +1908,11 @@ class WorkflowNodes:
 
             # 更新状态：检查完成
             self._update_task_progress(
-                state.input.task_id, TaskStage.CONTINUITY_COMPLETE, 100
+                state.input.task_id, PlanStage.CONTINUITY_COMPLETE, 100
             )
             self._complete_stage(
                 state.input.task_id,
-                TaskStage.CONTINUITY_COMPLETE,
+                PlanStage.CONTINUITY_COMPLETE,
                 {
                     "passed": check_result.passed,
                     "total_issues": check_result.total_issues,
@@ -2201,7 +2203,7 @@ class WorkflowNodes:
             更新后的工作流状态
         """
         debug("进入生成输出节点")
-        self._update_task_progress(state.input.task_id, TaskStage.OUTPUT_START, 0)
+        self._update_task_progress(state.input.task_id, PlanStage.OUTPUT_START, 0)
 
         try:
             registry = getattr(self, "plugin_registry", None)
@@ -2214,6 +2216,8 @@ class WorkflowNodes:
             if domain.audit_report:
                 quality_gate = domain.audit_report.metadata.get("quality_gate")
             warnings = self._build_output_warnings(snapshot)
+            # 最终输出必须通过共享契约校验，插件增强后的结果同样适用
+            require_valid_film_plan(domain.film_plan)
             film_plan = domain.film_plan.model_dump(mode="json", by_alias=True)
 
             output_data = {
@@ -2257,7 +2261,7 @@ class WorkflowNodes:
             state.execution.current_node = PipelineNode.GENERATE_OUTPUT
 
             self._update_task_progress(
-                state.input.task_id, TaskStage.OUTPUT_GENERATING, 50
+                state.input.task_id, PlanStage.OUTPUT_GENERATING, 50
             )
 
             self.output_writer.save_all_reports(state)

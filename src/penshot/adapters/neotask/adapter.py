@@ -142,7 +142,7 @@ class NeoTaskAdapter:
         self._loop = self.pool._loop
         if self._loop is None:
             raise RuntimeError("NeoTask 事件循环未启动")
-        task_manager._adapter = self
+        task_manager.set_adapter(self)
         info(f"NeoTask 适配层已启动，最大并发: {max_concurrent}")
 
     def submit(

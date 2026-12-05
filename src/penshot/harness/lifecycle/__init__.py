@@ -14,12 +14,14 @@ from .task_models import (
     TaskStatus,
 )
 from .task_repository import TaskRepository
+from .task_store import InMemoryTaskStore
 from .workflow_registry import WorkflowRegistry
 
 __all__ = [
     "APIResponse",
     "BatchTaskResponse",
     "CallbackPayload",
+    "InMemoryTaskStore",
     "ProcessingStatus",
     "StageInfo",
     "TaskLifecycleService",

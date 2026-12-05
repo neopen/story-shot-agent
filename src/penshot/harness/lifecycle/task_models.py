@@ -15,10 +15,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from enum import Enum
+from enum import Enum, EnumMeta
 from typing import Any
 
 from pydantic import BaseModel, Field
+
+from penshot.core.domain.plan_stages import PlanStage, StageInfo
 
 
 class TaskStatus(str, Enum):
@@ -37,59 +39,36 @@ class TaskStatus(str, Enum):
         return self in (TaskStatus.SUCCESS, TaskStatus.FAILED, TaskStatus.CANCELLED)
 
 
-@dataclass
-class StageInfo:
-    """阶段信息"""
+class _TaskStageMeta(EnumMeta):
+    """让 ``TaskStage`` 继续暴露 ``PlanStage`` 成员，兼容既有调用方。"""
 
-    code: str
-    name: str
-    weight: int = 0  # 权重（用于计算进度）
+    def __getattr__(cls, name: str) -> Any:
+        plan_stage = getattr(PlanStage, name, None)
+        if isinstance(plan_stage, PlanStage):
+            return plan_stage
+        raise AttributeError(f"type object {cls.__name__!r} has no attribute {name!r}")
 
 
-class TaskStage(Enum):
-    """任务处理阶段 - 详细阶段状态"""
+class TaskStage(Enum, metaclass=_TaskStageMeta):
+    """任务运行生命周期阶段。
+
+    业务阶段的权威定义在 :class:`penshot.core.domain.plan_stages.PlanStage`；
+    为兼容既有调用方，``TaskStage`` 通过元类继续暴露 ``PlanStage`` 的全部
+    成员，二者共享同一份阶段元数据。
+    """
 
     # 初始化
     INIT = StageInfo("init", "初始化", 0)
     PROCESSING = StageInfo("processing", "流程中", 0)
 
-    # 剧本解析阶段
-    PARSING_START = StageInfo("parsing_start", "开始解析剧本", 0)
-    PARSING_SCRIPT = StageInfo("parsing_script", "解析剧本中", 10)
-    PARSING_COMPLETE = StageInfo("parsing_complete", "剧本解析完成", 15)
-
-    # 镜头拆分阶段
-    SEGMENT_START = StageInfo("segment_start", "开始拆分镜头", 15)
-    SEGMENTING = StageInfo("segmenting", "拆分镜头中", 25)
-    SEGMENT_COMPLETE = StageInfo("segment_complete", "镜头拆分完成", 30)
-
-    # 视频分割阶段
-    SPLIT_START = StageInfo("split_start", "开始视频分段", 30)
-    SPLITTING = StageInfo("splitting", "视频分段中", 45)
-    SPLIT_COMPLETE = StageInfo("split_complete", "视频分段完成", 50)
-
-    # 提示词转换阶段
-    CONVERT_START = StageInfo("convert_start", "开始转换提示词", 50)
-    CONVERTING = StageInfo("converting", "转换提示词中", 65)
-    CONVERT_COMPLETE = StageInfo("convert_complete", "提示词转换完成", 70)
-
-    # 质量审查阶段
-    AUDIT_START = StageInfo("audit_start", "开始质量审查", 70)
-    AUDITING = StageInfo("auditing", "质量审查中", 80)
-    AUDIT_COMPLETE = StageInfo("audit_complete", "质量审查完成", 85)
-
-    # 连续性检查阶段
-    CONTINUITY_START = StageInfo("continuity_start", "开始连续性检查", 85)
-    CONTINUITY_CHECKING = StageInfo("continuity_checking", "连续性检查中", 92)
-    CONTINUITY_COMPLETE = StageInfo("continuity_complete", "连续性检查完成", 95)
-
-    # 输出阶段
-    OUTPUT_START = StageInfo("output_start", "开始生成输出", 95)
-    OUTPUT_GENERATING = StageInfo("output_generating", "生成输出中", 98)
+    # 输出完成
     COMPLETE = StageInfo("complete", "处理完成", 100)
 
     # 错误处理
     ERROR_HANDLING = StageInfo("error_handling", "错误处理中", 0)
+
+    # 已取消
+    CANCELLED = StageInfo("cancelled", "已取消", 0)
 
     @property
     def code(self) -> str:
@@ -107,12 +86,12 @@ class TaskStage(Enum):
         return self.value.weight
 
     @classmethod
-    def from_code(cls, code: str) -> TaskStage | None:
-        """根据代码获取阶段"""
+    def from_code(cls, code: str) -> TaskStage | PlanStage | None:
+        """根据代码解析运行生命周期阶段或业务阶段。"""
         for stage in cls:
             if stage.code == code:
                 return stage
-        return None
+        return PlanStage.from_code(code)
 
     def __str__(self) -> str:
         return self.name
@@ -134,9 +113,7 @@ class ProcessingStatus(BaseModel):
     status: TaskStatus = Field(..., description="任务状态")
     stage: str | None = Field(default=None, description="当前处理阶段（兼容旧版）")
     stage_name: str | None = Field(default=None, description="阶段名称")
-    progress: float | None = Field(
-        default=None, ge=0, le=100, description="进度百分比"
-    )
+    progress: float | None = Field(default=None, ge=0, le=100, description="进度百分比")
     estimated_time_remaining: int | None = Field(
         default=None, description="预估剩余时间（秒）"
     )

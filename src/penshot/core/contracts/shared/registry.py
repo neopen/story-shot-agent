@@ -16,6 +16,12 @@ from ._source import CONTRACT_REPOSITORY_VERSION
 SCHEMA_ROOT = Path(__file__).with_name("snapshots") / CONTRACT_REPOSITORY_VERSION
 FILM_PLAN_SCHEMA = "production/film-plan.schema.json"
 FRAGMENT_SCHEMA = "production/fragment.schema.json"
+SCRIPT_SCHEMA = "production/script.schema.json"
+STORYBOARD_SCHEMA = "production/storyboard.schema.json"
+CHARACTER_SCHEMA = "production/character.schema.json"
+SCENE_SCHEMA = "production/scene.schema.json"
+SHOT_SCHEMA = "production/shot.schema.json"
+PROMPT_SCHEMA = "production/prompt.schema.json"
 
 
 @lru_cache(maxsize=1)

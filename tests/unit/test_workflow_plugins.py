@@ -8,12 +8,11 @@ import pytest
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
-from penshot.sdk.client import create_penshot_agent
+from penshot.adapters.neotask.factory import TaskFactory
+from penshot.config.shot_config import ShotConfig
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_plugin_host import apply_before_workflow
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
-from penshot.config.shot_config import ShotConfig
-from penshot.adapters.neotask.factory import TaskFactory
 from penshot.harness.lifecycle.task_lifecycle_service import TaskLifecycleService
 from penshot.harness.lifecycle.task_repository import TaskRepository
 from penshot.harness.lifecycle.workflow_registry import WorkflowRegistry
@@ -25,6 +24,7 @@ from penshot.plugins import (
     PluginMetadata,
     PluginRegistry,
 )
+from penshot.sdk.client import create_penshot_agent
 
 
 class _Plugin(Plugin):
@@ -223,29 +223,36 @@ def test_after_plugin_error_fails_without_saving_reports() -> None:
     assert state.output.final_output == {"error": "专业版增强失败"}
 
 
-def test_task_lifecycle_injects_registry_into_default_pipeline(monkeypatch) -> None:
-    """默认管线构造分支必须接收宿主注册器，自定义工厂保持原签名。"""
-    registry = PluginRegistry()
+def test_task_lifecycle_requires_injected_workflow_factory() -> None:
+    """未注入工作流工厂时明确拒绝创建默认管线，避免反向依赖具体实现。"""
     service = TaskLifecycleService(
         TaskRepository(task_ttl_seconds=60),
         WorkflowRegistry(),
-        plugin_registry=registry,
+        plugin_registry=PluginRegistry(),
     )
+
+    with pytest.raises(RuntimeError, match="workflow_factory"):
+        service.get_workflow("SN_INJECT", "TSK_INJECT", ShotConfig())
+
+
+def test_task_lifecycle_uses_injected_workflow_factory() -> None:
+    """工作流工厂由装配层注入，lifecycle 只负责缓存与调用。"""
     captured = {}
+    sentinel = object()
 
-    class FakePipeline:
-        def __init__(self, script_id, task_id, config, task_manager, **kwargs):
-            captured.update(kwargs)
+    def factory(script_id, task_id, config):
+        captured.update(script_id=script_id, task_id=task_id, config=config)
+        return sentinel
 
-    monkeypatch.setattr(
-        "penshot.harness.lifecycle.task_lifecycle_service.MultiAgentPipeline",
-        FakePipeline,
+    service = TaskLifecycleService(
+        TaskRepository(task_ttl_seconds=60),
+        WorkflowRegistry(),
+        workflow_factory=factory,
     )
 
-    pipeline = service.get_workflow("SN_INJECT", "TSK_INJECT", ShotConfig())
-
-    assert isinstance(pipeline, FakePipeline)
-    assert captured["plugin_registry"] is registry
+    assert service.get_workflow("SN_INJECT", "TSK_INJECT", ShotConfig()) is sentinel
+    assert captured["script_id"] == "SN_INJECT"
+    assert captured["task_id"] == "TSK_INJECT"
 
 
 def test_custom_pipeline_factory_keeps_two_argument_contract() -> None:
@@ -295,9 +302,7 @@ def test_public_sdk_forwards_registry_to_task_factory(monkeypatch) -> None:
         captured.update(kwargs)
         return FakeFactory()
 
-    monkeypatch.setattr(
-        "penshot.sdk.client.create_task_factory", create_factory
-    )
+    monkeypatch.setattr("penshot.sdk.client.create_task_factory", create_factory)
     monkeypatch.setattr(
         "penshot.sdk.client.PenshotFunction._start_background_loop",
         lambda self: None,

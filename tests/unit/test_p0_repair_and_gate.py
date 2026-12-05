@@ -6,6 +6,7 @@
 
 from types import SimpleNamespace
 
+from penshot.agents.common.prompts.ingestion_policy import REASON_BELOW_THRESHOLD
 from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
@@ -19,7 +20,6 @@ from penshot.engine.community.workflow.workflow_film_plan import (
 )
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
-from penshot.agents.common.prompts.ingestion_policy import REASON_BELOW_THRESHOLD
 
 
 def _instructions() -> AIVideoInstructions:
@@ -126,6 +126,10 @@ def test_generate_output_writes_gate_and_manual_warnings():
             agent,
             SimpleNamespace(clear_all_state=lambda: None),
         )
+
+    # 本用例只验证质量门与警告投影，不构造完整片段链路；
+    # 清空尚未绑定片段的提示词，保持 FilmPlan 契约自洽。
+    state.domain.film_plan.prompts.clear()
 
     nodes.generate_output_node(state)
 

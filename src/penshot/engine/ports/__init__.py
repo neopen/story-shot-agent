@@ -13,6 +13,7 @@ from penshot.engine.ports.memory import MemoryPort, NoOpMemory
 from penshot.engine.ports.model_adapter import DefaultModelAdapter, ModelAdapterPort
 from penshot.engine.ports.planning import PlanningEngine
 from penshot.engine.ports.repository import FilmPlanRepository
+from penshot.engine.ports.task import TaskStorePort, WorkflowFactoryPort
 
 __all__ = [
     "CachePort",
@@ -32,4 +33,6 @@ __all__ = [
     "NoOpEmbedding",
     "NoOpMemory",
     "PlanningEngine",
+    "TaskStorePort",
+    "WorkflowFactoryPort",
 ]
