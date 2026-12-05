@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/execution/execution-sandbox-policy.schema.json",
+  "title": "沙箱执行策略",
+  "description": "声明任务处理不可信内容时所需的执行隔离要求。策略存在即表示必须强制执行；执行方无法满足任一要求时必须拒绝任务，不得降级到普通进程执行。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "isolation_level": {
+      "type": "string",
+      "enum": [
+        "PROCESS",
+        "CONTAINER",
+        "MICROVM"
+      ],
+      "description": "最低隔离强度。PROCESS 指独立命名空间与降权用户的进程隔离；CONTAINER 指 OCI 容器；MICROVM 指独立内核的轻量虚拟机。"
+    },
+    "network": {
+      "type": "object",
+      "description": "执行期间的网络访问策略。",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "DENY_ALL",
+            "ALLOWLIST"
+          ],
+          "description": "DENY_ALL 表示禁止一切网络访问；ALLOWLIST 表示仅允许访问 allowed_hosts。"
+        },
+        "allowed_hosts": {
+          "type": "array",
+          "description": "允许访问的目标主机，格式为 host 或 host:port。仅在 mode 为 ALLOWLIST 时生效且必须提供。",
+          "maxItems": 128,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "ALLOWLIST"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "then": {
+            "required": [
+              "allowed_hosts"
+            ]
+          }
+        }
+      ]
+    },
+    "file_system": {
+      "type": "object",
+      "description": "执行期间的文件系统访问策略。两种模式均提供独立的可写临时目录，执行结束后销毁。",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "EPHEMERAL",
+            "READ_ONLY_INPUTS"
+          ],
+          "description": "EPHEMERAL 表示除临时目录外不挂载任何宿主或输入路径；READ_ONLY_INPUTS 表示输入产物以只读方式挂载，其余路径不可见。"
+        }
+      },
+      "required": [
+        "mode"
+      ]
+    },
+    "secrets": {
+      "type": "object",
+      "description": "执行期间的凭证暴露策略。",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "NONE",
+            "TASK_SCOPED"
+          ],
+          "description": "NONE 表示剥离全部环境凭证；TASK_SCOPED 表示仅注入任务显式引用且为本执行签发的最小作用域凭证。"
+        }
+      },
+      "required": [
+        "mode"
+      ]
+    },
+    "resource_limits": {
+      "type": "object",
+      "description": "执行资源上限。未声明的维度由执行方采用默认上限，但不得低于声明值。",
+      "additionalProperties": false,
+      "properties": {
+        "cpu_millicores": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "memory_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "disk_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_processes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "wall_clock_ms": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "output_quota": {
+      "type": "object",
+      "description": "执行产物输出配额，用于限制不可信内容产生的副作用规模。",
+      "additionalProperties": false,
+      "properties": {
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_artifacts": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  },
+  "required": [
+    "isolation_level",
+    "network",
+    "file_system",
+    "secrets"
+  ]
+}

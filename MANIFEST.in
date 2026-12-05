@@ -22,6 +22,8 @@ include src/penshot/*.txt
 # 包含配置文件
 include src/penshot/**/*.yaml
 include src/penshot/**/*.yml
+# 包含共享契约快照（离线契约校验依赖包内 JSON）
+recursive-include src/penshot/core/contracts/shared/snapshots *.json
 # 包含示例文件
 include .env.example
 # 包含资源文件

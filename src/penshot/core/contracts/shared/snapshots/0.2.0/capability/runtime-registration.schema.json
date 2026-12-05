@@ -39,6 +39,10 @@
         "$ref": "capability-advertisement.schema.json"
       }
     },
+    "sandbox_support": {
+      "$ref": "sandbox-support.schema.json",
+      "description": "该实例可强制执行的沙箱能力范围。缺省表示不具备沙箱执行能力，不得承接带沙箱策略的任务。"
+    },
     "registered_at": {
       "type": "string",
       "format": "date-time"

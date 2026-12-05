@@ -43,6 +43,18 @@
       },
       "description": "被分配 Worker 必须满足的能力。缺省表示除任务契约外没有额外要求。"
     },
+    "execution_trust": {
+      "type": "string",
+      "enum": [
+        "TRUSTED",
+        "UNTRUSTED"
+      ],
+      "description": "与任务一致的信任级别。UNTRUSTED 表示执行方必须按 sandbox_policy 在沙箱内运行，否则拒绝授权。"
+    },
+    "sandbox_policy": {
+      "$ref": "../execution/execution-sandbox-policy.schema.json",
+      "description": "与任务一致的沙箱隔离要求。存在即表示必须强制执行，执行方不得降级运行。"
+    },
     "target": {
       "type": "object",
       "additionalProperties": false,
@@ -102,5 +114,24 @@
     "attempt",
     "dispatched_at",
     "accept_deadline_at"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "execution_trust": {
+            "const": "UNTRUSTED"
+          }
+        },
+        "required": [
+          "execution_trust"
+        ]
+      },
+      "then": {
+        "required": [
+          "sandbox_policy"
+        ]
+      }
+    }
   ]
 }

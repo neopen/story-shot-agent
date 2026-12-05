@@ -81,6 +81,10 @@
         "additionalProperties": false
       }
     },
+    "sandbox_attestation": {
+      "$ref": "./execution-sandbox-attestation.schema.json",
+      "description": "本次执行实际采用的沙箱隔离证明。带沙箱策略的执行必须携带。"
+    },
     "started_at": {
       "type": "string",
       "format": "date-time"

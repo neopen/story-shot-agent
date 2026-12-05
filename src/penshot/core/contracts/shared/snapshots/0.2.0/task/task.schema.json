@@ -55,6 +55,18 @@
       "maxLength": 128,
       "description": "执行端业务分组，用于分组并发与速率限制；不参与控制面调度决策。缺省表示不分组。"
     },
+    "execution_trust": {
+      "type": "string",
+      "enum": [
+        "TRUSTED",
+        "UNTRUSTED"
+      ],
+      "description": "任务输入与处理内容的信任级别。UNTRUSTED 表示任务可能处理第三方文件、模型生成代码或命令、外部工具输出等不可信内容，必须同时声明 sandbox_policy。"
+    },
+    "sandbox_policy": {
+      "$ref": "../execution/execution-sandbox-policy.schema.json",
+      "description": "执行该任务所需的沙箱隔离要求。存在即表示必须强制执行，执行方不得降级运行。"
+    },
     "timeout_ms": {
       "type": "integer",
       "minimum": 1
@@ -93,6 +105,25 @@
     "dispatch_id",
     "idempotency_key",
     "created_at"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "execution_trust": {
+            "const": "UNTRUSTED"
+          }
+        },
+        "required": [
+          "execution_trust"
+        ]
+      },
+      "then": {
+        "required": [
+          "sandbox_policy"
+        ]
+      }
+    }
   ],
   "additionalProperties": false
 }

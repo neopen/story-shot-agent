@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/execution/execution-sandbox-attestation.schema.json",
+  "title": "沙箱执行证明",
+  "description": "执行方回报本次执行实际采用的隔离措施，用于控制面审计与合规核验。带沙箱策略的执行结果必须携带该证明。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "isolation_level": {
+      "type": "string",
+      "enum": [
+        "PROCESS",
+        "CONTAINER",
+        "MICROVM"
+      ],
+      "description": "本次执行实际采用的隔离强度，不得低于下发策略要求。"
+    },
+    "network_mode": {
+      "type": "string",
+      "enum": [
+        "DENY_ALL",
+        "ALLOWLIST"
+      ],
+      "description": "本次执行实际采用的网络访问模式。"
+    },
+    "file_system_mode": {
+      "type": "string",
+      "enum": [
+        "EPHEMERAL",
+        "READ_ONLY_INPUTS"
+      ],
+      "description": "本次执行实际采用的文件系统访问模式。"
+    },
+    "secrets_mode": {
+      "type": "string",
+      "enum": [
+        "NONE",
+        "TASK_SCOPED"
+      ],
+      "description": "本次执行实际采用的凭证暴露模式。"
+    },
+    "runtime": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "沙箱实现或运行时名称，例如 gvisor、firecracker、bubblewrap。仅用于诊断，不参与策略匹配。"
+    },
+    "policy_digest": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$",
+      "description": "执行方实际采用策略的 SHA-256 摘要，必须与下发策略的规范化摘要一致。规范化规则：UTF-8、紧凑 JSON、对象键按字典序排序、省略未声明字段。"
+    }
+  },
+  "required": [
+    "isolation_level",
+    "network_mode",
+    "file_system_mode",
+    "secrets_mode",
+    "policy_digest"
+  ]
+}

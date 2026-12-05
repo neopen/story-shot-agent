@@ -48,6 +48,40 @@
             "maxLength": 128,
             "description": "可选的目标 Agent 标识。"
           },
+          "execution_trust": {
+            "type": "string",
+            "enum": [
+              "TRUSTED",
+              "UNTRUSTED"
+            ],
+            "description": "该节点输入与副作用的信任级别。UNTRUSTED 表示可能处理模型生成代码、第三方文件或外部工具输出，必须声明 sandbox_policy。"
+          },
+          "sandbox_policy": {
+            "$ref": "../execution/execution-sandbox-policy.schema.json",
+            "description": "该节点执行所需的沙箱隔离要求。存在即强制执行。"
+          },
+          "priority": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "调度优先级，0 最高、100 最低；缺省按 50 处理。"
+          },
+          "timeout_ms": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "单次执行超时时间，单位毫秒；缺省表示使用调度默认值。"
+          },
+          "max_attempts": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "节点最大执行尝试次数；缺省为 1，表示不自动重试。"
+          },
+          "retry_backoff_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "重试前的固定等待时间，单位毫秒；缺省为 0。"
+          },
           "join_policy": {
             "type": "string",
             "enum": [
@@ -60,6 +94,25 @@
           "node_id",
           "task_type",
           "join_policy"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "execution_trust": {
+                  "const": "UNTRUSTED"
+                }
+              },
+              "required": [
+                "execution_trust"
+              ]
+            },
+            "then": {
+              "required": [
+                "sandbox_policy"
+              ]
+            }
+          }
         ]
       }
     },
