@@ -40,12 +40,12 @@ class PenshotFunction:
     """
 
     def __init__(
-            self,
-            config: ShotConfig | None = None,
-            language: ShotLanguage = ShotLanguage.ZH,
-            max_concurrent: int = 10,
-            queue_size: int = 1000,
-            plugin_registry: PluginRegistry | None = None,
+        self,
+        config: ShotConfig | None = None,
+        language: ShotLanguage = ShotLanguage.ZH,
+        max_concurrent: int = 10,
+        queue_size: int = 1000,
+        plugin_registry: PluginRegistry | None = None,
     ):
         """
         初始化 Penshot 功能接口
@@ -69,9 +69,6 @@ class PenshotFunction:
             task_ttl_seconds=DEFAULT_TASK_TTL_SECONDS,
             plugin_registry=plugin_registry,
         )
-
-        # 保持兼容性
-        self.task_manager = self.task_factory.task_manager
 
         # 回调存储
         self._callbacks: dict[str, Callable] = {}
@@ -108,14 +105,14 @@ class PenshotFunction:
 
     # ==================== 核心方法 ====================
     def breakdown_script(
-            self,
-            script_text: str,
-            script_id: str | None = None,
-            style: VideoStyle | None = None,
-            language: ShotLanguage | None = None,
-            wait_timeout: float = 300.0,
-            priority: TaskPriority = TaskPriority.NORMAL,
-            asset_manifest: dict[str, Any] | None = None
+        self,
+        script_text: str,
+        script_id: str | None = None,
+        style: VideoStyle | None = None,
+        language: ShotLanguage | None = None,
+        wait_timeout: float = 300.0,
+        priority: TaskPriority = TaskPriority.NORMAL,
+        asset_manifest: dict[str, Any] | None = None,
     ) -> PenshotResult:
         """
         同步执行剧本分镜拆分（等待完成）
@@ -143,14 +140,14 @@ class PenshotFunction:
         return self.wait_for_result(task_id, timeout=wait_timeout)
 
     def breakdown_script_async(
-            self,
-            script_text: str,
-            script_id: str | None = None,
-            style: VideoStyle | None = None,
-            language: ShotLanguage | None = None,
-            callback: Callable | None = None,
-            priority: TaskPriority = TaskPriority.NORMAL,
-            asset_manifest: dict[str, Any] | None = None
+        self,
+        script_text: str,
+        script_id: str | None = None,
+        style: VideoStyle | None = None,
+        language: ShotLanguage | None = None,
+        callback: Callable | None = None,
+        priority: TaskPriority = TaskPriority.NORMAL,
+        asset_manifest: dict[str, Any] | None = None,
     ) -> str:
         """
         异步执行剧本分镜拆分（立即返回 task_id）
@@ -193,7 +190,7 @@ class PenshotFunction:
                             status=task_response.status,
                             data=task_response.data,
                             error=task_response.error,
-                            processing_time_ms=task_response.processing_time_ms
+                            processing_time_ms=task_response.processing_time_ms,
                         )
                         callback(user_result)
                     except Exception as e:
@@ -215,7 +212,7 @@ class PenshotFunction:
             priority=priority,
             asset_manifest=asset_manifest,
             # callback=lambda r: self._on_task_complete(task_id, r)
-            callback=_internal_callback
+            callback=_internal_callback,
         )
 
         return task_id
@@ -229,7 +226,7 @@ class PenshotFunction:
             status=task_response.status,
             data=task_response.data,  # 直接是业务数据
             error=task_response.error,
-            processing_time_ms=task_response.processing_time_ms
+            processing_time_ms=task_response.processing_time_ms,
         )
 
         # 触发用户回调
@@ -260,18 +257,20 @@ class PenshotFunction:
             "task_id": status.task_id,
             "status": status.status,
             "stage": status.stage,
-            "stage_name": status.stage_name if hasattr(status, 'stage_name') else status.stage,
+            "stage_name": status.stage_name
+            if hasattr(status, "stage_name")
+            else status.stage,
             "progress": status.progress,
             "created_at": status.created_at,
             "updated_at": status.updated_at,
-            "error": status.error_message
+            "error": status.error_message,
         }
 
         # 添加详细阶段进度
-        if hasattr(status, 'current_stage') and status.current_stage:
+        if hasattr(status, "current_stage") and status.current_stage:
             result["current_stage"] = status.current_stage
 
-        if hasattr(status, 'stages_progress') and status.stages_progress:
+        if hasattr(status, "stages_progress") and status.stages_progress:
             result["stages_progress"] = status.stages_progress
 
         return result
@@ -296,13 +295,11 @@ class PenshotFunction:
             status=result.status,
             data=result.data,
             error=result.error,
-            processing_time_ms=result.processing_time_ms
+            processing_time_ms=result.processing_time_ms,
         )
 
     def wait_for_result(
-            self,
-            task_id: str,
-            timeout: float = 300.0
+        self, task_id: str, timeout: float = 300.0
     ) -> PenshotResult | None:
         """
         同步等待任务完成
@@ -329,14 +326,11 @@ class PenshotFunction:
             status=task_response.status,
             data=task_response.data,
             error=task_response.error,
-            processing_time_ms=task_response.processing_time_ms
+            processing_time_ms=task_response.processing_time_ms,
         )
 
     async def wait_for_result_async(
-            self,
-            task_id: str,
-            timeout: float = 300.0,
-            poll_interval: float = 0.5
+        self, task_id: str, timeout: float = 300.0, poll_interval: float = 0.5
     ) -> PenshotResult:
         """
         异步等待任务完成
@@ -350,9 +344,7 @@ class PenshotFunction:
             PenshotResult: 任务结果
         """
         result = await self.task_factory.wait_for_result_async(
-            task_id=task_id,
-            timeout=timeout,
-            poll_interval=poll_interval
+            task_id=task_id, timeout=timeout, poll_interval=poll_interval
         )
 
         return PenshotResult(
@@ -361,7 +353,7 @@ class PenshotFunction:
             status=result.status,
             data=result.data,
             error=result.error,
-            processing_time_ms=result.processing_time_ms
+            processing_time_ms=result.processing_time_ms,
         )
 
     # ==================== 任务管理方法 ====================
@@ -379,12 +371,12 @@ class PenshotFunction:
         return self.task_factory.cancel(task_id)
 
     def batch_breakdown(
-            self,
-            scripts: list[str],
-            language: ShotLanguage | None = None,
-            wait_timeout: float = 600.0,
-            priority: TaskPriority = TaskPriority.NORMAL,
-            asset_manifests: list[dict[str, Any] | None] | None = None
+        self,
+        scripts: list[str],
+        language: ShotLanguage | None = None,
+        wait_timeout: float = 600.0,
+        priority: TaskPriority = TaskPriority.NORMAL,
+        asset_manifests: list[dict[str, Any] | None] | None = None,
     ) -> list[PenshotResult]:
         """
         批量处理多个剧本（同步，等待全部完成）
@@ -409,18 +401,18 @@ class PenshotFunction:
                 status=r.status,
                 data=r.data,  # 直接是业务数据
                 error=r.error,
-                processing_time_ms=r.processing_time_ms
+                processing_time_ms=r.processing_time_ms,
             )
             for r in results
         ]
 
     async def batch_breakdown_async(
-            self,
-            scripts: list[str],
-            language: ShotLanguage | None = None,
-            max_concurrent: int = 3,
-            priority: TaskPriority = TaskPriority.NORMAL,
-            asset_manifests: list[dict[str, Any] | None] | None = None
+        self,
+        scripts: list[str],
+        language: ShotLanguage | None = None,
+        max_concurrent: int = 3,
+        priority: TaskPriority = TaskPriority.NORMAL,
+        asset_manifests: list[dict[str, Any] | None] | None = None,
     ) -> list[PenshotResult]:
         """
         批量处理多个剧本（异步，支持并发控制）
@@ -444,7 +436,7 @@ class PenshotFunction:
                 status=r.status,
                 data=r.data,  # 直接是业务数据
                 error=r.error,
-                processing_time_ms=r.processing_time_ms
+                processing_time_ms=r.processing_time_ms,
             )
             for r in results
         ]
@@ -508,12 +500,13 @@ class PenshotFunction:
 
 # ==================== 便捷函数 ====================
 
+
 def create_penshot_agent(
-        config: ShotConfig | None = None,
-        language: ShotLanguage = ShotLanguage.ZH,
-        max_concurrent: int = 10,
-        queue_size: int = 1000,
-        plugin_registry: PluginRegistry | None = None,
+    config: ShotConfig | None = None,
+    language: ShotLanguage = ShotLanguage.ZH,
+    max_concurrent: int = 10,
+    queue_size: int = 1000,
+    plugin_registry: PluginRegistry | None = None,
 ) -> PenshotFunction:
     """
     创建 Penshot 智能体实例

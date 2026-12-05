@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Any
 
-from penshot.harness.lifecycle.task_models import TaskStatus
+from penshot.core.domain.tasks import TaskStatus
 
 
 @dataclass

@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/12/18 14:10
 """
+
 import os
 from enum import Enum
 from typing import Optional
@@ -21,11 +22,12 @@ class ShotLanguage(str, Enum):
     """
     语言枚举类，统一管理语言标识
     """
-    ZH = 'zh'  # 中文
-    EN = 'en'  # 英文
+
+    ZH = "zh"  # 中文
+    EN = "en"  # 英文
 
     @staticmethod
-    def from_string(lang_str: str) -> Optional['ShotLanguage']:
+    def from_string(lang_str: str) -> Optional["ShotLanguage"]:
         """
         从字符串转换为Language枚举
         :param lang_str: 语言字符串，支持'zh'或'en'
@@ -37,9 +39,9 @@ class ShotLanguage(str, Enum):
         # 先去除空格并转换为小写以支持'Zh', 'EN', '  en  '等输入
         lang_str = lang_str.strip().lower()
 
-        if lang_str in ['zh', '中文']:
+        if lang_str in ["zh", "中文"]:
             return ShotLanguage.ZH
-        elif lang_str in ['en', '英文']:
+        elif lang_str in ["en", "英文"]:
             return ShotLanguage.EN
         return ShotLanguage.ZH
 
@@ -60,7 +62,7 @@ def _init_language_from_env():
             lang_str = os.environ.get("LANGUAGE")
             _current_language = ShotLanguage.from_string(lang_str) or ShotLanguage.ZH
         except Exception as e:
-            error(f'初始化语言设置失败，使用默认值{ShotLanguage.ZH.value}：{e}')
+            error(f"初始化语言设置失败，使用默认值{ShotLanguage.ZH.value}：{e}")
 
 
 def set_language(lang: ShotLanguage) -> bool:

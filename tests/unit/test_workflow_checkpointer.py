@@ -12,6 +12,7 @@ from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
+from penshot.config.shot_config import ShotConfig
 from penshot.engine.community.workflow.workflow_checkpointer import (
     CheckpointerFactory,
     CheckpointMode,
@@ -19,10 +20,6 @@ from penshot.engine.community.workflow.workflow_checkpointer import (
     create_checkpointer,
 )
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
-from penshot.config.shot_config import ShotConfig
-from penshot.harness.lifecycle.task_lifecycle_service import TaskLifecycleService
-from penshot.harness.lifecycle.task_repository import TaskRepository
-from penshot.harness.lifecycle.workflow_registry import WorkflowRegistry
 
 
 def _config(tmp_path: Path, mode: str = "sqlite") -> ShotConfig:
@@ -86,19 +83,6 @@ def test_cleanup_keeps_active_db_and_removes_wal_sidecars(tmp_path):
         assert not Path(str(old) + "-shm").exists()
     finally:
         cp.close()
-
-
-def test_workflow_key_isolated_by_task_id():
-    service = TaskLifecycleService(
-        TaskRepository(task_ttl_seconds=60), WorkflowRegistry()
-    )
-    config = ShotConfig()
-
-    key_a = service._workflow_key(config, task_id="TSK_A")
-    key_b = service._workflow_key(config, task_id="TSK_B")
-
-    assert key_a != key_b
-    assert key_a == service._workflow_key(ShotConfig(), task_id="TSK_A")
 
 
 def _mutate_prompt(state: WorkflowState) -> WorkflowState:

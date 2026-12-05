@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @GitHub: https://github.com/neopen/story-shot-agent
 @Time: 2026/3/23 18:54
 """
+
 import asyncio
 import functools
 import uuid
@@ -22,14 +23,14 @@ from pydantic import BaseModel, Field, field_validator
 from penshot.adapters.neotask.init import get_task_factory
 from penshot.agents.base.base_models import VideoStyle
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.plan_stages import PlanStage
 from penshot.core.domain.shot_language import ShotLanguage, set_language
-from penshot.harness.context.shot_context import script_id_ctx
-from penshot.harness.lifecycle.task_models import (
+from penshot.core.domain.tasks import (
     ProcessingStatus,
     TaskResponse,
-    TaskStage,
     TaskStatus,
 )
+from penshot.harness.context.shot_context import script_id_ctx
 from penshot.harness.security.request_config import (
     sanitize_batch_config as sanitize_request_batch_config,
 )
@@ -44,8 +45,10 @@ from penshot.utils.log_utils import print_log_exception
 # 扩展的请求/响应模型
 # ============================================================================
 
+
 class TaskListResponse(BaseModel):
     """任务列表响应"""
+
     tasks: list[dict[str, Any]]
     total: int
     page: int
@@ -54,6 +57,7 @@ class TaskListResponse(BaseModel):
 
 class CancelTaskResponse(BaseModel):
     """取消任务响应"""
+
     task_id: str
     status: str
     message: str
@@ -62,6 +66,7 @@ class CancelTaskResponse(BaseModel):
 
 class SyncProcessRequest(BaseModel):
     """同步处理请求"""
+
     script: str
     script_id: str | None = None
     language: ShotLanguage = ShotLanguage.ZH
@@ -84,12 +89,24 @@ class ProcessRequest(BaseModel):
     - `config` 使用通用字典以保证可序列化并与内部 dataclass 互操作。
     - `script_id` 使用生成器作为默认值。
     """
+
     script: str = Field(..., min_length=1, description="原始剧本文本")
-    style: VideoStyle = Field(default=VideoStyle.REALISTIC, min_length=1, description="视频风格")
-    config: ShotConfig | None = Field(default_factory=ShotConfig, description="处理配置（序列化形式）")
-    callback_url: str | None = Field(default=None, description="回调URL，处理完成后通知（可选）")
-    script_id: str | None = Field(default=None, description="剧本ID：如果是属于同一个剧本的不同请求，可以使用相同的ID，否则就是不同（可选）")
-    language: ShotLanguage | None = Field(default=ShotLanguage.ZH, description='剧本语言，例如 "zh" 或 "en"')
+    style: VideoStyle = Field(
+        default=VideoStyle.REALISTIC, min_length=1, description="视频风格"
+    )
+    config: ShotConfig | None = Field(
+        default_factory=ShotConfig, description="处理配置（序列化形式）"
+    )
+    callback_url: str | None = Field(
+        default=None, description="回调URL，处理完成后通知（可选）"
+    )
+    script_id: str | None = Field(
+        default=None,
+        description="剧本ID：如果是属于同一个剧本的不同请求，可以使用相同的ID，否则就是不同（可选）",
+    )
+    language: ShotLanguage | None = Field(
+        default=ShotLanguage.ZH, description='剧本语言，例如 "zh" 或 "en"'
+    )
     asset_manifest: dict[str, Any] | None = Field(
         default=None, description="下游回填的资产清单（asset_id -> asset_ref），可选"
     )
@@ -115,6 +132,7 @@ class ProcessRequest(BaseModel):
 
 class ProcessResult(BaseModel):
     """处理结果响应模型（用于回调和最终响应）"""
+
     task_id: str
     script_id: str | None = None
     status: TaskStatus = Field(..., description="success | failed")
@@ -128,22 +146,28 @@ class ProcessResult(BaseModel):
 
 class BatchProcessResult(BaseModel):
     """批量处理结果模型（API 输出）"""
+
     batch_id: str
     total_tasks: int
     success_tasks: int
     failed_tasks: int
     pending_tasks: int
     processing_tasks: int
-    results: list[ProcessingStatus] = Field(default_factory=list, )
+    results: list[ProcessingStatus] = Field(
+        default_factory=list,
+    )
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 class BatchProcessRequest(BaseModel):
     """批量处理请求模型（API 输入）"""
+
     scripts: list[str] = Field(..., description="剧本列表")
     config: dict[str, Any] | None = Field(default_factory=dict)
     batch_id: str | None = None
-    language: ShotLanguage = Field(default=ShotLanguage.ZH, description='剧本语言，例如 "zh" 或 "en"')
+    language: ShotLanguage = Field(
+        default=ShotLanguage.ZH, description='剧本语言，例如 "zh" 或 "en"'
+    )
     asset_manifests: list[dict[str, Any] | None] | None = Field(
         default=None,
         description="与 scripts 按下标对应的资产回填清单，可选（允许某条为 null）",
@@ -188,10 +212,9 @@ router = APIRouter(prefix="/api/v1", tags=["Penshot"])
 # 分镜生成接口
 # ============================================================================
 
+
 @router.post("/storyboard", response_model=ProcessResult)
-def generate_storyboard(
-        request: ProcessRequest
-) -> ProcessResult:
+def generate_storyboard(request: ProcessRequest) -> ProcessResult:
     """
     分镜生成接口（异步）
 
@@ -210,8 +233,8 @@ def generate_storyboard(
             {
                 "script_id": request.script_id,
                 "script_length": len(request.script),
-                "language": request.language
-            }
+                "language": request.language,
+            },
         )
 
         # 设置上下文
@@ -242,29 +265,24 @@ def generate_storyboard(
             script_id=script_id,
             status=TaskStatus.PENDING,
             message="任务已提交，请使用任务ID查询状态",
-            created_at=datetime.now(timezone.utc)
+            created_at=datetime.now(timezone.utc),
         )
 
     except ValueError as e:
         print_log_exception()
         error(f"参数错误: {e!s}")
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e)
-        )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except Exception as e:
         print_log_exception()
         error(f"分镜生成失败: {e!s}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"内部服务器错误: {e!s}"
+            detail=f"内部服务器错误: {e!s}",
         )
 
 
 @router.post("/storyboard/sync", response_model=ProcessResult)
-async def generate_storyboard_sync(
-        request: SyncProcessRequest
-):
+async def generate_storyboard_sync(request: SyncProcessRequest):
     """
     同步分镜生成接口
 
@@ -272,9 +290,7 @@ async def generate_storyboard_sync(
     """
     try:
         log_with_context(
-            "INFO",
-            "接收到同步分镜生成请求",
-            {"script_length": len(request.script)}
+            "INFO", "接收到同步分镜生成请求", {"script_length": len(request.script)}
         )
 
         # 社区版同步入口：原生流水线，不依赖任务队列
@@ -306,8 +322,7 @@ async def generate_storyboard_sync(
         print_log_exception()
         error(f"同步分镜生成失败: {e!s}")
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e)
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e)
         )
 
 
@@ -315,10 +330,9 @@ async def generate_storyboard_sync(
 # 批量处理接口
 # ============================================================================
 
+
 @router.post("/storyboard/batch", response_model=BatchProcessResult)
-def batch_process_scripts(
-        request: BatchProcessRequest
-) -> BatchProcessResult:
+def batch_process_scripts(request: BatchProcessRequest) -> BatchProcessResult:
     """
     批量处理多个剧本（异步）
     """
@@ -328,10 +342,7 @@ def batch_process_scripts(
         log_with_context(
             "INFO",
             "接收到批量处理请求",
-            {
-                "batch_id": batch_id,
-                "script_count": len(request.scripts)
-            }
+            {"batch_id": batch_id, "script_count": len(request.scripts)},
         )
 
         set_language(request.language)
@@ -367,39 +378,32 @@ def batch_process_scripts(
                     stage="submitted",
                     progress=0,
                     created_at=datetime.now(timezone.utc),
-                    updated_at=datetime.now(timezone.utc)
+                    updated_at=datetime.now(timezone.utc),
                 )
                 for tid in batch_response.task_ids
             ],
-            created_at=batch_response.created_at
+            created_at=batch_response.created_at,
         )
 
     except ValueError as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e)
-        )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except Exception as e:
         print_log_exception()
         error(f"批量处理创建失败: {e!s}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"批量处理创建失败: {e!s}"
+            detail=f"批量处理创建失败: {e!s}",
         )
 
 
 @router.post("/storyboard/batch/sync", response_model=list[ProcessResult])
-async def batch_process_scripts_sync(
-        request: BatchProcessRequest
-):
+async def batch_process_scripts_sync(request: BatchProcessRequest):
     """
     批量处理多个剧本（同步，等待全部完成）
     """
     try:
         log_with_context(
-            "INFO",
-            "接收到同步批量处理请求",
-            {"script_count": len(request.scripts)}
+            "INFO", "接收到同步批量处理请求", {"script_count": len(request.scripts)}
         )
 
         set_language(request.language)
@@ -435,22 +439,19 @@ async def batch_process_scripts_sync(
                 message=r.error if not r.success else None,
                 processing_time_ms=r.processing_time_ms,
                 created_at=r.created_at,
-                completed_at=r.completed_at
+                completed_at=r.completed_at,
             )
             for r in results
         ]
 
     except ValueError as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e)
-        )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except Exception as e:
         print_log_exception()
         error(f"同步批量处理失败: {e!s}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"同步批量处理失败: {e!s}"
+            detail=f"同步批量处理失败: {e!s}",
         )
 
 
@@ -468,11 +469,10 @@ def get_batch_status(batch_id: str):
 
     if not batch_statuses:
         # 尝试从任务中查找
-        tasks = factory.task_manager.get_tasks_by_batch(batch_id)
+        tasks = factory.get_tasks_by_batch(batch_id)
         if not tasks:
             raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"批次不存在: {batch_id}"
+                status_code=status.HTTP_404_NOT_FOUND, detail=f"批次不存在: {batch_id}"
             )
 
         # 转换为状态列表
@@ -486,7 +486,7 @@ def get_batch_status(batch_id: str):
                     progress=task.get("progress"),
                     created_at=task.get("created_at"),
                     updated_at=task.get("updated_at"),
-                    error_message=task.get("error")
+                    error_message=task.get("error"),
                 )
             )
 
@@ -505,7 +505,7 @@ def get_batch_status(batch_id: str):
         pending_tasks=pending,
         processing_tasks=processing,
         results=batch_statuses,
-        created_at=datetime.now(timezone.utc)
+        created_at=datetime.now(timezone.utc),
     )
 
 
@@ -522,11 +522,10 @@ def get_batch_result(batch_id: str):
 
     if not results:
         # 尝试从任务中获取
-        tasks = factory.task_manager.get_tasks_by_batch(batch_id)
+        tasks = factory.get_tasks_by_batch(batch_id)
         if not tasks:
             raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"批次不存在: {batch_id}"
+                status_code=status.HTTP_404_NOT_FOUND, detail=f"批次不存在: {batch_id}"
             )
 
         # 转换为结果列表
@@ -540,7 +539,7 @@ def get_batch_result(batch_id: str):
                     error=task.get("error"),
                     processing_time_ms=None,
                     created_at=task.get("created_at"),
-                    completed_at=task.get("completed_at")
+                    completed_at=task.get("completed_at"),
                 )
             )
 
@@ -556,13 +555,14 @@ def get_batch_result(batch_id: str):
         "completed_tasks": completed,
         "failed_tasks": failed,
         "pending_tasks": pending,
-        "results": [r.to_dict() for r in results]
+        "results": [r.to_dict() for r in results],
     }
 
 
 # ============================================================================
 # 任务管理接口
 # ============================================================================
+
 
 @router.get("/status/{task_id}", response_model=ProcessingStatus)
 def get_task_status(task_id: str):
@@ -577,12 +577,11 @@ def get_task_status(task_id: str):
 
     if not task_status:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"任务不存在: {task_id}"
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"任务不存在: {task_id}"
         )
 
     # 获取详细进度信息
-    task = factory.task_manager.get_task(task_id)
+    task = factory.get_task(task_id)
     if task:
         # 添加当前阶段
         current_stage_code = task.get("current_stage")
@@ -590,7 +589,7 @@ def get_task_status(task_id: str):
             task_status.current_stage = current_stage_code
 
             # 获取阶段中文名称
-            stage = TaskStage.from_code(current_stage_code)
+            stage = PlanStage.from_code(current_stage_code)
             if stage:
                 task_status.stage_name = stage.name
 
@@ -600,7 +599,7 @@ def get_task_status(task_id: str):
             # 转换阶段代码为中文名称
             formatted_details = {}
             for stage_code, detail in progress_details.items():
-                stage = TaskStage.from_code(stage_code)
+                stage = PlanStage.from_code(stage_code)
                 if stage:
                     formatted_details[stage.name] = {
                         "code": stage_code,
@@ -608,7 +607,7 @@ def get_task_status(task_id: str):
                         "status": detail.get("status", "pending"),
                         "started_at": detail.get("started_at"),
                         "completed_at": detail.get("completed_at"),
-                        "details": detail.get("details")
+                        "details": detail.get("details"),
                     }
                 else:
                     formatted_details[stage_code] = detail
@@ -630,8 +629,7 @@ def get_task_result(task_id: str):
 
     if not result:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"任务不存在: {task_id}"
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"任务不存在: {task_id}"
         )
 
     # 任务处理中
@@ -652,7 +650,7 @@ def get_task_result(task_id: str):
         message=message,
         processing_time_ms=result.processing_time_ms,
         created_at=result.created_at,
-        completed_at=result.completed_at
+        completed_at=result.completed_at,
     )
 
 
@@ -669,14 +667,13 @@ def cancel_task(task_id: str):
     task_status = factory.get_status(task_id)
     if not task_status:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"任务不存在: {task_id}"
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"任务不存在: {task_id}"
         )
 
     if task_status.status.is_completed():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"任务已结束，无法取消: {task_status.status}"
+            detail=f"任务已结束，无法取消: {task_status.status}",
         )
 
     # 取消任务
@@ -686,14 +683,14 @@ def cancel_task(task_id: str):
         task_id=task_id,
         status=TaskStatus.CANCELLED if success else TaskStatus.FAILED,
         message="任务已取消" if success else "取消失败，无法取消",
-        cancelled_at=datetime.now(timezone.utc)
+        cancelled_at=datetime.now(timezone.utc),
     )
 
 
 @router.get("/tasks", response_model=TaskListResponse)
 def list_tasks(
-        limit: int = Query(default=20, ge=1, le=100),
-        offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
 ):
     """
     列出任务列表
@@ -702,7 +699,7 @@ def list_tasks(
     - **offset**: 分页偏移量
     """
     factory = get_task_factory()
-    tasks = factory.task_manager.list_task_details(limit=limit, offset=offset)
+    tasks = factory.list_task_details(limit=limit, offset=offset)
     stats = factory.get_stats()
 
     return TaskListResponse(
@@ -736,10 +733,7 @@ def get_stats():
 
 
 @router.get("/pending-tasks")
-def get_pending_tasks(
-        max_age_hours: int = 2,
-        include_older: bool = False
-):
+def get_pending_tasks(max_age_hours: int = 2, include_older: bool = False):
     """
     获取所有未完成的任务
 
@@ -750,7 +744,7 @@ def get_pending_tasks(
 
     if include_older:
         # 获取所有未完成任务（不限时间）
-        all_pending = factory.task_manager.get_pending_tasks(max_age_hours=999)
+        all_pending = factory.get_pending_tasks(max_age_hours=999)
     else:
         # 只获取指定时间内的任务
         all_pending = factory.get_pending_tasks(max_age_hours=max_age_hours)
@@ -792,10 +786,10 @@ def get_pending_tasks(
                     "status": t.get("status"),
                     "stage": t.get("stage"),
                     "progress": t.get("progress"),
-                    "created_at": t.get("created_at")
+                    "created_at": t.get("created_at"),
                 }
                 for t in within_range[:50]  # 限制返回数量
-            ]
+            ],
         },
         "out_of_range": {
             "count": len(out_of_range),
@@ -803,11 +797,13 @@ def get_pending_tasks(
                 {
                     "task_id": t.get("task_id"),
                     "status": t.get("status"),
-                    "created_at": t.get("created_at")
+                    "created_at": t.get("created_at"),
                 }
                 for t in out_of_range[:10]
-            ] if include_older else None
-        }
+            ]
+            if include_older
+            else None,
+        },
     }
 
 
@@ -824,7 +820,7 @@ async def recover_tasks(max_age_hours: int = 2):
     return {
         "recovered_count": recovered_count,
         "max_age_hours": max_age_hours,
-        "message": f"已恢复 {recovered_count} 个任务（{max_age_hours}小时内）"
+        "message": f"已恢复 {recovered_count} 个任务（{max_age_hours}小时内）",
     }
 
 
@@ -832,8 +828,10 @@ async def recover_tasks(max_age_hours: int = 2):
 # 配置接口
 # ============================================================================
 
+
 class PublicConfigResponse(BaseModel):
     """对外公开的脱敏默认配置响应（排除本地路径、数据库连接串与内部客户端密钥对象）"""
+
     enable_llm: bool = True
     max_total_loops: int = 20
     loop_warning_issued: bool = False
@@ -873,9 +871,7 @@ class PublicConfigResponse(BaseModel):
     @classmethod
     def from_shot_config(cls, cfg: ShotConfig) -> "PublicConfigResponse":
         data = {
-            name: getattr(cfg, name)
-            for name in cls.model_fields
-            if hasattr(cfg, name)
+            name: getattr(cfg, name) for name in cls.model_fields if hasattr(cfg, name)
         }
         return cls(**data)
 
@@ -892,15 +888,16 @@ def get_supported_languages():
     return {
         "languages": [
             {"code": "zh", "name": "中文"},
-            {"code": "en", "name": "English"}
+            {"code": "en", "name": "English"},
         ],
-        "default": "zh"
+        "default": "zh",
     }
 
 
 # ============================================================================
 # 健康检查接口
 # ============================================================================
+
 
 @router.get("/health")
 def health_check():
@@ -913,5 +910,5 @@ def health_check():
         "status": "healthy",
         "service": "penshot",
         "stats": stats,
-        "queue": queue_status
+        "queue": queue_status,
     }

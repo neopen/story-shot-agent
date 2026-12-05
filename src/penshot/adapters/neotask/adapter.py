@@ -1,21 +1,15 @@
-"""
-Copyright 2025 neopen (余一叶知秋尽)
-SPDX-License-Identifier: Apache-2.0
-Licensed under the Apache License, Version 2.0.
-See the LICENSE and NOTICE files for details.
+"""NeoTask 任务执行适配层。
 
-@FileName: neotask_adapter.py
-@Description: NeoTask 任务队列与 PenShot 生命周期投影适配层
-@Author: neopen
-@Github: https://github.com/neopen/story-shot-agent
+任务状态、队列、存储、批次与恢复统一由 NeoTask 管理；PenShot 只负责
+业务工作流的创建、执行与进度阶段映射。
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+import random
 from collections.abc import Callable
-from concurrent.futures import Future
 from datetime import datetime, timezone
 from threading import RLock
 from typing import Any
@@ -28,24 +22,22 @@ from neotask import (
     report_failure,
     report_progress,
 )
-from neotask import (
-    TaskPriority as NeoTaskPriority,
-)
-from neotask import (
-    TaskStatus as NeoTaskStatus,
-)
-from neotask import (
-    TimeoutError as NeoTaskTimeoutError,
-)
+from neotask import TaskPriority as NeoTaskPriority
+from neotask import TaskStatus as NeoTaskStatus
+from neotask import TimeoutError as NeoTaskTimeoutError
 
 from penshot.config.shot_config import ShotConfig
-from penshot.harness.lifecycle.task_models import (
+from penshot.core.domain.plan_stages import PlanStage
+from penshot.core.domain.tasks import (
+    ProcessingStatus,
     TaskPriority,
     TaskResponse,
-    TaskStage,
     TaskStatus,
 )
-from penshot.logger import debug, error, info, warning
+from penshot.engine.ports.task import WorkflowFactoryPort
+from penshot.harness.security.ssrf import validate_callback_url
+from penshot.logger import debug, error, info
+from penshot.utils.hash_utils import text_to_id
 from penshot.utils.log_utils import print_log_exception
 from penshot.utils.obj_utils import dict_to_obj, obj_to_dict
 
@@ -68,7 +60,7 @@ _REVERSE_PRIORITY_MAP = {value: key for key, value in _PRIORITY_MAP.items()}
 
 
 def map_task_status(status: Any) -> TaskStatus:
-    """将 NeoTask 原生状态映射为 PenShot 兼容状态。"""
+    """将 NeoTask 原生状态映射为 PenShot 对外状态。"""
     try:
         native = NeoTaskStatus(status)
     except ValueError:
@@ -82,7 +74,7 @@ def map_task_priority(priority: TaskPriority) -> NeoTaskPriority:
 
 
 def map_native_progress(progress: float | None) -> float:
-    """将 NeoTask 的 0..1 进度映射为旧接口的 0..100。"""
+    """将 NeoTask 的 0..1 进度映射为对外 0..100。"""
     return round(max(0.0, min(1.0, progress or 0.0)) * 100, 3)
 
 
@@ -99,19 +91,19 @@ def _parse_datetime(value: Any) -> datetime | None:
 
 
 class NeoTaskAdapter:
-    """用 NeoTask 管理队列和执行，保留 PenShot 阶段与回调投影。"""
+    """直接使用 NeoTask 管理任务，并执行 PenShot 业务工作流。"""
 
     def __init__(
         self,
-        task_manager: Any,
+        workflow_factory: WorkflowFactoryPort,
         max_concurrent: int = 10,
         queue_size: int = 1000,
         task_ttl_seconds: int = 86400,
         storage_type: str = "memory",
         sqlite_path: str = "data/neotask.db",
+        redis_url: str | None = None,
     ) -> None:
-        self.task_manager = task_manager
-        self.lifecycle_service = task_manager.lifecycle_service
+        self._workflow_factory = workflow_factory
         self.max_concurrent = max_concurrent
         self._queue_max_size = queue_size
         self._task_ttl_seconds = task_ttl_seconds
@@ -120,13 +112,14 @@ class NeoTaskAdapter:
             str, tuple[asyncio.Queue, asyncio.AbstractEventLoop]
         ] = {}
         self._pending_progress: dict[str, tuple[float, str]] = {}
-        self._watchers: set[Future[Any]] = set()
+        self._callbacks: dict[str, Callable[[TaskResponse], Any]] = {}
         self._peak_queue_size = 0
         self._closed = False
 
         config = TaskPoolConfig(
             storage_type=StorageType.coerce(storage_type),
             sqlite_path=sqlite_path,
+            redis_url=redis_url,
             worker_concurrency=max_concurrent,
             queue_max_size=queue_size,
             max_retries=0,
@@ -142,123 +135,93 @@ class NeoTaskAdapter:
         self._loop = self.pool._loop
         if self._loop is None:
             raise RuntimeError("NeoTask 事件循环未启动")
-        task_manager.set_adapter(self)
-        info(f"NeoTask 适配层已启动，最大并发: {max_concurrent}")
+        info(f"NeoTask 任务服务已启动，最大并发: {max_concurrent}")
+
+    # ==================== 提交 ====================
 
     def submit(
         self,
-        task_id: str,
+        script: str,
+        script_id: str | None = None,
+        style: Any = None,
+        config: Any = None,
+        asset_manifest: dict[str, Any] | None = None,
+        callback_url: str | None = None,
         priority: TaskPriority = TaskPriority.NORMAL,
-        callback: Callable | None = None,
-        metadata: dict[str, Any] | None = None,
-    ) -> bool:
-        """提交已创建的任务，并注册原生终态等待者。"""
+        batch_id: str | None = None,
+        batch_index: int | None = None,
+        callback: Callable[[TaskResponse], Any] | None = None,
+    ) -> tuple[str, str]:
+        """创建并提交任务，立即返回 (script_id, task_id)。"""
         if self._closed:
-            raise RuntimeError("任务工厂正在关闭")
-        projection = self.lifecycle_service.get_task(task_id)
-        native = self.pool.get_task(task_id)
-        if projection is None and native is None:
-            warning(f"任务不存在，无法提交: {task_id}")
-            return False
-        if native is not None:
-            warning(f"NeoTask 任务已存在，跳过重复提交: {task_id}")
-            return False
+            raise RuntimeError("任务服务正在关闭")
+        if not isinstance(script, str) or not script.strip():
+            raise ValueError("script must be a non-empty string")
 
-        source = projection or {}
+        script_code = text_to_id(script, 3)
+        script_id = script_id or f"SN{script_code}"
+        task_id = (
+            "TSK"
+            + script_code[:6]
+            + datetime.now().strftime("%y%m%d%H%M")
+            + str(random.randint(1000, 9999))
+        )
+        if callback_url:
+            # 回调地址在进入 NeoTask 前统一做 SSRF 校验
+            validate_callback_url(callback_url)
+        task_config = config or ShotConfig()
+        if style is not None:
+            task_config.default_style = getattr(style, "value", style)
+
         data = {
-            **(metadata or {}),
             "task_id": task_id,
-            "script_id": source.get("script_id"),
-            "script": source.get("script", ""),
-            "config": obj_to_dict(source.get("config") or {}),
-            "asset_manifest": source.get("asset_manifest"),
-            "callback_url": source.get("callback_url"),
-            "created_at": source.get("created_at"),
+            "script_id": script_id,
+            "script": script,
+            "config": obj_to_dict(task_config),
+            "asset_manifest": asset_manifest,
+            "callback_url": callback_url,
+            "batch_id": batch_id,
+            "batch_index": batch_index,
+            "created_at": datetime.now(timezone.utc).isoformat(),
         }
+        if callback is not None:
+            self._callbacks[task_id] = callback
         try:
             self.pool.submit(
                 data,
                 task_id=task_id,
                 priority=map_task_priority(priority),
                 ttl=self._task_ttl_seconds,
+                group=batch_id,
             )
-        except Exception as exc:
-            self.lifecycle_service.fail_task(task_id, str(exc))
+        except Exception:
+            self._callbacks.pop(task_id, None)
             raise
 
         self._peak_queue_size = max(
             self._peak_queue_size, self.get_queue_status()["queue_length"]
         )
-        if callback is None:
-            return True
-        try:
-            watcher = asyncio.run_coroutine_threadsafe(
-                self._wait_and_notify(task_id, callback), self._loop
-            )
-        except Exception as exc:
-            error(f"注册 NeoTask 终态回调失败: {task_id}, error={exc}")
-            return True
-        with self._progress_lock:
-            self._watchers.add(watcher)
-        watcher.add_done_callback(self._watcher_done)
-        return True
+        debug(f"任务已提交: {task_id}")
+        return script_id, task_id
 
     async def submit_task(
         self,
-        task_id: str,
-        priority: TaskPriority = TaskPriority.NORMAL,
-        callback: Callable | None = None,
-        metadata: dict | None = None,
-    ) -> bool:
-        """兼容旧处理器异步提交接口。"""
-        return await asyncio.to_thread(
-            self.submit, task_id, priority, callback, metadata
-        )
+        script: str,
+        script_id: str | None = None,
+        **kwargs: Any,
+    ) -> tuple[str, str]:
+        """异步兼容入口。"""
+        return await asyncio.to_thread(self.submit, script, script_id, **kwargs)
 
-    def _watcher_done(self, watcher: Future[Any]) -> None:
-        """清理终态等待者并暴露未被捕获的 watcher 异常。"""
-        with self._progress_lock:
-            self._watchers.discard(watcher)
-        if watcher.cancelled():
-            return
-        exc = watcher.exception()
-        if exc is not None:
-            error(f"NeoTask 终态等待者异常: {exc}")
-
-    async def _wait_and_notify(self, task_id: str, callback: Callable) -> None:
-        """轮询原生终态后触发 PenShot 回调。"""
-        loop = asyncio.get_running_loop()
-        deadline = loop.time() + self._task_ttl_seconds
-        terminal_statuses = {"success", "failed", "cancelled"}
-        while True:
-            native = await self.pool.get_result_async(task_id)
-            if native is not None and native.get("status") in terminal_statuses:
-                break
-            if loop.time() >= deadline:
-                warning(f"任务终态回调等待超时: {task_id}")
-                return
-            await asyncio.sleep(0.1)
-
-        response = self._response_from_native(task_id, native)
-        try:
-            result = callback(task_id, response)
-            if asyncio.iscoroutine(result):
-                await result
-        except Exception as exc:
-            error(f"任务回调执行失败: {task_id}, 错误: {exc}")
-            print_log_exception()
+    # ==================== 执行 ====================
 
     async def _execute(self, data: dict[str, Any]) -> dict[str, Any]:
-        """执行 PenShot 工作流并桥接同步阶段进度。"""
+        """执行 PenShot 工作流并把业务阶段映射为 NeoTask 进度。"""
         task_id = data["task_id"]
-        if self.lifecycle_service.get_task(task_id) is None:
-            self.lifecycle_service.restore_task_projection(
-                task_id, data, data.get("created_at")
-            )
-        projection = self.lifecycle_service.get_task(task_id) or {}
-        script = projection.get("script", data.get("script", ""))
-        config_data = projection.get("config", data.get("config"))
+        script = data.get("script", "")
+        config_data = data.get("config")
         config = dict_to_obj(config_data, ShotConfig) if config_data else ShotConfig()
+
         progress_queue: asyncio.Queue = asyncio.Queue()
         progress_loop = asyncio.get_running_loop()
         with self._progress_lock:
@@ -269,23 +232,12 @@ class NeoTaskAdapter:
         consumer = asyncio.create_task(self._consume_progress(progress_queue))
 
         try:
-            self.lifecycle_service.update_progress(task_id, TaskStage.INIT, 0)
-            await report_progress(0, TaskStage.INIT.code)
-            workflow = self.task_manager.get_workflow(
-                self.task_manager,
-                projection.get("script_id", data.get("script_id")),
-                task_id,
-                config,
-            )
-            self.lifecycle_service.update_progress(task_id, TaskStage.PROCESSING, 10)
-            await report_progress(0.1, TaskStage.PROCESSING.code)
-            self.lifecycle_service.update_progress(task_id, TaskStage.PARSING_START, 0)
+            await report_progress(0, PlanStage.PARSING_START.code)
+            workflow = self._workflow_factory(data.get("script_id"), task_id, config)
             result = await workflow.run_process(
                 script,
                 config,
-                asset_manifest=projection.get(
-                    "asset_manifest", data.get("asset_manifest")
-                ),
+                asset_manifest=data.get("asset_manifest"),
             )
             # 对外结果默认精简 FilmPlan 的阶段全量转储，避免响应与落库体积过大
             from penshot.engine.community.workflow.workflow_film_plan import (
@@ -294,25 +246,36 @@ class NeoTaskAdapter:
 
             result = slim_result_data(result)
             await progress_queue.join()
-            self.lifecycle_service.update_progress(task_id, TaskStage.COMPLETE, 100)
-            response = self._build_response(task_id, result)
-            self.lifecycle_service.complete_task(task_id, result)
+            await report_progress(1.0, PlanStage.COMPLETE.code)
+            response = self._build_response(task_id, data, result)
+            await self._notify(task_id, response)
             if not response.success:
-                report_failure("workflow_failed", response.error or "任务执行失败")
+                report_failure("workflow_failed", response.error or "")
             return response.to_dict()
         except asyncio.CancelledError:
-            self.lifecycle_service.cancel_task(task_id, "任务被取消")
+            await self._notify(
+                task_id,
+                TaskResponse(
+                    task_id=task_id,
+                    success=False,
+                    status=TaskStatus.CANCELLED,
+                    error="任务被取消",
+                ),
+            )
             raise
         except Exception as exc:
             error(f"任务处理失败: {task_id}, 错误: {exc}")
             print_log_exception()
-            self.lifecycle_service.update_progress(
+            report_failure("workflow_failed", str(exc))
+            await self._notify(
                 task_id,
-                TaskStage.ERROR_HANDLING,
-                0,
-                {"error": str(exc)},
+                TaskResponse(
+                    task_id=task_id,
+                    success=False,
+                    status=TaskStatus.FAILED,
+                    error=str(exc),
+                ),
             )
-            self.lifecycle_service.fail_task(task_id, str(exc))
             raise
         finally:
             consumer.cancel()
@@ -325,31 +288,34 @@ class NeoTaskAdapter:
                 self._pending_progress.pop(task_id, None)
 
     async def _consume_progress(self, queue: asyncio.Queue) -> None:
-        """将同步节点进度顺序写入 NeoTask。"""
+        """把同步节点进度顺序写入 NeoTask。"""
         while True:
             progress, stage = await queue.get()
             try:
-                await report_progress(progress / 100, stage)
+                await report_progress(max(0.0, min(1.0, progress / 100)), stage)
             except Exception as exc:
                 debug(f"NeoTask 进度上报失败: {exc}")
             finally:
                 queue.task_done()
 
-    def publish_progress(self, task_id: str, progress: float, stage: str) -> None:
-        """接收同步节点进度，不阻塞工作线程。"""
-        value = (max(0.0, min(100.0, progress)), stage)
-        with self._progress_lock:
-            registered = self._progress_queues.get(task_id)
-            if registered is None:
-                self._pending_progress[task_id] = value
-                return
-            queue, loop = registered
-        loop.call_soon_threadsafe(queue.put_nowait, value)
+    async def _notify(self, task_id: str, response: TaskResponse) -> None:
+        """触发业务回调，失败不影响任务终态。"""
+        callback = self._callbacks.pop(task_id, None)
+        if callback is None:
+            return
+        try:
+            result = callback(response)
+            if asyncio.iscoroutine(result):
+                await result
+        except Exception as exc:
+            error(f"任务回调执行失败: {task_id}, 错误: {exc}")
+            print_log_exception()
 
-    def _build_response(self, task_id: str, result: dict[str, Any]) -> TaskResponse:
-        """将工作流结果转换为兼容响应。"""
-        projection = self.lifecycle_service.get_task(task_id) or {}
-        created_at = _parse_datetime(projection.get("created_at"))
+    def _build_response(
+        self, task_id: str, data: dict[str, Any], result: dict[str, Any]
+    ) -> TaskResponse:
+        """把工作流结果转换为对外任务响应。"""
+        created_at = _parse_datetime(data.get("created_at"))
         completed_at = datetime.now(timezone.utc)
         processing_time = None
         if created_at is not None:
@@ -366,116 +332,186 @@ class NeoTaskAdapter:
             completed_at=completed_at,
         )
 
-    def _merge_native(
-        self, task_id: str, native: dict[str, Any]
-    ) -> dict[str, Any] | None:
-        """叠加原生任务与阶段投影，不访问事件循环。"""
-        projection = self.lifecycle_service.get_task(task_id) or {}
-        task = {**projection, **native}
-        native_data = native.get("data")
-        if isinstance(native_data, str) and native_data:
+    # ==================== 进度（供工作流节点调用） ====================
+
+    def update_progress(
+        self,
+        task_id: str,
+        stage: Any,
+        progress: float | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> bool:
+        """接收工作流阶段进度，映射为 NeoTask 进度。"""
+        stage_code = getattr(stage, "code", None) or str(stage)
+        value = 0.0 if progress is None else max(0.0, min(100.0, progress))
+        self._publish(task_id, value, stage_code)
+        return True
+
+    def complete_stage(
+        self, task_id: str, stage: Any, result: dict[str, Any] | None = None
+    ) -> bool:
+        """标记阶段完成；阶段历史由 NeoTask 进度消息承载。"""
+        stage_code = getattr(stage, "code", None) or str(stage)
+        self._publish(task_id, 100.0, stage_code)
+        return True
+
+    def update_task_status(self, task_id: str, status: Any) -> bool:
+        """状态由 NeoTask 维护，此方法仅保持工作流调用兼容。"""
+        return True
+
+    def _publish(self, task_id: str, progress: float, stage: str) -> None:
+        """把同步进度放入队列，不阻塞工作线程。"""
+        value = (progress, stage)
+        with self._progress_lock:
+            registered = self._progress_queues.get(task_id)
+            if registered is None:
+                self._pending_progress[task_id] = value
+                return
+            queue, loop = registered
+        loop.call_soon_threadsafe(queue.put_nowait, value)
+
+    # ==================== 查询 ====================
+
+    def get_task(self, task_id: str) -> dict[str, Any] | None:
+        """读取 NeoTask 原生任务并补充业务字段。"""
+        native = self.pool.get_task(task_id)
+        return self._merge_native(native) if native else None
+
+    def _merge_native(self, native: dict[str, Any]) -> dict[str, Any]:
+        """把原生任务与业务载荷合并为统一视图。"""
+        data = native.get("data") or {}
+        if isinstance(data, str) and data:
             try:
-                native_data = json.loads(native_data)
+                data = json.loads(data)
             except ValueError:
-                native_data = None
-        if isinstance(native_data, dict):
-            for key in ("batch_id", "batch_index"):
-                if key in native_data:
-                    task[key] = native_data[key]
-        native_status = map_task_status(native.get("status"))
-        task["status"] = native_status.value
-        task["native_status"] = native.get("status")
-        task["progress"] = map_native_progress(native.get("progress"))
-        task["priority_name"] = _REVERSE_PRIORITY_MAP.get(
-            NeoTaskPriority.from_value(native.get("priority", 2)),
-            TaskPriority.NORMAL,
-        ).name
-        native_result = native.get("result")
-        if isinstance(native_result, str) and native_result:
+                data = {}
+        if not isinstance(data, dict):
+            data = {}
+        native_status = native.get("status")
+        status = map_task_status(native_status)
+        result = native.get("result")
+        if isinstance(result, str) and result:
             try:
-                native_result = json.loads(native_result)
+                result = json.loads(result)
             except ValueError:
                 pass
-        if native_result:
-            task["native_result"] = native_result
-            task["result"] = native_result
-        task["error"] = (
-            projection.get("error")
-            if native.get("failure_reason") == "workflow_failed"
-            and projection.get("error")
-            else native.get("error") or projection.get("error")
-        )
-        task["completed_at"] = native.get("completed_at") or projection.get(
-            "completed_at"
-        )
-        task["updated_at"] = (
-            task["completed_at"]
-            or native.get("started_at")
-            or native.get("created_at")
-            or projection.get("updated_at")
-        )
-        return task
+        completed_at = native.get("completed_at")
+        return {
+            **data,
+            "task_id": native.get("task_id"),
+            "status": status.value,
+            "native_status": getattr(native_status, "value", native_status),
+            "progress": map_native_progress(native.get("progress")),
+            "current_stage": native.get("progress_message") or None,
+            "stage": native.get("progress_message") or None,
+            "priority": native.get("priority"),
+            "priority_name": (
+                _REVERSE_PRIORITY_MAP.get(
+                    NeoTaskPriority.from_value(native.get("priority", 2)),
+                    TaskPriority.NORMAL,
+                ).name
+            ),
+            "created_at": native.get("created_at"),
+            "updated_at": (
+                completed_at or native.get("started_at") or native.get("created_at")
+            ),
+            "completed_at": completed_at,
+            "result": result,
+            "error": native.get("error")
+            or (native.get("failure_reason") if status == TaskStatus.FAILED else None),
+            "duration_ms": native.get("duration_ms"),
+        }
 
-    def _response_from_native(
-        self, task_id: str, native: dict[str, Any] | None
-    ) -> TaskResponse:
-        """从原生终态与阶段投影构建响应。"""
-        task = self._merge_native(task_id, native) if native else None
-        if task is None:
-            return TaskResponse(
-                task_id=task_id,
-                success=False,
-                status=TaskStatus.NOT_FOUND,
-                error=f"任务不存在: {task_id}",
-            )
-        status = TaskStatus(task["status"])
-        result = task.get("result") or {}
-        data = result.get("data") if isinstance(result, dict) else None
-        return TaskResponse(
+    def task_exists(self, task_id: str) -> bool:
+        """判断任务是否已经存在。"""
+        return self.pool.task_exists(task_id)
+
+    def get_status(self, task_id: str) -> ProcessingStatus | None:
+        """获取任务状态。"""
+        task = self.get_task(task_id)
+        if not task:
+            return None
+        stage_code = task.get("current_stage")
+        stage = PlanStage.from_code(stage_code) if stage_code else None
+        try:
+            status = TaskStatus(task["status"])
+        except ValueError:
+            status = TaskStatus.UNKNOWN
+        return ProcessingStatus(
             task_id=task_id,
+            status=status,
+            stage=stage_code,
+            stage_name=stage.name if stage else None,
+            progress=task.get("progress", 0),
+            created_at=_parse_datetime(task.get("created_at"))
+            or datetime.now(timezone.utc),
+            updated_at=_parse_datetime(task.get("updated_at"))
+            or datetime.now(timezone.utc),
+            error_message=task.get("error"),
+            current_stage=stage_code,
+        )
+
+    def get_result(self, task_id: str) -> TaskResponse | None:
+        """获取任务结果。"""
+        native = self.pool.get_result(task_id)
+        if not native:
+            native = self.pool.get_task(task_id)
+        if not native:
+            return None
+        return self._response_from_native(native)
+
+    @staticmethod
+    def _failure_detail(native: dict[str, Any]) -> str | None:
+        """从 NeoTask failure_reason 中提取业务错误详情。"""
+        reason = native.get("failure_reason") or ""
+        if not isinstance(reason, str):
+            return None
+        if ": " in reason:
+            detail = reason.split(": ", 1)[1]
+            return detail or None
+        return reason if reason and reason != "workflow_failed" else None
+
+    def _response_from_native(self, native: dict[str, Any]) -> TaskResponse:
+        """从原生任务构建对外响应。"""
+        task = self._merge_native(native)
+        try:
+            status = TaskStatus(task["status"])
+        except ValueError:
+            status = TaskStatus.UNKNOWN
+        result = task.get("result")
+        detail = self._failure_detail(native)
+        if isinstance(result, dict) and "success" in result:
+            error = detail or result.get("error") or task.get("error")
+            if isinstance(error, str) and error.startswith("workflow_failed: "):
+                error = error[len("workflow_failed: ") :]
+            return TaskResponse(
+                task_id=task["task_id"],
+                success=bool(result.get("success")),
+                status=status,
+                data=result.get("data"),
+                error=error,
+                processing_time_ms=task.get("duration_ms"),
+                created_at=_parse_datetime(task.get("created_at")),
+                completed_at=_parse_datetime(task.get("completed_at")),
+            )
+        native_error = task.get("error")
+        if isinstance(native_error, str) and native_error.startswith(
+            "workflow_failed: "
+        ):
+            native_error = native_error[len("workflow_failed: ") :]
+        return TaskResponse(
+            task_id=task["task_id"],
             success=status == TaskStatus.SUCCESS,
             status=status,
-            data=data,
-            error=task.get("error"),
-            processing_time_ms=native.get("duration_ms"),
+            data=result if isinstance(result, dict) else None,
+            error=detail or native_error,
+            processing_time_ms=task.get("duration_ms"),
             created_at=_parse_datetime(task.get("created_at")),
             completed_at=_parse_datetime(task.get("completed_at")),
         )
 
-    def get_task(self, task_id: str) -> dict[str, Any] | None:
-        """读取 NeoTask 原生任务并叠加 PenShot 阶段投影。"""
-        native = self.pool.get_task(task_id)
-        return self._merge_native(task_id, native) if native else None
-
-    def task_exists(self, task_id: str) -> bool:
-        """判断原生任务是否已经存在。"""
-        return self.pool.task_exists(task_id)
-
-    def list_task_details(
-        self, limit: int | None = None, offset: int = 0
-    ) -> list[dict[str, Any]]:
-        """分页读取原生任务并叠加 PenShot 阶段投影。"""
-        tasks = []
-        while limit is None or len(tasks) < limit:
-            page_size = 100 if limit is None else min(100, limit - len(tasks))
-            batch = self.pool.list_tasks(limit=page_size, offset=offset)
-            tasks.extend(
-                merged
-                for item in batch
-                if (merged := self._merge_native(item["task_id"], item)) is not None
-            )
-            if len(batch) < page_size:
-                break
-            offset += len(batch)
-        return tasks
-
-    def get_result(self, task_id: str) -> TaskResponse | None:
-        """读取兼容任务响应。"""
-        native = self.pool.get_result(task_id)
-        return self._response_from_native(task_id, native)
-
     def list_tasks(self) -> list[str]:
-        """分页读取全部原生任务 ID。"""
+        """读取全部任务 ID。"""
         task_ids: list[str] = []
         offset = 0
         while True:
@@ -485,22 +521,49 @@ class NeoTaskAdapter:
                 return task_ids
             offset += len(batch)
 
-    def cancel_task(self, task_id: str) -> bool:
-        """取消排队或执行中的原生任务。"""
-        cancelled = self.pool.cancel(task_id)
-        if cancelled:
-            self.lifecycle_service.cancel_task(task_id, "任务被取消")
-        return cancelled
+    def list_task_details(
+        self, limit: int | None = None, offset: int = 0
+    ) -> list[dict[str, Any]]:
+        """分页读取任务详情。"""
+        tasks: list[dict[str, Any]] = []
+        while limit is None or len(tasks) < limit:
+            page_size = 100 if limit is None else min(100, limit - len(tasks))
+            batch = self.pool.list_tasks(limit=page_size, offset=offset)
+            tasks.extend(self._merge_native(item) for item in batch)
+            if len(batch) < page_size:
+                break
+            offset += len(batch)
+        return tasks
 
-    def delete_task(self, task_id: str, cleanup_workflow: bool = True) -> bool:
-        """删除原生任务与阶段投影。"""
-        if not self.pool.task_exists(task_id):
-            return False
-        self.pool.delete(task_id)
-        return self.lifecycle_service.delete_task(task_id, cleanup_workflow)
+    def get_tasks_by_batch(self, batch_id: str) -> list[dict[str, Any]]:
+        """按批次 ID 过滤任务，并按 batch_index 保持提交顺序。"""
+        tasks = [
+            task
+            for task in self.list_task_details()
+            if task.get("batch_id") == batch_id
+        ]
+        return sorted(tasks, key=lambda task: task.get("batch_index") or 0)
+
+    def get_pending_tasks(self, max_age_hours: int = 2) -> list[dict[str, Any]]:
+        """返回年龄范围内的 PENDING 任务。"""
+        cutoff = datetime.now(timezone.utc).timestamp() - max_age_hours * 3600
+        tasks: list[dict[str, Any]] = []
+        offset = 0
+        while True:
+            batch = self.pool.list_tasks(
+                status=NeoTaskStatus.PENDING, limit=100, offset=offset
+            )
+            for task in batch:
+                created_at = _parse_datetime(task.get("created_at"))
+                if created_at is not None and created_at.timestamp() >= cutoff:
+                    tasks.append(self._merge_native(task))
+            if len(batch) < 100:
+                break
+            offset += len(batch)
+        return tasks
 
     def wait_for_result(self, task_id: str, timeout: float = 300) -> TaskResponse:
-        """同步等待并翻译原生异常。"""
+        """同步等待任务终态。"""
         try:
             self.pool.wait_for_result(task_id, timeout)
         except TaskNotFoundError:
@@ -518,15 +581,20 @@ class NeoTaskAdapter:
                 error=f"等待超时 ({timeout}秒)",
             )
         except Exception as exc:
-            task = self.get_task(task_id)
-            status = TaskStatus(task["status"]) if task else TaskStatus.FAILED
+            native = self.pool.get_task(task_id)
+            status = (
+                map_task_status(native.get("status")) if native else TaskStatus.FAILED
+            )
+            return TaskResponse(task_id, False, status, error=str(exc))
+        native = self.pool.get_result(task_id) or self.pool.get_task(task_id)
+        if not native:
             return TaskResponse(
                 task_id,
                 False,
-                status,
-                error=str(exc),
+                TaskStatus.NOT_FOUND,
+                error=f"任务不存在: {task_id}",
             )
-        return self._response_from_native(task_id, self.pool.get_result(task_id))
+        return self._response_from_native(native)
 
     async def wait_for_result_async(
         self,
@@ -534,7 +602,7 @@ class NeoTaskAdapter:
         timeout: float = 300,
         poll_interval: float = 0.5,
     ) -> TaskResponse:
-        """异步等待并翻译原生异常。"""
+        """异步等待任务终态。"""
         try:
             await self.pool.wait_for_result_async(task_id, timeout)
         except TaskNotFoundError:
@@ -553,41 +621,42 @@ class NeoTaskAdapter:
             )
         except Exception as exc:
             native = await self.pool.get_result_async(task_id)
-            response = self._response_from_native(task_id, native)
+            if native is None:
+                native = await self.pool.get_task_async(task_id)
+            if native is None:
+                return TaskResponse(task_id, False, TaskStatus.FAILED, error=str(exc))
+            response = self._response_from_native(native)
             response.success = False
             if not response.error:
                 response.error = str(exc)
             return response
         native = await self.pool.get_result_async(task_id)
-        return self._response_from_native(task_id, native)
-
-    def get_pending_tasks(self, max_age_hours: int = 2) -> list[dict[str, Any]]:
-        """仅返回年龄范围内的原生 PENDING 任务。"""
-        cutoff = datetime.now(timezone.utc).timestamp() - max_age_hours * 3600
-        tasks = []
-        offset = 0
-        while True:
-            batch = self.pool.list_tasks(
-                status=NeoTaskStatus.PENDING, limit=100, offset=offset
+        if native is None:
+            native = await self.pool.get_task_async(task_id)
+        if native is None:
+            return TaskResponse(
+                task_id,
+                False,
+                TaskStatus.NOT_FOUND,
+                error=f"任务不存在: {task_id}",
             )
-            for task in batch:
-                created_at = _parse_datetime(task.get("created_at"))
-                if created_at is not None and created_at.timestamp() >= cutoff:
-                    tasks.append(self.get_task(task["task_id"]))
-            if len(batch) < 100:
-                break
-            offset += len(batch)
-        return [task for task in tasks if task is not None]
+        return self._response_from_native(native)
 
-    def recover_task(self, task_id: str) -> bool:
-        """仅重新入队年龄范围内的原生 PENDING 任务。"""
-        pending_ids = {
-            task["task_id"] for task in self.get_pending_tasks(max_age_hours=2)
-        }
-        return task_id in pending_ids and self.pool.retry(task_id)
+    # ==================== 控制 ====================
+
+    def cancel_task(self, task_id: str) -> bool:
+        """取消排队或执行中的任务。"""
+        return self.pool.cancel(task_id)
+
+    def delete_task(self, task_id: str, cleanup_workflow: bool = True) -> bool:
+        """删除任务。"""
+        if not self.pool.task_exists(task_id):
+            return False
+        self.pool.delete(task_id)
+        return True
 
     def recover_pending_tasks(self, max_age_hours: int = 2) -> list[str]:
-        """仅重新入队原生 PENDING 任务，不重置运行或终态。"""
+        """重新入队年龄范围内的 PENDING 任务。"""
         recovered = [
             task["task_id"]
             for task in self.get_pending_tasks(max_age_hours)
@@ -597,14 +666,19 @@ class NeoTaskAdapter:
             info(f"NeoTask 已恢复 {len(recovered)} 个待执行任务")
         return recovered
 
+    def recover_task(self, task_id: str) -> bool:
+        """重新入队单个 PENDING 任务。"""
+        pending_ids = {
+            task["task_id"] for task in self.get_pending_tasks(max_age_hours=2)
+        }
+        return task_id in pending_ids and self.pool.retry(task_id)
+
     def get_queue_status(self) -> dict[str, Any]:
-        """返回兼容队列状态。"""
+        """返回队列状态。"""
         stats = self.pool.get_stats()
         self._peak_queue_size = max(self._peak_queue_size, stats["queue_size"])
         return {
             "queue_length": stats["queue_size"],
-            # 排队等待数直接取调度队列长度：NeoTask 的 lifecycle pending
-            # 在暂停/调度切换窗口内可能短暂为 0，与真实队列长度不一致。
             "queue_waiting": stats["queue_size"],
             "active_tasks": stats["running"],
             "max_concurrent": self.max_concurrent,
@@ -617,10 +691,8 @@ class NeoTaskAdapter:
         }
 
     def get_stats(self) -> dict[str, Any]:
-        """暴露 NeoTask 原生统计并保留旧汇总字段。"""
+        """返回任务统计。"""
         native = self.pool.get_stats()
-        # lifecycle 聚合在暂停/调度窗口内可能滞后；metrics 计数器才是
-        # 提交量、完成量等累计值的权威来源，缺失时回退到原生聚合字段。
         metrics = native.get("metrics") or {}
         return {
             "total_submitted": metrics.get("total_submitted", native["total"]),
@@ -632,7 +704,6 @@ class NeoTaskAdapter:
             "peak_queue_size": self._peak_queue_size,
             "avg_wait_time_ms": 0.0,
             "queue_status": self.get_queue_status(),
-            "active_tasks_detail": {},
             "native": native,
         }
 
@@ -645,13 +716,20 @@ class NeoTaskAdapter:
     async def shutdown(
         self, wait_for_completion: bool = True, timeout: float = 30
     ) -> None:
-        """排空终态回调后关闭 NeoTask。"""
+        """关闭 NeoTask。"""
         self._closed = True
         await asyncio.to_thread(
             self.pool.shutdown, graceful=wait_for_completion, timeout=timeout
         )
-        if self._watchers:
-            await asyncio.wait(tuple(self._watchers), timeout=timeout)
         self._progress_queues.clear()
         self._pending_progress.clear()
-        info("NeoTask 适配层已关闭")
+        self._callbacks.clear()
+        info("NeoTask 任务服务已关闭")
+
+
+__all__ = [
+    "NeoTaskAdapter",
+    "map_native_progress",
+    "map_task_priority",
+    "map_task_status",
+]

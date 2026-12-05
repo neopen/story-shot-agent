@@ -11,14 +11,13 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/3/30
 """
 
-
 import uvicorn
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from penshot.core.domain.plan_stages import PlanStage
 from penshot.core.domain.shot_language import ShotLanguage
-from penshot.harness.lifecycle.task_models import TaskStage
 from penshot.sdk.client import create_penshot_agent
 
 app = FastAPI(title="Penshot MCP Server", version="1.0.0")
@@ -38,6 +37,7 @@ agent = create_penshot_agent()
 
 # ==================== 请求模型 ====================
 
+
 class BreakdownRequest(BaseModel):
     script: str
     language: str = "zh"
@@ -56,6 +56,7 @@ class StatusFilterRequest(BaseModel):
 
 # ==================== API 端点 ====================
 
+
 @app.get("/")
 async def root():
     """根路径"""
@@ -70,8 +71,8 @@ async def root():
             "POST /tools/cancel_task - 取消任务",
             "POST /tools/list_tasks - 列出任务",
             "GET /tools/queue_status - 队列状态",
-            "GET /tools/stats - 统计信息"
-        ]
+            "GET /tools/stats - 统计信息",
+        ],
     }
 
 
@@ -85,50 +86,65 @@ async def list_tools():
                 "description": "将剧本拆分为分镜序列。提交剧本后返回任务ID，可后续查询状态和结果。",
                 "parameters": {
                     "script": {"type": "string", "description": "剧本文本内容"},
-                    "language": {"type": "string", "enum": ["zh", "en"], "default": "zh", "description": "输出语言"},
-                    "wait": {"type": "boolean", "default": False, "description": "是否等待完成"},
-                    "timeout": {"type": "integer", "default": 300, "description": "超时时间（秒）"}
-                }
+                    "language": {
+                        "type": "string",
+                        "enum": ["zh", "en"],
+                        "default": "zh",
+                        "description": "输出语言",
+                    },
+                    "wait": {
+                        "type": "boolean",
+                        "default": False,
+                        "description": "是否等待完成",
+                    },
+                    "timeout": {
+                        "type": "integer",
+                        "default": 300,
+                        "description": "超时时间（秒）",
+                    },
+                },
             },
             {
                 "name": "get_task_status",
                 "description": "获取任务状态，包括进度、阶段等信息",
-                "parameters": {
-                    "task_id": {"type": "string", "description": "任务ID"}
-                }
+                "parameters": {"task_id": {"type": "string", "description": "任务ID"}},
             },
             {
                 "name": "get_task_result",
                 "description": "获取任务结果",
-                "parameters": {
-                    "task_id": {"type": "string", "description": "任务ID"}
-                }
+                "parameters": {"task_id": {"type": "string", "description": "任务ID"}},
             },
             {
                 "name": "cancel_task",
                 "description": "取消正在执行的任务",
-                "parameters": {
-                    "task_id": {"type": "string", "description": "任务ID"}
-                }
+                "parameters": {"task_id": {"type": "string", "description": "任务ID"}},
             },
             {
                 "name": "list_tasks",
                 "description": "列出所有任务",
                 "parameters": {
-                    "status_filter": {"type": "string", "enum": ["pending", "processing", "completed", "failed"], "description": "按状态筛选"},
-                    "limit": {"type": "integer", "default": 20, "description": "返回数量限制"}
-                }
+                    "status_filter": {
+                        "type": "string",
+                        "enum": ["pending", "processing", "completed", "failed"],
+                        "description": "按状态筛选",
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "default": 20,
+                        "description": "返回数量限制",
+                    },
+                },
             },
             {
                 "name": "get_queue_status",
                 "description": "获取任务队列状态",
-                "parameters": {}
+                "parameters": {},
             },
             {
                 "name": "get_stats",
                 "description": "获取服务器统计信息",
-                "parameters": {}
-            }
+                "parameters": {},
+            },
         ]
     }
 
@@ -142,7 +158,7 @@ async def breakdown_script(request: BreakdownRequest):
             result = agent.breakdown_script(
                 script_text=request.script,
                 language=ShotLanguage.from_string(request.language),
-                wait_timeout=request.timeout
+                wait_timeout=request.timeout,
             )
             return {
                 "success": True,
@@ -150,7 +166,7 @@ async def breakdown_script(request: BreakdownRequest):
                 "status": result.status,
                 "data": result.data,
                 "error": result.error,
-                "processing_time_ms": result.processing_time_ms
+                "processing_time_ms": result.processing_time_ms,
             }
         else:
             # 异步模式
@@ -162,7 +178,7 @@ async def breakdown_script(request: BreakdownRequest):
                 "success": True,
                 "task_id": task_id,
                 "status": "pending",
-                "message": "任务已提交，请使用 /tools/get_task_status 查询进度"
+                "message": "任务已提交，请使用 /tools/get_task_status 查询进度",
             }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -176,7 +192,7 @@ async def get_task_status(request: TaskRequest):
         raise HTTPException(status_code=404, detail=f"任务不存在: {request.task_id}")
 
     # 获取详细进度信息
-    task = agent.task_manager.get_task(request.task_id)
+    task = agent.task_factory.get_task(request.task_id)
     if task:
         # 添加当前阶段
         current_stage_code = task.get("current_stage")
@@ -184,7 +200,7 @@ async def get_task_status(request: TaskRequest):
             status["current_stage"] = current_stage_code
 
             # 添加阶段中文名称
-            stage = TaskStage.from_code(current_stage_code)
+            stage = PlanStage.from_code(current_stage_code)
             if stage:
                 status["stage_name"] = stage.name
 
@@ -194,7 +210,7 @@ async def get_task_status(request: TaskRequest):
             # 转换阶段代码为中文名称
             formatted_details = {}
             for stage_code, detail in progress_details.items():
-                stage = TaskStage.from_code(stage_code)
+                stage = PlanStage.from_code(stage_code)
                 if stage:
                     formatted_details[stage.name] = {
                         "code": stage_code,
@@ -202,7 +218,7 @@ async def get_task_status(request: TaskRequest):
                         "status": detail.get("status", "pending"),
                         "started_at": detail.get("started_at"),
                         "completed_at": detail.get("completed_at"),
-                        "details": detail.get("details")
+                        "details": detail.get("details"),
                     }
                 else:
                     formatted_details[stage_code] = detail
@@ -224,7 +240,7 @@ async def get_task_result(request: TaskRequest):
         "status": result.status,
         "data": result.data,
         "error": result.error,
-        "processing_time_ms": result.processing_time_ms
+        "processing_time_ms": result.processing_time_ms,
     }
 
 
@@ -235,7 +251,7 @@ async def cancel_task(request: TaskRequest):
     return {
         "task_id": request.task_id,
         "cancelled": success,
-        "message": "任务已取消" if success else "取消失败"
+        "message": "任务已取消" if success else "取消失败",
     }
 
 
@@ -243,27 +259,25 @@ async def cancel_task(request: TaskRequest):
 async def list_tasks(request: StatusFilterRequest):
     """列出任务列表"""
     # 获取所有任务ID
-    task_ids = agent.task_manager.list_tasks() if hasattr(agent.task_manager, 'list_tasks') else []
+    task_ids = agent.task_factory.list_tasks()
 
     tasks = []
-    for task_id in task_ids[:request.limit]:
+    for task_id in task_ids[: request.limit]:
         status = agent.get_task_status(task_id)
         if status:
             if request.status_filter and status.get("status") != request.status_filter:
                 continue
-            tasks.append({
-                "task_id": task_id,
-                "status": status.get("status"),
-                "stage": status.get("stage"),
-                "progress": status.get("progress"),
-                "created_at": status.get("created_at")
-            })
+            tasks.append(
+                {
+                    "task_id": task_id,
+                    "status": status.get("status"),
+                    "stage": status.get("stage"),
+                    "progress": status.get("progress"),
+                    "created_at": status.get("created_at"),
+                }
+            )
 
-    return {
-        "total": len(tasks),
-        "limit": request.limit,
-        "tasks": tasks
-    }
+    return {"total": len(tasks), "limit": request.limit, "tasks": tasks}
 
 
 @app.get("/tools/queue_status")
@@ -279,9 +293,4 @@ async def get_stats():
 
 
 if __name__ == "__main__":
-    uvicorn.run(
-        app,
-        host="127.0.0.1",
-        port=8000,
-        log_level="info"
-    )
+    uvicorn.run(app, host="127.0.0.1", port=8000, log_level="info")

@@ -28,12 +28,7 @@ def test_legacy_processor_name_uses_neotask():
 async def test_native_queue_capacity_rejects_overflow():
     """队列容量由 NeoTask 执行，超额任务保留为原生失败记录。"""
     factory = TaskFactory(max_concurrent=1, queue_size=2)
-    repository = factory.task_manager.lifecycle_service.repository
-    repository.use_redis = False
-    repository.redis = None
-    factory.task_manager.lifecycle_service.pipeline_factory = lambda task_id, config: (
-        _Workflow()
-    )
+    factory.processor._workflow_factory = lambda script_id, task_id, config: _Workflow()
     factory.processor.pool.pause()
     task_ids = []
     try:

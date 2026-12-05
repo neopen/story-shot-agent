@@ -8,14 +8,9 @@ import pytest
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
-from penshot.adapters.neotask.factory import TaskFactory
-from penshot.config.shot_config import ShotConfig
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_plugin_host import apply_before_workflow
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
-from penshot.harness.lifecycle.task_lifecycle_service import TaskLifecycleService
-from penshot.harness.lifecycle.task_repository import TaskRepository
-from penshot.harness.lifecycle.workflow_registry import WorkflowRegistry
 from penshot.plugins import (
     FilmPlanEnhancer,
     Plugin,
@@ -223,80 +218,13 @@ def test_after_plugin_error_fails_without_saving_reports() -> None:
     assert state.output.final_output == {"error": "专业版增强失败"}
 
 
-def test_task_lifecycle_requires_injected_workflow_factory() -> None:
-    """未注入工作流工厂时明确拒绝创建默认管线，避免反向依赖具体实现。"""
-    service = TaskLifecycleService(
-        TaskRepository(task_ttl_seconds=60),
-        WorkflowRegistry(),
-        plugin_registry=PluginRegistry(),
-    )
-
-    with pytest.raises(RuntimeError, match="workflow_factory"):
-        service.get_workflow("SN_INJECT", "TSK_INJECT", ShotConfig())
-
-
-def test_task_lifecycle_uses_injected_workflow_factory() -> None:
-    """工作流工厂由装配层注入，lifecycle 只负责缓存与调用。"""
-    captured = {}
-    sentinel = object()
-
-    def factory(script_id, task_id, config):
-        captured.update(script_id=script_id, task_id=task_id, config=config)
-        return sentinel
-
-    service = TaskLifecycleService(
-        TaskRepository(task_ttl_seconds=60),
-        WorkflowRegistry(),
-        workflow_factory=factory,
-    )
-
-    assert service.get_workflow("SN_INJECT", "TSK_INJECT", ShotConfig()) is sentinel
-    assert captured["script_id"] == "SN_INJECT"
-    assert captured["task_id"] == "TSK_INJECT"
-
-
-def test_custom_pipeline_factory_keeps_two_argument_contract() -> None:
-    """既有两参数 pipeline_factory 不因插件注入而破坏兼容性。"""
-    service = TaskLifecycleService(
-        TaskRepository(task_ttl_seconds=60), WorkflowRegistry()
-    )
-    sentinel = object()
-    service.pipeline_factory = lambda task_id, config: sentinel
-
-    assert service.get_workflow("SN_CUSTOM", "TSK_CUSTOM", ShotConfig()) is sentinel
-
-
-def test_task_factory_forwards_registry_to_default_manager(monkeypatch) -> None:
-    """任务工厂应把注册器注入默认任务管理器并保持同一实例。"""
-    registry = PluginRegistry()
-    captured = {}
-
-    class FakeManager:
-        def __init__(self, **kwargs):
-            captured.update(kwargs)
-            self.plugin_registry = kwargs["plugin_registry"]
-
-    class FakeAdapter:
-        def __init__(self, **kwargs):
-            captured["adapter_manager"] = kwargs["task_manager"]
-
-    monkeypatch.setattr("penshot.adapters.neotask.factory.TaskManager", FakeManager)
-    monkeypatch.setattr("penshot.adapters.neotask.factory.NeoTaskAdapter", FakeAdapter)
-
-    factory = TaskFactory(plugin_registry=registry)
-
-    assert captured["plugin_registry"] is registry
-    assert captured["adapter_manager"] is factory.task_manager
-    assert factory.plugin_registry is registry
-
-
 def test_public_sdk_forwards_registry_to_task_factory(monkeypatch) -> None:
     """公开 SDK 创建入口应原样转发宿主注册器。"""
     registry = PluginRegistry()
     captured = {}
 
     class FakeFactory:
-        task_manager = object()
+        pass
 
     def create_factory(**kwargs):
         captured.update(kwargs)
@@ -312,4 +240,4 @@ def test_public_sdk_forwards_registry_to_task_factory(monkeypatch) -> None:
 
     assert captured["plugin_registry"] is registry
     assert agent.plugin_registry is registry
-    assert agent.task_manager is FakeFactory.task_manager
+    assert isinstance(agent.task_factory, FakeFactory)

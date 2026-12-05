@@ -86,7 +86,7 @@ def _build_nodes() -> WorkflowNodes:
     nodes.generator = ContinuityRepairGenerator()
     nodes.style_guardian = PromptStyleGuardian(None)
     nodes.knowledge_manager = None
-    nodes.task_manager = None
+    nodes.progress_sink = None
     return nodes
 
 

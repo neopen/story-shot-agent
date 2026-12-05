@@ -56,7 +56,9 @@ class InMemoryCache:
     每个 namespace 独立一个 dict。
     """
 
-    def __init__(self, default_ttl: int = 3600, max_entries_per_namespace: int = 1024) -> None:
+    def __init__(
+        self, default_ttl: int = 3600, max_entries_per_namespace: int = 1024
+    ) -> None:
         self._default_ttl = default_ttl
         self._max = max_entries_per_namespace
         self._store: dict[str, dict[str, tuple[Any, datetime]]] = {}

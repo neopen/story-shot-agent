@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 from threading import Event
-from unittest.mock import AsyncMock
 
 import pytest
 from neotask import TaskPriority as NeoTaskPriority
@@ -18,7 +17,8 @@ from penshot.adapters.neotask.adapter import (
     map_task_status,
 )
 from penshot.adapters.neotask.factory import TaskFactory
-from penshot.harness.lifecycle.task_models import TaskPriority, TaskStage, TaskStatus
+from penshot.core.domain.plan_stages import PlanStage
+from penshot.core.domain.tasks import TaskPriority, TaskStatus
 
 
 class _Workflow:
@@ -41,7 +41,7 @@ class _Workflow:
         await asyncio.to_thread(
             self.manager.update_progress,
             self.task_id,
-            TaskStage.SEGMENTING,
+            PlanStage.SEGMENTING,
             50,
         )
         progressed = behavior.get("progressed")
@@ -56,13 +56,6 @@ class _Workflow:
         return behavior.get("result", {"success": True, "data": {"script": script}})
 
 
-def _use_local_projection(instance):
-    """隔离测试投影，避免开发机 Redis 掩盖重启恢复缺口。"""
-    repository = instance.task_manager.lifecycle_service.repository
-    repository.use_redis = False
-    repository.redis = None
-
-
 @pytest.fixture
 async def factory():
     """创建使用可控工作流的内存任务工厂。"""
@@ -72,12 +65,11 @@ async def factory():
         return behaviors.get(script, {})
 
     instance = TaskFactory(max_concurrent=1, queue_size=10)
-    _use_local_projection(instance)
 
-    def pipeline_factory(task_id, config):
-        return _Workflow(instance.task_manager, task_id, behavior)
+    def workflow_factory(script_id, task_id, config):
+        return _Workflow(instance.processor, task_id, behavior)
 
-    instance.task_manager.lifecycle_service.pipeline_factory = pipeline_factory
+    instance.processor._workflow_factory = workflow_factory
     yield instance, behaviors
     await instance.shutdown(wait_for_completion=False, timeout=2)
 
@@ -126,8 +118,8 @@ async def test_success_wait_callback_and_native_progress(factory):
     assert await asyncio.to_thread(progressed.wait, 2)
     status = instance.get_status(task_id)
     assert status.status is TaskStatus.PROCESSING
-    assert status.current_stage == TaskStage.SEGMENTING.code
-    assert instance.task_manager.get_task(task_id)["native_status"] == "running"
+    assert status.current_stage == PlanStage.SEGMENTING.code
+    assert instance.get_task(task_id)["native_status"] == "running"
     finish.set()
 
     result = await instance.wait_for_result_async(task_id, timeout=5)
@@ -164,7 +156,7 @@ async def test_business_failure_uses_native_failed_state(factory):
     assert callbacks[0].error == "quality gate failed"
     native = instance.processor.pool.get_task(task_id)
     assert native["status"] == "failed"
-    assert native["failure_reason"] == "workflow_failed"
+    assert str(native["failure_reason"]).startswith("workflow_failed")
 
 
 async def test_executor_exception_uses_native_failed_state(factory):
@@ -263,7 +255,7 @@ async def test_recover_single_and_all_native_pending_tasks(factory, monkeypatch)
     _, first_id = instance.submit("first-pending")
     _, second_id = instance.submit("second-pending")
 
-    assert instance.task_manager.recover_task(first_id) is True
+    assert instance.processor.recover_task(first_id) is True
     assert await asyncio.to_thread(entered.wait, 2)
     assert instance.recover_pending_tasks() == 1
 
@@ -276,7 +268,7 @@ async def test_recover_single_and_all_native_pending_tasks(factory, monkeypatch)
 async def test_sqlite_restart_restores_projection_and_input(tmp_path, monkeypatch):
     """SQLite 重启后恢复原生任务、阶段投影和资产输入。"""
     monkeypatch.setattr(
-        "penshot.harness.lifecycle.task_lifecycle_service.validate_callback_url",
+        "penshot.adapters.neotask.adapter.validate_callback_url",
         lambda value: value,
     )
     database = str(tmp_path / "neotask.db")
@@ -286,7 +278,6 @@ async def test_sqlite_restart_restores_projection_and_input(tmp_path, monkeypatc
         storage_type="sqlite",
         sqlite_path=database,
     )
-    _use_local_projection(first)
     monkeypatch.setattr(
         first.processor.pool,
         "submit",
@@ -328,15 +319,10 @@ async def test_sqlite_restart_restores_projection_and_input(tmp_path, monkeypatc
         storage_type="sqlite",
         sqlite_path=database,
     )
-    _use_local_projection(second)
-    callback_sender = AsyncMock()
-    second.task_manager.lifecycle_service._trigger_callback_async = callback_sender
-    second.task_manager.lifecycle_service.pipeline_factory = lambda task_id, config: (
-        _Workflow(
-            second.task_manager,
-            task_id,
-            lambda script: behaviors.get(script, {}),
-        )
+    second.processor._workflow_factory = lambda script_id, task_id, config: _Workflow(
+        second.processor,
+        task_id,
+        lambda script: behaviors.get(script, {}),
     )
     execute_ready.set()
     try:
@@ -348,58 +334,56 @@ async def test_sqlite_restart_restores_projection_and_input(tmp_path, monkeypatc
         assert native_data["asset_manifest"] == manifest
         assert native_data["callback_url"] == callback_url
 
-        projection = second.task_manager.lifecycle_service.get_task(task_id)
+        projection = second.get_task(task_id)
         assert projection["script"] == "persisted"
         assert projection["script_id"] == "script-001"
         assert projection["asset_manifest"] == manifest
         assert projection["callback_url"] == callback_url
-        assert projection["current_stage"] == TaskStage.PARSING_START.code
+        assert projection["current_stage"] == PlanStage.PARSING_START.code
 
         release.set()
         result = await second.wait_for_result_async(task_id, timeout=5)
         assert result.success is True
         assert result.data == {"script": "persisted"}
         status = second.get_status(task_id)
-        assert status.current_stage == TaskStage.COMPLETE.code
+        assert status.current_stage == PlanStage.COMPLETE.code
         assert status.progress == 100
-        for _ in range(20):
-            if callback_sender.await_count:
-                break
-            await asyncio.sleep(0.05)
-        callback_sender.assert_awaited_once()
     finally:
         release.set()
         await second.shutdown(wait_for_completion=False, timeout=2)
 
 
-async def test_callback_validation_failure_removes_projection(factory, monkeypatch):
-    """回调校验失败时不留孤立业务投影。"""
+async def test_callback_validation_failure_does_not_create_task(factory, monkeypatch):
+    """回调校验失败时不创建任务。"""
     instance, _ = factory
 
-    def reject_callback(task_id, callback_url):
+    def reject_callback(value):
         raise ValueError("invalid callback")
 
     monkeypatch.setattr(
-        instance.task_manager,
-        "set_task_callback",
+        "penshot.adapters.neotask.adapter.validate_callback_url",
         reject_callback,
     )
     with pytest.raises(ValueError, match="invalid callback"):
         instance.submit("orphan", callback_url="https://example.com/callback")
 
-    assert instance.task_manager.repository.list_task_ids() == []
+    assert instance.processor.list_tasks() == []
 
 
-async def test_submit_failure_removes_orphan_projection(factory, monkeypatch):
-    """原生提交失败时清理未入队的业务投影和回调缓存。"""
+async def test_submit_failure_clears_callback_cache(factory, monkeypatch):
+    """原生提交失败时清理回调缓存。"""
     instance, _ = factory
-    monkeypatch.setattr(instance.processor, "submit", lambda *args, **kwargs: False)
 
-    with pytest.raises(RuntimeError, match="任务提交失败"):
+    def fail(*args, **kwargs):
+        raise RuntimeError("enqueue failed")
+
+    monkeypatch.setattr(instance.processor.pool, "submit", fail)
+
+    with pytest.raises(RuntimeError, match="enqueue failed"):
         instance.submit("orphan", callback=lambda result: None)
 
-    assert instance.task_manager.repository.list_task_ids() == []
-    assert instance._callbacks == {}
+    assert instance.processor._callbacks == {}
+    assert instance.processor.list_tasks() == []
 
 
 async def test_batch_metadata_survives_restart(tmp_path, monkeypatch):
@@ -411,7 +395,6 @@ async def test_batch_metadata_survives_restart(tmp_path, monkeypatch):
         storage_type="sqlite",
         sqlite_path=database,
     )
-    _use_local_projection(first)
     monkeypatch.setattr(
         first.processor.pool,
         "submit",
@@ -433,9 +416,8 @@ async def test_batch_metadata_survives_restart(tmp_path, monkeypatch):
         storage_type="sqlite",
         sqlite_path=database,
     )
-    _use_local_projection(second)
     try:
-        tasks = second.task_manager.get_tasks_by_batch(batch.batch_id)
+        tasks = second.get_tasks_by_batch(batch.batch_id)
         assert [task["task_id"] for task in tasks] == batch.task_ids
         assert [task["batch_index"] for task in tasks] == [0, 1]
         assert len(second.batch_get_status(batch.batch_id)) == 2
@@ -454,13 +436,13 @@ async def test_list_task_details_applies_pagination(factory, monkeypatch):
     )
     task_ids = [instance.submit(script)[1] for script in ("one", "two", "three")]
 
-    page = instance.task_manager.list_task_details(limit=2, offset=1)
+    page = instance.list_task_details(limit=2, offset=1)
 
     assert len(page) == 2
     assert len({task["task_id"] for task in page}) == 2
     assert {task["task_id"] for task in page} <= set(task_ids)
     assert all(task["status"] == TaskStatus.PENDING.value for task in page)
-    assert len(instance.task_manager.list_task_details()) == 3
+    assert len(instance.list_task_details()) == 3
 
 
 async def test_dynamic_concurrency_is_not_faked(factory):

@@ -9,8 +9,6 @@ See the LICENSE and NOTICE files for details.
 @Author: neopen
 """
 
-import threading
-import uuid
 from types import SimpleNamespace
 
 import pytest
@@ -40,7 +38,6 @@ from penshot.engine.community.workflow.workflow_orchestrator import WorkflowOrch
 from penshot.engine.community.workflow.workflow_output_fixer import WorkflowOutputFixer
 from penshot.engine.community.workflow.workflow_pipeline import MultiAgentPipeline
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
-from penshot.harness.lifecycle.task_repository import TaskRepository
 
 
 def _canonical_state_dict():
@@ -360,27 +357,3 @@ def test_pipeline_keeps_legacy_audit_result_fallback():
         "passed_checks": 5,
         "total_checks": 6,
     }
-
-
-def test_repository_update_task_is_thread_safe():
-    """并发更新同一任务记录时不应丢失写入"""
-    repository = TaskRepository()
-    task_id = "TSKCHECK" + uuid.uuid4().hex[:8]
-    repository.create_task(task_id, {"count": 0})
-
-    def increase():
-        for _ in range(25):
-            repository.update_task(
-                task_id, lambda rec: rec.__setitem__("count", rec.get("count", 0) + 1)
-            )
-
-    try:
-        threads = [threading.Thread(target=increase) for _ in range(4)]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join()
-
-        assert repository.read_task(task_id)["count"] == 100
-    finally:
-        repository.delete_task(task_id)

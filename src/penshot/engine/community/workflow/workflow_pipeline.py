@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/10 - 至今
 """
+
 import asyncio
 import time
 from typing import Any
@@ -59,7 +60,7 @@ class MultiAgentPipeline:
         script_id: str,
         task_id: str,
         config: ShotConfig,
-        task_manager: Any,
+        progress_sink: Any,
         plugin_registry: PluginRegistry | None = None,
     ) -> None:
         """
@@ -75,7 +76,7 @@ class MultiAgentPipeline:
         self.checkpointer = create_checkpointer(self.script_id, self.task_id, config)
         self.config = config or ShotConfig()
         self.llm = self.config.get_llm_by_config()
-        self.task_manager = task_manager
+        self.progress_sink = progress_sink
         self.plugin_registry = plugin_registry
         self._init_agents()
         self.workflow = self._build_workflow()
@@ -99,7 +100,7 @@ class MultiAgentPipeline:
             prompt_converter=self.prompt_converter,
             quality_auditor=self.quality_auditor,
             llm=self.llm,
-            task_manager=self.task_manager,
+            progress_sink=self.progress_sink,
             plugin_registry=self.plugin_registry,
         )
         # 工作流决策函数
@@ -117,62 +118,64 @@ class MultiAgentPipeline:
         # ========== 注册所有工作流节点 ==========
         orchestrator.add_node(
             PipelineNode.PARSE_SCRIPT.value,
-            lambda graph_state: self.workflow_nodes.parse_script_node(graph_state)
+            lambda graph_state: self.workflow_nodes.parse_script_node(graph_state),
         )
 
         orchestrator.add_node(
             PipelineNode.GENERATE_ASSETS.value,
-            lambda graph_state: self.workflow_nodes.generate_assets_node(graph_state)
+            lambda graph_state: self.workflow_nodes.generate_assets_node(graph_state),
         )
 
         orchestrator.add_node(
             PipelineNode.SEGMENT_SHOT.value,
-            lambda graph_state: self.workflow_nodes.split_shots_node(graph_state)
+            lambda graph_state: self.workflow_nodes.split_shots_node(graph_state),
         )
 
         orchestrator.add_node(
             PipelineNode.SPLIT_VIDEO.value,
-            lambda graph_state: self.workflow_nodes.fragment_for_ai_node(graph_state)
+            lambda graph_state: self.workflow_nodes.fragment_for_ai_node(graph_state),
         )
 
         orchestrator.add_node(
             PipelineNode.CONVERT_PROMPT.value,
-            lambda graph_state: self.workflow_nodes.generate_prompts_node(graph_state)
+            lambda graph_state: self.workflow_nodes.generate_prompts_node(graph_state),
         )
 
         orchestrator.add_node(
             PipelineNode.ROUTE_MODEL.value,
-            lambda graph_state: self.workflow_nodes.route_model_node(graph_state)
+            lambda graph_state: self.workflow_nodes.route_model_node(graph_state),
         )
 
         orchestrator.add_node(
             PipelineNode.AUDIT_QUALITY.value,
-            lambda graph_state: self.workflow_nodes.quality_audit_node(graph_state)
+            lambda graph_state: self.workflow_nodes.quality_audit_node(graph_state),
         )
 
         orchestrator.add_node(
             PipelineNode.CONTINUITY_CHECK.value,
-            lambda graph_state: self.workflow_nodes.continuity_check_node(graph_state)
+            lambda graph_state: self.workflow_nodes.continuity_check_node(graph_state),
         )
 
         orchestrator.add_node(
             PipelineNode.ERROR_HANDLER.value,
-            lambda graph_state: self.workflow_nodes.error_handler_node(graph_state)
+            lambda graph_state: self.workflow_nodes.error_handler_node(graph_state),
         )
 
         orchestrator.add_node(
             PipelineNode.GENERATE_OUTPUT.value,
-            lambda graph_state: self.workflow_nodes.generate_output_node(graph_state)
+            lambda graph_state: self.workflow_nodes.generate_output_node(graph_state),
         )
 
         orchestrator.add_node(
             PipelineNode.HUMAN_INTERVENTION.value,
-            lambda graph_state: self.workflow_nodes.human_intervention_node(graph_state)
+            lambda graph_state: self.workflow_nodes.human_intervention_node(
+                graph_state
+            ),
         )
 
         orchestrator.add_node(
             PipelineNode.LOOP_CHECK.value,
-            lambda graph_state: self.workflow_nodes.loop_check_node(graph_state)
+            lambda graph_state: self.workflow_nodes.loop_check_node(graph_state),
         )
 
         # ========== 添加条件边（决策路由） ==========
@@ -185,8 +188,8 @@ class MultiAgentPipeline:
                 PipelineState.SUCCESS: PipelineNode.GENERATE_ASSETS.value,
                 PipelineState.NEEDS_RETRY: PipelineNode.PARSE_SCRIPT.value,
                 PipelineState.NEEDS_HUMAN: PipelineNode.HUMAN_INTERVENTION.value,
-                PipelineState.FAILED: PipelineNode.ERROR_HANDLER.value
-            }
+                PipelineState.FAILED: PipelineNode.ERROR_HANDLER.value,
+            },
         )
 
         # 资产锚点生成后的分支（M0.4.2）
@@ -197,8 +200,8 @@ class MultiAgentPipeline:
                 PipelineState.SUCCESS: PipelineNode.SEGMENT_SHOT.value,
                 PipelineState.VALID: PipelineNode.SEGMENT_SHOT.value,
                 PipelineState.NEEDS_HUMAN: PipelineNode.HUMAN_INTERVENTION.value,
-                PipelineState.FAILED: PipelineNode.ERROR_HANDLER.value
-            }
+                PipelineState.FAILED: PipelineNode.ERROR_HANDLER.value,
+            },
         )
 
         # 镜头拆分后的分支
@@ -210,21 +213,23 @@ class MultiAgentPipeline:
                 PipelineState.NEEDS_RETRY: PipelineNode.SEGMENT_SHOT.value,
                 PipelineState.NEEDS_REPAIR: PipelineNode.SEGMENT_SHOT.value,
                 PipelineState.NEEDS_HUMAN: PipelineNode.HUMAN_INTERVENTION.value,
-                PipelineState.FAILED: PipelineNode.ERROR_HANDLER.value
-            }
+                PipelineState.FAILED: PipelineNode.ERROR_HANDLER.value,
+            },
         )
 
         # AI分段后的分支
         orchestrator.add_conditional_edge(
             PipelineNode.SPLIT_VIDEO.value,
-            lambda graph_state: self.decision_funcs.decide_after_fragmenting(graph_state),
+            lambda graph_state: self.decision_funcs.decide_after_fragmenting(
+                graph_state
+            ),
             {
                 PipelineState.SUCCESS: PipelineNode.LOOP_CHECK.value,
                 PipelineState.NEEDS_REPAIR: PipelineNode.SPLIT_VIDEO.value,
                 PipelineState.NEEDS_RETRY: PipelineNode.SPLIT_VIDEO.value,
                 PipelineState.FAILED: PipelineNode.ERROR_HANDLER.value,
-                PipelineState.NEEDS_HUMAN: PipelineNode.HUMAN_INTERVENTION.value
-            }
+                PipelineState.NEEDS_HUMAN: PipelineNode.HUMAN_INTERVENTION.value,
+            },
         )
 
         # Prompt生成后的分支
@@ -237,8 +242,8 @@ class MultiAgentPipeline:
                 PipelineState.NEEDS_REPAIR: PipelineNode.CONVERT_PROMPT.value,
                 PipelineState.NEEDS_RETRY: PipelineNode.CONVERT_PROMPT.value,
                 PipelineState.NEEDS_HUMAN: PipelineNode.HUMAN_INTERVENTION.value,
-                PipelineState.FAILED: PipelineNode.ERROR_HANDLER.value
-            }
+                PipelineState.FAILED: PipelineNode.ERROR_HANDLER.value,
+            },
         )
 
         # 目标模型路由后的分支（M0.4.3）
@@ -251,14 +256,16 @@ class MultiAgentPipeline:
                 PipelineState.NEEDS_REPAIR: PipelineNode.ROUTE_MODEL.value,
                 PipelineState.NEEDS_RETRY: PipelineNode.ROUTE_MODEL.value,
                 PipelineState.NEEDS_HUMAN: PipelineNode.HUMAN_INTERVENTION.value,
-                PipelineState.FAILED: PipelineNode.ERROR_HANDLER.value
-            }
+                PipelineState.FAILED: PipelineNode.ERROR_HANDLER.value,
+            },
         )
 
         # 循环检查节点的分支
         orchestrator.add_conditional_edge(
             PipelineNode.LOOP_CHECK.value,
-            lambda graph_state: self.decision_funcs.decide_after_loop_check(graph_state),
+            lambda graph_state: self.decision_funcs.decide_after_loop_check(
+                graph_state
+            ),
             {
                 PipelineNode.SEGMENT_SHOT: PipelineNode.SEGMENT_SHOT.value,
                 PipelineNode.SPLIT_VIDEO: PipelineNode.SPLIT_VIDEO.value,
@@ -266,7 +273,7 @@ class MultiAgentPipeline:
                 PipelineNode.AUDIT_QUALITY: PipelineNode.AUDIT_QUALITY.value,
                 PipelineState.FAILED: PipelineNode.ERROR_HANDLER.value,
                 PipelineState.NEEDS_HUMAN: PipelineNode.HUMAN_INTERVENTION.value,
-            }
+            },
         )
 
         # 质量审查后的分支
@@ -281,13 +288,15 @@ class MultiAgentPipeline:
                 PipelineState.NEEDS_HUMAN: PipelineNode.HUMAN_INTERVENTION.value,
                 PipelineState.FAILED: PipelineNode.ERROR_HANDLER.value,
                 PipelineState.ABORT: END,
-            }
+            },
         )
 
         # 连续性检查后的分支
         orchestrator.add_conditional_edge(
             PipelineNode.CONTINUITY_CHECK.value,
-            lambda graph_state: self.decision_funcs.decide_after_continuity(graph_state),
+            lambda graph_state: self.decision_funcs.decide_after_continuity(
+                graph_state
+            ),
             {
                 PipelineState.SUCCESS: PipelineNode.GENERATE_OUTPUT.value,
                 PipelineState.VALID: PipelineNode.GENERATE_OUTPUT.value,
@@ -299,14 +308,16 @@ class MultiAgentPipeline:
                 PipelineNode.SEGMENT_SHOT.value: PipelineNode.SEGMENT_SHOT.value,
                 PipelineNode.SPLIT_VIDEO.value: PipelineNode.SPLIT_VIDEO.value,
                 PipelineNode.CONVERT_PROMPT.value: PipelineNode.CONVERT_PROMPT.value,
-            }
+            },
         )
 
         # 错误处理后的分支（直接返回节点名称）
         orchestrator.add_conditional_edge(
             PipelineNode.ERROR_HANDLER.value,
-            lambda graph_state: self.decision_funcs.decide_next_after_error(graph_state),
-            {}
+            lambda graph_state: self.decision_funcs.decide_next_after_error(
+                graph_state
+            ),
+            {},
         )
 
         # 人工干预后的分支
@@ -322,7 +333,7 @@ class MultiAgentPipeline:
                 PipelineState.NEEDS_ASSET_EDIT: PipelineNode.GENERATE_ASSETS.value,
                 PipelineState.ABORT: END,
                 PipelineState.FAILED: PipelineNode.ERROR_HANDLER.value,
-            }
+            },
         )
 
         # 结果生成后结束
@@ -386,7 +397,9 @@ class MultiAgentPipeline:
         initial_state.execution.workflow_start_time = time.time()
 
         # 全局循环限制
-        initial_state.execution.global_max_loops = getattr(config, 'global_max_loops', default_global_max_loops)
+        initial_state.execution.global_max_loops = getattr(
+            config, "global_max_loops", default_global_max_loops
+        )
         initial_state.execution.global_loop_exceeded = config.global_loop_exceeded
         initial_state.execution.loop_warning_issued = config.loop_warning_issued
 
@@ -415,7 +428,9 @@ class MultiAgentPipeline:
             # 处理返回结果
             success = final_result.get("success", False)
             data = final_result.get("data")
-            info(f"工作流执行完成，结果: success={success}, has_data={data is not None}")
+            info(
+                f"工作流执行完成，结果: success={success}, has_data={data is not None}"
+            )
 
             # 如果需要，可以添加额外的验证
             if success and data:
@@ -426,6 +441,7 @@ class MultiAgentPipeline:
         except Exception as e:
             error(f"执行工作流时出错: {e!s}")
             import traceback
+
             traceback.print_exc()
 
             return {
@@ -437,7 +453,7 @@ class MultiAgentPipeline:
                     "exception_type": type(e).__name__,
                 },
                 "task_id": self.task_id,
-                "workflow_status": "exception"
+                "workflow_status": "exception",
             }
 
         finally:
@@ -458,7 +474,9 @@ class MultiAgentPipeline:
         """清理超出保留数量的旧检查点文件"""
         try:
             keep_count = getattr(config, "max_checkpoints_per_script", 10)
-            await asyncio.to_thread(self.checkpointer.cleanup_old_checkpoints, keep_count)
+            await asyncio.to_thread(
+                self.checkpointer.cleanup_old_checkpoints, keep_count
+            )
         except Exception as e:
             warning(f"清理旧检查点失败: {e}")
 
@@ -474,110 +492,108 @@ class MultiAgentPipeline:
         try:
             if isinstance(state, dict):
                 state_dict = state
-            elif hasattr(state, 'dict'):
+            elif hasattr(state, "dict"):
                 state_dict = state.dict()
-            elif hasattr(state, '__dict__'):
+            elif hasattr(state, "__dict__"):
                 state_dict = state.__dict__
             else:
                 return {
                     "error": "unknown_state_type",
                     "completed_stages": [],
-                    "stage_count": 0
+                    "stage_count": 0,
                 }
 
             # 新状态结构：各数据分别位于 domain / execution / output / errors 子状态
-            domain = to_dict(state_dict.get('domain'))
-            execution = to_dict(state_dict.get('execution'))
-            output = to_dict(state_dict.get('output'))
-            errors = to_dict(state_dict.get('errors'))
+            domain = to_dict(state_dict.get("domain"))
+            execution = to_dict(state_dict.get("execution"))
+            output = to_dict(state_dict.get("output"))
+            errors = to_dict(state_dict.get("errors"))
 
             stages = []
             plan_data = _film_plan_data(_get_canonical_film_plan(state_dict))
 
             if plan_data is not None:
-                extensions = plan_data.get('extensions') or {}
-                if extensions.get(PARSER_NAMESPACE) or plan_data.get('scenes'):
+                extensions = plan_data.get("extensions") or {}
+                if extensions.get(PARSER_NAMESPACE) or plan_data.get("scenes"):
                     stages.append("PARSER")
-                if extensions.get(SEGMENTER_NAMESPACE) or plan_data.get('shots'):
+                if extensions.get(SEGMENTER_NAMESPACE) or plan_data.get("shots"):
                     stages.append("SEGMENTER")
-                if extensions.get(SPLITTER_NAMESPACE) or plan_data.get('fragments'):
+                if extensions.get(SPLITTER_NAMESPACE) or plan_data.get("fragments"):
                     stages.append("SPLITTER")
-                if extensions.get(PROMPT_NAMESPACE) or plan_data.get('prompts'):
+                if extensions.get(PROMPT_NAMESPACE) or plan_data.get("prompts"):
                     stages.append("CONVERTER")
                 if extensions.get(QUALITY_NAMESPACE):
                     stages.append("AUDITOR")
-                continuity = plan_data.get('continuity') or {}
-                if continuity.get('issues') or domain.get('continuity_passed'):
+                continuity = plan_data.get("continuity") or {}
+                if continuity.get("issues") or domain.get("continuity_passed"):
                     stages.append("CONTINUITY")
             else:
-                if domain.get('parsed_script'):
+                if domain.get("parsed_script"):
                     stages.append("PARSER")
-                if domain.get('shot_sequence'):
+                if domain.get("shot_sequence"):
                     stages.append("SEGMENTER")
-                if domain.get('fragment_sequence'):
+                if domain.get("fragment_sequence"):
                     stages.append("SPLITTER")
-                if domain.get('instructions'):
+                if domain.get("instructions"):
                     stages.append("CONVERTER")
-                if domain.get('audit_report'):
+                if domain.get("audit_report"):
                     stages.append("AUDITOR")
-                if domain.get('continuity_issues') is not None:
+                if domain.get("continuity_issues") is not None:
                     stages.append("CONTINUITY")
 
-            current_node = execution.get('current_node')
-            current_stage = execution.get('current_stage')
+            current_node = execution.get("current_node")
+            current_stage = execution.get("current_stage")
 
-            if hasattr(current_node, 'value'):
+            if hasattr(current_node, "value"):
                 current_node = current_node.value
-            if hasattr(current_stage, 'value'):
+            if hasattr(current_stage, "value"):
                 current_stage = current_stage.value
 
             stats = {
                 "completed_stages": stages,
                 "stage_count": len(stages),
-                "has_final_output": output.get('final_output') is not None,
+                "has_final_output": output.get("final_output") is not None,
                 "current_node": current_node,
                 "current_stage": current_stage,
-                "global_loops": execution.get('global_current_loops', 0),
-                "global_max_loops": execution.get('global_max_loops', 0),
-                "error_count": len(errors.get('error_messages') or [])
+                "global_loops": execution.get("global_current_loops", 0),
+                "global_max_loops": execution.get("global_max_loops", 0),
+                "error_count": len(errors.get("error_messages") or []),
             }
 
-            quality_report = (plan_data or {}).get('quality_report') or {}
-            quality_details = (
-                (plan_data or {}).get('extensions', {}).get(QUALITY_NAMESPACE)
-                or {}
-            )
-            quality_stats = quality_details.get('stats') or {}
-            last_audit_result = to_dict(domain.get('last_audit_result'))
+            quality_report = (plan_data or {}).get("quality_report") or {}
+            quality_details = (plan_data or {}).get("extensions", {}).get(
+                QUALITY_NAMESPACE
+            ) or {}
+            quality_stats = quality_details.get("stats") or {}
+            last_audit_result = to_dict(domain.get("last_audit_result"))
             has_canonical_audit = bool(
                 quality_details
-                or quality_report.get('findings')
-                or domain.get('audit_executed')
+                or quality_report.get("findings")
+                or domain.get("audit_executed")
             )
             if has_canonical_audit:
-                audit_status = (
-                    quality_details.get('status')
-                    or quality_report.get('verdict')
+                audit_status = quality_details.get("status") or quality_report.get(
+                    "verdict"
                 )
                 stats["audit"] = {
-                    "score": quality_report.get('overall_score', 0),
-                    "status": getattr(audit_status, 'value', audit_status),
-                    "passed_checks": quality_stats.get('passed_checks', 0),
-                    "total_checks": quality_stats.get('total_checks', 0)
+                    "score": quality_report.get("overall_score", 0),
+                    "status": getattr(audit_status, "value", audit_status),
+                    "passed_checks": quality_stats.get("passed_checks", 0),
+                    "total_checks": quality_stats.get("total_checks", 0),
                 }
             elif last_audit_result:
                 stats["audit"] = {
-                    "score": last_audit_result.get('score', 0),
-                    "status": last_audit_result.get('status'),
-                    "passed_checks": last_audit_result.get('passed_checks', 0),
-                    "total_checks": last_audit_result.get('total_checks', 0)
+                    "score": last_audit_result.get("score", 0),
+                    "status": last_audit_result.get("status"),
+                    "passed_checks": last_audit_result.get("passed_checks", 0),
+                    "total_checks": last_audit_result.get("total_checks", 0),
                 }
 
-            node_current_loops = execution.get('node_current_loops', {}) or {}
+            node_current_loops = execution.get("node_current_loops", {}) or {}
             if node_current_loops:
                 loops_summary = {}
                 for node, count in node_current_loops.items():
-                    if hasattr(node, 'value'):
+                    if hasattr(node, "value"):
                         loops_summary[node.value] = count
                     else:
                         loops_summary[str(node)] = count
@@ -590,7 +606,7 @@ class MultiAgentPipeline:
             return {
                 "error": f"无法获取阶段信息: {e!s}",
                 "completed_stages": [],
-                "stage_count": 0
+                "stage_count": 0,
             }
 
     def _validate_fixed_result(self, result: dict[str, Any]) -> bool:
@@ -617,8 +633,8 @@ class MultiAgentPipeline:
                 fragments = instructions.get("fragments", [])
                 metadata = instructions.get("metadata", {})
             else:
-                fragments = getattr(instructions, 'fragments', [])
-                metadata = getattr(instructions, 'metadata', {})
+                fragments = getattr(instructions, "fragments", [])
+                metadata = getattr(instructions, "metadata", {})
 
             if not isinstance(fragments, list):
                 warning(f"fragments不是列表: {type(fragments)}")
@@ -637,11 +653,13 @@ class MultiAgentPipeline:
                 if isinstance(f, dict):
                     fragment_ids.append(f.get("fragment_id", f.get("id", "")))
                 else:
-                    fragment_ids.append(getattr(f, 'fragment_id', getattr(f, 'id', "")))
+                    fragment_ids.append(getattr(f, "fragment_id", getattr(f, "id", "")))
 
             unique_ids = set(fragment_ids)
             if len(fragment_ids) != len(unique_ids):
-                warning(f"片段ID不唯一: {len(fragment_ids)}个片段, {len(unique_ids)}个唯一ID")
+                warning(
+                    f"片段ID不唯一: {len(fragment_ids)}个片段, {len(unique_ids)}个唯一ID"
+                )
 
             # 处理片段可能是字典或对象的情况
             fragments_with_prompts = []
@@ -653,16 +671,20 @@ class MultiAgentPipeline:
                     if f.get("audio"):
                         fragments_with_audio_prompts.append(f)
                 else:
-                    if getattr(f, 'prompt', None):
+                    if getattr(f, "prompt", None):
                         fragments_with_prompts.append(f)
-                    if getattr(f, 'audio', None):
+                    if getattr(f, "audio", None):
                         fragments_with_audio_prompts.append(f)
 
             if len(fragments_with_prompts) < len(fragments) * 0.8:
-                warning(f"片段中提示词缺失较多: {len(fragments_with_prompts)}/{len(fragments)}个片段有提示词")
+                warning(
+                    f"片段中提示词缺失较多: {len(fragments_with_prompts)}/{len(fragments)}个片段有提示词"
+                )
 
             if len(fragments_with_audio_prompts) < len(fragments) * 0.5:
-                warning(f"片段中音频提示词缺失较多: {len(fragments_with_audio_prompts)}/{len(fragments)}个片段有音频提示词")
+                warning(
+                    f"片段中音频提示词缺失较多: {len(fragments_with_audio_prompts)}/{len(fragments)}个片段有音频提示词"
+                )
 
             info(f"工作流输出修复验证通过: {len(fragments)}个片段")
             return True
@@ -685,7 +707,9 @@ class MultiAgentPipeline:
                 shot_count = len(plan_data.get("shots") or [])
             elif fragment_sequence:
                 fragments = fragment_sequence.get("fragments", [])
-                shot_count = fragment_sequence.get("source_info", {}).get("shot_count", 0)
+                shot_count = fragment_sequence.get("source_info", {}).get(
+                    "shot_count", 0
+                )
             else:
                 return
 
@@ -696,68 +720,75 @@ class MultiAgentPipeline:
         except Exception as e:
             error(f"验证最终输出时出错: {e!s}")
 
-    def _convert_raw_state_to_result(self, raw_state: Any, initial_state: WorkflowState) -> dict[str, Any]:
+    def _convert_raw_state_to_result(
+        self, raw_state: Any, initial_state: WorkflowState
+    ) -> dict[str, Any]:
         """将原始状态转换为结果格式"""
         try:
             if isinstance(raw_state, dict):
                 state_dict = raw_state
-            elif hasattr(raw_state, 'dict'):
+            elif hasattr(raw_state, "dict"):
                 state_dict = raw_state.dict()
-            elif hasattr(raw_state, '__dict__'):
+            elif hasattr(raw_state, "__dict__"):
                 state_dict = raw_state.__dict__
             else:
                 return {"success": False, "error": "无法解析状态"}
 
             # 从新状态结构中提取信息（处理嵌套对象）
-            output = to_dict(state_dict.get('output'))
-            execution = to_dict(state_dict.get('execution'))
-            errors = to_dict(state_dict.get('errors'))
-            input_data = to_dict(state_dict.get('input'))
+            output = to_dict(state_dict.get("output"))
+            execution = to_dict(state_dict.get("execution"))
+            errors = to_dict(state_dict.get("errors"))
+            input_data = to_dict(state_dict.get("input"))
 
             success = False
-            data = output.get('final_output')
+            data = output.get("final_output")
             film_plan = _get_canonical_film_plan(state_dict)
-            instructions = _get_domain_value(state_dict, 'instructions')
+            instructions = _get_domain_value(state_dict, "instructions")
             if isinstance(data, dict):
                 data = dict(data)
                 if film_plan is not None:
-                    data['film_plan'] = film_plan
+                    data["film_plan"] = film_plan
                 if instructions is not None:
-                    data['instructions'] = instructions
+                    data["instructions"] = instructions
 
             if data is not None:
                 success = True
             else:
-                current_stage = execution.get('current_stage')
-                current_node = execution.get('current_node')
+                current_stage = execution.get("current_stage")
+                current_node = execution.get("current_node")
 
                 # 兼容枚举/字符串：AgentStage.END 的值为 "completed"
-                stage_value = getattr(current_stage, 'value', current_stage)
-                node_value = getattr(current_node, 'value', current_node)
+                stage_value = getattr(current_stage, "value", current_stage)
+                node_value = getattr(current_node, "value", current_node)
 
-                if stage_value in ('END', 'end', 'completed') or node_value == 'generate_output':
+                if (
+                    stage_value in ("END", "end", "completed")
+                    or node_value == "generate_output"
+                ):
                     success = True
                     data = {
-                        "task_id": input_data.get('task_id', initial_state.input.task_id),
+                        "task_id": input_data.get(
+                            "task_id", initial_state.input.task_id
+                        ),
                         "instructions": instructions,
                         "fragment_sequence": _get_domain_value(
-                            state_dict, 'fragment_sequence'
+                            state_dict, "fragment_sequence"
                         ),
-                        "audit_report": _get_domain_value(state_dict, 'audit_report'),
-                        "status": "completed"
+                        "audit_report": _get_domain_value(state_dict, "audit_report"),
+                        "status": "completed",
                     }
                     if film_plan is not None:
-                        data['film_plan'] = film_plan
+                        data["film_plan"] = film_plan
 
             processing_stats = self._get_completed_stages(state_dict)
 
             return {
                 "success": success,
                 "data": data,
-                "errors": errors.get('error_messages', []),
+                "errors": errors.get("error_messages", []),
                 "processing_stats": processing_stats,
                 "task_id": initial_state.input.task_id,
-                "workflow_status": "completed" if success else "failed"
+                "workflow_status": "completed" if success else "failed",
             }
 
         except Exception as e:
@@ -765,7 +796,7 @@ class MultiAgentPipeline:
             return {
                 "success": False,
                 "error": str(e),
-                "task_id": initial_state.input.task_id
+                "task_id": initial_state.input.task_id,
             }
 
     def _validate_and_fix_fragment_stats(self, data: dict[str, Any]) -> dict[str, Any]:
@@ -807,7 +838,11 @@ class MultiAgentPipeline:
             split_shots = set()
             has_split_metadata = False
             for f in fragments:
-                metadata = f.get("metadata") if isinstance(f, dict) else getattr(f, "metadata", None)
+                metadata = (
+                    f.get("metadata")
+                    if isinstance(f, dict)
+                    else getattr(f, "metadata", None)
+                )
                 if not isinstance(metadata, dict):
                     continue
 
@@ -825,12 +860,16 @@ class MultiAgentPipeline:
                 if current_stats.get("fragments_split", 0) != actual_split_count:
                     previous_count = current_stats.get("fragments_split", 0)
                     current_stats["fragments_split"] = actual_split_count
-                    current_stats["split_ratio"] = round(actual_split_count / shot_count, 2)
+                    current_stats["split_ratio"] = round(
+                        actual_split_count / shot_count, 2
+                    )
 
                     fragment_sequence["stats"] = current_stats
                     data["fragment_sequence"] = fragment_sequence
 
-                    warning(f"修复统计: fragments_split从{previous_count}改为{actual_split_count}")
+                    warning(
+                        f"修复统计: fragments_split从{previous_count}改为{actual_split_count}"
+                    )
 
             return data
 
@@ -848,9 +887,11 @@ class MultiAgentPipeline:
         debug("开始增强的工作流执行...")
 
         # 获取超时时间，如果没有配置则使用 None（不超时）
-        timeout = getattr(initial_state.input, 'timeout', None)
+        timeout = getattr(initial_state.input, "timeout", None)
         if timeout is None:
-            timeout = getattr(initial_state.config, 'workflow_timeout', 1800)  # 默认30分钟
+            timeout = getattr(
+                initial_state.config, "workflow_timeout", 1800
+            )  # 默认30分钟
         debug(f"工作流超时设置: {timeout}秒")
 
         try:
@@ -862,12 +903,14 @@ class MultiAgentPipeline:
                     config=workflow_config,
                     resume=resume,
                 ),
-                timeout=timeout
+                timeout=timeout,
             )
 
             # 添加统计修复
             if final_result.get("success", False) and final_result.get("data"):
-                final_result["data"] = self._validate_and_fix_fragment_stats(final_result["data"])
+                final_result["data"] = self._validate_and_fix_fragment_stats(
+                    final_result["data"]
+                )
 
             if not self._validate_fixed_result(final_result):
                 warning("工作流输出修复验证有问题，但继续返回结果")
@@ -881,12 +924,9 @@ class MultiAgentPipeline:
                 "success": False,
                 "error": f"工作流执行超时 ({timeout}秒)",
                 "data": None,
-                "processing_stats": {
-                    "error": "timeout",
-                    "timeout_seconds": timeout
-                },
+                "processing_stats": {"error": "timeout", "timeout_seconds": timeout},
                 "task_id": initial_state.input.task_id,
-                "workflow_status": "timeout"
+                "workflow_status": "timeout",
             }
         except Exception as e:
             error(f"增强工作流执行失败: {e!s}")
@@ -902,7 +942,9 @@ class MultiAgentPipeline:
                 result = self._convert_raw_state_to_result(raw_state, initial_state)
                 # 修复回退结果中的统计
                 if result.get("success", False) and result.get("data"):
-                    result["data"] = self._validate_and_fix_fragment_stats(result["data"])
+                    result["data"] = self._validate_and_fix_fragment_stats(
+                        result["data"]
+                    )
                 return result
 
             except Exception as e2:

@@ -15,7 +15,8 @@ import json
 import logging
 import sys
 
-from penshot.harness.lifecycle.task_models import TaskStage
+from penshot.core.domain.plan_stages import PlanStage
+from penshot.core.domain.tasks import TaskStatus
 
 
 def setLog():
@@ -23,7 +24,7 @@ def setLog():
     logging.basicConfig(
         stream=sys.stderr,
         level=logging.WARNING,
-        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     )
 
     # 禁用其他模块的日志输出
@@ -49,9 +50,9 @@ class PenshotMCPServer:
         self.penshot = create_penshot_agent(
             max_concurrent=max_concurrent,
             queue_size=queue_size,
-            language=ShotLanguage.ZH
+            language=ShotLanguage.ZH,
         )
-        self.task_manager = self.penshot.task_manager
+        self.task_factory = self.penshot.task_factory
         self._tools: dict = {}
         self._register_tools()
 
@@ -63,32 +64,32 @@ class PenshotMCPServer:
         self._tools = {
             "breakdown_script": {
                 "description": "将剧本拆分为分镜序列",
-                "handler": self._handle_breakdown_script
+                "handler": self._handle_breakdown_script,
             },
             "get_task_status": {
                 "description": "获取任务状态",
-                "handler": self._handle_get_task_status
+                "handler": self._handle_get_task_status,
             },
             "get_task_result": {
                 "description": "获取任务结果",
-                "handler": self._handle_get_task_result
+                "handler": self._handle_get_task_result,
             },
             "cancel_task": {
                 "description": "取消任务",
-                "handler": self._handle_cancel_task
+                "handler": self._handle_cancel_task,
             },
             "list_tasks": {
                 "description": "列出任务",
-                "handler": self._handle_list_tasks
+                "handler": self._handle_list_tasks,
             },
             "get_queue_status": {
                 "description": "获取队列状态",
-                "handler": self._handle_get_queue_status
+                "handler": self._handle_get_queue_status,
             },
             "get_stats": {
                 "description": "获取统计信息",
-                "handler": self._handle_get_stats
-            }
+                "handler": self._handle_get_stats,
+            },
         }
 
     def get_tools_list(self) -> list:
@@ -126,16 +127,13 @@ class PenshotMCPServer:
             {
                 "name": name,
                 "description": tool["description"],
-                "parameters": schemas.get(
-                    name, {"type": "object", "properties": {}}
-                ),
+                "parameters": schemas.get(name, {"type": "object", "properties": {}}),
             }
             for name, tool in self._tools.items()
         ]
 
     def _handle_breakdown_script(self, arguments: dict) -> dict:
         from penshot.core.domain.shot_language import ShotLanguage
-        from penshot.harness.lifecycle.task_models import TaskStatus
 
         script = arguments.get("script")
         if not script:
@@ -170,7 +168,7 @@ class PenshotMCPServer:
             return {
                 "task_id": task_id,
                 "status": TaskStatus.PENDING,
-                "message": "任务已提交"
+                "message": "任务已提交",
             }
 
     def _handle_get_task_status(self, arguments: dict) -> dict:
@@ -186,13 +184,13 @@ class PenshotMCPServer:
         # 转换 datetime 对象为字符串
         result = {}
         for key, value in status.items():
-            if hasattr(value, 'isoformat'):
+            if hasattr(value, "isoformat"):
                 result[key] = value.isoformat()
             else:
                 result[key] = value
 
         # 获取详细进度信息
-        task = self.task_manager.get_task(task_id)
+        task = self.task_factory.get_task(task_id)
         if task:
             # 添加当前阶段
             current_stage_code = task.get("current_stage")
@@ -200,7 +198,7 @@ class PenshotMCPServer:
                 result["current_stage"] = current_stage_code
 
                 # 添加阶段中文名称
-                stage = TaskStage.from_code(current_stage_code)
+                stage = PlanStage.from_code(current_stage_code)
                 if stage:
                     result["stage_name"] = stage.name
 
@@ -210,7 +208,7 @@ class PenshotMCPServer:
                 # 转换阶段代码为中文名称
                 formatted_details = {}
                 for stage_code, detail in progress_details.items():
-                    stage = TaskStage.from_code(stage_code)
+                    stage = PlanStage.from_code(stage_code)
                     if stage:
                         formatted_details[stage.name] = {
                             "code": stage_code,
@@ -218,7 +216,7 @@ class PenshotMCPServer:
                             "status": detail.get("status", "pending"),
                             "started_at": detail.get("started_at"),
                             "completed_at": detail.get("completed_at"),
-                            "details": detail.get("details")
+                            "details": detail.get("details"),
                         }
                     else:
                         formatted_details[stage_code] = detail
@@ -238,7 +236,7 @@ class PenshotMCPServer:
 
         # 转换 datetime 对象为字符串
         def convert_datetime(obj):
-            if hasattr(obj, 'isoformat'):
+            if hasattr(obj, "isoformat"):
                 return obj.isoformat()
             return obj
 
@@ -248,13 +246,13 @@ class PenshotMCPServer:
             "status": result.status,
             "data": result.data,
             "error": result.error,
-            "processing_time_ms": result.processing_time_ms
+            "processing_time_ms": result.processing_time_ms,
         }
 
         # 处理可能存在的 datetime
-        if hasattr(result, 'created_at') and result.created_at:
+        if hasattr(result, "created_at") and result.created_at:
             result_dict["created_at"] = convert_datetime(result.created_at)
-        if hasattr(result, 'completed_at') and result.completed_at:
+        if hasattr(result, "completed_at") and result.completed_at:
             result_dict["completed_at"] = convert_datetime(result.completed_at)
 
         return result_dict
@@ -269,18 +267,20 @@ class PenshotMCPServer:
 
     def _handle_list_tasks(self, arguments: dict) -> dict:
         limit = arguments.get("limit", 20)
-        task_ids = self.task_manager.list_tasks() if hasattr(self.task_manager, 'list_tasks') else []
+        task_ids = self.task_factory.list_tasks()
         tasks = []
         for task_id in task_ids[:limit]:
             status = self.penshot.get_task_status(task_id)
             if status:
-                tasks.append({
-                    "task_id": task_id,
-                    "status": status.get("status"),
-                    "stage": status.get("stage"),
-                    "progress": status.get("progress"),
-                    "created_at": status.get("created_at")
-                })
+                tasks.append(
+                    {
+                        "task_id": task_id,
+                        "status": status.get("status"),
+                        "stage": status.get("stage"),
+                        "progress": status.get("progress"),
+                        "created_at": status.get("created_at"),
+                    }
+                )
         return {"total": len(tasks), "limit": limit, "tasks": tasks}
 
     def _handle_get_queue_status(self, arguments: dict) -> dict:
@@ -298,7 +298,7 @@ class PenshotMCPServer:
                 if not line:
                     break
 
-                request = json.loads(line.decode('utf-8'))
+                request = json.loads(line.decode("utf-8"))
                 request_id = request.get("id")
                 method = request.get("method")
                 params = request.get("params", {})
@@ -308,7 +308,7 @@ class PenshotMCPServer:
                     response = {
                         "jsonrpc": "2.0",
                         "id": request_id,
-                        "result": {"tools": self.get_tools_list()}
+                        "result": {"tools": self.get_tools_list()},
                     }
                 elif method == "tools/call":
                     tool_name = params.get("name")
@@ -322,23 +322,30 @@ class PenshotMCPServer:
                                 "jsonrpc": "2.0",
                                 "id": request_id,
                                 "result": {
-                                    "content": [{
-                                        "type": "text",
-                                        "text": json.dumps(handler_result, ensure_ascii=False)
-                                    }]
-                                }
+                                    "content": [
+                                        {
+                                            "type": "text",
+                                            "text": json.dumps(
+                                                handler_result, ensure_ascii=False
+                                            ),
+                                        }
+                                    ]
+                                },
                             }
                         except Exception as e:
                             response = {
                                 "jsonrpc": "2.0",
                                 "id": request_id,
-                                "error": {"code": -32000, "message": str(e)}
+                                "error": {"code": -32000, "message": str(e)},
                             }
                     else:
                         response = {
                             "jsonrpc": "2.0",
                             "id": request_id,
-                            "error": {"code": -32601, "message": f"Tool not found: {tool_name}"}
+                            "error": {
+                                "code": -32601,
+                                "message": f"Tool not found: {tool_name}",
+                            },
                         }
                 elif method == "initialize":
                     response = {
@@ -346,19 +353,25 @@ class PenshotMCPServer:
                         "id": request_id,
                         "result": {
                             "protocolVersion": "0.1.0",
-                            "serverInfo": {"name": "penshot-mcp-server", "version": "1.0.0"},
-                            "capabilities": {"tools": {}}
-                        }
+                            "serverInfo": {
+                                "name": "penshot-mcp-server",
+                                "version": "1.0.0",
+                            },
+                            "capabilities": {"tools": {}},
+                        },
                     }
                 else:
                     response = {
                         "jsonrpc": "2.0",
                         "id": request_id,
-                        "error": {"code": -32601, "message": f"Method not found: {method}"}
+                        "error": {
+                            "code": -32601,
+                            "message": f"Method not found: {method}",
+                        },
                     }
 
                 # 只输出 JSON 到 stdout
-                sys.stdout.buffer.write((json.dumps(response) + "\n").encode('utf-8'))
+                sys.stdout.buffer.write((json.dumps(response) + "\n").encode("utf-8"))
                 sys.stdout.buffer.flush()
 
             except json.JSONDecodeError as e:

@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from penshot.adapters.rest import routes as rest_api
-from penshot.harness.lifecycle.task_models import BatchTaskResponse, TaskStatus
+from penshot.core.domain.tasks import BatchTaskResponse, TaskStatus
 
 
 def _client(factory, monkeypatch):
@@ -19,11 +19,8 @@ def _client(factory, monkeypatch):
 
 def test_list_tasks_returns_native_page_and_total(monkeypatch):
     tasks = [{"task_id": "task-2", "status": "processing", "progress": 50}]
-    manager = SimpleNamespace(
-        list_task_details=Mock(return_value=tasks),
-    )
     factory = SimpleNamespace(
-        task_manager=manager,
+        list_task_details=Mock(return_value=tasks),
         get_stats=Mock(return_value={"total_submitted": 3}),
     )
 
@@ -37,12 +34,12 @@ def test_list_tasks_returns_native_page_and_total(monkeypatch):
         "page": 2,
         "page_size": 1,
     }
-    manager.list_task_details.assert_called_once_with(limit=1, offset=1)
+    factory.list_task_details.assert_called_once_with(limit=1, offset=1)
 
 
 def test_list_tasks_rejects_invalid_pagination(monkeypatch):
     factory = SimpleNamespace(
-        task_manager=SimpleNamespace(list_task_details=Mock()),
+        list_task_details=Mock(),
         get_stats=Mock(),
     )
 
@@ -51,7 +48,7 @@ def test_list_tasks_rejects_invalid_pagination(monkeypatch):
         assert client.get("/api/v1/tasks", params={"limit": 101}).status_code == 422
         assert client.get("/api/v1/tasks", params={"offset": -1}).status_code == 422
 
-    factory.task_manager.list_task_details.assert_not_called()
+    factory.list_task_details.assert_not_called()
     factory.get_stats.assert_not_called()
 
 

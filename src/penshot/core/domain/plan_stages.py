@@ -1,8 +1,8 @@
 """规划流水线业务阶段词表。
 
-业务阶段的权威定义位于领域层，供引擎、适配器与进度投影共同引用。
-运行生命周期阶段（初始化、处理中、错误处理）由 ``harness.lifecycle`` 维护，
-两者通过 ``TaskStage.from_code`` 统一解析。
+业务阶段的权威定义位于领域层，供引擎与执行适配器共同引用。
+任务状态、队列与存储由 NeoTask 统一管理，PenShot 只把业务阶段
+映射为 NeoTask 的进度消息。
 """
 
 from __future__ import annotations
@@ -56,6 +56,7 @@ class PlanStage(Enum):
     # 输出阶段
     OUTPUT_START = StageInfo("output_start", "开始生成输出", 95)
     OUTPUT_GENERATING = StageInfo("output_generating", "生成输出中", 98)
+    COMPLETE = StageInfo("complete", "处理完成", 100)
 
     @property
     def code(self) -> str:

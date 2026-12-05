@@ -169,7 +169,7 @@ def wait_for_task_with_progress(
     poll_interval: float = 1.0,
 ) -> dict:
     """等待任务完成并显示进度"""
-    from penshot.harness.lifecycle import TaskStatus
+    from penshot.core.domain.tasks import TaskStatus
 
     print_info(f"任务ID: {task_id}")
     print_info(f"开始处理... (超时时间: {format_duration(timeout)})")
@@ -270,9 +270,7 @@ def cmd_breakdown(args):
             print("\n预览 (前3个镜头):")
             for i, shot in enumerate(shots[:3], 1):
                 desc = shot.get("description", "无描述")
-                print(
-                    f"  {i}. {desc[:80]}..." if len(desc) > 80 else f"  {i}. {desc}"
-                )
+                print(f"  {i}. {desc[:80]}..." if len(desc) > 80 else f"  {i}. {desc}")
 
             if args.verbose:
                 print("\n完整结果:")
@@ -298,7 +296,7 @@ def cmd_breakdown(args):
 
 def cmd_status(args):
     """查询任务状态"""
-    from penshot.harness.lifecycle import TaskStatus
+    from penshot.core.domain.tasks import TaskStatus
 
     agent = _create_agent(max_concurrent=5)
     task = agent.get_task_status(args.task_id)

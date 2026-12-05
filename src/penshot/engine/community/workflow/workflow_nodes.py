@@ -77,6 +77,7 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
 )
 from penshot.config.config import settings
 from penshot.core.domain.plan_stages import PlanStage
+from penshot.core.domain.tasks import TaskStatus
 from penshot.core.validation import require_valid_film_plan
 from penshot.engine.community.retrieval.memory.memory_manager import MemoryManager
 from penshot.engine.community.retrieval.memory.memory_models import (
@@ -98,7 +99,6 @@ from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 from penshot.harness.human.human_decision_intervention import (
     HumanIntervention,
 )
-from penshot.harness.lifecycle.task_models import TaskStage, TaskStatus
 from penshot.logger import debug, error, info, warning
 from penshot.plugins import PluginError, PluginRegistry
 from penshot.providers.assets import (
@@ -156,7 +156,7 @@ class WorkflowNodes:
         prompt_converter,
         quality_auditor,
         llm,
-        task_manager,
+        progress_sink,
         plugin_registry: PluginRegistry | None = None,
         memory_port: Any = None,
     ):
@@ -171,11 +171,11 @@ class WorkflowNodes:
             prompt_converter: 提示词转换器实例
             quality_auditor: 质量审查实例
             llm: 语言模型实例
-            task_manager: 任务管理器实例
+            progress_sink: 任务进度接收器（由 NeoTask 适配器提供）
         """
         self.script_id = script_id
         self.llm = llm
-        self.task_manager = task_manager
+        self.progress_sink = progress_sink
         self.plugin_registry = plugin_registry
 
         # 初始化记忆实例：显式注入 > 插件 memory 端口 > 社区短期工作记忆
@@ -1149,8 +1149,7 @@ class WorkflowNodes:
                 if isinstance(asset, dict)
             }
             prompt_lookup = {
-                fragment.fragment_id: fragment
-                for fragment in instructions.fragments
+                fragment.fragment_id: fragment for fragment in instructions.fragments
             }
             pending_asset_decisions: list[str] = []
             for decision in plan.decisions:
@@ -1713,10 +1712,7 @@ class WorkflowNodes:
                 state, history_before, status_history_before
             )
             manual_items = self._collect_manual_fix_items(state)
-            if (
-                REPAIR_STATUS_MANUAL in round_statuses
-                and not manual_items
-            ):
+            if REPAIR_STATUS_MANUAL in round_statuses and not manual_items:
                 # 状态与人工项同源：人工状态必须有对应人工项，缺失时从修复参数补全
                 manual_items = self._collect_repair_param_manual_items(result)
                 if manual_items:
@@ -2266,9 +2262,9 @@ class WorkflowNodes:
 
             self.output_writer.save_all_reports(state)
 
-            self._update_task_progress(state.input.task_id, TaskStage.COMPLETE, 100)
+            self._update_task_progress(state.input.task_id, PlanStage.COMPLETE, 100)
             self._complete_stage(
-                state.input.task_id, TaskStage.COMPLETE, {"status": "completed"}
+                state.input.task_id, PlanStage.COMPLETE, {"status": "completed"}
             )
 
             # 任务完成，清理该任务的记忆
@@ -3027,11 +3023,9 @@ class WorkflowNodes:
                 for entry in history_entries[status_history_before.get(name, 0) :]
                 if isinstance(entry, dict)
             ]
-            if (
-                not new_statuses
-                and len(metadata.get("repair_history") or [])
-                > history_before.get(name, 0)
-            ):
+            if not new_statuses and len(
+                metadata.get("repair_history") or []
+            ) > history_before.get(name, 0):
                 legacy_status = str(metadata.get("repair_status") or "")
                 if legacy_status:
                     new_statuses = [legacy_status]
@@ -3148,15 +3142,15 @@ class WorkflowNodes:
             status: 任务状态
         """
         try:
-            if self.task_manager:
-                self.task_manager.update_task_status(task_id, status)
+            if self.progress_sink:
+                self.progress_sink.update_task_status(task_id, status)
         except Exception as e:
             warning(f"更新任务状态失败: {e}")
 
     def _update_task_progress(
         self,
         task_id: str,
-        stage: TaskStage,
+        stage: PlanStage,
         progress: float | None = None,
         details: dict | None = None,
     ) -> None:
@@ -3170,14 +3164,14 @@ class WorkflowNodes:
             details: 详细信息
         """
         try:
-            if self.task_manager:
-                self.task_manager.update_progress(task_id, stage, progress, details)
+            if self.progress_sink:
+                self.progress_sink.update_progress(task_id, stage, progress, details)
         except Exception as e:
             warning(f"更新任务进度失败: {e}")
             print_log_exception()
 
     def _complete_stage(
-        self, task_id: str, stage: TaskStage, result: dict | None = None
+        self, task_id: str, stage: PlanStage, result: dict | None = None
     ) -> None:
         """
         完成阶段
@@ -3188,8 +3182,8 @@ class WorkflowNodes:
             result: 阶段结果
         """
         try:
-            if self.task_manager:
-                self.task_manager.complete_stage(task_id, stage, result)
+            if self.progress_sink:
+                self.progress_sink.complete_stage(task_id, stage, result)
         except Exception as e:
             warning(f"完成阶段失败: {e}")
             print_log_exception()

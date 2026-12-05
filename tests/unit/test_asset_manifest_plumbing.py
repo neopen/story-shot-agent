@@ -19,12 +19,12 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from pydantic import ValidationError
 
+from penshot.adapters.neotask.factory import TaskFactory
 from penshot.adapters.rest.routes import (
     BatchProcessRequest,
     ProcessRequest,
     SyncProcessRequest,
 )
-from penshot.adapters.neotask.factory import TaskFactory
 
 
 def _manifest() -> dict:
@@ -78,12 +78,7 @@ async def test_processor_passes_asset_manifest_to_workflow():
         return_value={"success": True, "data": {"instructions": {}}}
     )
     factory = TaskFactory(max_concurrent=1)
-    repository = factory.task_manager.lifecycle_service.repository
-    repository.use_redis = False
-    repository.redis = None
-    factory.task_manager.lifecycle_service.pipeline_factory = lambda task_id, config: (
-        workflow
-    )
+    factory.processor._workflow_factory = lambda script_id, task_id, config: workflow
     try:
         _, task_id = factory.submit("剧本", asset_manifest=manifest)
         result = await factory.wait_for_result_async(task_id, timeout=5)
@@ -102,21 +97,21 @@ def _plan_sync_state():
     """构造路由后回填所需的最小状态（资产计划 + 片段/镜头/场景）"""
     from types import SimpleNamespace
 
-    from penshot.providers.assets.asset_models import (
-        AssetPlanDocument,
-        AssetSpec,
-        AssetType,
+    from penshot.agents.prompt_generator.prompt_converter_models import (
+        AIVideoInstructions,
+        AIVideoPrompt,
     )
     from penshot.agents.quality_validator.continuity.consistency_contract import (
         AssetContract,
         GlobalConsistencyContract,
         SceneContract,
     )
-    from penshot.agents.prompt_generator.prompt_converter_models import (
-        AIVideoInstructions,
-        AIVideoPrompt,
-    )
     from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+    from penshot.providers.assets.asset_models import (
+        AssetPlanDocument,
+        AssetSpec,
+        AssetType,
+    )
 
     state = WorkflowState.from_raw_script("剧本", task_id="t1", script_id="s1")
     contract = GlobalConsistencyContract(script_id="s1", task_id="t1")
@@ -189,8 +184,8 @@ class _RecordingStorage:
 
 def test_route_model_node_syncs_backfilled_asset_plan():
     """AC-017/FR-014：两份资产计划的 usage 一致且均来自回填结果"""
-    from penshot.providers.assets.asset_models import AssetPlanDocument
     from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
+    from penshot.providers.assets.asset_models import AssetPlanDocument
 
     nodes = object.__new__(WorkflowNodes)
     nodes.storage = _RecordingStorage()
