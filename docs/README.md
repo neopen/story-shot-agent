@@ -20,8 +20,8 @@ src/penshot/
 ├── agents/       # 解析、镜头规划、片段切分、Prompt、质量校验
 ├── app/          # 应用装配与进程引导
 ├── config/       # 运行时配置与 Agent 语言资源
-├── core/         # 领域模型、契约绑定、校验与确定性服务
-├── engine/       # ports、execution 与 Community 默认装配
+├── core/         # 领域模型与阶段词表、契约绑定、校验与确定性服务
+├── engine/       # ports（含任务存储与工作流工厂）、execution 与 Community 默认装配
 ├── harness/      # 生命周期、上下文、人工介入与安全
 ├── plugins/      # 插件 SPI
 ├── providers/    # LLM、图像、缓存、资产与模型适配
@@ -68,6 +68,7 @@ film_plan = penshot.plan("一段短剧本")
 
 - Python 包版本遵循语义化版本。
 - `FilmPlan` Schema 版本与 Python 包版本分离。
+- 共享契约以离线快照形式携带，当前基线为 `0.2.0`；来源版本与 commit 记录在 `core/contracts/shared/_source.py`。
 - Plugin SPI 单独维护兼容范围。
 - Community 公共 API 的破坏性变更必须有明确版本号和弃用周期。
 

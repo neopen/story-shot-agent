@@ -15,8 +15,9 @@ Naming:
 - `penshot` — Python package and PyPI distribution name
 - `neopen` — legacy internal namespace removed in W3; not a public API
 
-Stack: Python 3.10+, Pydantic v2, `helpenx-community-contracts`, local JSON/lexical
-retrieval, and optional provider/runtime adapters.
+Stack: Python 3.10+, Pydantic v2, vendored `helpenx-shared-contracts` snapshot
+(current `0.2.0`, source commit recorded in `core/contracts/shared/_source.py`),
+local JSON/lexical retrieval, and optional provider/runtime adapters.
 
 ## Commands
 
@@ -76,11 +77,15 @@ deterministic processors live in `agents/`.
 
 **Public core**
 
-- `core/domain/` — framework-independent planning requests and policies.
+- `core/domain/` — framework-independent planning requests, policies, and the
+  `PlanStage` business-stage vocabulary.
 - `core/contracts/` — Shared Contracts bindings, pinned snapshots and PenShot
   domain schemas; validation lives in `core/validation/`.
-- `engine/ports/` — stable `LLMPort`, `PlanningEngine`, `ExecutionPort`, and
-  `FilmPlanRepository` protocols.
+- `engine/ports/` — stable `LLMPort`, `PlanningEngine`, `ExecutionPort`,
+  `FilmPlanRepository`, `TaskStorePort`, and `WorkflowFactoryPort` protocols.
+- `harness/lifecycle/` — task state machine and progress projection; concrete
+  workflow and task storage implementations are injected through the ports
+  above, so Harness never imports `engine.community`, `agents`, or Redis.
 - `engine/execution/` — use cases, execution adapters and the lightweight stage
   runner.
 - `engine/community/` — default Community runtime assembly.
