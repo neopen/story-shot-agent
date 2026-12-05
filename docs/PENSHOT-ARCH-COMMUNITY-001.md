@@ -7,7 +7,7 @@
 > 适用版本：PenShot Community  
 > 目标内容规模：单次任务、目标不超过 2 分钟  
 > 核心定位：轻量、可扩展、支持多种协作模式的短剧本智能镜头规划引擎  
-> 实现状态：Community 目标包结构已在 `story-shot-agent` 完成迁移（W0–W4），目录映射见 [PENSHOT-MIGRATION-001](architecture/PENSHOT-MIGRATION-001.md)
+> 实现状态：Community 1.0.0 已按本文实现；异步任务由 NeoTask 统一管理，契约基线为 `0.2.0`，目录映射见 [PENSHOT-MIGRATION-001](architecture/PENSHOT-MIGRATION-001.md)
 
 ---
 
