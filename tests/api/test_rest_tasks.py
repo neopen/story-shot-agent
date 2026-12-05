@@ -7,7 +7,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from penshot.adapters.rest import routes as rest_api
-from penshot.core.domain.tasks import BatchTaskResponse, TaskStatus
+from penshot.core.domain.tasks import (
+    BatchTaskResponse,
+    ProcessingStatus,
+    TaskStatus,
+)
 
 
 def _client(factory, monkeypatch):
@@ -50,6 +54,30 @@ def test_list_tasks_rejects_invalid_pagination(monkeypatch):
 
     factory.list_task_details.assert_not_called()
     factory.get_stats.assert_not_called()
+
+
+def test_task_status_without_stage_history(monkeypatch):
+    """NeoTask 只提供当前阶段时，状态接口仍返回阶段名称。"""
+    status = ProcessingStatus(
+        task_id="task-1",
+        status=TaskStatus.PROCESSING,
+        stage="segmenting",
+        current_stage="segmenting",
+        progress=50,
+    )
+    factory = SimpleNamespace(
+        get_status=Mock(return_value=status),
+        get_task=Mock(return_value={"current_stage": "segmenting"}),
+    )
+
+    with _client(factory, monkeypatch) as client:
+        response = client.get("/api/v1/status/task-1")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["current_stage"] == "segmenting"
+    assert body["stage_name"] == "拆分镜头中"
+    assert body["stages_progress"] is None
 
 
 def test_batch_submit_preserves_client_batch_id(monkeypatch):

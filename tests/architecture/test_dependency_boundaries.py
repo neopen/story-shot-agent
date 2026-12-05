@@ -70,6 +70,25 @@ def test_contract_packages_do_not_import_frameworks_or_internal_layers(package):
             assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
 
 
+def test_engine_ports_do_not_import_runtime_implementations():
+    """端口层不导入 Harness、适配器或引擎装配。
+
+    ``ports/model_adapter`` 的 ``DefaultModelAdapter`` 是既有的默认适配器，
+    通过延迟导入委托 ``providers.model_adapter`` 工厂；该例外不扩展到其他
+    运行时实现。
+    """
+    forbidden = {
+        "penshot.adapters",
+        "penshot.agents",
+        "penshot.harness",
+        "penshot.engine.community",
+        "penshot.plugins",
+    }
+    for path in (SOURCE_ROOT / "engine" / "ports").rglob("*.py"):
+        for imported in _import_roots(path):
+            assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
+
+
 def test_harness_lifecycle_only_depends_on_core_ports_and_harness():
     """Harness 生命周期不得反向依赖引擎、智能体、提供者或可选适配器。"""
     forbidden = {
