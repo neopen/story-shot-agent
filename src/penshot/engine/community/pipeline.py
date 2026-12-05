@@ -28,6 +28,8 @@ from penshot.engine.community.workflow.workflow_film_plan import (
     upsert_quality_report,
     upsert_shot_sequence,
 )
+from penshot.engine.ports.memory import NoOpMemory
+from penshot.logger import warning
 
 from .continuity import build_continuity_state, build_cross_window_issues
 from .engine import CommunityEngine
@@ -35,6 +37,7 @@ from .engine import CommunityEngine
 if TYPE_CHECKING:
     from penshot.core.domain.planning import SceneRange
     from penshot.engine.ports.knowledge import KnowledgePort
+    from penshot.engine.ports.memory import MemoryPort
     from penshot.plugins import FilmPlanPhase, PluginRegistry
 
 
@@ -240,13 +243,15 @@ class NativeCommunityPipeline:
         task_id: str | None = None,
         engine: CommunityEngine | None = None,
         plugin_registry: PluginRegistry | None = None,
-        knowledge_port: "KnowledgePort | None" = None,
+        knowledge_port: KnowledgePort | None = None,
+        memory_port: MemoryPort | None = None,
     ) -> None:
         self.script_id = script_id
         self.task_id = task_id
         self.engine = engine or CommunityEngine()
         self.plugin_registry = plugin_registry
         self.knowledge = knowledge_port
+        self.memory = memory_port or NoOpMemory()
         self.script_parser = self.engine.create_script_parser()
         self.shot_segmenter = self.engine.create_shot_segmenter()
         self.video_splitter = self.engine.create_video_splitter()
@@ -265,6 +270,10 @@ class NativeCommunityPipeline:
         """执行一次完整规划并返回 FilmPlan，可按场景范围规划窗口。"""
         if not script or not script.strip():
             raise ValueError("script 不能为空")
+
+        # 跨运行连续性上下文：显式入参优先，其次从记忆端口召回
+        if not getattr(self.memory, "is_noop", False):
+            continuity_context = self._recall_continuity_context(continuity_context)
 
         plan = create_film_plan(self.script_id, script, self.task_id)
         if language:
@@ -366,6 +375,8 @@ class NativeCommunityPipeline:
             contract,
         )
         continuity_state: dict[str, object] | None = None
+        character_states: list[dict[str, object]] | None = None
+        scene_states: list[dict[str, object]] | None = None
         if continuity is not None and window is not None:
             total_scenes = int(
                 (continuity_context or {}).get("total_scenes")
@@ -393,6 +404,12 @@ class NativeCommunityPipeline:
                 scene_states=scene_states,
             )
 
+        # 连续性锚点写入记忆端口（仅为后续跨运行召回，不进入 FilmPlan）
+        if not getattr(self.memory, "is_noop", False):
+            self._store_continuity_memory(
+                continuity_state, character_states, scene_states
+            )
+
         # [知识积累] 最终返回前 → 规划摘要
         self._knowledge_store(
             [
@@ -418,6 +435,56 @@ class NativeCommunityPipeline:
             plan = _attach_continuity_state(plan, continuity_state)
 
         return self._enhance(plan, "after")
+
+    def _recall_continuity_context(
+        self, continuity_context: Mapping[str, object] | None
+    ) -> Mapping[str, object] | None:
+        """召回上次窗口规划遗留的连续性上下文；显式入参优先。"""
+        if continuity_context is not None:
+            return continuity_context
+        try:
+            saved = self.memory.get(
+                "continuity:context",
+                level="long_term",
+                script_id=self.script_id,
+                default=None,
+            )
+        except Exception as e:
+            warning(f"召回连续性记忆失败: {e}")
+            return continuity_context
+        return saved if isinstance(saved, Mapping) else continuity_context
+
+    def _store_continuity_memory(
+        self,
+        continuity_state: dict[str, object] | None,
+        character_states: list[dict[str, object]] | None,
+        scene_states: list[dict[str, object]] | None,
+    ) -> None:
+        """把连续性锚点写入记忆端口；失败不影响规划结果。"""
+        try:
+            if continuity_state is not None:
+                self.memory.add(
+                    "continuity:context",
+                    continuity_state,
+                    level="long_term",
+                    script_id=self.script_id,
+                )
+            if character_states is not None:
+                self.memory.add(
+                    "continuity:characters",
+                    character_states,
+                    level="long_term",
+                    script_id=self.script_id,
+                )
+            if scene_states is not None:
+                self.memory.add(
+                    "continuity:scenes",
+                    scene_states,
+                    level="long_term",
+                    script_id=self.script_id,
+                )
+        except Exception as e:
+            warning(f"写入连续性记忆失败: {e}")
 
     @staticmethod
     def _select_window(parsed, script: str, scene_range: SceneRange):

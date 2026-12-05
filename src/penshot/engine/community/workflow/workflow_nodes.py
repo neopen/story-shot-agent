@@ -156,6 +156,7 @@ class WorkflowNodes:
         llm,
         task_manager,
         plugin_registry: PluginRegistry | None = None,
+        memory_port: Any = None,
     ):
         """
         初始化工作流节点集合
@@ -175,20 +176,10 @@ class WorkflowNodes:
         self.task_manager = task_manager
         self.plugin_registry = plugin_registry
 
-        # 初始化底层记忆管理器（仅供 WorkflowMemory 内部使用）
-        self._memory = MemoryManager(
-            llm=self.llm,
-            script_id=self.script_id,
-            config=MemoryConfig(
-                short_term_size=20,
-                short_term_ttl=3600,
-                # 可选工作流显式开启中期/长期层；社区默认配置保持短期-only
-                medium_term_enabled=True,
-                medium_term_max_tokens=500,
-                long_term_enabled=True,
-                long_term_k=3,
-            ),
-        )
+        # 初始化记忆实例：显式注入 > 插件 memory 端口 > 社区短期工作记忆
+        self._memory = self._resolve_memory(memory_port, plugin_registry)
+        if hasattr(self._memory, "set_script"):
+            self._memory.set_script(self.script_id)
 
         # 初始化提示词模板管理器（召回参数统一取自配置，0.4.4 实测校准）
         prompt_template_config = settings.prompt_templates
@@ -236,6 +227,25 @@ class WorkflowNodes:
         # 警告标记
         self._enhanced_warning_issued = False
         self._quality_warning_issued = False
+
+    def _resolve_memory(
+        self, memory_port: Any, plugin_registry: PluginRegistry | None
+    ) -> Any:
+        """解析记忆实例：显式注入 > 插件 memory 端口 > 社区短期工作上下文。"""
+        if memory_port is not None:
+            return memory_port
+        if plugin_registry is not None:
+            try:
+                port = plugin_registry.resolve_port("memory")
+                if port is not None:
+                    return port
+            except Exception as e:
+                warning(f"解析 memory 端口失败，回退社区短期记忆: {e}")
+        return MemoryManager(
+            llm=self.llm,
+            script_id=self.script_id,
+            config=MemoryConfig(short_term_size=20, short_term_ttl=3600),
+        )
 
     # ======================== 剧本解析节点 ========================
 

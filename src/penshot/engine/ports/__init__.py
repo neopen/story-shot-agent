@@ -9,6 +9,7 @@ from penshot.engine.ports.embedding import EmbeddingPort, NoOpEmbedding
 from penshot.engine.ports.execution import ExecutionPort
 from penshot.engine.ports.knowledge import EmptyKnowledge, KnowledgePort
 from penshot.engine.ports.llm import LLMMessage, LLMPort, LLMRequest, LLMResponse
+from penshot.engine.ports.memory import MemoryPort, NoOpMemory
 from penshot.engine.ports.model_adapter import DefaultModelAdapter, ModelAdapterPort
 from penshot.engine.ports.planning import PlanningEngine
 from penshot.engine.ports.repository import FilmPlanRepository
@@ -26,7 +27,9 @@ __all__ = [
     "LLMPort",
     "LLMRequest",
     "LLMResponse",
+    "MemoryPort",
     "ModelAdapterPort",
     "NoOpEmbedding",
+    "NoOpMemory",
     "PlanningEngine",
 ]

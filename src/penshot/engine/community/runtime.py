@@ -14,6 +14,7 @@ from penshot.engine.ports.cache import CachePort, InMemoryCache
 from penshot.engine.ports.embedding import EmbeddingPort, NoOpEmbedding
 from penshot.engine.ports.execution import ExecutionPort
 from penshot.engine.ports.knowledge import EmptyKnowledge, KnowledgePort
+from penshot.engine.ports.memory import MemoryPort, NoOpMemory
 from penshot.engine.ports.model_adapter import DefaultModelAdapter, ModelAdapterPort
 from penshot.engine.ports.planning import PlanningEngine
 from penshot.providers.client_factory import set_llm_cache
@@ -66,10 +67,12 @@ class _NativePlanningEngine:
         policy: PlanningPolicy,
         plugin_registry: PluginRegistry | None = None,
         knowledge_port: KnowledgePort | None = None,
+        memory_port: MemoryPort | None = None,
     ) -> None:
         self._policy = policy
         self._plugin_registry = plugin_registry
         self._knowledge = knowledge_port
+        self._memory = memory_port
 
     def plan(self, request: PlanningRequest) -> FilmPlan:
         script = request.script
@@ -88,6 +91,7 @@ class _NativePlanningEngine:
             engine=engine,
             plugin_registry=self._plugin_registry,
             knowledge_port=self._knowledge,
+            memory_port=self._memory,
         )
         return pipeline.run(
             script,
@@ -111,6 +115,7 @@ class CommunityRuntime:
         executor: ExecutionPort | None = None,
         plugin_registry: PluginRegistry | None = None,
         knowledge_port: KnowledgePort | None = None,
+        memory_port: MemoryPort | None = None,
         cache_port: CachePort | None = None,
         model_adapter_port: ModelAdapterPort | None = None,
         embedding_port: EmbeddingPort | None = None,
@@ -126,6 +131,14 @@ class CommunityRuntime:
             self._knowledge = plugin_registry.resolve_port("knowledge") or EmptyKnowledge()
         else:
             self._knowledge = EmptyKnowledge()
+
+        # MemoryPort: 显式 > PluginRegistry > NoOpMemory
+        if memory_port is not None:
+            self._memory = memory_port
+        elif plugin_registry is not None:
+            self._memory = plugin_registry.resolve_port("memory") or NoOpMemory()
+        else:
+            self._memory = NoOpMemory()
 
         # CachePort: 显式 > PluginRegistry > InMemoryCache
         if cache_port is not None:
@@ -162,6 +175,11 @@ class CommunityRuntime:
     def knowledge(self) -> KnowledgePort:
         """当前装配的 KnowledgePort 实例。"""
         return self._knowledge
+
+    @property
+    def memory(self) -> MemoryPort:
+        """当前装配的 MemoryPort 实例。"""
+        return self._memory
 
     @property
     def cache(self) -> CachePort:
@@ -203,7 +221,10 @@ class CommunityRuntime:
             asset_manifest=dict(asset_manifest) if asset_manifest else None,
         )
         engine = self._engine or _NativePlanningEngine(
-            resolved, self._plugin_registry, knowledge_port=self._knowledge
+            resolved,
+            self._plugin_registry,
+            knowledge_port=self._knowledge,
+            memory_port=self._memory,
         )
         return CreateShotPlan(engine, self._executor).execute(request)
 

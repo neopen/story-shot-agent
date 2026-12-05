@@ -127,17 +127,8 @@ class MemoryManager:
                     item.get("metadata", {})
                 )
 
-        # 反序列化长期记忆
-        for item in context.long_term:
-            if "content" in item:
-                item["content"] = self._deserialize(
-                    item["content"],
-                    item.get("metadata", {})
-                )
-
         debug(f"回忆记忆: script={script.script_id}, level={level}, "
-              f"short={len(context.short_term)}, medium={'有' if context.medium_term else '无'}, "
-              f"long={len(context.long_term)}")
+              f"short={len(context.short_term)}, medium=无, long=0")
         return context
 
     # ===================== 便捷检索接口 =====================
@@ -344,18 +335,11 @@ class MemoryManager:
 
     # ===================== 私有辅助方法 =====================
     def _get_layer_value(self, script: ScriptMemory, key: str, level: MemoryLevel) -> Any:
-        """按记忆级别从对应层的 KV 精确取值，未命中返回 _MISSING"""
-        if level == MemoryLevel.SHORT_TERM:
-            return script.short_term.get_value(key, _MISSING)
-        if level == MemoryLevel.MEDIUM_TERM:
-            if script.medium_term is None:
-                return _MISSING
-            return script.medium_term.get_value(key, _MISSING)
-        if level == MemoryLevel.LONG_TERM:
-            if script.long_term is None:
-                return _MISSING
-            return script.long_term.get_value(key, _MISSING)
-        return _MISSING
+        """从单次请求的短期工作上下文精确取值，未命中返回 _MISSING。
+
+        社区版已不再区分中期/长期层，``level`` 仅保留参数兼容。
+        """
+        return script.short_term.get_value(key, _MISSING)
 
     @staticmethod
     def _deserialize_value(value: Any) -> Any:
