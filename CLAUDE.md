@@ -53,8 +53,8 @@ story-shot-agent breakdown "剧本内容" --sync -o out.json   # one-shot
 story-shot-agent serve-rest --port 8000       # REST API server
 story-shot-agent serve                        # MCP server
 python main.py                                # REST server, auto-creates venv + installs deps
-python -m penshot.http_server                 # REST server (module form)
-python -m penshot.mcp_server --max-concurrent 5 --queue-size 500
+python -m penshot.adapters.rest.server        # REST server (module form)
+python -m penshot.adapters.mcp.server --max-concurrent 5 --queue-size 500
 ```
 
 Note: `main.py` (repo root) is a launcher that inserts `src/` into `sys.path`, creates/activates a venv, installs deps, then starts uvicorn — the package itself is importable only from `src/penshot` unless installed.

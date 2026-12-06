@@ -58,8 +58,8 @@ penshot --help
 penshot breakdown "剧本内容" --sync -o out.json
 penshot serve-rest --port 8000
 penshot serve
-python -m penshot.http_server
-python -m penshot.mcp_server --max-concurrent 5 --queue-size 500
+python -m penshot.adapters.rest.server
+python -m penshot.adapters.mcp.server --max-concurrent 5 --queue-size 500
 ```
 
 `main.py` is a convenience launcher that starts the REST server. The package

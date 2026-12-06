@@ -661,7 +661,7 @@ Pro 能独立增强的前提是 Community 提供稳定、可版本化的扩展�
 
 - `AGENTS.md`（结构基线）
 - `docs/PENSHOT-ARCH-COMMUNITY-001.md`
-- `docs/PENSHOT-ARCH-PRO-001.md`
+- `docs/internal/PENSHOT-ARCH-PRO-001.md`
 - `docs/README.md`
 - `docs/architecture/PENSHOT-MIGRATION-001.md`（本文）
 - `helpenx-docs/docs/projects/penshot/repository-audit-migration-spec.md`
