@@ -234,7 +234,7 @@ BREAKING CHANGE: 说明不兼容变更
 
 ## 7. 发布前检查
 
-- [ ] `ruff check` 通过
+- [ ] `ruff check --select E9,F63,F7,F82` 通过（CI 阻断项；全量规则与格式为提示项）
 - [ ] `pytest` 通过
 - [ ] 目标提交类型符合预期（`feat` / `fix` / `feat!`）
 - [ ] `dev` 已合并最新的 `main`

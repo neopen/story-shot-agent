@@ -1,10 +1,8 @@
-
 name: CI Checks
 
 on:
   push:
     branches: ["main"]
-
   pull_request:
     branches: ["main"]
 
@@ -12,6 +10,9 @@ permissions:
   contents: read
 
 jobs:
+  # 注意：job id 与 name 必须保持不变。
+  # 分支保护可能要求名为 “CI Checks” 的状态检查，重命名会导致该检查永远处于
+  # Expected / Waiting 状态，从而阻塞合并。
   test-and-lint:
     name: CI Checks
     runs-on: ubuntu-latest
@@ -29,26 +30,29 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install flake8 pytest pyyaml
+          # dev 组已锁定 ruff==0.9.10，与 .pre-commit-config.yaml 保持一致
+          pip install -e ".[full,dev]"
 
-          if [ -f pyproject.toml ] || [ -f setup.py ]; then
-            pip install -e ".[full,dev]" || pip install -e .
-          elif [ -f requirements.txt ]; then
-            pip install -r requirements.txt
-          fi
+      # 阻断级规则：语法错误与未定义名称
+      - name: Ruff check (critical rules)
+        run: ruff check . --select E9,F63,F7,F82 --show-source --statistics
 
-      - name: Lint with flake8
+      # 全量规则与格式：仓库历史文件尚未统一，先作为提示，不作为合并阻断
+      - name: Ruff check (full, advisory)
+        continue-on-error: true
+        run: ruff check .
+
+      - name: Ruff format check (advisory)
+        continue-on-error: true
+        run: ruff format --check .
+
+      - name: Run tests
+        run: pytest -q
+
+      # 最小安装校验：在独立虚拟环境中只装核心依赖，确认 Native 路径不依赖可选 extras
+      - name: Minimal install check
         run: |
-          flake8 . --config=.github/.flake8 --count \
-            --select=E9,F63,F7,F82 \
-            --show-source --statistics
-
-      - name: Style with flake8
-        run: |
-          flake8 . --config=.github/.flake8 \
-            --count --exit-zero \
-            --max-complexity=10 --statistics
-
-      # 有测试用例后启用
-      # - name: Run tests with pytest
-      #   run: pytest
+          python -m venv /tmp/penshot-minimal
+          /tmp/penshot-minimal/bin/python -m pip install --upgrade pip
+          /tmp/penshot-minimal/bin/python -m pip install -e .
+          /tmp/penshot-minimal/bin/python -c "import penshot; from penshot.engine.community.runtime import CommunityRuntime; print('minimal install ok', penshot.__version__)"

@@ -16,7 +16,7 @@ Stack: Python 3.10+, LangChain/LangGraph (StateGraph workflow + SQLite checkpoin
 
 ## Commands
 
-Install editable with dev tooling (pytest, ruff, black, flake8, mypy, isort, pre-commit):
+Install editable with dev tooling (pytest, ruff, black, mypy, isort, pre-commit):
 
 ```bash
 pip install -e ".[dev]"
@@ -43,7 +43,7 @@ ruff format .                 # format (ruff-format is the canonical formatter, 
 mypy src/                     # type check (disallow_untyped_defs=true)
 ```
 
-`pyproject.toml` still contains `black`/`isort`/`flake8` configs, but `.pre-commit-config.yaml` runs **ruff** and **ruff-format** (not black) plus **mypy**.
+`pyproject.toml` still contains `black`/`isort` configs, but `.pre-commit-config.yaml` runs **ruff** and **ruff-format** (not black) plus **mypy**. Flake8 配置与 CI 步骤已移除。
 
 ### Run the app
 

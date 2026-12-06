@@ -4,6 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "penshot"
+# 版本基线由 release-please 维护，发布时自动写入；不要手工修改
 version = "0.4.9"
 description = "PenShot Community: convert short screenplays into validated, AI-video-ready FilmPlan shot and prompt fragments."
 
@@ -92,9 +93,8 @@ redis = [
 dev = [
     "pytest>=7.4.0",
     "pytest-asyncio>=0.21.0",
-    "ruff>=0.9.10",
+    "ruff==0.9.10",
     "mypy>=1.7.0",
-    "datamodel-code-generator==0.105.0",
     "pre-commit>=3.5.0",
     "httpx>=0.25.0",
     "requests>=2.31.0",
@@ -110,6 +110,12 @@ dev = [
     "neotask>=1.4.2,<2",
     "redis",
     "dashscope>=1.0.0",
+]
+
+# 契约模型生成工具（tools/sync_contracts.py）。
+# 该依赖要求 Python >=3.11，因此从 dev 拆出，避免 Python 3.10 无法安装开发依赖
+codegen = [
+    "datamodel-code-generator==0.105.0",
 ]
 
 docker = [
