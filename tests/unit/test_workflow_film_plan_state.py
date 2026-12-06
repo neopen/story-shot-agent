@@ -5,7 +5,6 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
-from penshot.core.contracts import validate_film_plan
 from penshot.agents.prompt_generator.prompt_converter_models import (
     AIAudioPrompt,
     AIVideoInstructions,
@@ -30,6 +29,7 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
+from penshot.core.contracts import validate_film_plan
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
 VIEW_NAMES = (
@@ -280,3 +280,38 @@ def test_intermediate_invalid_references_remain_representable() -> None:
     assert restored.domain.film_plan.fragments[0].source_shot_id == "shot_missing"
     assert restored.domain.shot_sequence.shots[0].main_character == "神秘人"
     assert validate_film_plan(restored.domain.film_plan)
+
+
+def test_fragment_main_character_aligns_to_registered_character_id() -> None:
+    """复合角色值按角色粒度对齐到首个已登记角色 ID。"""
+    state = _state()
+    fragments = state.domain.fragment_sequence
+    shots = state.domain.shot_sequence
+    assert fragments is not None
+    assert shots is not None
+    shots.shots[0].main_character = "林小雨、李雷"
+    fragments.fragments[0].continuity_notes = {"main_character": "林小雨、李雷"}
+
+    restored = WorkflowState.model_validate(_dump(state))
+
+    assert validate_film_plan(restored.domain.film_plan) == []
+    main_character = restored.domain.film_plan.fragments[0].main_character
+    assert main_character is not None
+    assert main_character.root == "林小雨"
+
+
+def test_fragment_unknown_main_character_is_nulled() -> None:
+    """未登记的角色名在契约实体中置空，原始值仍保留在 Agent 视图中。"""
+    state = _state()
+    fragments = state.domain.fragment_sequence
+    shots = state.domain.shot_sequence
+    assert fragments is not None
+    assert shots is not None
+    shots.shots[0].main_character = "神秘人"
+    fragments.fragments[0].continuity_notes = {"main_character": "神秘人"}
+
+    restored = WorkflowState.model_validate(_dump(state))
+
+    assert validate_film_plan(restored.domain.film_plan) == []
+    assert restored.domain.film_plan.fragments[0].main_character is None
+    assert restored.domain.shot_sequence.shots[0].main_character == "神秘人"

@@ -8,10 +8,14 @@ import re
 from collections import Counter
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, TypeVar, cast
 
 from pydantic import BaseModel
 
+from penshot.agents.base.character_names import (
+    normalize_character_name,
+    split_character_names,
+)
 from penshot.agents.prompt_generator.prompt_converter_models import (
     AIAudioPrompt,
     AIVideoInstructions,
@@ -75,7 +79,9 @@ def slim_film_plan_payload(
     else:
         return None
 
-    keep = _include_stage_dumps() if include_stage_dumps is None else include_stage_dumps
+    keep = (
+        _include_stage_dumps() if include_stage_dumps is None else include_stage_dumps
+    )
     if keep:
         return data
 
@@ -103,6 +109,7 @@ def slim_result_data(result: Any, *, include_stage_dumps: bool | None = None) ->
     if slimmed is None:
         return result
     return {**result, "data": {**data, "film_plan": slimmed}}
+
 
 _SHOT_TYPE_MAP = {
     "close_up": "close_up",
@@ -165,7 +172,10 @@ def _without_default_nulls(
     }
 
 
-def _model(model_type: type[BaseModel], value: Any) -> BaseModel:
+_ModelT = TypeVar("_ModelT", bound=BaseModel)
+
+
+def _model(model_type: type[_ModelT], value: Any) -> _ModelT:
     if isinstance(value, model_type):
         return value
     return model_type.model_validate(
@@ -220,12 +230,12 @@ def _plan_data(plan: FilmPlan) -> dict[str, Any]:
 
 def _namespace(data: dict[str, Any], name: str) -> dict[str, Any]:
     extensions = data.setdefault("extensions", {})
-    return extensions.setdefault(name, {})
+    return cast(dict[str, Any], extensions.setdefault(name, {}))
 
 
 def _metadata_namespace(value: dict[str, Any], name: str) -> dict[str, Any]:
     metadata = value.setdefault("metadata", {}) or {}
-    return metadata.setdefault(name, {})
+    return cast(dict[str, Any], metadata.setdefault(name, {}))
 
 
 def _bump(data: dict[str, Any]) -> None:
@@ -403,6 +413,24 @@ def _character_ids(value: Any, known_names: list[str]) -> list[str]:
     parts = [part.strip() for part in re.split(r"[,，、/]+", raw) if part.strip()]
     matches = [part for part in parts if part in known_names]
     return list(dict.fromkeys(matches))
+
+
+def _resolve_character_id(value: Any, known_names: list[str]) -> str | None:
+    """把角色描述对齐到已登记的角色 ID。
+
+    契约要求 ``Fragment.main_character`` 是单个角色 ID 或 ``null``；分镜和切片
+    Agent 可能写入复合值（``"李明, 张晨"``）、占位词（``"无"``）或幻觉角色。
+    这里按角色粒度拆分后取首个已登记的名字，无法可靠对齐时返回 ``None``，
+    避免把非法引用写入 FilmPlan。
+    """
+    known = {normalize_character_name(name): name for name in known_names}
+    whole = normalize_character_name(value)
+    if whole and whole in known:
+        return known[whole]
+    for name in split_character_names(value):
+        if name in known:
+            return known[name]
+    return None
 
 
 def upsert_parsed_script(plan: FilmPlan, value: Any) -> FilmPlan:
@@ -660,6 +688,7 @@ def upsert_fragment_sequence(plan: FilmPlan, value: Any) -> FilmPlan:
         }
     )
     shots = {shot["shot_id"]: shot for shot in data["shots"]}
+    known_names = _known_character_names(data)
     groups = Counter(fragment.shot_id for fragment in sequence.fragments)
     segment_counts: Counter[str] = Counter()
     origin = datetime.fromisoformat(data["timeline_origin"].replace("Z", "+00:00"))
@@ -669,11 +698,12 @@ def upsert_fragment_sequence(plan: FilmPlan, value: Any) -> FilmPlan:
         source = shots.get(fragment.shot_id, {})
         segment_counts[fragment.shot_id] += 1
         notes = _to_data(fragment.continuity_notes or {})
-        main_character = notes.get("main_character") or (
+        raw_main_character = notes.get("main_character") or (
             ((source.get("metadata") or {}).get(SEGMENTER_NAMESPACE) or {}).get(
                 "main_character"
             )
         )
+        main_character = _resolve_character_id(raw_main_character, known_names)
         raw_type = _enum_value(fragment.shot_type or source.get("shot_type"))
         start_seconds = float(fragment.start_time)
         metadata = _to_data(fragment.metadata or {})
