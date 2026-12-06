@@ -7,7 +7,8 @@ name: release-please PR enrich
 #   - release-please 每次更新发布分支都会重写 PR 正文，因此这里用 marker 做幂等替换；
 #   - 触发类型包含 edited，覆盖仅改写正文（未更新分支）的情况；
 #   - 使用默认 GITHUB_TOKEN 修改正文不会再次触发本工作流，不会形成循环；
-#   - 固定的合并前检查项由 release-please-config.json 的 pull-request-footer 提供。
+#   - 固定的合并前检查项由 release-please-config.json 的 pull-request-footer 提供；
+#   - 发布后由 release-notes.yml 使用 gh release edit 覆盖 GitHub Release 自动 notes。
 
 on:
   pull_request:

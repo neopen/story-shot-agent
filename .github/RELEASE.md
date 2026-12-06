@@ -93,6 +93,74 @@ release-please 只解析这个提交的消息；PR 正文中自动生成的提�
 - 工作流用 `<!-- release-please-enrich:start/end -->` 标记做幂等替换：release-please 更新分支重写正文后，下一次触发会重新补齐，不会重复累积。
 - 明细段落由 `GITHUB_TOKEN` 写入，不会再触发工作流，不存在循环。
 
+### 2.3 发布说明层级与模板
+
+发布说明统一写入 `docs/plans/<version>-release-notes.md`。发布 PR 阶段由 `release-please-enrich.yml` 内联展示；发布后由 `release-notes.yml` 使用 `gh release edit` 覆盖 release-please 生成的 GitHub Release 自动 notes。
+
+#### Major / Minor
+
+用于大版本和小版本，必须完整说明以下内容：
+
+- 亮点
+- 功能 / API 增量
+- 行为变更
+- 升级 / 迁移
+- 验证结果
+- 非目标
+
+模板：
+
+```markdown
+## <version> 发布说明
+
+### 亮点
+...
+
+### 功能 / API 增量
+- ...
+
+### 行为变更
+- ...
+
+### 升级 / 迁移
+- ...
+
+### 验证结果
+- ...
+
+### 非目标
+- ...
+```
+
+#### Patch
+
+用于补丁版本，保持简洁：
+
+- 一句定位
+- 2–3 条实际修复
+- 升级说明
+- compare 链接
+- 不列内部测试、文档和逐条 commit
+
+模板：
+
+```markdown
+## <version> 发布说明
+
+<一句定位>
+
+### 修复
+- ...
+- ...
+
+### 升级说明
+- ...
+
+**Full Changelog**: https://github.com/neopen/story-shot-agent/compare/<prev>...<current>
+```
+
+`release-notes.yml` 会在缺失时自动追加 compare 链接；文档中已有 `Full Changelog` 时不会重复追加。
+
 ## 3. 升小版本（例如 0.4.x → 0.5.0）
 
 需要主动跨版本线时，使用 `Release-As` 提交脚注。
