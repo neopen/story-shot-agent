@@ -42,6 +42,16 @@ from penshot.utils.log_utils import print_log_exception
 from penshot.utils.obj_utils import dict_to_obj, obj_to_dict
 
 
+def _coerce_processing_time_ms(value: Any) -> int | None:
+    """把 NeoTask 的浮点耗时（契约类型为 number）统一为整数毫秒。"""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return round(float(value))
+    except (TypeError, ValueError):
+        return None
+
+
 def map_task_status(status: Any) -> TaskStatus:
     """直接读取 NeoTask 原生状态值，不做二次映射。"""
     try:
@@ -481,7 +491,7 @@ class NeoTaskAdapter:
                 status=status,
                 data=result.get("data"),
                 error=error,
-                processing_time_ms=task.get("duration_ms"),
+                processing_time_ms=_coerce_processing_time_ms(task.get("duration_ms")),
                 created_at=_parse_datetime(task.get("created_at")),
                 completed_at=_parse_datetime(task.get("completed_at")),
             )
@@ -496,7 +506,7 @@ class NeoTaskAdapter:
             status=status,
             data=result if isinstance(result, dict) else None,
             error=detail or native_error,
-            processing_time_ms=task.get("duration_ms"),
+            processing_time_ms=_coerce_processing_time_ms(task.get("duration_ms")),
             created_at=_parse_datetime(task.get("created_at")),
             completed_at=_parse_datetime(task.get("completed_at")),
         )

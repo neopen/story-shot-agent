@@ -451,3 +451,22 @@ async def test_dynamic_concurrency_is_not_faked(factory):
     instance.set_max_concurrent(1)
     with pytest.raises(NotImplementedError):
         instance.set_max_concurrent(2)
+
+
+def test_response_from_native_rounds_fractional_duration():
+    """NeoTask 的 duration_ms 是浮点数，对外响应统一取整为整数毫秒"""
+    adapter = object.__new__(NeoTaskAdapter)
+
+    response = adapter._response_from_native(
+        {
+            "task_id": "TSK1",
+            "status": NeoTaskStatus.SUCCESS,
+            "result": json.dumps({"success": True, "data": {"script": "x"}}),
+            "duration_ms": 355658.39,
+            "created_at": "2026-12-06T21:10:36+00:00",
+            "completed_at": "2026-12-06T21:16:32+00:00",
+        }
+    )
+
+    assert response.processing_time_ms == 355658
+    assert isinstance(response.processing_time_ms, int)
