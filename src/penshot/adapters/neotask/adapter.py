@@ -215,7 +215,15 @@ class NeoTaskAdapter:
 
         try:
             await report_progress(0, PlanStage.PARSING_START.code)
-            workflow = self._workflow_factory(data.get("script_id"), task_id, config)
+            # 工作流构建包含 LangGraph/Agent/Checkpointer 初始化，属于同步重活；
+            # 放到线程执行，避免阻塞 NeoTask 事件循环导致看门狗无法续锁。
+            script_id: Any = data.get("script_id")
+            workflow = await asyncio.to_thread(
+                self._workflow_factory,
+                script_id,
+                task_id,
+                config,
+            )
             result = await workflow.run_process(
                 script,
                 config,
