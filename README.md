@@ -1,4 +1,3 @@
-<p align="center">
 <pre align="center">
 ____  _____ _   _ ____  _  _  ___  _____ 
 |  _ \| ____| \ | / ___|| || |/ _ \|_   _|
@@ -9,10 +8,18 @@ ____  _____ _   _ ____  _  _  ___  _____
 
 
 
-<h1 align="center">PenShot Community</h1>
+<h1 align="center">🎬 剧本分镜智能体 (PenShot Community)</h1>
   <p align="center">
-    <strong>轻量、可验证的短剧本分镜规划引擎，输出 AI 视频就绪的 FilmPlan 契约。</strong>
+    <strong>基于 LangChain 的轻量、可验证短剧本分镜规划引擎，输出 AI 视频就绪的 FilmPlan 契约，确保叙事连续性。</strong>
   </p>
+  <p align="center">
+  <!-- 第一行：技术栈与生态依赖 -->
+  <a href="https://langchain-ai.github.io/langgraph/"><img src="https://img.shields.io/badge/LangGraph-1C3C3C.svg?style=flat-square&logo=langchain&logoColor=white" alt="LangGraph"></a>
+  <a href="https://www.llamaindex.ai/"><img src="https://img.shields.io/badge/LlamaIndex-000000.svg?style=flat-square&logo=llamaindex&logoColor=white" alt="LlamaIndex"></a>
+  <a href="https://github.com/neopen/story-shot-agent"><img src="https://img.shields.io/badge/LLMs-DeepSeek%20%7C%20OpenAI%20%7C%20Qwen-4E6BFF.svg?style=flat-square" alt="LLMs"></a>
+  <a href="https://redis.io/"><img src="https://img.shields.io/badge/Redis-DC382D.svg?style=flat-square&logo=redis&logoColor=white" alt="Redis"></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.10+-3776AB.svg?style=flat-square&logo=python&logoColor=white" alt="Python"></a>
+</p>
 <p align="center">
   <!-- 包版本、社区数据与许可证 -->
   <a href="https://pypi.org/project/penshot/"><img src="https://img.shields.io/pypi/v/penshot.svg?style=flat-square&logo=pypi&logoColor=white" alt="PyPI"></a>
@@ -22,12 +29,14 @@ ____  _____ _   _ ____  _  _  ___  _____
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=flat-square" alt="License"></a>
 </p>
 <p align="center">
-    <a href="https://github.com/neopen/story-shot-agent/blob/main/README_en.md">English</a> •
-    <a href="https://shot.helpenx.com/">官网</a> •
-    <a href="docs/README.md">文档</a> •
-    <a href="docs/PENSHOT-ARCH-COMMUNITY-001.md">架构</a> •
-    <a href="https://github.com/neopen/story-shot-agent/issues">问题反馈</a>
+    <a href="https://github.com/neopen/story-shot-agent/blob/main/README_en.md" target="_blank">English</a> •
+    <a href="https://shot.helpenx.com/" target="_blank"><b>官网</b></a> •
+    <a href="https://shot.helpenx.com/docs/architecture.html" target="_blank">技术架构</a> •
+    <a href="https://shot.helpenx.com/docs/quick-start.html" target="_blank">快速开始</a> 
+    <a href="https://github.com/neopen/story-shot-agent/issues/58" target="_blank">（问题反馈</a> & 
+    <a href="https://github.com/neopen/story-shot-agent/issues/85" target="_blank">需求采集）</a> 
 </p>
+
 
 
 ---

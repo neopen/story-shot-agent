@@ -1,4 +1,3 @@
-<p align="center">
 <pre align="center">
 ____  _____ _   _ ____  _  _  ___  _____ 
 |  _ \| ____| \ | / ___|| || |/ _ \|_   _|
@@ -8,11 +7,20 @@ ____  _____ _   _ ____  _  _  ___  _____
 </pre>
 
 
+
 <p align="center">
   <h1 align="center">PenShot Community</h1>
   <p align="center">
     <strong>A lightweight, contract-validated storyboard planning engine for short screenplays.</strong>
   </p>
+<p align="center">
+  <!-- 第一行：技术栈与生态依赖 -->
+  <a href="https://langchain-ai.github.io/langgraph/"><img src="https://img.shields.io/badge/LangGraph-1C3C3C.svg?style=flat-square&logo=langchain&logoColor=white" alt="LangGraph"></a>
+  <a href="https://www.llamaindex.ai/"><img src="https://img.shields.io/badge/LlamaIndex-000000.svg?style=flat-square&logo=llamaindex&logoColor=white" alt="LlamaIndex"></a>
+  <a href="https://github.com/neopen/story-shot-agent"><img src="https://img.shields.io/badge/LLMs-DeepSeek%20%7C%20OpenAI%20%7C%20Qwen-4E6BFF.svg?style=flat-square" alt="LLMs"></a>
+  <a href="https://redis.io/"><img src="https://img.shields.io/badge/Redis-DC382D.svg?style=flat-square&logo=redis&logoColor=white" alt="Redis"></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.10+-3776AB.svg?style=flat-square&logo=python&logoColor=white" alt="Python"></a>
+</p>
 <p align="center">
   <!-- Package, community, and license badges -->
   <a href="https://pypi.org/project/penshot/"><img src="https://img.shields.io/pypi/v/penshot.svg?style=flat-square&logo=pypi&logoColor=white" alt="PyPI"></a>
@@ -28,6 +36,7 @@ ____  _____ _   _ ____  _  _  ___  _____
     <a href="docs/PENSHOT-ARCH-COMMUNITY-001.md">Architecture</a> •
     <a href="https://github.com/neopen/story-shot-agent/issues">Issues</a>
   </p>
+
 
 
 
