@@ -5,17 +5,16 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: client_type.py
-@Description: 
+@Description:
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/11 16:31
 """
+
 from dataclasses import dataclass, field
 from enum import Enum, unique
 from typing import TYPE_CHECKING
 from urllib.parse import urlparse
-
-from pydantic import Field
 
 if TYPE_CHECKING:
     from langchain_core.embeddings import Embeddings
@@ -96,9 +95,9 @@ class AIConfig:
     llm: LLMBaseConfig = field(default_factory=LLMBaseConfig)
     embed: EmbeddingBaseConfig = field(default_factory=EmbeddingBaseConfig)
 
-    # 业务开关
-    cinematic_knowledge: bool = Field(default=True, description="注入影视领域知识")
-    pacing_principles: bool = Field(default=True, description="启用节奏控制原则")
+    # 业务开关（dataclass 字段必须使用普通默认值，不能使用 Pydantic Field）
+    cinematic_knowledge: bool = True  # 注入影视领域知识
+    pacing_principles: bool = True  # 启用节奏控制原则
 
     # ====================== LLM 缓存配置 ======================
     enable_llm_cache: bool = False  # 默认关闭，因为 LLM 输出不稳定
@@ -115,6 +114,7 @@ class AIConfig:
     # LLM
     def get_llm_by_config(self) -> "BaseLanguageModel | None":
         from penshot.providers.client_factory import get_default_llm, get_llm_client
+
         return get_llm_client(self) if self.has_llm_config() else get_default_llm()
 
     # Embeddings
@@ -123,4 +123,9 @@ class AIConfig:
             get_default_embedding,
             get_embedding_client,
         )
-        return get_embedding_client(self) if self.has_embed_config() else get_default_embedding()
+
+        return (
+            get_embedding_client(self)
+            if self.has_embed_config()
+            else get_default_embedding()
+        )
