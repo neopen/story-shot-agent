@@ -84,6 +84,8 @@ task = [
 rest = [
     "fastapi>=0.104.0",
     "uvicorn[standard]>=0.24.0",
+    # REST 路由在模块级装配任务工厂，缺少 NeoTask 会导致 serve-rest 启动失败
+    "neotask>=1.4.2,<2",
 ]
 
 redis = [

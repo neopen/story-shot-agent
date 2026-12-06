@@ -13,8 +13,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends gcc build-essential libffi-dev libssl-dev git curl \
     && rm -rf /var/lib/apt/lists/*
 
-# 复制依赖声明文件与项目源码
-COPY pyproject.toml README.md ./
+# 复制依赖声明文件、许可证与项目源码（license-files 要求 LICENSE / NOTICE 存在）
+COPY pyproject.toml README.md LICENSE NOTICE ./
 COPY src/ ./src/
 
 # 🎯 核心修改：在 '.' 后面加上 '[docker]'，强行构建 pyproject.toml 中 docker 组的所有依赖包
@@ -58,6 +58,5 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
   CMD curl -f http://localhost:8000/health || exit 1
 
-# 使用脚本入口启动服务
-ENTRYPOINT ["python", "-m", "scripts.entrypoint"]
-CMD ["start"]
+# 直接以已安装的 CLI 启动 REST 服务；镜像内不创建虚拟环境、不在启动时联网装依赖
+ENTRYPOINT ["penshot", "serve-rest"]

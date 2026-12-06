@@ -653,7 +653,7 @@ def get_task_result(task_id: str):
     return ProcessResult(
         task_id=result.task_id,
         script_id="",
-        success=True,
+        success=result.success,
         status=result.status,
         data=result.data,
         message=message,
