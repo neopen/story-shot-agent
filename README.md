@@ -34,7 +34,7 @@ ____  _____ _   _ ____  _  _  ___  _____
 
 - 🎬 **剧本到分镜**：将短剧本转换为镜头、片段、时间轴、双语提示词与音频意图。
 - 🧩 **契约优先**：所有入口返回同一份 `FilmPlan`，并通过 JSON Schema 与生产语义双重校验。
-- 🪶 **轻量可独立运行**：同步路径不依赖 LangGraph、NeoTask、Redis 或 FastAPI。
+- 🪶 **双编排模式**：默认 LangGraph 完整编排，Native 快速路径可按需显式选择。
 - 🔌 **多端接入**：Python SDK、CLI、REST、MCP 与插件 SPI，一套核心多处复用。
 - ⚙️ **异步任务可选**：需要排队、并发、批次与恢复时，由 NeoTask 统一管理任务状态。
 
@@ -179,7 +179,7 @@ flowchart LR
 | 接入适配 | `adapters/` | SDK、CLI、REST、MCP、NeoTask 任务执行 |
 | 扩展 SPI | `plugins/` | FilmPlan `before` / `after` 增强与能力声明 |
 
-- **同步路径**：`penshot.plan()` → `CreateShotPlan` → `CommunityRuntime`，不加载任务队列。
+- **同步路径**：`penshot.plan()` 默认使用 LangGraph 完整编排；窗口规划或跨轮连续性上下文自动使用 Native 快速路径，也可显式传 `pipeline="native"`。
 - **异步路径**：REST、MCP 与任务式 SDK → `TaskFactory` → NeoTask `TaskPool` → 工作流，执行完成后返回同一份 `FilmPlan`。
 - **契约优先**：共享契约快照生成 Pydantic 绑定，输出前执行 Schema 与生产语义双重校验。
 - **可插拔**：LLM、知识、记忆、缓存与模型适配均通过端口注入，社区版提供默认空实现。
@@ -204,13 +204,13 @@ pip install penshot
 pip install "penshot[llm]"       # LLM Provider
 pip install "penshot[task]"      # NeoTask + LangGraph 异步任务运行时
 pip install "penshot[rest]"      # REST API
-pip install "penshot[workflow]"  # 仅 LangGraph 工作流
+pip install "penshot[workflow]"  # 兼容别名（LangGraph 已在核心依赖）
 pip install "penshot[redis]"     # NeoTask Redis 任务存储
 ```
 
-社区版最小安装不要求 LangChain、LangGraph、NeoTask、Redis 或 FastAPI。
+最小安装不要求 LangChain、NeoTask、Redis 或 FastAPI；LangGraph 已包含在核心依赖中。
 
-同步路径不需要 LangGraph；异步任务通过 `MultiAgentPipeline` 执行，因此 `penshot[task]` 会一并安装 LangGraph。
+LangGraph 是核心编排依赖。同步默认使用 LangGraph；窗口规划或跨轮连续性上下文使用 Native 快速路径，也可显式传 `pipeline="native"`。异步任务由 NeoTask 调度。
 
 ### 2. 配置
 

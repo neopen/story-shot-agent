@@ -834,7 +834,12 @@ Checkpoint 必须保存：
 
 ### 10.4 异步任务与 NeoTask
 
-Community 的异步任务能力以 NeoTask 为底座：
+Community 的异步任务能力以 NeoTask 为底座，同步入口默认使用 LangGraph 完整编排：
+
+- LangGraph 负责节点编排、回滚、质量审计循环、人工介入与检查点。
+- `NativeCommunityPipeline` 保留为显式快速路径，用于窗口规划、跨轮连续性上下文或不需要完整编排的场景。
+- `penshot.plan()` 接受 `pipeline="auto" | "langgraph" | "native"`；默认 `auto` 在无窗口参数时使用 LangGraph。
+
 
 - NeoTask 统一管理任务状态、优先级、队列、存储（memory/sqlite/redis）、批次、取消、重试、恢复与进度上报。
 - PenShot 不再维护独立的任务状态机、任务仓储或工作流实例缓存。

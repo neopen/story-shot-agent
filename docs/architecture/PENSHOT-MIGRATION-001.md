@@ -751,3 +751,4 @@ Pro 能独立增强的前提是 Community 提供稳定、可版本化的扩展�
 | 1.0.0 | 2026-12-02 | W3/W4 执行完成：`neopen/` 全部迁出并删除，Agent → `agents/`、LLM/图像/缓存/资产 → `providers/`、运行生命周期 → `harness/`、队列映射 → `adapters/neotask/`、知识检索 → `engine/community/retrieval/`；入口点、`package-data` 与 `AGENTS.md` 收口；1082 tests 通过 |
 | 1.1.0 | 2026-12-05 | 共享契约快照同步至 `0.2.0`；`core/validation` 增加通用契约与实体校验，`core/contracts` 公开 Schema 入口，可选 workflow 输出补 `require_valid_film_plan`；新增 `WorkflowFactoryPort`，业务阶段 `PlanStage` 下沉 `core/domain` |
 | 1.2.0 | 2026-12-05 | 异步任务收敛到 NeoTask：删除 `harness/lifecycle` 的任务状态机、仓储、工作流缓存与 `TaskManager`；任务模型迁入 `core/domain/tasks.py`，业务阶段统一 `PlanStage`；`adapters/neotask` 直接使用 `TaskPool` 管理状态、队列、存储、批次、恢复与进度；同步入口保持不依赖 NeoTask |
+| 1.3.0 | 2026-12-06 | LangGraph 提升为核心编排依赖：同步入口默认使用 `MultiAgentPipeline`，`NativeCommunityPipeline` 保留为窗口规划与显式快速路径；`penshot.plan()` 新增 `pipeline` 参数；修复 dataclass `ShotConfig` 使用 Pydantic `Field` 默认值导致检查点序列化失败的问题 |

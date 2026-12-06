@@ -5,10 +5,11 @@ This file provides guidance for agents working in this repository.
 ## Project overview
 
 PenShot Community (`penshot`) converts short screenplays into validated,
-AI-video-ready `FilmPlan` shot and prompt fragments. The default runtime is a
-lightweight synchronous pipeline that does not require LangGraph, NeoTask,
-Redis, or FastAPI. Async tasks use NeoTask with the LangGraph workflow and are
-installed through the `task` extra.
+AI-video-ready `FilmPlan` shot and prompt fragments. LangGraph is the core
+orchestration engine and provides node rollback, audit loops, human
+intervention and checkpoints. A Native fast path remains for window planning
+and explicit opt-in. Async tasks use NeoTask and are installed through the
+`task` extra.
 
 Naming:
 
@@ -110,15 +111,16 @@ Normalize → Parse → Build Context → Plan Shots → Plan Fragments
 → Render Prompts → Validate / Continuity → FilmPlan
 ```
 
-The default path must run without LangGraph, LangChain, NeoTask, Redis, or
-FastAPI. `penshot.plan()` is the unified synchronous entry point.
+The Native fast path must run without LangGraph, LangChain, NeoTask, Redis, or
+FastAPI. The default path uses LangGraph. `penshot.plan()` is the unified
+synchronous entry point and accepts `pipeline="native"|"langgraph"`.
 
 **Legacy internals**
 
 `neopen/` has been removed. Its capabilities now live in the target packages:
 `agents/` (business agents), `providers/` (LLM, image, cache, assets, model
 adapter), `harness/` (lifecycle, context, human intervention, security),
-`engine/community/` (default wiring, async workflow and optional retrieval), and
+`engine/community/` (default wiring, LangGraph workflow and optional retrieval), and
 `adapters/neotask/` (external task-system mapping). New code must not re-introduce `penshot.neopen.*` imports.
 
 Async tasks run `MultiAgentPipeline`, so `penshot[task]` installs both NeoTask

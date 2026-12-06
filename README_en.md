@@ -35,7 +35,7 @@ ____  _____ _   _ ____  _  _  ___  _____
 
 - 🎬 **Script to storyboard**: convert short screenplays into shots, fragments, timelines, bilingual prompts, and audio intent.
 - 🧩 **Contract first**: every entry point returns the same `FilmPlan`, validated by JSON Schema and production semantics.
-- 🪶 **Lightweight by default**: the synchronous path does not require LangGraph, NeoTask, Redis, or FastAPI.
+- 🪶 **Dual orchestration**: LangGraph is the default full workflow; the Native fast path is available for window planning or explicit opt-in.
 - 🔌 **Multiple integrations**: Python SDK, CLI, REST, MCP, and a public plugin SPI.
 - ⚙️ **Optional async tasks**: NeoTask owns queueing, concurrency, batching, status, and recovery when needed.
 
@@ -180,7 +180,7 @@ flowchart LR
 | Inbound adapters | `adapters/` | SDK, CLI, REST, MCP, and NeoTask task execution |
 | Extension SPI | `plugins/` | FilmPlan `before` / `after` enhancements and capability declarations |
 
-- **Synchronous path**: `penshot.plan()` → `CreateShotPlan` → `CommunityRuntime`, without loading a task queue.
+- **Synchronous path**: `penshot.plan()` uses the full LangGraph workflow by default. Window planning or cross-run continuity context uses the Native fast path, or pass `pipeline="native"` explicitly.
 - **Async path**: REST, MCP, and task-based SDKs → `TaskFactory` → NeoTask `TaskPool` → workflow, returning the same `FilmPlan`.
 - **Contract first**: shared contract snapshots generate Pydantic bindings; outputs pass schema and production semantic validation.
 - **Pluggable**: LLM, knowledge, memory, cache, and model adapters are injected through ports; Community provides safe defaults.
@@ -199,13 +199,13 @@ Optional capabilities:
 pip install "penshot[llm]"       # LLM provider
 pip install "penshot[task]"      # NeoTask + LangGraph async task runtime
 pip install "penshot[rest]"      # REST API
-pip install "penshot[workflow]"  # LangGraph workflow only
+pip install "penshot[workflow]"  # compatibility alias (LangGraph is in core dependencies)
 pip install "penshot[redis]"     # NeoTask Redis task storage
 ```
 
-The minimal Community install does not require LangChain, LangGraph, NeoTask, Redis, or FastAPI.
+The minimal Community install does not require LangChain, NeoTask, Redis, or FastAPI; LangGraph is included in the core dependencies.
 
-The synchronous path does not require LangGraph. Async tasks run through `MultiAgentPipeline`, so `penshot[task]` installs LangGraph as well.
+LangGraph is the core orchestration dependency. The synchronous path uses it by default; window planning or cross-run continuity context uses the Native fast path, or pass `pipeline="native"`. Async tasks are scheduled by NeoTask.
 
 ### 2. Configure
 
