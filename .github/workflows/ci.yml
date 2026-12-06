@@ -35,7 +35,7 @@ jobs:
 
       # 阻断级规则：语法错误与未定义名称
       - name: Ruff check (critical rules)
-        run: ruff check . --select E9,F63,F7,F82 --show-source --statistics
+        run: ruff check . --select E9,F63,F7,F82 --statistics
 
       # 全量规则与格式：仓库历史文件尚未统一，先作为提示，不作为合并阻断
       - name: Ruff check (full, advisory)

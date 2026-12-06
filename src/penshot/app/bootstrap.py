@@ -212,7 +212,7 @@ class AppBaseEnv:
             return False
 
         try:
-            info("<<<<<<<<<<<<<<<<<<<<  Neopen 剧本分镜智能体 >>>>>>>>>>>>>>>>>>>>")
+            info("<<<<<<<<<<<<<<<<<<<<  PenShot 剧本分镜智能体 >>>>>>>>>>>>>>>>>>>>")
             info("应用启动中，请不要关闭此窗口。如果需要停止应用，请按 Ctrl+C")
 
             self.retries_start_application(max_retries)
@@ -277,7 +277,7 @@ class AppBaseEnv:
         """主函数 - 协调整个启动流程"""
         print_large_ascii()
         info("==================================================================")
-        info("<                   欢迎使用 Neopen 剧本分镜智能体 penshot          >")
+        info("<                   欢迎使用 PenShot 剧本分镜智能体                 >")
         info("<           ⭐https://github.com/neopen/story-shot-agent         >")
         info("==================================================================")
         debug(f"当前工作目录: {os.getcwd()}")
@@ -311,7 +311,7 @@ class AppBaseEnv:
         # 步骤5: 启动
         self.start_aigc_application(max_retries)
 
-        info(">>>>>>>>>>>>>>>>> Neopen 剧本分镜智能体 <<<<<<<<<<<<<<<<<")
+        info(">>>>>>>>>>>>>>>>> PenShot 剧本分镜智能体 <<<<<<<<<<<<<<<<<")
         info("应用程序已停止运行。按Enter键退出...")
 
     @abstractmethod

@@ -37,12 +37,12 @@ sys.stdout.reconfigure(encoding='utf-8')
 sys.stderr.reconfigure(encoding='utf-8')
 
 
-class NeopenApp(AppBaseEnv):
-    """Neopen应用启动类"""
+class PenShotApp(AppBaseEnv):
+    """PenShot 应用启动类"""
 
     def start_application(self):
         """启动应用的抽象方法"""
-        info("正在启动 Neopen 应用......")
+        info("正在启动 PenShot 应用......")
 
         # 设置信号处理函数
         def signal_handler(sig, frame):
@@ -60,7 +60,7 @@ class NeopenApp(AppBaseEnv):
             signal.signal(signal.SIGTERM, signal_handler)  # 处理终止信号
 
             # 解析命令行参数
-            parser = argparse.ArgumentParser(description='Neopen 应用启动脚本')
+            parser = argparse.ArgumentParser(description='PenShot 应用启动脚本')
             parser.add_argument('--host', type=str, help='服务器监听地址')
             parser.add_argument('--port', type=int, help='服务器监听端口')
             args = parser.parse_args()
@@ -142,4 +142,4 @@ class NeopenApp(AppBaseEnv):
 
 
 if __name__ == "__main__":
-    NeopenApp().main()
+    PenShotApp().main()
