@@ -38,16 +38,15 @@ global-exclude settings.local.json
 # 数据文件
 recursive-include examples *.py *.md *.json *.yaml *.yml
 recursive-include docs *.md
-recursive-include src/penshot/templates *
+# 测试随 sdist 发布，便于使用者从源码包运行
+recursive-include tests *.py *.json *.yaml *.yml
 
-# 排除测试文件
-prune tests
+# 排除 CI 配置
 prune .github
 
 # 排除敏感文件
 global-exclude *.pyc
 global-exclude __pycache__
-global-exclude .env
 global-exclude *.so
 global-exclude *.dll
 global-exclude .gitignore

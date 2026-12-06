@@ -10,14 +10,12 @@ ____  _____ _   _ ____  _  _  ___  _____
 
 <h1 align="center">🎬 剧本分镜智能体 (PenShot Community)</h1>
   <p align="center">
-    <strong>基于 LangChain 的轻量、可验证短剧本分镜规划引擎，输出 AI 视频就绪的 FilmPlan 契约，确保叙事连续性。</strong>
+    <strong>面向短剧本的可验证分镜规划引擎，基于 LangGraph 编排，输出 AI 视频就绪的 FilmPlan 契约，确保叙事连续性。</strong>
   </p>
   <p align="center">
   <!-- 第一行：技术栈与生态依赖 -->
   <a href="https://langchain-ai.github.io/langgraph/"><img src="https://img.shields.io/badge/LangGraph-1C3C3C.svg?style=flat-square&logo=langchain&logoColor=white" alt="LangGraph"></a>
-  <a href="https://www.llamaindex.ai/"><img src="https://img.shields.io/badge/LlamaIndex-000000.svg?style=flat-square&logo=llamaindex&logoColor=white" alt="LlamaIndex"></a>
   <a href="https://github.com/neopen/story-shot-agent"><img src="https://img.shields.io/badge/LLMs-DeepSeek%20%7C%20OpenAI%20%7C%20Qwen-4E6BFF.svg?style=flat-square" alt="LLMs"></a>
-  <a href="https://redis.io/"><img src="https://img.shields.io/badge/Redis-DC382D.svg?style=flat-square&logo=redis&logoColor=white" alt="Redis"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.10+-3776AB.svg?style=flat-square&logo=python&logoColor=white" alt="Python"></a>
 </p>
 <p align="center">
@@ -60,7 +58,7 @@ ____  _____ _   _ ____  _  _  ___  _____
 | 角色、场景、道具跨片段不一致 | 基础连续性检查与按镜头持久化的外观锚点 |
 | 接入方式分散 | SDK、CLI、REST、MCP 与插件 SPI 共享同一规划用例 |
 | 任务治理重复建设 | 异步任务交由 NeoTask 管理队列、状态、批次与恢复 |
-| 社区版依赖过重 | 核心安装不要求 Agent 框架、任务队列或外部存储 |
+| 社区版依赖过重 | 核心安装不包含任务队列与外部存储；默认编排使用 LangGraph |
 
 ## 核心功能
 

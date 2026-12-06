@@ -58,8 +58,10 @@ services:
     # ports:
     #   - "6379:6379"
 
-    # 启动 Redis 并设置连接密码（请将 123456 替换为实际密码）
-    command: redis-server --requirepass 123456 --appendonly yes
+    # 启动 Redis 并设置连接密码（通过 REDIS_PASSWORD 覆盖，勿在生产使用默认值）
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-penshot-redis}
+    command: ["sh", "-c", "redis-server --requirepass \"$$REDIS_PASSWORD\" --appendonly yes"]
 
     # 持久化 Redis 数据
     volumes:
@@ -67,7 +69,7 @@ services:
 
     # Redis 健康检查
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a 123456 ping | grep PONG"]
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep PONG"]
       interval: 10s
       timeout: 5s
       retries: 5

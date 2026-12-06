@@ -26,7 +26,7 @@ license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.10"
 
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
     "Intended Audience :: End Users/Desktop",
     "Topic :: Multimedia :: Video",
@@ -49,10 +49,10 @@ dependencies = [
     "jsonschema[format]>=4.23,<5",
     "referencing>=0.36",
     "python-dotenv>=1.0.0",
-    "pyyaml",
+    "pyyaml>=6.0",
     "numpy>=1.24.0",
     "jieba>=0.42.1",
-    "colorama",
+    "colorama>=0.4.6",
     "langgraph>=1.1.4",
     "langgraph-checkpoint-sqlite",
 ]
@@ -89,7 +89,7 @@ rest = [
 ]
 
 redis = [
-    "redis",
+    "redis>=4.5",
 ]
 
 dev = [
@@ -110,7 +110,7 @@ dev = [
     "langgraph>=1.1.4",
     "langgraph-checkpoint-sqlite",
     "neotask>=1.4.2,<2",
-    "redis",
+    "redis>=4.5",
     "dashscope>=1.0.0",
 ]
 
@@ -118,23 +118,6 @@ dev = [
 # 该依赖要求 Python >=3.11，因此从 dev 拆出，避免 Python 3.10 无法安装开发依赖
 codegen = [
     "datamodel-code-generator==0.105.0",
-]
-
-docker = [
-    "httpx>=0.25.0",
-    "requests>=2.31.0",
-    "aiohttp>=3.9.0",
-    "fastapi>=0.104.0",
-    "uvicorn[standard]>=0.24.0",
-    "langchain>=1.2.14",
-    "langchain-community",
-    "langchain-openai>=1.0.0",
-    "langchain-ollama>=1.0.0",
-    "langgraph>=1.1.4",
-    "langgraph-checkpoint-sqlite",
-    "neotask>=1.4.2,<2",
-    "redis",
-    "dashscope>=1.0.0",
 ]
 
 full = [
@@ -150,7 +133,7 @@ full = [
     "langgraph>=1.1.4",
     "langgraph-checkpoint-sqlite",
     "neotask>=1.4.2,<2",
-    "redis",
+    "redis>=4.5",
     "dashscope>=1.0.0",
 ]
 
@@ -187,14 +170,11 @@ penshot = [
     "*.json",
     "*.txt",
     "*.md",
-    "templates/*",
-    "templates/*/*",
     "config/*.yaml",
     "config/**/*.yaml",
     "core/contracts/shared/snapshots/**/*.json",
     "agents/common/prompts/**/*.yaml",
     "config/agents/**/*.yaml",
-    ".env.example",
 ]
 
 # --- Ruff lint 配置 ---
