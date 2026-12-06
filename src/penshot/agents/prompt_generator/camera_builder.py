@@ -179,6 +179,16 @@ _MOTION_KEYWORDS = {
 
 _ASCII_LETTER_PATTERN = re.compile(r"[A-Za-z]")
 
+# 人物姿态里的 tilt（“tilts his head”“head tilt”）描述的是角色动作，不是运镜；
+# 这类命中不得参与运镜冲突判定。
+_POSE_TILT_PATTERN = re.compile(
+    r"(?<![A-Za-z])(?:head|chin|shoulders?)\s+(?:tilt|tilts|tilting)(?![A-Za-z])"
+    r"|(?<![A-Za-z])(?:tilt|tilts|tilting)\s+"
+    r"(?:(?:his|her|their|its|my|your|the|a|an)\s+)?(?:head|chin|shoulders?)"
+    r"(?![A-Za-z])",
+    re.IGNORECASE,
+)
+
 
 @lru_cache(maxsize=64)
 def _motion_keyword_pattern(keyword: str) -> "re.Pattern[str]":
@@ -194,14 +204,25 @@ def _motion_keyword_pattern(keyword: str) -> "re.Pattern[str]":
     return re.compile(escaped, re.IGNORECASE)
 
 
+def _is_pose_tilt_match(lowered: str, match: "re.Match[str]") -> bool:
+    """判断 tilt 关键词是否落在人物姿态短语内（非运镜）"""
+    return any(
+        pose.start() <= match.start() and match.end() <= pose.end()
+        for pose in _POSE_TILT_PATTERN.finditer(lowered)
+    )
+
+
 def _match_motion_candidates(lowered: str) -> list[tuple[CameraMotion, str]]:
     """收集文本命中的运镜关键词（英文按词边界，中文按子串）"""
-    return [
-        (motion, keyword)
-        for motion, keywords in _MOTION_KEYWORDS.items()
-        for keyword in keywords
-        if _motion_keyword_pattern(keyword).search(lowered)
-    ]
+    candidates: list[tuple[CameraMotion, str]] = []
+    for motion, keywords in _MOTION_KEYWORDS.items():
+        for keyword in keywords:
+            for match in _motion_keyword_pattern(keyword).finditer(lowered):
+                if motion is CameraMotion.TILT and _is_pose_tilt_match(lowered, match):
+                    continue
+                candidates.append((motion, keyword))
+                break
+    return candidates
 
 
 # 方向语义相容的运动族：推镜/拉镜/变焦同属 dolly 族，互相不告警
@@ -343,9 +364,7 @@ def _normalize_paragraph_shot(
     return paragraph[: match.start()] + target_phrase + paragraph[end:], target_phrase
 
 
-def normalize_prompt_shot_phrase(
-    prompt: str, shot_type: str
-) -> tuple[str, str | None]:
+def normalize_prompt_shot_phrase(prompt: str, shot_type: str) -> tuple[str, str | None]:
     """把提示词开头的景别短语确定性归一为目标景别（FR-104/FR-105）
 
     - 跳过 ``[Style: ...]`` 前缀，只改第一个段落的开头景别短语；
@@ -563,8 +582,10 @@ def check_motion_consistency(text: str, motion: Any) -> tuple[str, str] | None:
         if static_hits:
             return (
                 "warning",
-                (f"camera.motion={declared.value} 但提示词明确写为静止镜头"
-                f"（{'/'.join(static_hits)}）"),
+                (
+                    f"camera.motion={declared.value} 但提示词明确写为静止镜头"
+                    f"（{'/'.join(static_hits)}）"
+                ),
             )
         return (
             "info",
@@ -580,14 +601,14 @@ def check_motion_consistency(text: str, motion: Any) -> tuple[str, str] | None:
         return None
     return (
         "warning",
-        (f"camera.motion={declared.value} 与提示词运镜「{keyword}」"
-        f"（{detected.value}）不一致"),
+        (
+            f"camera.motion={declared.value} 与提示词运镜「{keyword}」"
+            f"（{detected.value}）不一致"
+        ),
     )
 
 
-def repair_motion_conflict(
-    text: str, motion: Any
-) -> tuple[CameraMotion, str] | None:
+def repair_motion_conflict(text: str, motion: Any) -> tuple[CameraMotion, str] | None:
     """运镜冲突的确定性修复：按提示词里的具体短语收敛 camera.motion
 
     只处理可判定的一侧：提示词明确写了运镜或静止镜头时，结构化运镜跟随该具体
@@ -620,8 +641,10 @@ def repair_motion_conflict(
         return None
     return (
         CameraMotion.STATIC,
-        ("运镜冲突取具体短语: "
-        f"{declared.value} -> static（提示词写为 {'/'.join(static_hits)}）"),
+        (
+            "运镜冲突取具体短语: "
+            f"{declared.value} -> static（提示词写为 {'/'.join(static_hits)}）"
+        ),
     )
 
 

@@ -126,3 +126,23 @@ def test_repair_motion_conflict_follows_follow_phrase():
     motion, detail = repaired
     assert motion == CameraMotion.DOLLY
     assert "镜头跟随" in detail
+
+
+def test_head_pose_tilt_is_not_camera_conflict(caplog):
+    """“tilts his head”是人物姿态，不得与 push-in 构成运镜冲突"""
+    caplog.set_level(logging.WARNING, logger="PenShot")
+
+    camera = build_camera_control(
+        "Medium shot, slow push-in. Li Ming tilts his head and listens."
+    )
+
+    assert camera.motion == CameraMotion.DOLLY
+    assert "运镜关键词冲突" not in _warnings(caplog)
+
+
+def test_real_camera_tilt_still_detected():
+    """明确写 camera tilts 时仍按 tilt 运镜识别"""
+    motion, keyword = detect_motion_from_text("camera tilts up to reveal the sky")
+
+    assert motion == CameraMotion.TILT
+    assert keyword == "tilts"
