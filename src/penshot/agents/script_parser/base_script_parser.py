@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/10 - 2025/11
 """
+
 from abc import ABC, abstractmethod
 from datetime import datetime
 from typing import Any
@@ -44,8 +45,13 @@ class BaseScriptParser(ABC):
         self.complexity_assessor = ComplexityAssessor()
 
     @abstractmethod
-    def parser(self, script_text: Any, script_format: ScriptType
-               , repair_params: QualityRepairParams | None, historical_context: dict[str, Any] | None) -> ParsedScript:
+    def parser(
+        self,
+        script_text: Any,
+        script_format: ScriptType,
+        repair_params: QualityRepairParams | None,
+        historical_context: dict[str, Any] | None,
+    ) -> ParsedScript:
         """处理输入数据（子类实现）"""
         raise NotImplementedError("子类必须实现process方法")
 
@@ -67,12 +73,14 @@ class BaseScriptParser(ABC):
                     action_count += 1
 
         # 更新统计数据
-        parsed_script.stats.update({
-            "total_elements": total_elements,
-            "total_duration": round(total_duration, 2),
-            "dialogue_count": dialogue_count,
-            "action_count": action_count
-        })
+        parsed_script.stats.update(
+            {
+                "total_elements": total_elements,
+                "total_duration": round(total_duration, 2),
+                "dialogue_count": dialogue_count,
+                "action_count": action_count,
+            }
+        )
 
         # 更新元数据
         if not parsed_script.metadata.get("parser_type"):
@@ -87,15 +95,11 @@ class BaseScriptParser(ABC):
             error("解析结果为空：没有找到任何场景")
             return False
 
-        # 检查元素顺序连续性
-        all_elements = []
+        # 检查元素顺序连续性：sequence 是场景内编号，按场景逐一校验
         for scene in parsed_script.scenes:
-            all_elements.extend(scene.elements)
-
-        if all_elements:
-            sequences = [elem.sequence for elem in all_elements]
-            if sorted(sequences) != list(range(1, len(sequences) + 1)):
-                warning(f"元素顺序不连续: {sequences}")
+            sequences = [elem.sequence for elem in scene.elements]
+            if sequences and sorted(sequences) != list(range(1, len(sequences) + 1)):
+                warning(f"场景 {scene.id} 元素顺序不连续: {sequences}")
 
         return True
 
@@ -131,8 +135,8 @@ class BaseScriptParser(ABC):
             metadata={
                 "parsed_at": datetime.now().isoformat(),
                 "version": "mvp_1.0",
-                "parser_type": self.__class__.__name__
-            }
+                "parser_type": self.__class__.__name__,
+            },
         )
 
     @staticmethod
@@ -168,12 +172,14 @@ class BaseScriptParser(ABC):
                 type=CharacterType(char_data.get("type", "default")),
                 role=char_data["role"],
                 description=char_data.get("description"),
-                key_traits=char_data.get("key_traits", [])
+                key_traits=char_data.get("key_traits", []),
             )
             for char_data in data.get("characters", [])
         ]
 
-    def _build_scene_data(self, scene_data: dict[str, Any], scene_idx: int) -> SceneInfo:
+    def _build_scene_data(
+        self, scene_data: dict[str, Any], scene_idx: int
+    ) -> SceneInfo:
         """构建场景对象"""
         elements = []
         for elem_idx, elem_data in enumerate(scene_data.get("elements", [])):
@@ -188,11 +194,15 @@ class BaseScriptParser(ABC):
             time_of_day=scene_data.get("time_of_day"),
             weather=scene_data.get("weather"),
             # 处理场景级音频上下文
-            audio_context=self._build_audio_context(scene_data.get("audio_context", {})),
-            elements=elements
+            audio_context=self._build_audio_context(
+                scene_data.get("audio_context", {})
+            ),
+            elements=elements,
         )
 
-    def _build_element_data(self, elem_data: dict[str, Any], scene_idx: int, elem_idx: int) -> BaseElement:
+    def _build_element_data(
+        self, elem_data: dict[str, Any], scene_idx: int, elem_idx: int
+    ) -> BaseElement:
         """构建元素对象"""
         # 确保元素类型是ElementType枚举
         elem_type = ElementType(elem_data.get("type", "action"))
@@ -223,7 +233,6 @@ class BaseScriptParser(ABC):
             audio_context=element_audio_context,
         )
 
-
     def _build_audio_context(self, audio_data: dict[str, Any]) -> SceneAudioContext:
         """构建场景级音频上下文"""
         if not audio_data:
@@ -235,7 +244,7 @@ class BaseScriptParser(ABC):
                 description=env_sound.get("description"),
                 continuous=env_sound.get("continuous", True),
                 intensity=env_sound.get("intensity", 0.5),
-                timing=env_sound.get("timing")
+                timing=env_sound.get("timing"),
             )
             for env_sound in audio_data.get("env_sounds", [])
         ]
@@ -249,7 +258,6 @@ class BaseScriptParser(ABC):
             reverb=audio_data.get("reverb", 0.2),
         )
 
-
     def _build_global_metadata(self, global_data: dict[str, Any]) -> GlobalMetadata:
         """构建全局元数据对象"""
         if not global_data:
@@ -262,7 +270,7 @@ class BaseScriptParser(ABC):
                     description=prop_data.get("description", ""),
                     importance=prop_data.get("importance", "medium"),
                     color=prop_data.get("color", ""),
-                    appears_in=prop_data.get("appears_in", [])
+                    appears_in=prop_data.get("appears_in", []),
                 )
                 for prop_data in global_data.get("key_props", [])
             ],
@@ -272,7 +280,7 @@ class BaseScriptParser(ABC):
                     description=outfit_data.get("description", ""),
                     style=outfit_data.get("style", ""),
                     color=outfit_data.get("color", ""),
-                    material=outfit_data.get("material", "")
+                    material=outfit_data.get("material", ""),
                 )
                 for outfit_data in global_data.get("character_outfits", [])
             ],
@@ -281,11 +289,13 @@ class BaseScriptParser(ABC):
                     name=loc_data.get("name", "未知地点"),
                     description=loc_data.get("description", ""),
                     appears_in=loc_data.get("appears_in", []),
-                    visual_cues=loc_data.get("visual_cues", [])
+                    visual_cues=loc_data.get("visual_cues", []),
                 )
                 for loc_data in global_data.get("key_locations", [])
             ],
             continuity_notes=global_data.get("continuity_notes", ""),
             audio_atmosphere=global_data.get("audio_atmosphere", "neutral"),
-            recurring_sounds=[sound for sound in global_data.get("recurring_sounds", [])]
+            recurring_sounds=[
+                sound for sound in global_data.get("recurring_sounds", [])
+            ],
         )

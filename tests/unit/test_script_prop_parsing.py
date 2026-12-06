@@ -1,5 +1,6 @@
 """道具结构化解析测试：LLM 输出、规则推断与下游消费。"""
 
+import logging
 from types import SimpleNamespace
 
 from penshot.agents.base.base_models import ElementType
@@ -10,14 +11,16 @@ from penshot.agents.quality_validator.continuity.continuity_guardian_models impo
     ContinuityCheckResult,
     ContinuityIssueType,
 )
+from penshot.agents.script_parser.agent import build_contract_from_parsed
 from penshot.agents.script_parser.base_script_parser import BaseScriptParser
 from penshot.agents.script_parser.rule_parser.element_builder import ElementBuilder
 from penshot.agents.script_parser.script_parser_models import (
     BaseElement,
     GlobalMetadata,
+    ParsedScript,
     PropItem,
+    SceneInfo,
 )
-from penshot.agents.script_parser.agent import build_contract_from_parsed
 
 
 def _element(content: str, prop_object=None, character="小明", sequence=1):
@@ -35,7 +38,13 @@ def _element(content: str, prop_object=None, character="小明", sequence=1):
 class _ConcreteParser(BaseScriptParser):
     """只用于测试基类元素构建逻辑的最小实现"""
 
-    def parser(self, script_text, script_format=None, repair_params=None, historical_context=None):
+    def parser(
+        self,
+        script_text,
+        script_format=None,
+        repair_params=None,
+        historical_context=None,
+    ):
         return None
 
 
@@ -64,9 +73,7 @@ def test_bind_prop_objects_backfills_from_key_props():
         content="他拿起钥匙",
     )
     scene = SimpleNamespace(elements=[element])
-    metadata = GlobalMetadata(
-        key_props=[PropItem(name="钥匙", description="铜钥匙")]
-    )
+    metadata = GlobalMetadata(key_props=[PropItem(name="钥匙", description="铜钥匙")])
 
     BaseScriptParser._bind_prop_objects([scene], metadata)
 
@@ -75,9 +82,7 @@ def test_bind_prop_objects_backfills_from_key_props():
 
 def test_rule_element_builder_infers_prop_from_vocabulary():
     builder = object.__new__(ElementBuilder)
-    builder._vocabulary = SimpleNamespace(
-        prop_keywords={"keys": ["钥匙", "手机"]}
-    )
+    builder._vocabulary = SimpleNamespace(prop_keywords={"keys": ["钥匙", "手机"]})
 
     assert builder._infer_prop_object("他拿起钥匙") == "钥匙"
     assert builder._infer_prop_object("他看向窗外") is None
@@ -148,3 +153,77 @@ def test_contract_merges_element_level_props():
     contract = build_contract_from_parsed(parsed, script_id="SN_PROP")
 
     assert contract.scenes[1].props_in_scene == {"钥匙": "present"}
+
+
+def test_validate_parsed_result_accepts_per_scene_sequences(caplog):
+    """sequence 按场景编号，多场景各自从 1 开始不应告警"""
+    caplog.set_level(logging.WARNING, logger="PenShot")
+    parser = _ConcreteParser()
+    parsed = ParsedScript(
+        scenes=[
+            SceneInfo(
+                id="scene_001",
+                location="街道",
+                elements=[
+                    BaseElement(
+                        id="elem_001_001",
+                        type=ElementType.ACTION,
+                        sequence=1,
+                        content="他推门而出",
+                    ),
+                    BaseElement(
+                        id="elem_001_002",
+                        type=ElementType.ACTION,
+                        sequence=2,
+                        content="他快步离开",
+                    ),
+                ],
+            ),
+            SceneInfo(
+                id="scene_002",
+                location="室内",
+                elements=[
+                    BaseElement(
+                        id="elem_002_001",
+                        type=ElementType.ACTION,
+                        sequence=1,
+                        content="灯亮起",
+                    ),
+                ],
+            ),
+        ]
+    )
+
+    assert parser.validate_parsed_result(parsed) is True
+    assert "元素顺序不连续" not in caplog.text
+
+
+def test_validate_parsed_result_warns_on_broken_scene_sequence(caplog):
+    """场景内 sequence 缺口仍应告警"""
+    caplog.set_level(logging.WARNING, logger="PenShot")
+    parser = _ConcreteParser()
+    parsed = ParsedScript(
+        scenes=[
+            SceneInfo(
+                id="scene_001",
+                location="街道",
+                elements=[
+                    BaseElement(
+                        id="elem_001_001",
+                        type=ElementType.ACTION,
+                        sequence=1,
+                        content="他推门而出",
+                    ),
+                    BaseElement(
+                        id="elem_001_003",
+                        type=ElementType.ACTION,
+                        sequence=3,
+                        content="他快步离开",
+                    ),
+                ],
+            )
+        ]
+    )
+
+    assert parser.validate_parsed_result(parsed) is True
+    assert "场景 scene_001 元素顺序不连续" in caplog.text
