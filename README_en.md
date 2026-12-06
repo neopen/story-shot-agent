@@ -7,24 +7,37 @@ ____  _____ _   _ ____  _  _  ___  _____
 |_|   |_____|_| \_|____/|_||_|\___/  |_|  
 </pre>
 
-  <h1 align="center">PenShot Community</h1>
+
+<p align="center">
+  <h1 align="center">🎬 PenShot: Script → Storyboard → Prompt</h1>
   <p align="center">
-    <strong>A lightweight, contract-validated storyboard planning engine for short screenplays.</strong>
+    <strong>A multi-agent collaborative screenplay storyboarding system with narrative continuity.</strong>
   </p>
-  <p align="center">
-    <a href="https://pypi.org/project/penshot/"><img src="https://img.shields.io/pypi/v/penshot.svg?style=flat-square&logo=pypi&logoColor=white" alt="PyPI"></a>
-    <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.10+-3776AB.svg?style=flat-square&logo=python&logoColor=white" alt="Python"></a>
-    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=flat-square" alt="License"></a>
-    <a href="https://github.com/neopen/story-shot-agent"><img src="https://img.shields.io/github/stars/neopen/story-shot-agent.svg?style=flat-square&logo=github" alt="GitHub Stars"></a>
-  </p>
-  <p align="center">
-    <a href="README.md">中文</a> •
-    <a href="https://shot.helpenx.com/">Website</a> •
-    <a href="docs/README.md">Docs</a> •
-    <a href="docs/PENSHOT-ARCH-COMMUNITY-001.md">Architecture</a> •
-    <a href="https://github.com/neopen/story-shot-agent/issues">Issues</a>
-  </p>
+<p align="center">
+  <!-- 第一行：技术栈与生态依赖 -->
+  <a href="https://langchain-ai.github.io/langgraph/"><img src="https://img.shields.io/badge/LangGraph-1C3C3C.svg?style=flat-square&logo=langchain&logoColor=white" alt="LangGraph"></a>
+  <a href="https://www.llamaindex.ai/"><img src="https://img.shields.io/badge/LlamaIndex-000000.svg?style=flat-square&logo=llamaindex&logoColor=white" alt="LlamaIndex"></a>
+  <a href="https://github.com/neopen/story-shot-agent"><img src="https://img.shields.io/badge/LLMs-DeepSeek%20%7C%20OpenAI%20%7C%20Qwen-4E6BFF.svg?style=flat-square" alt="LLMs"></a>
+  <a href="https://redis.io/"><img src="https://img.shields.io/badge/Redis-DC382D.svg?style=flat-square&logo=redis&logoColor=white" alt="Redis"></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.10+-3776AB.svg?style=flat-square&logo=python&logoColor=white" alt="Python"></a>
 </p>
+<p align="center">
+  <!-- 第二行：包版本、社区数据与许可证 -->
+  <a href="https://pypi.org/project/penshot/"><img src="https://img.shields.io/pypi/v/penshot.svg?style=flat-square&logo=pypi&logoColor=white" alt="PyPI"></a>
+  <a href="https://pepy.tech/project/penshot"><img src="https://img.shields.io/pepy/dt/penshot?style=flat-square&color=blue" alt="PyPI Downloads"></a>
+  <a href="https://hub.docker.com/r/neotems/penshot"><img src="https://img.shields.io/docker/pulls/neotems/penshot?style=flat-square&logo=docker&logoColor=white" alt="Docker Pulls"></a>
+  <a href="https://github.com/neopen/story-shot-agent"><img src="https://img.shields.io/github/stars/neopen/story-shot-agent?style=flat-square&logo=github" alt="GitHub Stars"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=flat-square" alt="License"></a>
+</p>
+  <p align="center">
+    <a href="https://github.com/neopen/story-shot-agent/blob/main/README.md">中文文档</a> •
+    <a href="https://shot.helpenx.com" target="_blank"><b>WebSite</b></a> •
+    <a href="https://shot.helpenx.com/docs/" target="_blank">Documentation</a> • 
+    <a href="https://shot.helpenx.com/docs/architecture.html" target="_blank">Architecture</a> •
+    <a href="https://shot.helpenx.com/docs/quick-start.html" target="_blank">Quick Start</a> 
+  </p>
+
+
 
 ---
 
@@ -33,6 +46,10 @@ ____  _____ _   _ ____  _  _  ___  _____
 - 🪶 **Lightweight by default**: the synchronous path does not require LangGraph, NeoTask, Redis, or FastAPI.
 - 🔌 **Multiple integrations**: Python SDK, CLI, REST, MCP, and a public plugin SPI.
 - ⚙️ **Optional async tasks**: NeoTask owns queueing, concurrency, batching, status, and recovery when needed.
+
+
+
+------
 
 ## Why PenShot?
 
@@ -61,52 +78,120 @@ ____  _____ _   _ ____  _  _  ___  _____
 
 ## Architecture
 
+### Layered architecture
+
 ```mermaid
-flowchart TD
-    subgraph Access[Access layer]
-        A1[Python SDK]
-        A2[CLI]
-        A3[REST API]
-        A4[MCP]
+flowchart TB
+    subgraph Entry[Access layer]
+        direction LR
+        E1[Python SDK]
+        E2[CLI]
+        E3[REST API]
+        E4[MCP]
+        E5[Plugin SPI]
     end
 
-    subgraph Sync[Synchronous path]
-        S1[penshot.plan]
-        S2[Community Runtime]
+    subgraph App[Application use cases]
+        direction LR
+        U1[penshot.plan]
+        U2[TaskFactory]
+        U3[CreateShotPlan]
+        U4[ExecutionPort]
     end
 
-    subgraph Async[Async tasks]
-        T1[TaskFactory]
-        T2[NeoTask TaskPool]
+    subgraph Runtime[Runtime]
+        direction LR
+        R1[CommunityRuntime]
+        R2[NativeCommunityPipeline]
+        R3[NeoTask TaskPool]
+        R4[Optional LangGraph Workflow]
     end
 
-    subgraph Core[Planning core]
-        C1[Script parsing]
-        C2[Shot planning]
-        C3[Fragment splitting]
-        C4[Prompt generation]
-        C5[Quality and continuity]
+    subgraph Pipeline[Planning pipeline]
+        direction LR
+        P1[Normalize] --> P2[Parse] --> P3[Context] --> P4[Shots] --> P5[Fragments] --> P6[Prompt] --> P7[Quality / Continuity]
     end
 
-    subgraph Contract[Contracts]
-        K1[core/contracts]
-        K2[core/validation]
+    subgraph Contract[Contract layer]
+        direction LR
+        K1[Shared contract snapshot] --> K2[Pydantic bindings] --> K3[Schema validation] --> K4[Production semantics]
     end
 
-    A1 --> S1
-    A2 --> S1
-    A3 --> T1
-    A4 --> T1
-    S1 --> S2 --> C1
-    T1 --> T2 --> C1
-    C1 --> C2 --> C3 --> C4 --> C5
-    C5 --> K2 --> O1[FilmPlan]
+    subgraph Capability[Pluggable capabilities]
+        direction LR
+        C1[LLM]
+        C2[Knowledge]
+        C3[Memory]
+        C4[Cache]
+        C5[Model Adapter]
+    end
+
+    subgraph Harness[Execution governance]
+        direction LR
+        H1[Context]
+        H2[Human Intervention]
+        H3[Security / SSRF]
+    end
+
+    subgraph Output[Output and downstream]
+        direction LR
+        O1[FilmPlan]
+        O1 --> O2[Asset prompts]
+        O1 --> O3[Video / Audio / Editing]
+    end
+
+    E1 --> U1
+    E2 --> U1
+    E3 --> U2
+    E4 --> U2
+    E5 -.-> O1
+    U1 --> U3
+    U2 --> U4
+    U3 --> R1 --> R2 --> P1
+    U4 --> R3 --> R4 --> P1
+    P7 --> K3 --> K4 --> O1
+    C1 -.-> P2
+    C2 -.-> P3
+    C3 -.-> P6
+    C4 -.-> C1
+    C5 -.-> P6
+    H1 -.-> P3
+    H2 -.-> P7
+    H3 -.-> E3
 ```
 
-- **Synchronous path**: `penshot.plan()` runs the Community use case without loading a task queue.
-- **Async path**: REST, MCP, and task-based SDKs submit through `TaskFactory` to NeoTask and return the same `FilmPlan`.
-- **Contract layer**: shared contract snapshots and validation are independent of runtime frameworks.
-- **Ports**: LLM, knowledge, memory, and model adapters are injected; Community provides safe defaults.
+### Default planning pipeline
+
+```mermaid
+flowchart LR
+    A[Normalized script] --> B[script_parser<br/>scenes / characters / dialogue / actions]
+    B --> C[Context Builder<br/>structured index and template recall]
+    C --> D[shot_planner<br/>shots and durations]
+    D --> E[storyboard_generator<br/>fragments up to 5 seconds]
+    E --> F[prompt_generator<br/>visual / negative / audio prompts]
+    F --> G[quality_validator<br/>rule-based and optional LLM gate]
+    G --> H[continuity<br/>character / scene / style / prop / lighting]
+    H --> I[FilmPlan assembly]
+    I --> J[Contract validation]
+    J --> K[FilmPlan]
+```
+
+### Layer responsibilities
+
+| Layer | Directory | Responsibility |
+| --- | --- | --- |
+| Domain and contracts | `core/` | Planning requests and policies, business stages, shared contract bindings, schema and production validation |
+| Ports and use cases | `engine/` | Stable ports, planning use cases, Community assembly |
+| Business agents | `agents/` | Script parsing, shot planning, fragment splitting, prompt generation, quality and continuity |
+| Pluggable capabilities | `providers/` | LLM, knowledge, memory, cache, assets, and model adapters |
+| Execution governance | `harness/` | Context, human intervention, and security policies |
+| Inbound adapters | `adapters/` | SDK, CLI, REST, MCP, and NeoTask task execution |
+| Extension SPI | `plugins/` | FilmPlan `before` / `after` enhancements and capability declarations |
+
+- **Synchronous path**: `penshot.plan()` → `CreateShotPlan` → `CommunityRuntime`, without loading a task queue.
+- **Async path**: REST, MCP, and task-based SDKs → `TaskFactory` → NeoTask `TaskPool` → workflow, returning the same `FilmPlan`.
+- **Contract first**: shared contract snapshots generate Pydantic bindings; outputs pass schema and production semantic validation.
+- **Pluggable**: LLM, knowledge, memory, cache, and model adapters are injected through ports; Community provides safe defaults.
 
 ## Quick start
 

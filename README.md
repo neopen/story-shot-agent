@@ -7,24 +7,37 @@ ____  _____ _   _ ____  _  _  ___  _____
 |_|   |_____|_| \_|____/|_||_|\___/  |_|  
 </pre>
 
-  <h1 align="center">PenShot Community</h1>
+
+
+<h1 align="center">🎬 剧本分镜智能体 (PenShot)</h1>
   <p align="center">
-    <strong>轻量、可验证的短剧本分镜规划引擎，输出 AI 视频就绪的 FilmPlan 契约。</strong>
+    <strong>基于 LangChain + LangGraph 多智能体协作的剧本转分镜系统，确保叙事连续性与镜头级提示词生成。</strong>
   </p>
   <p align="center">
-    <a href="https://pypi.org/project/penshot/"><img src="https://img.shields.io/pypi/v/penshot.svg?style=flat-square&logo=pypi&logoColor=white" alt="PyPI"></a>
-    <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.10+-3776AB.svg?style=flat-square&logo=python&logoColor=white" alt="Python"></a>
-    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=flat-square" alt="License"></a>
-    <a href="https://github.com/neopen/story-shot-agent"><img src="https://img.shields.io/github/stars/neopen/story-shot-agent.svg?style=flat-square&logo=github" alt="GitHub Stars"></a>
-  </p>
-  <p align="center">
-    <a href="https://github.com/neopen/story-shot-agent/blob/main/README_en.md">English</a> •
-    <a href="https://shot.helpenx.com/">官网</a> •
-    <a href="docs/README.md">文档</a> •
-    <a href="docs/PENSHOT-ARCH-COMMUNITY-001.md">架构</a> •
-    <a href="https://github.com/neopen/story-shot-agent/issues">问题反馈</a>
-  </p>
+  <!-- 第一行：技术栈与生态依赖 -->
+  <a href="https://langchain-ai.github.io/langgraph/"><img src="https://img.shields.io/badge/LangGraph-1C3C3C.svg?style=flat-square&logo=langchain&logoColor=white" alt="LangGraph"></a>
+  <a href="https://www.llamaindex.ai/"><img src="https://img.shields.io/badge/LlamaIndex-000000.svg?style=flat-square&logo=llamaindex&logoColor=white" alt="LlamaIndex"></a>
+  <a href="https://github.com/neopen/story-shot-agent"><img src="https://img.shields.io/badge/LLMs-DeepSeek%20%7C%20OpenAI%20%7C%20Qwen-4E6BFF.svg?style=flat-square" alt="LLMs"></a>
+  <a href="https://redis.io/"><img src="https://img.shields.io/badge/Redis-DC382D.svg?style=flat-square&logo=redis&logoColor=white" alt="Redis"></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.10+-3776AB.svg?style=flat-square&logo=python&logoColor=white" alt="Python"></a>
 </p>
+<p align="center">
+  <!-- 第二行：包版本、社区数据与许可证 -->
+  <a href="https://pypi.org/project/penshot/"><img src="https://img.shields.io/pypi/v/penshot.svg?style=flat-square&logo=pypi&logoColor=white" alt="PyPI"></a>
+  <a href="https://pepy.tech/project/penshot"><img src="https://img.shields.io/pepy/dt/penshot?style=flat-square&color=blue" alt="PyPI Downloads"></a>
+  <a href="https://hub.docker.com/r/neotems/penshot"><img src="https://img.shields.io/docker/pulls/neotems/penshot?style=flat-square&logo=docker&logoColor=white" alt="Docker Pulls"></a>
+  <a href="https://github.com/neopen/story-shot-agent"><img src="https://img.shields.io/github/stars/neopen/story-shot-agent?style=flat-square&logo=github" alt="GitHub Stars"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=flat-square" alt="License"></a>
+</p>
+<p align="center">
+    <a href="https://github.com/neopen/story-shot-agent/blob/main/README_en.md" target="_blank">English</a> •
+    <a href="https://shot.helpenx.com/" target="_blank"><b>官网</b></a> •
+    <a href="https://shot.helpenx.com/docs/architecture.html" target="_blank">技术架构</a> •
+    <a href="https://shot.helpenx.com/docs/quick-start.html" target="_blank">快速开始</a> •
+    <a href="https://github.com/neopen/story-shot-agent/issues/58" target="_blank">（问题反馈</a> & 
+    <a href="https://github.com/neopen/story-shot-agent/issues/85" target="_blank">需求采集）</a> 
+</p>
+
 
 ---
 
@@ -33,6 +46,10 @@ ____  _____ _   _ ____  _  _  ___  _____
 - 🪶 **轻量可独立运行**：同步路径不依赖 LangGraph、NeoTask、Redis 或 FastAPI。
 - 🔌 **多端接入**：Python SDK、CLI、REST、MCP 与插件 SPI，一套核心多处复用。
 - ⚙️ **异步任务可选**：需要排队、并发、批次与恢复时，由 NeoTask 统一管理任务状态。
+
+
+
+------
 
 ## 为什么选择 PenShot？
 
@@ -61,63 +78,120 @@ ____  _____ _   _ ____  _  _  ___  _____
 
 ## 系统架构
 
+### 分层架构
+
 ```mermaid
-flowchart TD
-    subgraph Access[接入层]
-        A1[Python SDK]
-        A2[CLI]
-        A3[REST API]
-        A4[MCP]
+flowchart TB
+    subgraph Entry[接入层]
+        direction LR
+        E1[Python SDK]
+        E2[CLI]
+        E3[REST API]
+        E4[MCP]
+        E5[Plugin SPI]
     end
 
-    subgraph Sync[同步路径]
-        S1[penshot.plan]
-        S2[Community Runtime]
+    subgraph App[应用用例]
+        direction LR
+        U1[penshot.plan]
+        U2[TaskFactory]
+        U3[CreateShotPlan]
+        U4[ExecutionPort]
     end
 
-    subgraph Async[异步任务]
-        T1[TaskFactory]
-        T2[NeoTask TaskPool]
+    subgraph Runtime[运行时]
+        direction LR
+        R1[CommunityRuntime]
+        R2[NativeCommunityPipeline]
+        R3[NeoTask TaskPool]
+        R4[LangGraph Workflow 可选]
     end
 
-    subgraph Core[规划核心]
-        C1[剧本解析]
-        C2[镜头规划]
-        C3[片段切分]
-        C4[提示词生成]
-        C5[质量与连续性]
+    subgraph Pipeline[规划流水线]
+        direction LR
+        P1[规范化] --> P2[解析] --> P3[上下文] --> P4[镜头] --> P5[片段] --> P6[Prompt] --> P7[质量 / 连续性]
     end
 
     subgraph Contract[契约层]
-        K1[core/contracts]
-        K2[core/validation]
+        direction LR
+        K1[共享契约快照] --> K2[Pydantic 绑定] --> K3[Schema 校验] --> K4[生产语义校验]
     end
 
-    subgraph Providers[可插拔能力]
-        P1[LLM Provider]
-        P2[Knowledge Port]
-        P3[Memory Port]
-        P4[Model Adapter]
+    subgraph Capability[可插拔能力]
+        direction LR
+        C1[LLM]
+        C2[Knowledge]
+        C3[Memory]
+        C4[Cache]
+        C5[Model Adapter]
     end
 
-    A1 --> S1
-    A2 --> S1
-    A3 --> T1
-    A4 --> T1
-    S1 --> S2 --> C1
-    T1 --> T2 --> C1
-    C1 --> C2 --> C3 --> C4 --> C5
-    C5 --> K2 --> O1[FilmPlan]
-    P1 -.-> C1
-    P2 -.-> C2
-    P3 -.-> C4
-    P4 -.-> C5
+    subgraph Harness[执行治理]
+        direction LR
+        H1[Context]
+        H2[Human Intervention]
+        H3[Security / SSRF]
+    end
+
+    subgraph Output[输出与下游]
+        direction LR
+        O1[FilmPlan]
+        O1 --> O2[资产提示词]
+        O1 --> O3[视频 / 音频 / 剪辑]
+    end
+
+    E1 --> U1
+    E2 --> U1
+    E3 --> U2
+    E4 --> U2
+    E5 -.-> O1
+    U1 --> U3
+    U2 --> U4
+    U3 --> R1 --> R2 --> P1
+    U4 --> R3 --> R4 --> P1
+    P7 --> K3 --> K4 --> O1
+    C1 -.-> P2
+    C2 -.-> P3
+    C3 -.-> P6
+    C4 -.-> C1
+    C5 -.-> P6
+    H1 -.-> P3
+    H2 -.-> P7
+    H3 -.-> E3
 ```
 
-- **同步路径**：`penshot.plan()` 直接执行社区版规划用例，不加载任务队列。
-- **异步路径**：REST、MCP 与任务式 SDK 通过 `TaskFactory` 提交到 NeoTask，执行完成后返回同一份 `FilmPlan`。
-- **契约层**：共享契约快照与校验逻辑独立于运行框架，专业版可复用。
-- **可插拔能力**：LLM、知识、记忆与模型适配通过端口注入，社区版提供默认空实现。
+### 默认规划流水线
+
+```mermaid
+flowchart LR
+    A[规范化剧本] --> B[script_parser<br/>场景 / 角色 / 对白 / 动作]
+    B --> C[Context Builder<br/>结构化索引与模板召回]
+    C --> D[shot_planner<br/>镜头与时长]
+    D --> E[storyboard_generator<br/>≤ 5 秒片段]
+    E --> F[prompt_generator<br/>画面 / 负面 / 音频提示词]
+    F --> G[quality_validator<br/>规则与可选 LLM 质量门禁]
+    G --> H[continuity<br/>角色 / 场景 / 风格 / 道具 / 光线]
+    H --> I[FilmPlan 组装]
+    I --> J[契约校验]
+    J --> K[FilmPlan]
+```
+
+### 分层职责
+
+| 层 | 目录 | 职责 |
+| --- | --- | --- |
+| 领域与契约 | `core/` | 规划请求与策略、业务阶段、共享契约绑定、Schema 与生产语义校验 |
+| 端口与用例 | `engine/` | 稳定端口、规划用例、Community 默认装配 |
+| 业务智能体 | `agents/` | 剧本解析、镜头规划、片段切分、Prompt 生成、质量与连续性 |
+| 可插拔能力 | `providers/` | LLM、知识、记忆、缓存、资产与模型适配 |
+| 执行治理 | `harness/` | 上下文、人工介入、安全策略 |
+| 接入适配 | `adapters/` | SDK、CLI、REST、MCP、NeoTask 任务执行 |
+| 扩展 SPI | `plugins/` | FilmPlan `before` / `after` 增强与能力声明 |
+
+- **同步路径**：`penshot.plan()` → `CreateShotPlan` → `CommunityRuntime`，不加载任务队列。
+- **异步路径**：REST、MCP 与任务式 SDK → `TaskFactory` → NeoTask `TaskPool` → 工作流，执行完成后返回同一份 `FilmPlan`。
+- **契约优先**：共享契约快照生成 Pydantic 绑定，输出前执行 Schema 与生产语义双重校验。
+- **可插拔**：LLM、知识、记忆、缓存与模型适配均通过端口注入，社区版提供默认空实现。
 
 ## 快速开始
 
