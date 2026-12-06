@@ -51,6 +51,24 @@ from .workflow_output_fixer import (
 from .workflow_plugin_host import apply_before_workflow
 from .workflow_state_types import ConfigState, InputState, WorkflowState
 
+# 工作流总超时默认值（秒）：未在输入级或用户配置中显式指定时使用
+DEFAULT_WORKFLOW_TIMEOUT = 1800
+
+
+def resolve_workflow_timeout(state: WorkflowState) -> int:
+    """解析工作流总超时（秒），优先级：输入级 > 用户配置 > 默认值。
+
+    ``InputState.timeout`` 仅供调用方显式覆盖；否则使用本次任务的
+    ``ShotConfig.workflow_timeout``，避免状态模型里的旧默认值覆盖用户配置。
+    """
+    if state.input.timeout is not None:
+        return state.input.timeout
+    user_config = state.input.user_config
+    configured = getattr(user_config, "workflow_timeout", None)
+    if configured:
+        return int(configured)
+    return DEFAULT_WORKFLOW_TIMEOUT
+
 
 class MultiAgentPipeline:
     """多智能体协作流程"""
@@ -886,12 +904,8 @@ class MultiAgentPipeline:
         """增强的工作流执行方法（添加统计修复）"""
         debug("开始增强的工作流执行...")
 
-        # 获取超时时间，如果没有配置则使用 None（不超时）
-        timeout = getattr(initial_state.input, "timeout", None)
-        if timeout is None:
-            timeout = getattr(
-                initial_state.config, "workflow_timeout", 1800
-            )  # 默认30分钟
+        # 超时解析：输入级显式覆盖 > 用户配置 > 默认值
+        timeout = resolve_workflow_timeout(initial_state)
         debug(f"工作流超时设置: {timeout}秒")
 
         try:

@@ -68,12 +68,11 @@ class InputState(BaseModel):
     user_config: ShotConfig | None = None
     script_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     task_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    timeout: int = 600
-
+    # 工作流总超时（秒）；None 表示回落到用户配置或默认值
+    timeout: int | None = None
 
     # 下游回填的资产清单（M0.4.2）：允许调用方在提交任务时带回真实 asset_ref
     asset_manifest: dict[str, Any] | None = None
-
 
     @field_validator("raw_script")
     def script_not_empty(cls, v):
@@ -118,9 +117,7 @@ class DomainState(BaseModel):
     continuity_rounds: list[dict[str, Any]] = Field(default_factory=list)
 
     fix_summary: dict[str, Any] = Field(default_factory=dict)
-    repair_params: dict[PipelineNode, QualityRepairParams] = Field(
-        default_factory=dict
-    )
+    repair_params: dict[PipelineNode, QualityRepairParams] = Field(default_factory=dict)
     node_execution_history: list[dict[str, Any]] = Field(default_factory=list)
 
     _context_script_id: str = PrivateAttr(default="pending_script")
@@ -274,15 +271,11 @@ class DomainState(BaseModel):
 
     @property
     def fragment_sequence(self) -> FragmentSequence | None:
-        return self._read_view(
-            "fragment_sequence", fragment_sequence_from_film_plan
-        )
+        return self._read_view("fragment_sequence", fragment_sequence_from_film_plan)
 
     @fragment_sequence.setter
     def fragment_sequence(self, value: FragmentSequence | None) -> None:
-        self._write_view(
-            "fragment_sequence", value, upsert_fragment_sequence
-        )
+        self._write_view("fragment_sequence", value, upsert_fragment_sequence)
 
     @property
     def instructions(self) -> AIVideoInstructions | None:

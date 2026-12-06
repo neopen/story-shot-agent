@@ -33,10 +33,14 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
+from penshot.config.shot_config import ShotConfig
 from penshot.engine.community.workflow.workflow_models import AgentStage
 from penshot.engine.community.workflow.workflow_orchestrator import WorkflowOrchestrator
 from penshot.engine.community.workflow.workflow_output_fixer import WorkflowOutputFixer
-from penshot.engine.community.workflow.workflow_pipeline import MultiAgentPipeline
+from penshot.engine.community.workflow.workflow_pipeline import (
+    MultiAgentPipeline,
+    resolve_workflow_timeout,
+)
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
 
@@ -357,3 +361,21 @@ def test_pipeline_keeps_legacy_audit_result_fallback():
         "passed_checks": 5,
         "total_checks": 6,
     }
+
+
+def test_workflow_timeout_uses_user_config_when_input_unset():
+    """状态模型的默认值不得覆盖用户配置的工作流超时"""
+    state = WorkflowState.from_raw_script("雨夜", script_id="s1", task_id="t1")
+    state.input.user_config = ShotConfig(workflow_timeout=1234)
+
+    assert state.input.timeout is None
+    assert resolve_workflow_timeout(state) == 1234
+
+
+def test_workflow_timeout_explicit_input_wins():
+    """调用方显式设置的输入级超时优先于用户配置"""
+    state = WorkflowState.from_raw_script("雨夜", script_id="s1", task_id="t1")
+    state.input.user_config = ShotConfig(workflow_timeout=1234)
+    state.input.timeout = 300
+
+    assert resolve_workflow_timeout(state) == 300
