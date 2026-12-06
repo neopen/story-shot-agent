@@ -52,6 +52,8 @@ dependencies = [
     "numpy>=1.24.0",
     "jieba>=0.42.1",
     "colorama",
+    "langgraph>=1.1.4",
+    "langgraph-checkpoint-sqlite",
 ]
 
 # ============================================================================
@@ -76,8 +78,6 @@ workflow = [
 
 task = [
     "neotask>=1.4.2,<2",
-    "langgraph>=1.1.4",
-    "langgraph-checkpoint-sqlite",
 ]
 
 rest = [

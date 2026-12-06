@@ -44,6 +44,7 @@ def plan(
     scene_range: "SceneRange | Mapping[str, object] | None" = None,
     continuity_context: "Mapping[str, object] | None" = None,
     asset_manifest: "Mapping[str, object] | None" = None,
+    pipeline: str | None = None,
 ) -> "FilmPlan":
     """执行一次社区版同步分镜规划。"""
     from penshot.sdk.facade import plan as _plan
@@ -58,6 +59,7 @@ def plan(
         scene_range=scene_range,
         continuity_context=continuity_context,
         asset_manifest=asset_manifest,
+        pipeline=pipeline,
     )
 
 

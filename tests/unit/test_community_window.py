@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 
 import penshot
-from penshot.engine.community import CommunityPlanningError
 from penshot.core.domain.planning import SceneRange
+from penshot.engine.community import CommunityPlanningError
 
 SCRIPT = """INT. 咖啡馆 - 日
 林夏坐在窗边读书，阳光落在书页上。
@@ -83,7 +83,9 @@ def test_window_ids_are_unique_with_prefix():
     left = penshot.plan(SCRIPT, scene_range=SceneRange(0, 2, id_prefix="a_"))
     right = penshot.plan(SCRIPT, scene_range=SceneRange(2, 5, id_prefix="b_"))
 
-    assert not ({shot.shot_id for shot in left.shots} & {shot.shot_id for shot in right.shots})
+    assert not (
+        {shot.shot_id for shot in left.shots} & {shot.shot_id for shot in right.shots}
+    )
     assert not (
         {fragment.fragment_id for fragment in left.fragments}
         & {fragment.fragment_id for fragment in right.fragments}
@@ -92,19 +94,25 @@ def test_window_ids_are_unique_with_prefix():
 
 def test_cross_window_long_absence_is_detected_with_context():
     script = _long_absence_script()
-    full = penshot.plan(script)
-    first = penshot.plan(script, scene_range=SceneRange(0, 3, id_prefix="ca_"))
+    full = penshot.plan(script, pipeline="native")
+    first = penshot.plan(
+        script,
+        scene_range=SceneRange(0, 3, id_prefix="ca_"),
+        pipeline="native",
+    )
     context = first.extensions["penshot.continuity"]
     second = penshot.plan(
         script,
         scene_range=SceneRange(3, 9, id_prefix="cb_"),
         continuity_context=context,
+        pipeline="native",
     )
     context = second.extensions["penshot.continuity"]
     third = penshot.plan(
         script,
         scene_range=SceneRange(9, 12, id_prefix="cc_"),
         continuity_context=context,
+        pipeline="native",
     )
 
     assert "CHARACTER_DISAPPEAR" in {issue.code for issue in full.continuity.issues}
@@ -115,7 +123,9 @@ def test_cross_window_long_absence_is_detected_with_context():
         issue.code for issue in second.continuity.issues
     }
     third_issues = [
-        issue for issue in third.continuity.issues if issue.code == "CHARACTER_DISAPPEAR"
+        issue
+        for issue in third.continuity.issues
+        if issue.code == "CHARACTER_DISAPPEAR"
     ]
     assert third_issues and "林夏" in third_issues[0].message
     assert third.extensions["penshot.continuity"]["characters"]["林夏"][

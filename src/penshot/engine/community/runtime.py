@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 from collections.abc import Mapping
+from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
+from uuid import uuid4
 
 from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.planning import PlanningPolicy, PlanningRequest, SceneRange
@@ -27,7 +30,9 @@ if TYPE_CHECKING:
     from penshot.plugins import PluginRegistry
 
 
-def _coerce_policy(policy: PlanningPolicy | Mapping[str, object] | None) -> PlanningPolicy:
+def _coerce_policy(
+    policy: PlanningPolicy | Mapping[str, object] | None,
+) -> PlanningPolicy:
     """把外部传入的字典策略转换为领域策略。"""
     if policy is None:
         return PlanningPolicy()
@@ -102,11 +107,104 @@ class _NativePlanningEngine:
         )
 
 
+def _run_sync(coroutine):
+    """在同步入口执行协程；已有事件循环时切换到独立线程。"""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coroutine)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, coroutine).result()
+
+
+class _LangGraphPlanningEngine:
+    """把 LangGraph 工作流适配为 PlanningEngine。
+
+    LangGraph 是默认编排引擎，负责节点回滚、质量审计循环、人工介入与
+    检查点恢复。窗口规划与跨轮连续性上下文仍由 Native 快速路径处理。
+    """
+
+    def __init__(
+        self,
+        policy: PlanningPolicy,
+        plugin_registry: PluginRegistry | None = None,
+    ) -> None:
+        self._policy = policy
+        self._plugin_registry = plugin_registry
+
+    def plan(self, request: PlanningRequest) -> FilmPlan:
+        from penshot.core.contracts import FilmPlan
+        from penshot.engine.community.workflow.workflow_pipeline import (
+            MultiAgentPipeline,
+        )
+
+        script = request.script
+        script_id = str(
+            request.metadata.get("script_id")
+            or f"script_{hashlib.sha256(script.encode('utf-8')).hexdigest()[:12]}"
+        )
+        task_id = str(request.metadata.get("task_id") or f"sync_{uuid4().hex[:12]}")
+        if self._policy.language:
+            set_language(ShotLanguage.from_string(self._policy.language))
+
+        config = _shot_config(self._policy)
+        pipeline = MultiAgentPipeline(
+            script_id,
+            task_id,
+            config,
+            None,
+            plugin_registry=self._plugin_registry,
+        )
+        try:
+            result = _run_sync(
+                pipeline.run_process(
+                    script,
+                    config,
+                    asset_manifest=dict(request.asset_manifest)
+                    if request.asset_manifest
+                    else None,
+                )
+            )
+        finally:
+            pipeline.close()
+
+        if not result.get("success"):
+            raise RuntimeError(result.get("error") or "LangGraph 工作流执行失败")
+        data = result.get("data") or {}
+        film_plan = data.get("film_plan") if isinstance(data, Mapping) else None
+        if film_plan is None and isinstance(data, Mapping):
+            if data.get("schema") == "penshot.film_plan":
+                film_plan = data
+        if not isinstance(film_plan, Mapping):
+            raise TypeError("LangGraph 工作流未返回 FilmPlan")
+        plan = FilmPlan.model_validate(dict(film_plan))
+        if self._policy.language:
+            plan = plan.model_copy(
+                update={
+                    "script": plan.script.model_copy(
+                        update={"language": self._policy.language}
+                    )
+                }
+            )
+        if request.asset_manifest:
+            from penshot.engine.community.workflow.workflow_film_plan import (
+                instructions_from_film_plan,
+                upsert_instructions,
+            )
+
+            instructions = instructions_from_film_plan(plan)
+            if instructions is not None:
+                instructions.asset_manifest = dict(request.asset_manifest)
+                plan = upsert_instructions(plan, instructions)
+        return plan
+
+
 class CommunityRuntime:
     """组装社区版同步规划用例。
 
-    通过 :meth:`plan` 执行规划，运行时持有 4 个端口的装配结果，
-    外部可通过只读属性访问当前实际使用的端口实例，便于日志和调试。
+    默认使用 LangGraph 编排；窗口规划或跨轮连续性上下文使用 Native
+    快速路径。运行时持有端口的装配结果，外部可通过只读属性访问当前
+    实际使用的端口实例，便于日志和调试。
     """
 
     def __init__(
@@ -119,8 +217,10 @@ class CommunityRuntime:
         cache_port: CachePort | None = None,
         model_adapter_port: ModelAdapterPort | None = None,
         embedding_port: EmbeddingPort | None = None,
+        pipeline: str = "auto",
     ) -> None:
         self._engine = engine
+        self._pipeline = pipeline
         self._executor = executor or InlineExecutionAdapter()
         self._plugin_registry = plugin_registry
 
@@ -128,7 +228,9 @@ class CommunityRuntime:
         if knowledge_port is not None:
             self._knowledge = knowledge_port
         elif plugin_registry is not None:
-            self._knowledge = plugin_registry.resolve_port("knowledge") or EmptyKnowledge()
+            self._knowledge = (
+                plugin_registry.resolve_port("knowledge") or EmptyKnowledge()
+            )
         else:
             self._knowledge = EmptyKnowledge()
 
@@ -152,7 +254,9 @@ class CommunityRuntime:
         if model_adapter_port is not None:
             self._model_adapter = model_adapter_port
         elif plugin_registry is not None:
-            self._model_adapter = plugin_registry.resolve_port("model_adapter") or DefaultModelAdapter()
+            self._model_adapter = (
+                plugin_registry.resolve_port("model_adapter") or DefaultModelAdapter()
+            )
         else:
             self._model_adapter = DefaultModelAdapter()
 
@@ -160,7 +264,9 @@ class CommunityRuntime:
         if embedding_port is not None:
             self._embedding = embedding_port
         elif plugin_registry is not None:
-            self._embedding = plugin_registry.resolve_port("embedding") or NoOpEmbedding()
+            self._embedding = (
+                plugin_registry.resolve_port("embedding") or NoOpEmbedding()
+            )
         else:
             self._embedding = NoOpEmbedding()
 
@@ -209,8 +315,14 @@ class CommunityRuntime:
         scene_range: SceneRange | Mapping[str, object] | None = None,
         continuity_context: Mapping[str, object] | None = None,
         asset_manifest: Mapping[str, object] | None = None,
+        pipeline: str | None = None,
     ) -> FilmPlan:
-        """执行一次社区版同步规划，可按场景范围规划窗口。"""
+        """执行一次社区版同步规划。
+
+        ``pipeline`` 可选 ``auto`` / ``langgraph`` / ``native``。默认
+        ``auto``：完整编排使用 LangGraph；窗口规划或跨轮连续性上下文使用
+        Native 快速路径。
+        """
         resolved = _coerce_policy(policy)
         request = PlanningRequest(
             script=script,
@@ -220,12 +332,30 @@ class CommunityRuntime:
             continuity_context=dict(continuity_context or {}) or None,
             asset_manifest=dict(asset_manifest) if asset_manifest else None,
         )
-        engine = self._engine or _NativePlanningEngine(
-            resolved,
-            self._plugin_registry,
-            knowledge_port=self._knowledge,
-            memory_port=self._memory,
-        )
+        requested = pipeline or self._pipeline
+        if self._engine is not None:
+            engine = self._engine
+        elif requested == "native":
+            engine = _NativePlanningEngine(
+                resolved,
+                self._plugin_registry,
+                knowledge_port=self._knowledge,
+                memory_port=self._memory,
+            )
+        elif requested == "langgraph":
+            engine = _LangGraphPlanningEngine(resolved, self._plugin_registry)
+        elif requested == "auto":
+            if request.scene_range is not None or request.continuity_context:
+                engine = _NativePlanningEngine(
+                    resolved,
+                    self._plugin_registry,
+                    knowledge_port=self._knowledge,
+                    memory_port=self._memory,
+                )
+            else:
+                engine = _LangGraphPlanningEngine(resolved, self._plugin_registry)
+        else:
+            raise ValueError(f"未知编排方式: {requested}")
         return CreateShotPlan(engine, self._executor).execute(request)
 
 
