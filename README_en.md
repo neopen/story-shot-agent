@@ -9,20 +9,12 @@ ____  _____ _   _ ____  _  _  ___  _____
 
 
 <p align="center">
-  <h1 align="center">🎬 PenShot: Script → Storyboard → Prompt</h1>
+  <h1 align="center">PenShot Community</h1>
   <p align="center">
-    <strong>A multi-agent collaborative screenplay storyboarding system with narrative continuity.</strong>
+    <strong>A lightweight, contract-validated storyboard planning engine for short screenplays.</strong>
   </p>
 <p align="center">
-  <!-- 第一行：技术栈与生态依赖 -->
-  <a href="https://langchain-ai.github.io/langgraph/"><img src="https://img.shields.io/badge/LangGraph-1C3C3C.svg?style=flat-square&logo=langchain&logoColor=white" alt="LangGraph"></a>
-  <a href="https://www.llamaindex.ai/"><img src="https://img.shields.io/badge/LlamaIndex-000000.svg?style=flat-square&logo=llamaindex&logoColor=white" alt="LlamaIndex"></a>
-  <a href="https://github.com/neopen/story-shot-agent"><img src="https://img.shields.io/badge/LLMs-DeepSeek%20%7C%20OpenAI%20%7C%20Qwen-4E6BFF.svg?style=flat-square" alt="LLMs"></a>
-  <a href="https://redis.io/"><img src="https://img.shields.io/badge/Redis-DC382D.svg?style=flat-square&logo=redis&logoColor=white" alt="Redis"></a>
-  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.10+-3776AB.svg?style=flat-square&logo=python&logoColor=white" alt="Python"></a>
-</p>
-<p align="center">
-  <!-- 第二行：包版本、社区数据与许可证 -->
+  <!-- Package, community, and license badges -->
   <a href="https://pypi.org/project/penshot/"><img src="https://img.shields.io/pypi/v/penshot.svg?style=flat-square&logo=pypi&logoColor=white" alt="PyPI"></a>
   <a href="https://pepy.tech/project/penshot"><img src="https://img.shields.io/pepy/dt/penshot?style=flat-square&color=blue" alt="PyPI Downloads"></a>
   <a href="https://hub.docker.com/r/neotems/penshot"><img src="https://img.shields.io/docker/pulls/neotems/penshot?style=flat-square&logo=docker&logoColor=white" alt="Docker Pulls"></a>
@@ -30,11 +22,11 @@ ____  _____ _   _ ____  _  _  ___  _____
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=flat-square" alt="License"></a>
 </p>
   <p align="center">
-    <a href="https://github.com/neopen/story-shot-agent/blob/main/README.md">中文文档</a> •
-    <a href="https://shot.helpenx.com" target="_blank"><b>WebSite</b></a> •
-    <a href="https://shot.helpenx.com/docs/" target="_blank">Documentation</a> • 
-    <a href="https://shot.helpenx.com/docs/architecture.html" target="_blank">Architecture</a> •
-    <a href="https://shot.helpenx.com/docs/quick-start.html" target="_blank">Quick Start</a> 
+    <a href="https://github.com/neopen/story-shot-agent/blob/main/README.md">中文</a> •
+    <a href="https://shot.helpenx.com/">Website</a> •
+    <a href="docs/README.md">Docs</a> •
+    <a href="docs/PENSHOT-ARCH-COMMUNITY-001.md">Architecture</a> •
+    <a href="https://github.com/neopen/story-shot-agent/issues">Issues</a>
   </p>
 
 
@@ -104,7 +96,7 @@ flowchart TB
         R1[CommunityRuntime]
         R2[NativeCommunityPipeline]
         R3[NeoTask TaskPool]
-        R4[Optional LangGraph Workflow]
+        R4[LangGraph Workflow]
     end
 
     subgraph Pipeline[Planning pipeline]
@@ -205,13 +197,15 @@ Optional capabilities:
 
 ```bash
 pip install "penshot[llm]"       # LLM provider
-pip install "penshot[task]"      # NeoTask async task runtime
+pip install "penshot[task]"      # NeoTask + LangGraph async task runtime
 pip install "penshot[rest]"      # REST API
-pip install "penshot[workflow]"  # Optional LangGraph-compatible workflow
+pip install "penshot[workflow]"  # LangGraph workflow only
 pip install "penshot[redis]"     # NeoTask Redis task storage
 ```
 
 The minimal Community install does not require LangChain, LangGraph, NeoTask, Redis, or FastAPI.
+
+The synchronous path does not require LangGraph. Async tasks run through `MultiAgentPipeline`, so `penshot[task]` installs LangGraph as well.
 
 ### 2. Configure
 
@@ -246,7 +240,7 @@ print(film_plan.model_dump_json(by_alias=True, indent=2))
 
 #### Async task SDK
 
-Install `penshot[task]` when queueing, concurrency, batching, or task status is required:
+Install `penshot[task]` (NeoTask with the LangGraph workflow) when queueing, concurrency, batching, or task status is required:
 
 ```python
 from penshot.sdk import create_penshot_agent

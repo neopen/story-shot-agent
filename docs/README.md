@@ -66,7 +66,7 @@ film_plan = penshot.plan("一段短剧本")
 
 `penshot.plan()` 是社区版同步规划入口。REST、MCP、CLI 和任务式 SDK 复用同一个 Application Use Case。
 
-异步任务通过 `penshot[task]` 安装 NeoTask 运行时：
+异步任务通过 `penshot[task]` 安装 NeoTask + LangGraph 运行时：
 
 ```python
 from penshot.sdk import create_penshot_agent
@@ -81,7 +81,7 @@ result = agent.wait_for_result(task_id, timeout=300)
 - 任务状态、队列、存储、批次、取消、重试、恢复与进度由 NeoTask 统一管理。
 - `core/domain/tasks.py` 只保留对外任务状态与响应模型；`core/domain/plan_stages.py` 保留业务阶段词表。
 - `adapters/neotask/` 直接使用 `TaskPool`，并负责工作流创建、进度映射、回调 SSRF 校验与结果转换。
-- 同步入口不依赖 NeoTask；异步入口需要安装 `penshot[task]`。
+- 同步入口不依赖 LangGraph 与 NeoTask；异步任务通过 `MultiAgentPipeline` 执行，需要安装 `penshot[task]`（会一并安装 LangGraph）。
 - 共享契约快照与校验位于 `core/contracts/` 与 `core/validation/`，所有入口返回同一份 `FilmPlan`。
 
 ## 版本与兼容性

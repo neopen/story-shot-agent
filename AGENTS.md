@@ -6,8 +6,9 @@ This file provides guidance for agents working in this repository.
 
 PenShot Community (`penshot`) converts short screenplays into validated,
 AI-video-ready `FilmPlan` shot and prompt fragments. The default runtime is a
-lightweight synchronous pipeline; LangGraph, NeoTask, Redis, FastAPI, and
-third-party LLM providers are optional adapters.
+lightweight synchronous pipeline that does not require LangGraph, NeoTask,
+Redis, or FastAPI. Async tasks use NeoTask with the LangGraph workflow and are
+installed through the `task` extra.
 
 Naming:
 
@@ -117,13 +118,13 @@ FastAPI. `penshot.plan()` is the unified synchronous entry point.
 `neopen/` has been removed. Its capabilities now live in the target packages:
 `agents/` (business agents), `providers/` (LLM, image, cache, assets, model
 adapter), `harness/` (lifecycle, context, human intervention, security),
-`engine/community/` (default wiring, optional workflow and retrieval), and
+`engine/community/` (default wiring, async workflow and optional retrieval), and
 `adapters/neotask/` (external task-system mapping). New code must not re-introduce `penshot.neopen.*` imports.
 
-The legacy LangGraph workflow remains available through the optional
-`workflow` extra. NeoTask remains available through the optional `task` extra.
-Task state and `FilmPlan` domain state have different owners and must not be
-conflated.
+Async tasks run `MultiAgentPipeline`, so `penshot[task]` installs both NeoTask
+and LangGraph. The `workflow` extra remains available for installing only the
+LangGraph workflow. Task state and `FilmPlan` domain state have different owners
+and must not be conflated.
 
 **Agent layer**
 
