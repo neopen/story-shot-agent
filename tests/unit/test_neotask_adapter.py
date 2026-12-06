@@ -77,9 +77,9 @@ async def factory():
 def test_native_mappings():
     """状态、优先级和进度保持明确的双向兼容语义。"""
     assert map_task_status(NeoTaskStatus.PENDING) is TaskStatus.PENDING
-    assert map_task_status(NeoTaskStatus.SCHEDULED) is TaskStatus.PENDING
-    assert map_task_status(NeoTaskStatus.RUNNING) is TaskStatus.PROCESSING
-    assert map_task_status(NeoTaskStatus.WAITING) is TaskStatus.PROCESSING
+    assert map_task_status(NeoTaskStatus.SCHEDULED) is TaskStatus.SCHEDULED
+    assert map_task_status(NeoTaskStatus.RUNNING) is TaskStatus.RUNNING
+    assert map_task_status(NeoTaskStatus.WAITING) is TaskStatus.WAITING
     assert map_task_status(NeoTaskStatus.SUCCESS) is TaskStatus.SUCCESS
     assert map_task_status(NeoTaskStatus.FAILED) is TaskStatus.FAILED
     assert map_task_status(NeoTaskStatus.CANCELLED) is TaskStatus.CANCELLED
@@ -117,7 +117,7 @@ async def test_success_wait_callback_and_native_progress(factory):
     release.set()
     assert await asyncio.to_thread(progressed.wait, 2)
     status = instance.get_status(task_id)
-    assert status.status is TaskStatus.PROCESSING
+    assert status.status is TaskStatus.RUNNING
     assert status.current_stage == PlanStage.SEGMENTING.code
     assert instance.get_task(task_id)["native_status"] == "running"
     finish.set()

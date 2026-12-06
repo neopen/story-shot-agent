@@ -15,10 +15,16 @@ from pydantic import BaseModel, Field
 
 
 class TaskStatus(str, Enum):
-    """对外任务状态，与 NeoTask 原生状态保持稳定映射。"""
+    """任务状态。
+
+    运行态直接采用 NeoTask 原生状态；``NOT_FOUND`` / ``TIMEOUT`` /
+    ``UNKNOWN`` 是 PenShot 查询与等待语义，不属于 NeoTask 任务状态。
+    """
 
     PENDING = "pending"
-    PROCESSING = "processing"
+    SCHEDULED = "scheduled"
+    RUNNING = "running"
+    WAITING = "waiting"
     SUCCESS = "success"
     FAILED = "failed"
     CANCELLED = "cancelled"
@@ -31,12 +37,12 @@ class TaskStatus(str, Enum):
 
 
 class TaskPriority(int, Enum):
-    """任务优先级。"""
+    """任务优先级，与 NeoTask 原生值一致。"""
 
-    LOW = 1
+    CRITICAL = 0
+    HIGH = 1
     NORMAL = 2
-    HIGH = 3
-    CRITICAL = 4
+    LOW = 3
 
 
 class ProcessingStatus(BaseModel):

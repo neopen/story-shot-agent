@@ -331,7 +331,7 @@ def cmd_status(args):
 
     if status in ["completed", TaskStatus.SUCCESS]:
         print_success("任务已完成")
-    elif status in ["processing", TaskStatus.PROCESSING]:
+    elif status in ["running", "waiting", TaskStatus.RUNNING, TaskStatus.WAITING]:
         print_info("任务处理中")
     elif status in ["pending", TaskStatus.PENDING]:
         print_info("任务等待中")

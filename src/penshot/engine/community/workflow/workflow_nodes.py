@@ -265,7 +265,7 @@ class WorkflowNodes:
         """
         try:
             # 更新状态：开始解析
-            self._update_task_status(state.input.task_id, TaskStatus.PROCESSING)
+            self._update_task_status(state.input.task_id, TaskStatus.RUNNING)
             self._update_task_progress(state.input.task_id, PlanStage.PARSING_START, 0)
 
             # 1. 加载历史上下文（使用 workflow_memory）
@@ -458,7 +458,7 @@ class WorkflowNodes:
             )
 
             if report.generated > 0:
-                self._update_task_status(state.input.task_id, TaskStatus.PROCESSING)
+                self._update_task_status(state.input.task_id, TaskStatus.RUNNING)
             debug(
                 f"资产锚点处理完成: 模式={report.mode}, 已生成={report.generated}, "
                 f"待生成={report.pending}, 失败={report.failed}, 跳过={report.skipped}"

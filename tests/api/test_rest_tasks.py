@@ -60,7 +60,7 @@ def test_task_status_without_stage_history(monkeypatch):
     """NeoTask 只提供当前阶段时，状态接口仍返回阶段名称。"""
     status = ProcessingStatus(
         task_id="task-1",
-        status=TaskStatus.PROCESSING,
+        status=TaskStatus.RUNNING,
         stage="segmenting",
         current_stage="segmenting",
         progress=50,

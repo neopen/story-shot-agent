@@ -494,7 +494,11 @@ def get_batch_status(batch_id: str):
     total = len(batch_statuses)
     success = sum(1 for s in batch_statuses if s.status == TaskStatus.SUCCESS)
     failed = sum(1 for s in batch_statuses if s.status == TaskStatus.FAILED)
-    processing = sum(1 for s in batch_statuses if s.status == TaskStatus.PROCESSING)
+    processing = sum(
+        1
+        for s in batch_statuses
+        if s.status in (TaskStatus.RUNNING, TaskStatus.WAITING)
+    )
     pending = sum(1 for s in batch_statuses if s.status == TaskStatus.PENDING)
 
     return BatchProcessResult(
@@ -634,7 +638,12 @@ def get_task_result(task_id: str):
 
     # 任务处理中
     message = result.error if not result.success else None
-    if result.status in [TaskStatus.PENDING, TaskStatus.PROCESSING]:
+    if result.status in [
+        TaskStatus.PENDING,
+        TaskStatus.SCHEDULED,
+        TaskStatus.RUNNING,
+        TaskStatus.WAITING,
+    ]:
         # raise HTTPException(
         #     status_code=status.HTTP_202_ACCEPTED,
         #     detail=f"任务仍在处理中，当前状态: {result.status}"

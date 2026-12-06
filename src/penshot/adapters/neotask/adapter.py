@@ -41,36 +41,18 @@ from penshot.utils.hash_utils import text_to_id
 from penshot.utils.log_utils import print_log_exception
 from penshot.utils.obj_utils import dict_to_obj, obj_to_dict
 
-_STATUS_MAP = {
-    NeoTaskStatus.PENDING: TaskStatus.PENDING,
-    NeoTaskStatus.SCHEDULED: TaskStatus.PENDING,
-    NeoTaskStatus.RUNNING: TaskStatus.PROCESSING,
-    NeoTaskStatus.WAITING: TaskStatus.PROCESSING,
-    NeoTaskStatus.SUCCESS: TaskStatus.SUCCESS,
-    NeoTaskStatus.FAILED: TaskStatus.FAILED,
-    NeoTaskStatus.CANCELLED: TaskStatus.CANCELLED,
-}
-_PRIORITY_MAP = {
-    TaskPriority.LOW: NeoTaskPriority.LOW,
-    TaskPriority.NORMAL: NeoTaskPriority.NORMAL,
-    TaskPriority.HIGH: NeoTaskPriority.HIGH,
-    TaskPriority.CRITICAL: NeoTaskPriority.CRITICAL,
-}
-_REVERSE_PRIORITY_MAP = {value: key for key, value in _PRIORITY_MAP.items()}
-
 
 def map_task_status(status: Any) -> TaskStatus:
-    """将 NeoTask 原生状态映射为 PenShot 对外状态。"""
+    """直接读取 NeoTask 原生状态值，不做二次映射。"""
     try:
-        native = NeoTaskStatus(status)
+        return TaskStatus(getattr(status, "value", status))
     except ValueError:
         return TaskStatus.UNKNOWN
-    return _STATUS_MAP[native]
 
 
 def map_task_priority(priority: TaskPriority) -> NeoTaskPriority:
-    """将 PenShot 的 1..4 优先级映射为 NeoTask 的 0..3。"""
-    return _PRIORITY_MAP[priority]
+    """优先级枚举值与 NeoTask 原生值一致，直接转换。"""
+    return NeoTaskPriority(priority.value)
 
 
 def map_native_progress(progress: float | None) -> float:
@@ -406,9 +388,10 @@ class NeoTaskAdapter:
             "stage": native.get("progress_message") or None,
             "priority": native.get("priority"),
             "priority_name": (
-                _REVERSE_PRIORITY_MAP.get(
-                    NeoTaskPriority.from_value(native.get("priority", 2)),
-                    TaskPriority.NORMAL,
+                TaskPriority(
+                    NeoTaskPriority.from_value(
+                        native.get("priority", TaskPriority.NORMAL.value)
+                    ).value
                 ).name
             ),
             "created_at": native.get("created_at"),

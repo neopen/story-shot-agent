@@ -20,16 +20,17 @@ def test_task_status_completed_semantics() -> None:
     assert TaskStatus.FAILED.is_completed()
     assert TaskStatus.CANCELLED.is_completed()
     assert not TaskStatus.PENDING.is_completed()
-    assert not TaskStatus.PROCESSING.is_completed()
+    assert not TaskStatus.RUNNING.is_completed()
+    assert not TaskStatus.WAITING.is_completed()
     assert not TaskStatus.TIMEOUT.is_completed()
 
 
-def test_task_priority_values_are_stable() -> None:
-    """优先级值保持 1..4，供 NeoTask 映射使用。"""
-    assert TaskPriority.LOW.value == 1
+def test_task_priority_values_match_neotask() -> None:
+    """优先级值直接对齐 NeoTask 原生值。"""
+    assert TaskPriority.CRITICAL.value == 0
+    assert TaskPriority.HIGH.value == 1
     assert TaskPriority.NORMAL.value == 2
-    assert TaskPriority.HIGH.value == 3
-    assert TaskPriority.CRITICAL.value == 4
+    assert TaskPriority.LOW.value == 3
 
 
 def test_task_response_serialization() -> None:
@@ -68,11 +69,9 @@ def test_processing_status_progress_bounds() -> None:
     """进度必须在 0..100 之间。"""
     assert ProcessingStatus(task_id="T1", status=TaskStatus.PENDING).progress is None
     assert (
-        ProcessingStatus(
-            task_id="T1", status=TaskStatus.PROCESSING, progress=100
-        ).progress
+        ProcessingStatus(task_id="T1", status=TaskStatus.RUNNING, progress=100).progress
         == 100
     )
 
     with pytest.raises(ValidationError):
-        ProcessingStatus(task_id="T1", status=TaskStatus.PROCESSING, progress=101)
+        ProcessingStatus(task_id="T1", status=TaskStatus.RUNNING, progress=101)
