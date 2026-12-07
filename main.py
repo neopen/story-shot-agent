@@ -26,10 +26,10 @@ from pathlib import Path
 # 添加src目录到Python路径（必须在导入 penshot 之前执行，否则未安装包时无法独立运行）
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 
-from penshot.app.bootstrap import AppBaseEnv
-from penshot.app import app
+from penshot.adapters.rest.bootstrap import AppBaseEnv
+from penshot.adapters.rest.server import run_rest_server
 from penshot.config.config import settings
-from penshot.logger import debug, info, warning, error, get_logging_manager
+from penshot.logger import debug, error, get_logging_manager, info, warning
 from penshot.utils.log_utils import print_log_exception
 
 # 设置编码为UTF-8以确保中文显示正常
@@ -80,36 +80,23 @@ class PenShotApp(AppBaseEnv):
 
             # 输出启动信息
             debug(f"服务器配置: host={host}, port={port}, reload={reload}, workers={workers}")
-            info(f"服务启动成功: 可以按 Ctrl+C 停止服务器")
+            info("服务启动成功: 可以按 Ctrl+C 停止服务器")
 
-            # 当workers=1时，使用更直接的方式以支持信号处理
+            # 单进程（含热重载）与 CLI/模块入口共用同一启动实现
             if workers == 1:
                 if reload:
-                    # 热重载模式：uvicorn 需通过模块导入路径加载应用，以便子进程监视文件变化
                     info("已启用热重载模式（reload=True），源码变更将自动重启服务")
-                    uvicorn.run(
-                        "penshot.app:app",
-                        host=host,
-                        port=port,
-                        reload=True,
-                        log_level=log_level,
-                        access_log=True
-                    )
-                else:
-                    # 使用uvicorn的Config和Server类以获得更好的控制
-                    config = uvicorn.Config(
-                        app,
-                        host=host,
-                        port=port,
-                        reload=False,
-                        log_level=log_level,
-                        access_log=True
-                    )
-                    server = uvicorn.Server(config)
-                    server.run()
+                run_rest_server(
+                    host,
+                    port,
+                    reload=reload,
+                    log_level=log_level,
+                )
             else:
                 # 多进程模式（workers>1）：任务队列/回调为进程内状态，任务记录需经 Redis 跨进程共享。
                 # 若 Redis 不可用，任务将在进程间分裂（提交到进程A的任务在进程B查询为 not_found）
+                from penshot.adapters.rest.application import app
+
                 try:
                     from penshot.utils.redis_utils import RedisClient
                     if RedisClient().get_client() is None:

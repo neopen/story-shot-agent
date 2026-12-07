@@ -550,10 +550,10 @@ Pro 能独立增强的前提是 Community 提供稳定、可版本化的扩展�
 | `src/penshot/mcp_server.py` | `src/penshot/adapters/mcp/server.py` |
 | `src/penshot/mcp_http_server.py` | `src/penshot/adapters/mcp/http_server.py` |
 | `src/penshot/cli.py` | `src/penshot/adapters/cli/main.py` |
-| `src/penshot/app/__init__.py` | `src/penshot/app/__init__.py` |
-| `src/penshot/app/application.py` | `src/penshot/app/application.py` |
+| `src/penshot/app/__init__.py` | `src/penshot/app/__init__.py`（兼容惰性转发） |
+| `src/penshot/app/application.py` | `src/penshot/adapters/rest/application.py`；原路径保留兼容转发 |
 | `src/penshot/app/proxy.py` | `src/penshot/adapters/rest/dev_proxy.py`（或删除） |
-| `src/penshot/app/setup_env.py` | `src/penshot/app/bootstrap.py` |
+| `src/penshot/app/setup_env.py` | `src/penshot/adapters/rest/bootstrap.py`；`app/bootstrap.py` 保留兼容转发 |
 
 补充说明：
 

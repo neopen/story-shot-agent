@@ -1,0 +1,151 @@
+"""REST 应用装配：中间件、异常处理、生命周期与路由注册。"""
+
+import os
+import time
+import traceback
+import uuid
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
+
+from penshot.adapters.neotask import startup_with_recovery
+from penshot.adapters.rest.dev_proxy import router as proxy_router
+from penshot.adapters.rest.health import router as index_router
+from penshot.adapters.rest.routes import router as rest_router
+from penshot.config.config import settings
+from penshot.harness.context.shot_context import script_id_ctx, user_id_ctx
+from penshot.logger import error
+from penshot.utils.path_utils import PathResolver
+
+
+class RequestContextMiddleware(BaseHTTPMiddleware):
+    """为每个 HTTP 请求注入脚本与用户上下文变量。"""
+
+    async def dispatch(self, request: Request, call_next):
+        script_id = str(uuid.uuid4())
+        user_id = request.headers.get("X-User-ID", "anonymous")
+
+        script_token = script_id_ctx.set(script_id)
+        user_token = user_id_ctx.set(user_id)
+
+        try:
+            return await call_next(request)
+        finally:
+            script_id_ctx.reset(script_token)
+            user_id_ctx.reset(user_token)
+
+
+async def app_startup():
+    """应用启动时创建本地数据目录。"""
+    data_paths = settings.get_data_paths()
+    output_dir = os.path.join(
+        PathResolver.get_project_root(), data_paths["data_output"]
+    )
+    os.makedirs(output_dir, exist_ok=True)
+    memory_dir = os.path.join(
+        PathResolver.get_project_root(), data_paths["data_memory"]
+    )
+    os.makedirs(memory_dir, exist_ok=True)
+    knowledge_dir = os.path.join(
+        PathResolver.get_project_root(), data_paths["data_knowledge"]
+    )
+    os.makedirs(knowledge_dir, exist_ok=True)
+    template_dir = os.path.join(
+        PathResolver.get_project_root(), data_paths["data_model"]
+    )
+    os.makedirs(template_dir, exist_ok=True)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await app_startup()
+    await startup_with_recovery()
+    try:
+        yield
+    finally:
+        # 关闭任务工厂，并兜底释放所有检查点 SQLite 连接
+        from penshot.adapters.neotask import shutdown_event
+        from penshot.engine.community.workflow.workflow_checkpointer import (
+            close_all_checkpointers,
+        )
+
+        await shutdown_event()
+        close_all_checkpointers()
+
+
+def create_app() -> FastAPI:
+    """创建并配置 PenShot REST 应用。"""
+    application = FastAPI(
+        title="剧本分镜智能体服务",
+        description="一个能够将剧本智能拆分为短视频脚本单元的API服务",
+        version="1.0.0",
+        docs_url="/docs",
+        redoc_url="/redoc",
+        lifespan=lifespan,
+    )
+
+    # 生产环境应限制为特定域名
+    cors_config = os.environ.get("APP_CORS", "")
+    if cors_config != "":
+        if cors_config == "1":
+            cors_config = ["http://localhost:8000", "*"]
+        else:
+            cors_config = cors_config.split(";")
+    else:
+        cors_config = ["*"]
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_config,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    application.add_middleware(RequestContextMiddleware)
+
+    @application.middleware("http")
+    async def add_cache_control_header(request, call_next):
+        start_time = time.time()
+        response = await call_next(request)
+        process_time = time.time() - start_time
+        response.headers["X-Process-Time"] = str(process_time)
+        response.headers["Cache-Control"] = "max-age=0"
+        return response
+
+    @application.exception_handler(HTTPException)
+    async def http_exception_handler(request: Request, exc: HTTPException):
+        """全局 HTTP 异常处理器。"""
+        error(f"[ERROR] HTTPException: {exc.status_code} - {exc.detail}")
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "error": exc.detail,
+                "status_code": exc.status_code,
+                "path": request.url.path,
+            },
+        )
+
+    @application.exception_handler(Exception)
+    async def general_exception_handler(request: Request, exc: Exception):
+        """全局未处理异常处理器。"""
+        error(f"[ERROR] Unhandled exception: {exc!s}")
+        traceback.print_exc()
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": "Internal server error",
+                "detail": str(exc),
+                "path": request.url.path,
+            },
+        )
+
+    application.include_router(proxy_router)
+    application.include_router(rest_router)
+    application.include_router(index_router)
+    return application
+
+
+app = create_app()

@@ -508,19 +508,13 @@ def cmd_serve_rest(args):
     print_info("按 Ctrl+C 停止")
 
     try:
-        # 导入并启动 FastAPI 应用
-        import uvicorn
+        from penshot.adapters.rest.server import run_rest_server
 
-        from penshot.app import app
-
-        # 配置 uvicorn 服务器
-        uvicorn.run(
-            app,
-            host=args.host,
-            port=args.port,
+        run_rest_server(
+            args.host,
+            args.port,
             reload=False,
             log_level="info",
-            access_log=True,
         )
     except KeyboardInterrupt:
         print("\n")

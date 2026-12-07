@@ -1,16 +1,21 @@
+"""兼容入口：REST 应用已迁移至 penshot.adapters.rest.application。
 
+采用惰性导入，避免仅导入兼容子模块时被迫加载 FastAPI。
 """
-Copyright 2025 neopen (余一叶知秋尽)
-SPDX-License-Identifier: Apache-2.0
-Licensed under the Apache License, Version 2.0.
-See the LICENSE and NOTICE files for details.
 
-@FileName: __init__.py
-@Description: 应用程序初始化模块
-@Author: neopen
-@Github: https://github.com/neopen/story-shot-agent
-@Time: 2025/10/6
-"""
-from . import application
+__all__ = ["app"]
 
-app = application.app
+
+def __getattr__(name: str):
+    if name == "app":
+        from penshot.adapters.rest.application import app
+
+        globals()["app"] = app
+        return app
+    if name in {"application", "bootstrap"}:
+        from importlib import import_module
+
+        module = import_module(f"{__name__}.{name}")
+        globals()[name] = module
+        return module
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
