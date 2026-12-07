@@ -111,6 +111,19 @@ def test_harness_lifecycle_only_depends_on_core_ports_and_harness():
             assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
 
 
+def test_harness_context_does_not_import_web_frameworks_or_adapters():
+    """请求上下文只保存 contextvars，Web 中间件属于 adapters.rest。"""
+    forbidden = {
+        "fastapi",
+        "starlette",
+        "penshot.adapters",
+        "penshot.app",
+    }
+    for path in (SOURCE_ROOT / "harness" / "context").rglob("*.py"):
+        for imported in _import_roots(path):
+            assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
+
+
 def test_community_runtime_does_not_import_agent_frameworks_or_entry_layers():
     """社区版默认运行时不得依赖 LangGraph、任务队列或 API 装配层。
 
