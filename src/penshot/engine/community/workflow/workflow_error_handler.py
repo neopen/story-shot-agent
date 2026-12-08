@@ -231,22 +231,31 @@ class WorkflowErrorHandler:
 
         return action
 
-    def _log_error(self, error: WorkflowError):
-        """记录错误日志"""
+    def _log_error(self, workflow_error: WorkflowError):
+        """记录错误日志
+
+        参数不能命名为 ``error``，否则会遮蔽模块级日志函数 ``error``，
+        导致 HIGH/CRITICAL 级别错误在记录日志时抛出 TypeError。
+        """
         log_func = {
             ErrorSeverity.LOW: debug,
             ErrorSeverity.MEDIUM: warning,
             ErrorSeverity.HIGH: error,
             ErrorSeverity.CRITICAL: error,
-        }.get(error.severity, warning)
+        }.get(workflow_error.severity, warning)
 
-        source_info = f", 来源: {error.source.value}" if error.source else ""
-        log_func(f"工作流错误 [{error.error_type.value}] [{error.severity.value}]: {error.message}{source_info}")
+        source_info = (
+            f", 来源: {workflow_error.source.value}" if workflow_error.source else ""
+        )
+        log_func(
+            f"工作流错误 [{workflow_error.error_type.value}] "
+            f"[{workflow_error.severity.value}]: {workflow_error.message}{source_info}"
+        )
 
     def _execute_action(self, action: ErrorAction, error: WorkflowError, execution_state: ExecutionState):
         """执行错误处理动作"""
         if action == ErrorAction.DELAY_RETRY:
-            delay = self._calculate_delay(execution_state)
+            delay = self._calculate_delay(error, execution_state)
             info(f"执行延迟重试，延迟 {delay} 秒")
             self._execute_delay(delay)
             execution_state.increment_stage_retry(error.source)
@@ -268,10 +277,16 @@ class WorkflowErrorHandler:
             info("中止流程")
             execution_state.should_abort = True
 
-    def _calculate_delay(self, execution_state: ExecutionState) -> float:
-        """计算延迟时间（指数退避）"""
-        if execution_state.source:
-            retry_count = execution_state.stage_current_retries.get(execution_state.source, 0)
+    def _calculate_delay(
+        self, error: WorkflowError, execution_state: ExecutionState
+    ) -> float:
+        """计算延迟时间（指数退避）
+
+        重试次数取自错误来源节点；无来源节点时回退到全局重试计数。
+        ``ExecutionState`` 不持有错误来源，必须从 ``WorkflowError`` 读取。
+        """
+        if error.source is not None:
+            retry_count = execution_state.stage_current_retries.get(error.source, 0)
         else:
             retry_count = execution_state.total_retries
 
