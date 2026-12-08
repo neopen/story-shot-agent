@@ -2,10 +2,10 @@ name: Security Scan  # 工作流名称：自动化安全诊断与扫描
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "refactor/**" ]
 
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "refactor/**" ]
 
   schedule:
     - cron: '0 0 * * 1'  # 定时任务：每周一 00:00 UTC 自动执行一次全局扫描
@@ -65,3 +65,28 @@ jobs:
         with:
           # 如果引入 high 或 critical 级别漏洞，则阻断 PR
           fail-on-severity: high
+
+  # ============================================================================
+  # Job 3：在干净环境中审计核心运行时依赖的实际解析结果
+  # ============================================================================
+  pip-audit:
+    name: Pip Audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - name: Audit runtime dependencies
+        run: |
+          python -m venv .audit-venv
+          .audit-venv/bin/python -m pip install --upgrade pip
+          .audit-venv/bin/python -m pip install -e .
+          .audit-venv/bin/python -m pip install pip-audit
+          .audit-venv/bin/python -m pip_audit --skip-editable

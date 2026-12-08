@@ -165,6 +165,10 @@ release-please 只解析这个提交的消息；PR 正文中自动生成的提�
 
 需要主动跨版本线时，使用 `Release-As` 提交脚注。
 
+> 契约快照升级：更新 `src/penshot/core/contracts/shared/snapshots/` 与 `_source.py` 后，
+> 运行 `python scripts/check_contract_drift.py --repo ../helpenx-shared-contracts`
+> 确认与记录的上游提交一致，再合入发布流程。
+
 1. 同步 `main` 到 `dev`：
 
    ```bash
@@ -234,8 +238,11 @@ BREAKING CHANGE: 说明不兼容变更
 
 ## 7. 发布前检查
 
-- [ ] `ruff check --select E9,F63,F7,F82` 通过（CI 阻断项；全量规则与格式为提示项）
-- [ ] `pytest` 通过
+- [ ] `ruff check .` 通过（CI 阻断项）
+- [ ] `ruff format --check .` 通过（CI 阻断项）
+- [ ] `mypy src/penshot/core src/penshot/engine/ports src/penshot/plugins` 通过（CI 阻断项）
+- [ ] `pytest --cov=penshot --cov-fail-under=65` 通过（CI 阻断项）
+- [ ] `python scripts/check_contract_drift.py` 无漂移（本地契约仓库可用时执行）
 - [ ] 目标提交类型符合预期（`feat` / `fix` / `feat!`）
 - [ ] `dev` 已合并最新的 `main`
 - [ ] 配置改动已随 PR 合入 `main`（release-please 从 `main` 读取配置）

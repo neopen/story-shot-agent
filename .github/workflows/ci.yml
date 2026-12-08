@@ -47,7 +47,11 @@ jobs:
         run: mypy src/penshot/core src/penshot/engine/ports src/penshot/plugins
 
       - name: Run tests
-        run: pytest -q
+        run: |
+          pytest -q \
+            --cov=penshot \
+            --cov-report=term-missing:skip-covered \
+            --cov-fail-under=65
 
       # 最小安装校验：在独立虚拟环境中只装核心依赖，确认 Native 路径不依赖可选 extras
       - name: Minimal install check
