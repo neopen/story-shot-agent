@@ -29,6 +29,10 @@ from penshot.agents.quality_validator.quality_auditor_models import (
     AuditStatus,
     SeverityLevel,
 )
+from penshot.engine.community.workflow.workflow_logger import (
+    WorkflowLogger,
+    get_workflow_logger,
+)
 from penshot.engine.community.workflow.workflow_models import (
     AgentStage,
     PipelineNode,
@@ -55,9 +59,11 @@ class PipelineDecision:
     - 考虑重试机制和人工干预需求
     """
 
-    def __init__(self):
+    def __init__(self, workflow_logger: WorkflowLogger | None = None):
         """初始化决策函数"""
         self.converter = HumanDecisionConverter()
+        # 未显式传入时使用进程级日志器，保证独立构造也能输出重试指标
+        self.workflow_logger = workflow_logger or get_workflow_logger()
 
     def decide_after_parsing(self, state: WorkflowState) -> PipelineState:
         """剧本解析后的决策
@@ -1096,6 +1102,14 @@ class PipelineDecision:
 
         # 更新全局重试统计
         state.execution.total_retries += 1
+
+        max_retries = state.execution.stage_max_retries.get(stage_node, 2)
+        self.workflow_logger.log_retry(
+            stage_node.value,
+            current + 1,
+            max_retries,
+            reason="阶段重试",
+        )
 
         return state
 

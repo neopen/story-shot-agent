@@ -13,6 +13,7 @@ See the LICENSE and NOTICE files for details.
 
 import asyncio
 import time
+from collections.abc import Callable
 from typing import Any
 
 from langgraph.graph import END
@@ -37,6 +38,7 @@ from .workflow_film_plan import (
     SEGMENTER_NAMESPACE,
     SPLITTER_NAMESPACE,
 )
+from .workflow_logger import get_workflow_logger
 from .workflow_models import AgentStage, PipelineNode, PipelineState
 from .workflow_nodes import WorkflowNodes
 from .workflow_orchestrator import WorkflowOrchestrator
@@ -96,6 +98,8 @@ class MultiAgentPipeline:
         self.llm = self.config.get_llm_by_config()
         self.progress_sink = progress_sink
         self.plugin_registry = plugin_registry
+        # 统一观测入口：节点耗时、重试、审计指标都写入同一任务日志
+        self.workflow_logger = get_workflow_logger(self.task_id, self.script_id)
         self._init_agents()
         self.workflow = self._build_workflow()
 
@@ -122,9 +126,36 @@ class MultiAgentPipeline:
             plugin_registry=self.plugin_registry,
         )
         # 工作流决策函数
-        self.decision_funcs = PipelineDecision()
+        self.decision_funcs = PipelineDecision(self.workflow_logger)
         # 初始化修复器
         self.output_fixer = WorkflowOutputFixer()
+
+    def _wrap_node(
+        self,
+        node_name: str,
+        node_func: Callable[[WorkflowState], WorkflowState],
+    ) -> Callable[[WorkflowState], WorkflowState]:
+        """包装节点执行，统一记录进入、耗时与异常退出。
+
+        未在这里捕获异常并吞掉，仅补充观测信息后原样抛出，保持工作流
+        原有的错误路由行为不变。
+        """
+
+        def wrapped(graph_state: WorkflowState) -> WorkflowState:
+            started_at = time.time()
+            self.workflow_logger.log_node_enter(node_name)
+            try:
+                result = node_func(graph_state)
+            except Exception as exc:
+                self.workflow_logger.log_node_exit(
+                    node_name, success=False, error=str(exc)
+                )
+                raise
+            self.workflow_logger.log_node_exit(node_name, success=True)
+            self.workflow_logger.log_performance(node_name, time.time() - started_at)
+            return result
+
+        return wrapped
 
     def _build_workflow(self) -> Any:
         """使用 WorkflowOrchestrator 初始化基于LangGraph的工作流"""
@@ -136,64 +167,110 @@ class MultiAgentPipeline:
         # ========== 注册所有工作流节点 ==========
         orchestrator.add_node(
             PipelineNode.PARSE_SCRIPT.value,
-            lambda graph_state: self.workflow_nodes.parse_script_node(graph_state),
+            self._wrap_node(
+                PipelineNode.PARSE_SCRIPT.value,
+                lambda graph_state: self.workflow_nodes.parse_script_node(graph_state),
+            ),
         )
 
         orchestrator.add_node(
             PipelineNode.GENERATE_ASSETS.value,
-            lambda graph_state: self.workflow_nodes.generate_assets_node(graph_state),
+            self._wrap_node(
+                PipelineNode.GENERATE_ASSETS.value,
+                lambda graph_state: self.workflow_nodes.generate_assets_node(
+                    graph_state
+                ),
+            ),
         )
 
         orchestrator.add_node(
             PipelineNode.SEGMENT_SHOT.value,
-            lambda graph_state: self.workflow_nodes.split_shots_node(graph_state),
+            self._wrap_node(
+                PipelineNode.SEGMENT_SHOT.value,
+                lambda graph_state: self.workflow_nodes.split_shots_node(graph_state),
+            ),
         )
 
         orchestrator.add_node(
             PipelineNode.SPLIT_VIDEO.value,
-            lambda graph_state: self.workflow_nodes.fragment_for_ai_node(graph_state),
+            self._wrap_node(
+                PipelineNode.SPLIT_VIDEO.value,
+                lambda graph_state: self.workflow_nodes.fragment_for_ai_node(
+                    graph_state
+                ),
+            ),
         )
 
         orchestrator.add_node(
             PipelineNode.CONVERT_PROMPT.value,
-            lambda graph_state: self.workflow_nodes.generate_prompts_node(graph_state),
+            self._wrap_node(
+                PipelineNode.CONVERT_PROMPT.value,
+                lambda graph_state: self.workflow_nodes.generate_prompts_node(
+                    graph_state
+                ),
+            ),
         )
 
         orchestrator.add_node(
             PipelineNode.ROUTE_MODEL.value,
-            lambda graph_state: self.workflow_nodes.route_model_node(graph_state),
+            self._wrap_node(
+                PipelineNode.ROUTE_MODEL.value,
+                lambda graph_state: self.workflow_nodes.route_model_node(graph_state),
+            ),
         )
 
         orchestrator.add_node(
             PipelineNode.AUDIT_QUALITY.value,
-            lambda graph_state: self.workflow_nodes.quality_audit_node(graph_state),
+            self._wrap_node(
+                PipelineNode.AUDIT_QUALITY.value,
+                lambda graph_state: self.workflow_nodes.quality_audit_node(graph_state),
+            ),
         )
 
         orchestrator.add_node(
             PipelineNode.CONTINUITY_CHECK.value,
-            lambda graph_state: self.workflow_nodes.continuity_check_node(graph_state),
+            self._wrap_node(
+                PipelineNode.CONTINUITY_CHECK.value,
+                lambda graph_state: self.workflow_nodes.continuity_check_node(
+                    graph_state
+                ),
+            ),
         )
 
         orchestrator.add_node(
             PipelineNode.ERROR_HANDLER.value,
-            lambda graph_state: self.workflow_nodes.error_handler_node(graph_state),
+            self._wrap_node(
+                PipelineNode.ERROR_HANDLER.value,
+                lambda graph_state: self.workflow_nodes.error_handler_node(graph_state),
+            ),
         )
 
         orchestrator.add_node(
             PipelineNode.GENERATE_OUTPUT.value,
-            lambda graph_state: self.workflow_nodes.generate_output_node(graph_state),
+            self._wrap_node(
+                PipelineNode.GENERATE_OUTPUT.value,
+                lambda graph_state: self.workflow_nodes.generate_output_node(
+                    graph_state
+                ),
+            ),
         )
 
         orchestrator.add_node(
             PipelineNode.HUMAN_INTERVENTION.value,
-            lambda graph_state: self.workflow_nodes.human_intervention_node(
-                graph_state
+            self._wrap_node(
+                PipelineNode.HUMAN_INTERVENTION.value,
+                lambda graph_state: self.workflow_nodes.human_intervention_node(
+                    graph_state
+                ),
             ),
         )
 
         orchestrator.add_node(
             PipelineNode.LOOP_CHECK.value,
-            lambda graph_state: self.workflow_nodes.loop_check_node(graph_state),
+            self._wrap_node(
+                PipelineNode.LOOP_CHECK.value,
+                lambda graph_state: self.workflow_nodes.loop_check_node(graph_state),
+            ),
         )
 
         # ========== 添加条件边（决策路由） ==========
@@ -386,6 +463,11 @@ class MultiAgentPipeline:
             config: 运行时配置
             asset_manifest: 可选的下游资产回填清单（asset_id -> asset_ref）
         """
+        process_started_at = time.time()
+        self.workflow_logger.log_workflow_start(
+            {"task_id": self.task_id, "script_id": self.script_id}
+        )
+
         # 计算全局循环限制：所有节点最大循环次数之和
         total_node_max_loops = config.max_total_loops
         default_global_max_loops = total_node_max_loops * 2  # 2倍安全系数
@@ -454,10 +536,20 @@ class MultiAgentPipeline:
             if success and data:
                 self._validate_final_output(data)
 
+            self._log_workflow_metrics(final_result)
+            self.workflow_logger.log_workflow_end(
+                True, time.time() - process_started_at
+            )
+
             return final_result
 
         except Exception as e:
             error(f"执行工作流时出错: {e!s}")
+            self.workflow_logger.log_workflow_end(
+                False,
+                time.time() - process_started_at,
+                result={"error": str(e)},
+            )
             import traceback
 
             traceback.print_exc()
@@ -737,6 +829,25 @@ class MultiAgentPipeline:
                 info(f"片段数({len(fragments)})等于镜头数({shot_count})，没有分割记录")
         except Exception as e:
             error(f"验证最终输出时出错: {e!s}")
+
+    def _log_workflow_metrics(self, result: dict[str, Any]) -> None:
+        """导出结果级指标：审计得分与状态。
+
+        节点耗时由 ``_wrap_node`` 记录，重试由决策层记录；这里只补充
+        只能在工作流结束时获得的审计结果。
+        """
+        stats = result.get("processing_stats") or {}
+        audit = stats.get("audit") or {}
+        if not isinstance(audit, dict) or not audit:
+            return
+
+        score = audit.get("score")
+        self.workflow_logger.log_metric(
+            "audit_score",
+            float(score) if isinstance(score, (int, float)) else 0.0,
+            unit="score",
+            labels={"status": str(audit.get("status") or "")},
+        )
 
     def _convert_raw_state_to_result(
         self, raw_state: Any, initial_state: WorkflowState
