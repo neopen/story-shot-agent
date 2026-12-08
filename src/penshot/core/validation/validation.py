@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 from penshot.core.contracts.shared.registry import (
     CHARACTER_SCHEMA,
@@ -33,7 +33,10 @@ def _as_mapping(value: Any) -> Mapping[str, Any]:
     """把 Pydantic 模型或字典统一为映射。"""
     if isinstance(value, Mapping):
         return value
-    return value.model_dump(mode="json", by_alias=True, exclude_unset=True)
+    return cast(
+        Mapping[str, Any],
+        value.model_dump(mode="json", by_alias=True, exclude_unset=True),
+    )
 
 
 def _schema_errors(
@@ -133,7 +136,7 @@ def _unique_ids(
     return indexed
 
 
-def _production_semantics(plan: dict[str, Any]) -> list[str]:
+def _production_semantics(plan: Mapping[str, Any]) -> list[str]:
     """校验共享契约要求的跨实体引用和时间连续性。"""
     errors: list[str] = []
     script_id = plan["script"]["script_id"]

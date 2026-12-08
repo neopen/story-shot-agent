@@ -2,9 +2,9 @@ name: CI Checks
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "refactor/**"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "refactor/**"]
 
 permissions:
   contents: read
@@ -16,6 +16,10 @@ jobs:
   test-and-lint:
     name: CI Checks
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12", "3.13"]
 
     steps:
       - name: Checkout code
@@ -24,7 +28,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: ${{ matrix.python-version }}
           cache: pip
 
       - name: Install dependencies
@@ -33,24 +37,21 @@ jobs:
           # dev 组已锁定 ruff==0.9.10，与 .pre-commit-config.yaml 保持一致
           pip install -e ".[full,dev]"
 
-      # 阻断级规则：语法错误与未定义名称
-      - name: Ruff check (critical rules)
-        run: ruff check . --select E9,F63,F7,F82 --statistics
-
-      # 全量规则与格式：仓库历史文件尚未统一，先作为提示，不作为合并阻断
-      - name: Ruff check (full, advisory)
-        continue-on-error: true
+      - name: Ruff check
         run: ruff check .
 
-      - name: Ruff format check (advisory)
-        continue-on-error: true
+      - name: Ruff format check
         run: ruff format --check .
+
+      - name: Mypy (public core)
+        run: mypy src/penshot/core src/penshot/engine/ports src/penshot/plugins
 
       - name: Run tests
         run: pytest -q
 
       # 最小安装校验：在独立虚拟环境中只装核心依赖，确认 Native 路径不依赖可选 extras
       - name: Minimal install check
+        if: matrix.python-version == '3.10'
         run: |
           python -m venv /tmp/penshot-minimal
           /tmp/penshot-minimal/bin/python -m pip install --upgrade pip

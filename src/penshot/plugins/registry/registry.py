@@ -103,16 +103,16 @@ class PluginRegistry:
         enhancers = self._runtime_enhancers(plugin, manifest)
         ports = self._runtime_ports(plugin, manifest)
         for capability_id in capabilities:
-            existing = self._capabilities.get(capability_id)
-            if existing is not None:
+            existing_capability = self._capabilities.get(capability_id)
+            if existing_capability is not None:
                 raise PluginConfigurationError(
-                    f"能力 {capability_id} 已由 {existing[0]} 提供"
+                    f"能力 {capability_id} 已由 {existing_capability[0]} 提供"
                 )
         for port_name in ports:
-            existing = self._ports.get(port_name)
-            if existing is not None:
+            existing_port = self._ports.get(port_name)
+            if existing_port is not None:
                 raise PluginConfigurationError(
-                    f"端口 {port_name} 已由 {existing[0]} 提供"
+                    f"端口 {port_name} 已由 {existing_port[0]} 提供"
                 )
 
         registration = _Registration(plugin, capabilities, enhancers, ports)
@@ -122,8 +122,7 @@ class PluginRegistry:
             for capability_id, capability in capabilities.items()
         )
         self._ports.update(
-            (port_name, (plugin_id, provider))
-            for port_name, provider in ports.items()
+            (port_name, (plugin_id, provider)) for port_name, provider in ports.items()
         )
         return self
 
@@ -242,13 +241,7 @@ class PluginRegistry:
         entry = self._ports.get(port_name)
         if entry is None:
             return None
-        plugin_id, provider = entry
-        context = self._context(
-            plugin_id,
-            (),  # 端口不消耗额外权限
-            task_id=None,
-            script_id=None,
-        )
+        _plugin_id, provider = entry
         return provider.factory()
 
     def has_enhancers(self, phase: FilmPlanPhase) -> bool:
@@ -391,13 +384,13 @@ class PluginRegistry:
             if not isinstance(item, PortProvider):
                 raise PluginConfigurationError("ports() 必须返回 PortProvider")
             if not isinstance(item.port_name, str) or not item.port_name:
-                raise PluginConfigurationError("PortProvider.port_name 必须为非空字符串")
+                raise PluginConfigurationError(
+                    "PortProvider.port_name 必须为非空字符串"
+                )
             if not callable(item.factory):
                 raise PluginConfigurationError("PortProvider.factory 必须可调用")
             if item.port_name in ports:
-                raise PluginConfigurationError(
-                    f"插件重复提供端口: {item.port_name}"
-                )
+                raise PluginConfigurationError(f"插件重复提供端口: {item.port_name}")
             ports[item.port_name] = item
         return ports
 

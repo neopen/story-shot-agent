@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry, Resource
@@ -43,7 +43,10 @@ def schema_registry() -> Registry:
 
 def load_schema(relative_path: str) -> dict[str, Any]:
     """读取相对于 Schema 根目录的契约定义。"""
-    return json.loads((SCHEMA_ROOT / relative_path).read_text(encoding="utf-8"))
+    return cast(
+        dict[str, Any],
+        json.loads((SCHEMA_ROOT / relative_path).read_text(encoding="utf-8")),
+    )
 
 
 def validator_for(relative_path: str) -> Draft202012Validator:

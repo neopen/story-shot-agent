@@ -5,11 +5,12 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: test_config.py
-@Description: 
+@Description:
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/31 22:03
 """
+
 import os
 
 """
@@ -24,11 +25,15 @@ See the LICENSE and NOTICE files for details.
 @GitHub: https://github.com/neopen/story-shot-agent
 @Time: 2026/01
 """
-from pathlib import Path
-from typing import Optional, Any
+from pathlib import Path  # noqa: E402
+from typing import Any, Optional  # noqa: E402
 
-from pydantic import BaseModel, Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
+from pydantic import BaseModel, Field, SecretStr, field_validator  # noqa: E402
+from pydantic_settings import (  # noqa: E402
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
 
 # ==================== 路径配置 ====================
 # 确定项目根目录
@@ -41,6 +46,7 @@ print(f".env 文件: {ENV_FILE}")
 
 class LLMProviderConfigSpec(BaseModel):
     """LLM提供商配置"""
+
     base_url: str = Field(default="https://api.openai.com/v1")
     api_key: SecretStr = Field(default=SecretStr(""))
     model_name: str = Field(default="gpt-4o")
@@ -68,6 +74,7 @@ class LLMProviderConfigSpec(BaseModel):
 
 class EmbeddingProviderConfigSpec(BaseModel):
     """嵌入模型提供商配置"""
+
     base_url: str = Field(default="https://api.openai.com/v1")
     api_key: SecretStr = Field(default=SecretStr(""))
     model_name: str = Field(default="text-embedding-3-small")
@@ -94,14 +101,22 @@ class EmbeddingProviderConfigSpec(BaseModel):
 
 class LLMConfigSpec(BaseModel):
     """LLM主配置"""
+
     default: LLMProviderConfigSpec = Field(default_factory=LLMProviderConfigSpec)
-    fallback: Optional[LLMProviderConfigSpec] = Field(default_factory=LLMProviderConfigSpec)
+    fallback: Optional[LLMProviderConfigSpec] = Field(
+        default_factory=LLMProviderConfigSpec
+    )
 
 
 class EmbeddingConfigSpec(BaseModel):
     """嵌入模型主配置"""
-    default: EmbeddingProviderConfigSpec = Field(default_factory=EmbeddingProviderConfigSpec)
-    fallback: EmbeddingProviderConfigSpec = Field(default_factory=EmbeddingProviderConfigSpec)
+
+    default: EmbeddingProviderConfigSpec = Field(
+        default_factory=EmbeddingProviderConfigSpec
+    )
+    fallback: EmbeddingProviderConfigSpec = Field(
+        default_factory=EmbeddingProviderConfigSpec
+    )
 
 
 # ====== 2. 自定义环境变量源：智能转换键名 ======
@@ -134,6 +149,7 @@ class EmbeddingConfigSpec(BaseModel):
 # ==================== 主配置类 ====================
 class Settings(BaseSettings):
     """主配置 - 优先级: 环境变量 > YAML > 模型默认值"""
+
     # AI 模型配置
     llm: LLMConfigSpec = Field(default_factory=LLMConfigSpec)
     embed: EmbeddingConfigSpec = Field(default_factory=EmbeddingConfigSpec)
@@ -150,12 +166,12 @@ class Settings(BaseSettings):
 
     @classmethod
     def settings_customise_sources(
-            cls,
-            settings_cls: type[BaseSettings],
-            init_settings: PydanticBaseSettingsSource,
-            env_settings: PydanticBaseSettingsSource,
-            dotenv_settings: PydanticBaseSettingsSource,
-            file_secret_settings: PydanticBaseSettingsSource,
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
         # 标准化：将所有环境变量名转为大写
         return (
@@ -179,13 +195,13 @@ def test_print_config():
     # print(f"API地址: {settings.api.host}:{settings.api.port}")
     # print(f"调试模式: {settings.app.debug}")
 
-    print(f"\nLLM配置:")
+    print("\nLLM配置:")
     print(f"  模型: {settings.llm.default.model_name}")
     print(f"  Base URL: {settings.llm.default.base_url}")
     print(f"  备用模型: {settings.llm.fallback.model_name}")
     print(f"  API Key: {'已设置' if settings.llm.default.api_key else '未设置'}")
 
-    print(f"\n嵌入模型配置:")
+    print("\n嵌入模型配置:")
     print(f"  模型: {settings.embed.default.model_name}")
     print(f"  设备: {settings.embed.default.device}")
     print(f"  维度: {settings.embed.default.dimensions}")

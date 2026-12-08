@@ -10,6 +10,8 @@ See the LICENSE and NOTICE files for details.
 @GitHub: https://github.com/neopen/story-shot-agent
 @Time: 2026/3/6 22:17
 """
+
+import importlib.util
 import os
 import sys
 from pathlib import Path
@@ -18,9 +20,11 @@ from penshot.logger import debug, error, info, warning
 
 try:
     from importlib.resources import files as res_files
+
     IMPORTLIB_AVAILABLE = True
 except ImportError:
     IMPORTLIB_AVAILABLE = False
+
 
 class DotEnvLoader:
     """智能 .env 文件加载器"""
@@ -32,12 +36,12 @@ class DotEnvLoader:
 
     def _check_dotenv(self) -> bool:
         """检查 python-dotenv 是否可用"""
-        try:
-            import dotenv
+        if importlib.util.find_spec("dotenv") is not None:
             return True
-        except ImportError:
-            warning("python-dotenv 未安装，无法加载 .env 文件。请运行: pip install python-dotenv")
-            return False
+        warning(
+            "python-dotenv 未安装，无法加载 .env 文件。请运行: pip install python-dotenv"
+        )
+        return False
 
     def find_dotenv_files(self) -> list[Path]:
         """
@@ -61,7 +65,9 @@ class DotEnvLoader:
                 abs_path = path.resolve()
                 if abs_path not in resolved_paths:
                     resolved_paths.add(abs_path)
-                    candidates.append(path)  # 保留原始路径对象或统一用 abs_path，这里保留原始
+                    candidates.append(
+                        path
+                    )  # 保留原始路径对象或统一用 abs_path，这里保留原始
 
         # 1. 当前工作目录（最高优先级）
         cwd_env = Path.cwd() / ".env"
@@ -87,6 +93,7 @@ class DotEnvLoader:
                 pkg_env_path = pkg_files.joinpath(".env")
                 # 检查文件是否存在 (as_file 用于获取真实路径)
                 from importlib.resources import as_file
+
                 with as_file(pkg_env_path) as pkg_env:
                     if pkg_env.exists():
                         add_candidate(Path(pkg_env))
@@ -96,6 +103,7 @@ class DotEnvLoader:
             # 兼容旧版本 Python 的 fallback 逻辑 (保留你原有的逻辑)
             try:
                 import importlib.resources as res
+
                 with res.path(self.package_name, "__init__.py") as pkg_init:
                     pkg_dir = pkg_init.parent
                     pkg_env = pkg_dir / ".env"
@@ -133,7 +141,6 @@ class DotEnvLoader:
 
         return found_files
 
-
     def _get_user_config_dir(self) -> Path:
         """获取用户配置目录（跨平台）"""
         if sys.platform == "win32":
@@ -151,6 +158,7 @@ class DotEnvLoader:
         """开发模式：向上查找项目根目录的 .env"""
         try:
             import importlib.util
+
             spec = importlib.util.find_spec(self.package_name)
             if spec and spec.origin:
                 pkg_dir = Path(spec.origin).parent

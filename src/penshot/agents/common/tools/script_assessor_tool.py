@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/12/18 23:33
 """
+
 import hashlib
 import math
 import re
@@ -36,7 +37,7 @@ class ComplexityAssessor:
             "character": self._character_complexity(text),
             "temporal": self._temporal_complexity(text),
             "emotional": self._emotional_complexity(text),
-            "narrative": self._narrative_complexity(text)  # 新增：叙事复杂度
+            "narrative": self._narrative_complexity(text),  # 新增：叙事复杂度
         }
 
         # 2. 计算维度权重（可配置）
@@ -46,7 +47,7 @@ class ComplexityAssessor:
             "character": 0.20,  # 角色
             "temporal": 0.15,  # 时间
             "emotional": 0.20,  # 情感
-            "narrative": 0.15  # 叙事
+            "narrative": 0.15,  # 叙事
         }
 
         # 3. 加权计算总分
@@ -73,7 +74,7 @@ class ComplexityAssessor:
             "weights": weights,
             "length_factor": length_factor,
             "format_complexity": format_complexity,
-            "final_score": final_score
+            "final_score": final_score,
         }
 
         return final_score
@@ -83,7 +84,7 @@ class ComplexityAssessor:
         计算文本长度影响因子
         """
         char_count = len(text)
-        word_count = len(re.findall(r'[\u4e00-\u9fa5]+', text))
+        word_count = len(re.findall(r"[\u4e00-\u9fa5]+", text))
 
         # 基于字符数的长度因子
         if char_count < 100:
@@ -134,10 +135,12 @@ class ComplexityAssessor:
         suspense_score = min(1.0, suspense_density / 3)  # 悬念密度
         twist_score = min(1.0, plot_twists / 3)  # 最多3次情节转折
 
-        return (perspective_score * 0.25 +
-                layers_score * 0.25 +
-                suspense_score * 0.30 +
-                twist_score * 0.20)
+        return (
+            perspective_score * 0.25
+            + layers_score * 0.25
+            + suspense_score * 0.30
+            + twist_score * 0.20
+        )
 
     def _count_perspective_changes(self, text: str) -> int:
         """
@@ -148,10 +151,10 @@ class ComplexityAssessor:
             "first_person": ["我", "我们", "本人", "咱"],
             "third_person": ["他", "她", "他们", "她们", "某人"],
             "narrative": ["故事", "传说", "据说", "相传"],
-            "omniscient": ["此时", "此刻", "这时", "突然", "原来"]
+            "omniscient": ["此时", "此刻", "这时", "突然", "原来"],
         }
 
-        sentences = re.split(r'[。！？]', text)
+        sentences = re.split(r"[。！？]", text)
         sentences = [s.strip() for s in sentences if s.strip()]
 
         if len(sentences) < 2:
@@ -171,7 +174,9 @@ class ComplexityAssessor:
             if sum(perspective_counts.values()) == 0:
                 main_perspective = "neutral"
             else:
-                main_perspective = max(perspective_counts.items(), key=lambda x: x[1])[0]
+                main_perspective = max(perspective_counts.items(), key=lambda x: x[1])[
+                    0
+                ]
 
             sentence_perspectives.append(main_perspective)
 
@@ -201,7 +206,15 @@ class ComplexityAssessor:
                 break
 
         # 3. 内心独白
-        inner_monologue_indicators = ["心想", "暗想", "寻思", "琢磨", "觉得", "感到", "意识到"]
+        inner_monologue_indicators = [
+            "心想",
+            "暗想",
+            "寻思",
+            "琢磨",
+            "觉得",
+            "感到",
+            "意识到",
+        ]
         if any(indicator in text for indicator in inner_monologue_indicators):
             layers_found.add("inner_monologue")
 
@@ -219,7 +232,16 @@ class ComplexityAssessor:
 
     def _has_external_description(self, text: str) -> bool:
         """判断是否有外部描述"""
-        descriptive_keywords = ["天空", "大地", "房间", "街道", "建筑", "环境", "氛围", "气氛"]
+        descriptive_keywords = [
+            "天空",
+            "大地",
+            "房间",
+            "街道",
+            "建筑",
+            "环境",
+            "氛围",
+            "气氛",
+        ]
         return any(keyword in text for keyword in descriptive_keywords)
 
     def _assess_suspense_density(self, text: str) -> float:
@@ -227,20 +249,41 @@ class ComplexityAssessor:
         评估悬念密度
         """
         suspense_indicators = [
-            "突然", "猛地", "意外", "惊奇", "惊讶", "震惊",
-            "没想到", "不料", "谁知", "竟然", "居然",
-            "秘密", "谜", "疑惑", "疑问", "不解",
-            "紧张", "恐惧", "害怕", "担心", "忧虑",
-            "悬念", "悬疑", "未知", "不明", "神秘"
+            "突然",
+            "猛地",
+            "意外",
+            "惊奇",
+            "惊讶",
+            "震惊",
+            "没想到",
+            "不料",
+            "谁知",
+            "竟然",
+            "居然",
+            "秘密",
+            "谜",
+            "疑惑",
+            "疑问",
+            "不解",
+            "紧张",
+            "恐惧",
+            "害怕",
+            "担心",
+            "忧虑",
+            "悬念",
+            "悬疑",
+            "未知",
+            "不明",
+            "神秘",
         ]
 
-        total_sentences = len(re.split(r'[。！？]', text))
+        total_sentences = len(re.split(r"[。！？]", text))
         if total_sentences == 0:
             return 0.0
 
         # 统计包含悬念词的句子
         suspense_sentences = 0
-        sentences = re.split(r'[。！？]', text)
+        sentences = re.split(r"[。！？]", text)
         for sentence in sentences:
             sentence = sentence.strip()
             if any(indicator in sentence for indicator in suspense_indicators):
@@ -255,14 +298,28 @@ class ComplexityAssessor:
         计算情节转折次数
         """
         plot_twist_indicators = [
-            "但是", "然而", "可是", "却", "不过",
-            "突然", "意外地", "没想到", "不料", "谁知",
-            "原来", "其实", "实际上", "真相是",
-            "反转", "转折", "变化", "转变"
+            "但是",
+            "然而",
+            "可是",
+            "却",
+            "不过",
+            "突然",
+            "意外地",
+            "没想到",
+            "不料",
+            "谁知",
+            "原来",
+            "其实",
+            "实际上",
+            "真相是",
+            "反转",
+            "转折",
+            "变化",
+            "转变",
         ]
 
         twist_count = 0
-        sentences = re.split(r'[。！？]', text)
+        sentences = re.split(r"[。！？]", text)
 
         for i, sentence in enumerate(sentences):
             sentence = sentence.strip()
@@ -281,7 +338,7 @@ class ComplexityAssessor:
         """
         评估格式复杂度
         """
-        lines = text.strip().split('\n')
+        lines = text.strip().split("\n")
         if not lines:
             return 0.0
 
@@ -313,12 +370,12 @@ class ComplexityAssessor:
         # 3. 特殊格式标记
         special_format_score = 0.0
         special_patterns = [
-            r'^#+',  # Markdown标题
-            r'^\d+\.',  # 数字列表
-            r'^[-*]',  # 项目符号
-            r'^>',  # 引用
-            r'^```',  # 代码块
-            r'^\[.*\]\(.*\)',  # 链接
+            r"^#+",  # Markdown标题
+            r"^\d+\.",  # 数字列表
+            r"^[-*]",  # 项目符号
+            r"^>",  # 引用
+            r"^```",  # 代码块
+            r"^\[.*\]\(.*\)",  # 链接
         ]
 
         for line in lines[:30]:
@@ -336,31 +393,36 @@ class ComplexityAssessor:
 
     def _classify_line_format(self, line: str) -> str:
         """分类行格式类型"""
-        if re.match(r'^\[.*]', line):
+        if re.match(r"^\[.*]", line):
             return "time_marker"
-        elif re.match(r'^(INT\.|EXT\.)', line):
+        elif re.match(r"^(INT\.|EXT\.)", line):
             return "scene_header"
-        elif re.match(r'^[A-Z][A-Z\s]+$', line) and len(line) < 30:
+        elif re.match(r"^[A-Z][A-Z\s]+$", line) and len(line) < 30:
             return "character_name"
-        elif '"' in line or '「' in line:
+        elif '"' in line or "「" in line:
             return "dialogue_line"
-        elif re.match(r'^\s{4,}', line) or re.match(r'^\t', line):
+        elif re.match(r"^\s{4,}", line) or re.match(r"^\t", line):
             return "indented"
-        elif any(marker in line for marker in ['：', ':', '场景', '地点', '时间', '人物']):
+        elif any(
+            marker in line for marker in ["：", ":", "场景", "地点", "时间", "人物"]
+        ):
             return "field_label"
-        elif len(line) < 60 and not any(punct in line for punct in '。！？'):
+        elif len(line) < 60 and not any(punct in line for punct in "。！？"):
             return "short_action"
-        elif any(num in line for num in '一二三四五六七八九十1234567890') and '、' in line:
+        elif (
+            any(num in line for num in "一二三四五六七八九十1234567890")
+            and "、" in line
+        ):
             return "numbered_list"
         else:
             return "description"
 
     def _structural_complexity(self, text: str) -> float:
         """结构复杂度"""
-        lines = text.strip().split('\n')
+        lines = text.strip().split("\n")
 
         # 1. 段落/场景数量
-        paragraph_count = len([l for l in lines if l.strip()])
+        paragraph_count = len([line for line in lines if line.strip()])
         if paragraph_count <= 5:
             para_score = 0.2
         elif paragraph_count <= 10:
@@ -375,20 +437,24 @@ class ComplexityAssessor:
         nesting_depth = self._calculate_nesting_depth(text)
 
         # 综合
-        return (para_score * 0.4 + format_variety * 0.3 + nesting_depth * 0.3)
+        return para_score * 0.4 + format_variety * 0.3 + nesting_depth * 0.3
 
     def _semantic_complexity(self, text: str) -> float:
         """语义复杂度"""
         # 1. 词汇多样性
-        words = re.findall(r'[\u4e00-\u9fa5]+', text)
+        words = re.findall(r"[\u4e00-\u9fa5]+", text)
         unique_words = set(words)
         word_variety = len(unique_words) / max(len(words), 1)
 
         # 2. 句子长度差异
-        sentences = re.split(r'[。！？；;]', text)
+        sentences = re.split(r"[。！？；;]", text)
         sent_lengths = [len(s.strip()) for s in sentences if s.strip()]
         if sent_lengths:
-            length_std = np.std(sent_lengths) / np.mean(sent_lengths) if np.mean(sent_lengths) > 0 else 0
+            length_std = (
+                np.std(sent_lengths) / np.mean(sent_lengths)
+                if np.mean(sent_lengths) > 0
+                else 0
+            )
         else:
             length_std = 0
 
@@ -416,7 +482,12 @@ class ComplexityAssessor:
         # 3. 角色描述复杂度
         description_complexity = self._assess_character_descriptions(text)
 
-        return min(1.0, count_score * 0.4 + interaction_density * 0.4 + description_complexity * 0.2)
+        return min(
+            1.0,
+            count_score * 0.4
+            + interaction_density * 0.4
+            + description_complexity * 0.2,
+        )
 
     def _assess_character_descriptions(self, text: str) -> float:
         """
@@ -433,7 +504,9 @@ class ComplexityAssessor:
         avg_length = sum(desc_lengths) / len(desc_lengths)
 
         # 3. 描述多样性（使用了多少不同的描述维度）
-        description_dimensions = self._count_description_dimensions(character_descriptions)
+        description_dimensions = self._count_description_dimensions(
+            character_descriptions
+        )
 
         # 4. 详细程度评分
         length_score = min(1.0, avg_length / 50)  # 平均50字为上限
@@ -451,14 +524,14 @@ class ComplexityAssessor:
         descriptions = []
 
         # 模式1: "角色名（年龄）描述"
-        pattern1 = r'([\u4e00-\u9fa5]{2,4})（[\u4e00-\u9fa5\d]+?）([^。！？]+[。！？])'
+        pattern1 = r"([\u4e00-\u9fa5]{2,4})（[\u4e00-\u9fa5\d]+?）([^。！？]+[。！？])"
         matches1 = re.findall(pattern1, text)
         for match in matches1:
             if len(match) >= 3:
                 descriptions.append(match[2])
 
         # 模式2: "角色名，描述"
-        pattern2 = r'([\u4e00-\u9fa5]{2,4})[，、]([^。！？]+[。！？])'
+        pattern2 = r"([\u4e00-\u9fa5]{2,4})[，、]([^。！？]+[。！？])"
         matches2 = re.findall(pattern2, text)
         for match in matches2:
             if len(match) >= 2:
@@ -469,7 +542,7 @@ class ComplexityAssessor:
 
         # 模式3: 包含"穿着"、"戴着"、"留着"等描述词的句子
         desc_keywords = ["穿着", "戴着", "留着", "有着", "长着", "身材", "面容", "眼神"]
-        sentences = re.split(r'[。！？]', text)
+        sentences = re.split(r"[。！？]", text)
 
         for sentence in sentences:
             sentence = sentence.strip()
@@ -492,7 +565,7 @@ class ComplexityAssessor:
             "accessories": ["戴着", "拿着", "提着", "背着", "挎着", "佩戴"],
             "expression": ["表情", "神色", "眼神", "目光", "笑容", "皱眉"],
             "age_hint": ["年轻", "年老", "中年", "少年", "老年", "青春"],
-            "gender_hint": ["英俊", "帅气", "美丽", "漂亮", "妩媚", "阳刚"]
+            "gender_hint": ["英俊", "帅气", "美丽", "漂亮", "妩媚", "阳刚"],
         }
 
         dimensions_found = set()
@@ -507,8 +580,23 @@ class ComplexityAssessor:
     def _temporal_complexity(self, text: str) -> float:
         """时间复杂度"""
         # 1. 时间变化次数
-        time_keywords = ["清晨", "早晨", "上午", "中午", "下午", "傍晚", "夜晚", "深夜",
-                         "第二天", "三天后", "一周后", "突然", "然后", "接着", "随后"]
+        time_keywords = [
+            "清晨",
+            "早晨",
+            "上午",
+            "中午",
+            "下午",
+            "傍晚",
+            "夜晚",
+            "深夜",
+            "第二天",
+            "三天后",
+            "一周后",
+            "突然",
+            "然后",
+            "接着",
+            "随后",
+        ]
 
         time_changes = 0
         for keyword in time_keywords:
@@ -532,7 +620,7 @@ class ComplexityAssessor:
         emotion_keywords = {
             "positive": ["高兴", "快乐", "兴奋", "喜悦", "幸福", "满意", "感动"],
             "negative": ["悲伤", "痛苦", "愤怒", "失望", "恐惧", "焦虑", "绝望"],
-            "intense": ["大哭", "怒吼", "尖叫", "狂喜", "崩溃", "震惊"]
+            "intense": ["大哭", "怒吼", "尖叫", "狂喜", "崩溃", "震惊"],
         }
 
         # 1. 情感种类
@@ -545,7 +633,9 @@ class ComplexityAssessor:
         type_score = len(emotion_types) / 3.0  # 最多3种
 
         # 2. 情感强度
-        intense_count = sum(text.count(keyword) for keyword in emotion_keywords["intense"])
+        intense_count = sum(
+            text.count(keyword) for keyword in emotion_keywords["intense"]
+        )
         intensity_score = min(1.0, intense_count / 5.0)  # 5次强烈情感为上限
 
         # 3. 情感变化
@@ -556,7 +646,7 @@ class ComplexityAssessor:
 
     def _detect_format_variety(self, text: str) -> float:
         """检测格式多样性"""
-        lines = text.strip().split('\n')
+        lines = text.strip().split("\n")
 
         # 检测不同的行类型
         line_types = set()
@@ -565,17 +655,17 @@ class ComplexityAssessor:
             if not line:
                 continue
 
-            if re.match(r'^\[.*]', line):
+            if re.match(r"^\[.*]", line):
                 line_types.add("time_marker")
-            elif re.match(r'^(INT\.|EXT\.)', line):
+            elif re.match(r"^(INT\.|EXT\.)", line):
                 line_types.add("scene_header")
-            elif re.match(r'^[A-Z][A-Z\s]+$', line):
+            elif re.match(r"^[A-Z][A-Z\s]+$", line):
                 line_types.add("character_name")
-            elif '：' in line or ':' in line:
+            elif "：" in line or ":" in line:
                 line_types.add("field_label")
-            elif '"' in line or '「' in line:
+            elif '"' in line or "「" in line:
                 line_types.add("dialogue")
-            elif len(line) < 50 and not any(punct in line for punct in '。！？'):
+            elif len(line) < 50 and not any(punct in line for punct in "。！？"):
                 line_types.add("short_action")
             else:
                 line_types.add("description")
@@ -590,21 +680,49 @@ class ComplexityAssessor:
         current_depth = 0
 
         for char in text:
-            if char in '（「([':
+            if char in "（「([":
                 current_depth += 1
                 max_depth = max(max_depth, current_depth)
-            elif char in '）」)]':
+            elif char in "）」)]":
                 current_depth = max(0, current_depth - 1)
 
         return min(1.0, max_depth / 5.0)  # 最大深度5为上限
 
     def _calculate_abstract_ratio(self, text: str) -> float:
         """计算抽象概念比例"""
-        abstract_terms = ["思考", "回忆", "想象", "感觉", "认为", "相信", "希望",
-                          "梦想", "未来", "过去", "心灵", "灵魂", "情感", "命运"]
+        abstract_terms = [
+            "思考",
+            "回忆",
+            "想象",
+            "感觉",
+            "认为",
+            "相信",
+            "希望",
+            "梦想",
+            "未来",
+            "过去",
+            "心灵",
+            "灵魂",
+            "情感",
+            "命运",
+        ]
 
-        concrete_terms = ["走", "跑", "坐", "站", "拿", "放", "开", "关",
-                          "桌子", "椅子", "房间", "街道", "汽车", "手机"]
+        concrete_terms = [
+            "走",
+            "跑",
+            "坐",
+            "站",
+            "拿",
+            "放",
+            "开",
+            "关",
+            "桌子",
+            "椅子",
+            "房间",
+            "街道",
+            "汽车",
+            "手机",
+        ]
 
         abstract_count = sum(text.count(term) for term in abstract_terms)
         concrete_count = sum(text.count(term) for term in concrete_terms)
@@ -628,7 +746,7 @@ class ComplexityAssessor:
                     names.add(name.strip())
 
         # 英文名模式（大写字母开头）
-        english_pattern = r'\b[A-Z][a-z]+\b'
+        english_pattern = r"\b[A-Z][a-z]+\b"
         english_matches = re.findall(english_pattern, text)
         names.update(english_matches)
 
@@ -642,7 +760,7 @@ class ComplexityAssessor:
         # 统计对话交替次数
         dialogue_patterns = [
             r'([\u4e00-\u9fa5]{2,4})[：:]["「](.+?)["」]',
-            r'["「](.+?)["」][（(]([\u4e00-\u9fa5]{2,4})[）)]'
+            r'["「](.+?)["」][（(]([\u4e00-\u9fa5]{2,4})[）)]',
         ]
 
         all_speakers = []
@@ -676,7 +794,16 @@ class ComplexityAssessor:
             "long": ["第二天", "三天后", "一周后", "一个月后", "几年后", "多年后"],
             "vague": ["后来", "某天", "有一天", "曾经", "过去", "从前"],
             "flashback": ["回忆", "想起", "回想", "记忆", "往事", "当年"],
-            "time_of_day": ["清晨", "早晨", "上午", "中午", "下午", "傍晚", "夜晚", "深夜"]
+            "time_of_day": [
+                "清晨",
+                "早晨",
+                "上午",
+                "中午",
+                "下午",
+                "傍晚",
+                "夜晚",
+                "深夜",
+            ],
         }
 
         # 统计各类时间指示词的出现次数
@@ -694,30 +821,42 @@ class ComplexityAssessor:
         jump_complexity = 0.0
 
         # 1. 长时跳跃比例
-        long_jump_ratio = counts["long"] / total_time_indicators if total_time_indicators > 0 else 0
+        long_jump_ratio = (
+            counts["long"] / total_time_indicators if total_time_indicators > 0 else 0
+        )
         jump_complexity += long_jump_ratio * 0.3
 
         # 2. 闪回比例
-        flashback_ratio = counts["flashback"] / total_time_indicators if total_time_indicators > 0 else 0
+        flashback_ratio = (
+            counts["flashback"] / total_time_indicators
+            if total_time_indicators > 0
+            else 0
+        )
         jump_complexity += flashback_ratio * 0.4  # 闪回对复杂度影响更大
 
         # 3. 模糊时间比例
-        vague_ratio = counts["vague"] / total_time_indicators if total_time_indicators > 0 else 0
+        vague_ratio = (
+            counts["vague"] / total_time_indicators if total_time_indicators > 0 else 0
+        )
         jump_complexity += vague_ratio * 0.3
 
         # 4. 时间变化频率（相邻句子的时间变化）
-        time_change_frequency = self._calculate_time_change_frequency(text, time_indicators)
+        time_change_frequency = self._calculate_time_change_frequency(
+            text, time_indicators
+        )
         jump_complexity += time_change_frequency * 0.2
 
         # 限制在0-1范围内
         return min(1.0, jump_complexity)
 
-    def _calculate_time_change_frequency(self, text: str, time_indicators: dict) -> float:
+    def _calculate_time_change_frequency(
+        self, text: str, time_indicators: dict
+    ) -> float:
         """
         计算时间变化的频率
         """
         # 将文本分割为句子
-        sentences = re.split(r'[。！？]', text)
+        sentences = re.split(r"[。！？]", text)
         sentences = [s.strip() for s in sentences if s.strip()]
 
         if len(sentences) < 2:
@@ -744,7 +883,9 @@ class ComplexityAssessor:
             curr_tags = sentence_time_tags[i]
 
             # 如果两组标签完全不同，计为时间变化
-            if prev_tags != curr_tags and not (prev_tags == {"neutral"} and curr_tags == {"neutral"}):
+            if prev_tags != curr_tags and not (
+                prev_tags == {"neutral"} and curr_tags == {"neutral"}
+            ):
                 time_changes += 1
 
         # 归一化到0-1
@@ -756,7 +897,7 @@ class ComplexityAssessor:
         计算情感变化的次数
         """
         # 将文本分割为句子
-        sentences = re.split(r'[。！？]', text)
+        sentences = re.split(r"[。！？]", text)
         sentences = [s.strip() for s in sentences if s.strip()]
 
         if len(sentences) < 2:
@@ -795,15 +936,40 @@ class ComplexityAssessor:
         判断文本是否可能是描述性内容
         """
         # 描述性文本的特征
-        descriptive_indicators = ["穿着", "戴着", "留着", "有着", "长着",
-                                  "身材", "面容", "眼神", "大约", "看起来"]
+        descriptive_indicators = [
+            "穿着",
+            "戴着",
+            "留着",
+            "有着",
+            "长着",
+            "身材",
+            "面容",
+            "眼神",
+            "大约",
+            "看起来",
+        ]
 
         # 非描述性文本的特征（对话、动作等）
-        non_descriptive_indicators = ["说", "道", "问", "喊", "叫", "走", "跑",
-                                      "坐", "站", "拿", "放", "开", "关"]
+        non_descriptive_indicators = [
+            "说",
+            "道",
+            "问",
+            "喊",
+            "叫",
+            "走",
+            "跑",
+            "坐",
+            "站",
+            "拿",
+            "放",
+            "开",
+            "关",
+        ]
 
         desc_score = sum(1 for indicator in descriptive_indicators if indicator in text)
-        non_desc_score = sum(1 for indicator in non_descriptive_indicators if indicator in text)
+        non_desc_score = sum(
+            1 for indicator in non_descriptive_indicators if indicator in text
+        )
 
         return desc_score > non_desc_score
 
@@ -812,6 +978,6 @@ class ComplexityAssessor:
         判断文本中是否包含角色名
         """
         # 简单模式：2-4个中文字符，可能出现在括号前
-        name_pattern = r'([\u4e00-\u9fa5]{2,4})（|([\u4e00-\u9fa5]{2,4})[，：:]'
+        name_pattern = r"([\u4e00-\u9fa5]{2,4})（|([\u4e00-\u9fa5]{2,4})[，：:]"
 
         return bool(re.search(name_pattern, text))

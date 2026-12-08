@@ -27,7 +27,7 @@ class ShotLanguage(str, Enum):
     EN = "en"  # 英文
 
     @staticmethod
-    def from_string(lang_str: str) -> Optional["ShotLanguage"]:
+    def from_string(lang_str: Optional[str]) -> Optional["ShotLanguage"]:
         """
         从字符串转换为Language枚举
         :param lang_str: 语言字符串，支持'zh'或'en'
@@ -50,7 +50,7 @@ class ShotLanguage(str, Enum):
 _current_language = None
 
 
-def _init_language_from_env():
+def _init_language_from_env() -> None:
     """
     从环境变量初始化语言设置
     :return: 初始化的Language枚举对象
@@ -87,7 +87,8 @@ def set_str_language(lang: str) -> bool:
     :return: 设置成功返回True，失败返回False
     """
     # 请求参数的优先级高于环境变量
-    return set_language(ShotLanguage.from_string(lang))
+    lang_enum = ShotLanguage.from_string(lang)
+    return set_language(lang_enum) if lang_enum is not None else False
 
 
 def get_language() -> ShotLanguage:

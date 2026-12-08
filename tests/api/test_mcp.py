@@ -38,7 +38,7 @@ class SimpleMCPClient:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
-            bufsize=1
+            bufsize=1,
         )
         print(f"MCP Server 已启动，PID: {self.process.pid}")
 
@@ -49,7 +49,7 @@ class SimpleMCPClient:
             "jsonrpc": "2.0",
             "id": self._request_id,
             "method": method,
-            "params": params or {}
+            "params": params or {},
         }
 
         # 发送请求
@@ -69,17 +69,22 @@ class SimpleMCPClient:
         result = await self.call("tools/list")
         return result.get("result", {}).get("tools", [])
 
-    async def breakdown(self, script: str, language: str = "zh", wait: bool = True) -> dict:
+    async def breakdown(
+        self, script: str, language: str = "zh", wait: bool = True
+    ) -> dict:
         """拆分剧本"""
-        result = await self.call("tools/call", {
-            "name": "breakdown_script",
-            "arguments": {
-                "script": script,
-                "language": language,
-                "wait": wait,
-                "timeout": 300
-            }
-        })
+        result = await self.call(
+            "tools/call",
+            {
+                "name": "breakdown_script",
+                "arguments": {
+                    "script": script,
+                    "language": language,
+                    "wait": wait,
+                    "timeout": 300,
+                },
+            },
+        )
 
         if "error" in result:
             raise Exception(result["error"]["message"])
@@ -129,16 +134,17 @@ async def main():
 
         # 4. 等待完成
         print("\n等待完成...")
-        import time
         for i in range(30):
-            status = await client.call("tools/call", {
-                "name": "get_task_status",
-                "arguments": {"task_id": task_id}
-            })
+            status = await client.call(
+                "tools/call",
+                {"name": "get_task_status", "arguments": {"task_id": task_id}},
+            )
             content = status.get("result", {}).get("content", [])
             if content:
                 status_data = json.loads(content[0]["text"])
-                print(f"  状态: {status_data.get('status')}, 进度: {status_data.get('progress')}%")
+                print(
+                    f"  状态: {status_data.get('status')}, 进度: {status_data.get('progress')}%"
+                )
                 if status_data.get("status") in ["completed", "failed"]:
                     break
             await asyncio.sleep(2)
@@ -159,6 +165,7 @@ async def main():
     except Exception as e:
         print(f"错误: {e}")
         import traceback
+
         traceback.print_exc()
 
     finally:
@@ -175,7 +182,7 @@ def test_mcp_server():
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=False,
-        bufsize=0
+        bufsize=0,
     )
     print(f"PID: {process.pid}")
     time.sleep(2)
@@ -186,10 +193,10 @@ def test_mcp_server():
             line = process.stdout.readline()
             if not line:
                 return None
-            line = line.decode('utf-8', errors='ignore').strip()
+            line = line.decode("utf-8", errors="ignore").strip()
             if not line:
                 continue
-            if line.startswith('{'):
+            if line.startswith("{"):
                 try:
                     return json.loads(line)
                 except json.JSONDecodeError:
@@ -199,12 +206,8 @@ def test_mcp_server():
     try:
         # 1. 获取工具列表
         print("\n1. 获取工具列表...")
-        request = {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/list"
-        }
-        process.stdin.write((json.dumps(request) + "\n").encode('utf-8'))
+        request = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+        process.stdin.write((json.dumps(request) + "\n").encode("utf-8"))
         process.stdin.flush()
 
         response = read_json_response()
@@ -226,11 +229,11 @@ def test_mcp_server():
                 "arguments": {
                     "script": script.strip(),
                     "language": "zh",
-                    "wait": False
-                }
-            }
+                    "wait": False,
+                },
+            },
         }
-        process.stdin.write((json.dumps(request) + "\n").encode('utf-8'))
+        process.stdin.write((json.dumps(request) + "\n").encode("utf-8"))
         process.stdin.flush()
 
         response = read_json_response()
@@ -249,17 +252,19 @@ def test_mcp_server():
                 "method": "tools/call",
                 "params": {
                     "name": "get_task_status",
-                    "arguments": {"task_id": task_id}
-                }
+                    "arguments": {"task_id": task_id},
+                },
             }
-            process.stdin.write((json.dumps(request) + "\n").encode('utf-8'))
+            process.stdin.write((json.dumps(request) + "\n").encode("utf-8"))
             process.stdin.flush()
 
             response = read_json_response()
             content = response.get("result", {}).get("content", [])
             if content:
                 status = json.loads(content[0]["text"])
-                print(f"  状态: {status.get('status')}, 进度: {status.get('progress', 0)}%")
+                print(
+                    f"  状态: {status.get('status')}, 进度: {status.get('progress', 0)}%"
+                )
                 if status.get("status") in ["completed", "failed", "success"]:
                     break
             time.sleep(2)
@@ -270,12 +275,9 @@ def test_mcp_server():
             "jsonrpc": "2.0",
             "id": 4,
             "method": "tools/call",
-            "params": {
-                "name": "get_task_result",
-                "arguments": {"task_id": task_id}
-            }
+            "params": {"name": "get_task_result", "arguments": {"task_id": task_id}},
         }
-        process.stdin.write((json.dumps(request) + "\n").encode('utf-8'))
+        process.stdin.write((json.dumps(request) + "\n").encode("utf-8"))
         process.stdin.flush()
 
         response = read_json_response()
@@ -283,7 +285,11 @@ def test_mcp_server():
         if content:
             task_result = json.loads(content[0]["text"])
             if task_result.get("success"):
-                fragments = task_result.get("data", {}).get("instructions", {}).get("fragments", [])
+                fragments = (
+                    task_result.get("data", {})
+                    .get("instructions", {})
+                    .get("fragments", [])
+                )
                 print(f"\n✓ 成功! 生成 {len(fragments)} 个片段")
             else:
                 print(f"✗ 失败: {task_result.get('error')}")
@@ -291,6 +297,7 @@ def test_mcp_server():
     except Exception as e:
         print(f"错误: {e}")
         import traceback
+
         traceback.print_exc()
 
     finally:

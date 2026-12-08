@@ -4,7 +4,6 @@ from pathlib import Path
 import pytest
 
 SOURCE_ROOT = Path(__file__).resolve().parents[2] / "src" / "penshot"
-CLEAN_PACKAGES = ("core", "engine/ports", "engine/execution")
 CONTRACT_PACKAGES = ("core/contracts", "core/validation", "plugins")
 FORBIDDEN_IMPORTS = {
     "fastapi",
@@ -17,6 +16,24 @@ FORBIDDEN_IMPORTS = {
     "penshot.app",
     "penshot.sdk",
     "redis",
+}
+# 内层包不得依赖外层实现：core 只能向下依赖自身，engine.execution 只能依赖
+# core 与 engine.ports。
+INNER_LAYER_FORBIDDEN = {
+    "core": {
+        "penshot.engine",
+        "penshot.agents",
+        "penshot.providers",
+        "penshot.harness",
+        "penshot.plugins",
+    },
+    "engine/execution": {
+        "penshot.engine.community",
+        "penshot.agents",
+        "penshot.providers",
+        "penshot.harness",
+        "penshot.plugins",
+    },
 }
 
 
@@ -52,13 +69,16 @@ def _is_forbidden(imported: str, forbidden: set[str]) -> bool:
     )
 
 
-@pytest.mark.parametrize("package", CLEAN_PACKAGES)
-def test_core_packages_do_not_import_frameworks_or_legacy_internals(package):
+@pytest.mark.parametrize(
+    ("package", "forbidden_impl"),
+    sorted(INNER_LAYER_FORBIDDEN.items()),
+)
+def test_inner_layers_do_not_import_outer_implementations(package, forbidden_impl):
+    """内层包不得依赖外层实现，也不得依赖可选框架。"""
+    forbidden = FORBIDDEN_IMPORTS | forbidden_impl
     for path in (SOURCE_ROOT / package).rglob("*.py"):
         for imported in _import_roots(path):
-            assert not _is_forbidden(imported, FORBIDDEN_IMPORTS), (
-                f"{path} imports {imported}"
-            )
+            assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
 
 
 @pytest.mark.parametrize("package", CONTRACT_PACKAGES)

@@ -36,9 +36,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def plan() -> FilmPlan:
     """读取共享契约官方示例作为有效计划基线。"""
     example = ROOT / "tests" / "fixtures" / "contracts"
-    data = json.loads(
-        (example / "film-plan.json").read_text(encoding="utf-8")
-    )
+    data = json.loads((example / "film-plan.json").read_text(encoding="utf-8"))
     return FilmPlan.model_validate(data)
 
 
@@ -95,9 +93,18 @@ class _Plugin(Plugin):
 
 
 def test_public_plugin_package_does_not_import_internal_modules() -> None:
-    """专业版仅依赖公共包时不得拉入社区内部实现。"""
+    """公共插件包只允许依赖 core.contracts，不得拉入社区内部实现。"""
     package = ROOT / "src" / "penshot" / "plugins"
-    for path in package.glob("*.py"):
+    internal_prefixes = (
+        "penshot.agents",
+        "penshot.engine",
+        "penshot.harness",
+        "penshot.providers",
+        "penshot.adapters",
+        "penshot.app",
+        "penshot.neopen",
+    )
+    for path in package.rglob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
@@ -106,13 +113,19 @@ def test_public_plugin_package_does_not_import_internal_modules() -> None:
                 names = [node.module or ""]
             else:
                 continue
-            assert all(
-                not name.startswith(
-                    ("penshot.core", "penshot.agents", "penshot.engine")
-                )
-                and not name.startswith("penshot.neopen")
-                for name in names
-            )
+            for name in names:
+                assert not any(
+                    name == prefix or name.startswith(f"{prefix}.")
+                    for prefix in internal_prefixes
+                ), f"{path} imports {name}"
+                # 公共 SPI 只允许依赖 core.contracts，禁止依赖 core 的其他实现
+                assert not (
+                    name == "penshot.core"
+                    or (
+                        name.startswith("penshot.core.")
+                        and not name.startswith("penshot.core.contracts")
+                    )
+                ), f"{path} imports {name}"
 
 
 def test_manifest_allows_omitted_optional_fields() -> None:
