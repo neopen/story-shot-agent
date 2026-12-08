@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @GitHub: https://github.com/neopen/story-shot-agent
 @Time: 2026/3/31 12:46
 """
+
 import random
 from typing import Any, Literal
 
@@ -26,6 +27,7 @@ from penshot.harness.security.env_refs import resolve_api_key_value
 
 class LLMBaseConfig(BaseModel):
     """LLM提供商配置"""
+
     base_url: str = Field(default="")  # https://api.openai.com/v1
     api_key: SecretStr | None = Field(default=SecretStr(""))
     model_name: str = Field(default="")  # gpt-4o
@@ -61,7 +63,9 @@ class ImageBaseConfig(BaseModel):
     size: str = Field(default="1024x1024", description="输出尺寸，如 1024x1024")
     timeout: int = Field(default=120, ge=1)
     max_retries: int = Field(default=2, ge=0, le=10)
-    output_dir: str = Field(default="", description="资产落盘目录；为空时使用 data_output/assets")
+    output_dir: str = Field(
+        default="", description="资产落盘目录；为空时使用 data_output/assets"
+    )
     enabled: bool = Field(default=False, description="是否启用真实文生图调用")
 
     @field_validator("provider", "base_url", "model_name", "size", mode="before")
@@ -85,6 +89,7 @@ class ImageConfig(BaseModel):
 
 class EmbeddingBaseConfig(BaseModel):
     """嵌入模型提供商配置"""
+
     base_url: str = Field(default="")  # https://api.openai.com/v1
     api_key: SecretStr | None = Field(default=SecretStr(""))
     model_name: str = Field(default="text-embedding-3-small")
@@ -108,12 +113,14 @@ class EmbeddingBaseConfig(BaseModel):
 
 class LLMConfig(BaseModel):
     """LLM主配置"""
+
     default: LLMBaseConfig = Field(default_factory=LLMBaseConfig)
     fallback: LLMBaseConfig | None = Field(default_factory=LLMBaseConfig)
 
 
 class EmbeddingConfig(BaseModel):
     """嵌入模型主配置"""
+
     default: EmbeddingBaseConfig = Field(default_factory=EmbeddingBaseConfig)
     fallback: EmbeddingBaseConfig | None = Field(default_factory=EmbeddingBaseConfig)
 
@@ -137,6 +144,7 @@ class PromptTemplatesConfig(BaseModel):
 
 class APIConfig(BaseModel):
     """API配置"""
+
     host: str = Field(default="127.0.0.1")
     port: int = Field(default=8000, ge=5000, le=65535)
     workers: int = Field(default=1, ge=1, le=10)
@@ -154,6 +162,7 @@ class APIConfig(BaseModel):
 
 class AppConfig(BaseModel):
     """应用配置"""
+
     name: str = Field(default="Script-to-Shot AI Agent")
     version: str = Field(default="1.0.0")
     description: str = Field(default="脚本转分镜AI助手")
@@ -165,19 +174,27 @@ class AppConfig(BaseModel):
 
 class StoryboardGenerationConfig(BaseModel):
     """分镜生成配置"""
+
     default_duration_per_shot: int = Field(default=5, ge=1)
     max_duration_deviation: float = Field(default=0.5, ge=0.0)
     max_retries: int = Field(default=2, ge=0)
     default_style: VideoStyle = Field(default=VideoStyle.REALISTIC)
     supported_styles: list[str] = Field(
         default_factory=lambda: [
-            "realistic", "anime", "cinematic", "cartoon", "fantasy", "sci-fi", "documentary"
+            "realistic",
+            "anime",
+            "cinematic",
+            "cartoon",
+            "fantasy",
+            "sci-fi",
+            "documentary",
         ]
     )
 
 
 class StoryboardStructureConfig(BaseModel):
     """分镜结构配置"""
+
     min_shots: int = Field(default=1, ge=1)
     max_shots: int = Field(default=50, ge=1)
     default_scenes_per_shot: int = Field(default=5, ge=1)
@@ -188,6 +205,7 @@ class StoryboardStructureConfig(BaseModel):
 
 class StoryboardOutputConfig(BaseModel):
     """分镜输出配置"""
+
     format: Literal["json", "yaml", "xml"] = Field(default="json")
     include_timestamps: bool = Field(default=True)
     include_visual_descriptions: bool = Field(default=True)
@@ -198,8 +216,13 @@ class StoryboardOutputConfig(BaseModel):
 
 class StoryboardConfig(BaseModel):
     """完整分镜配置"""
-    generation: StoryboardGenerationConfig = Field(default_factory=StoryboardGenerationConfig)
-    structure: StoryboardStructureConfig = Field(default_factory=StoryboardStructureConfig)
+
+    generation: StoryboardGenerationConfig = Field(
+        default_factory=StoryboardGenerationConfig
+    )
+    structure: StoryboardStructureConfig = Field(
+        default_factory=StoryboardStructureConfig
+    )
     output: StoryboardOutputConfig = Field(default_factory=StoryboardOutputConfig)
 
 
@@ -210,12 +233,8 @@ class RoutingConditionConfig(BaseModel):
     character_consistency_need: Literal["low", "medium", "high"] | None = Field(
         default=None
     )
-    motion_complexity: Literal["low", "medium", "high"] | None = Field(
-        default=None
-    )
-    style_bias: Literal["cinematic", "anime", "realistic"] | None = Field(
-        default=None
-    )
+    motion_complexity: Literal["low", "medium", "high"] | None = Field(default=None)
+    style_bias: Literal["cinematic", "anime", "realistic"] | None = Field(default=None)
     min_duration: float | None = Field(default=None, ge=0)
     max_duration: float | None = Field(default=None, ge=0)
     needs_first_last_frame: bool | None = Field(default=None)
@@ -226,9 +245,7 @@ class RoutingRuleConfig(BaseModel):
 
     name: str = Field(..., description="规则名，会写入 RouteDecision.reason")
     priority: int = Field(default=50, description="优先级，数值越大越先匹配")
-    conditions: RoutingConditionConfig = Field(
-        default_factory=RoutingConditionConfig
-    )
+    conditions: RoutingConditionConfig = Field(default_factory=RoutingConditionConfig)
     model: str = Field(..., description="命中的目标模型名")
     mode: Literal["text_to_video", "image_to_video"] = Field(
         default="text_to_video", description="命中后的生成模式"
@@ -249,6 +266,7 @@ class RoutingConfig(BaseModel):
 
 class DataPathsConfig(BaseModel):
     """数据目录配置（对应 settings.yaml 的 paths.data）"""
+
     input: str = Field(default="./data/input")
     output: str = Field(default="./data/output")
     memory: str = Field(default="./data/memory")
@@ -261,6 +279,7 @@ class DataPathsConfig(BaseModel):
 
 class LogPathsConfig(BaseModel):
     """日志目录配置（对应 settings.yaml 的 paths.logs）"""
+
     base: str = Field(default="./logs")
     app: str = Field(default="./logs/app")
     api: str = Field(default="./logs/api")
@@ -269,6 +288,7 @@ class LogPathsConfig(BaseModel):
 
 class TempPathsConfig(BaseModel):
     """临时目录配置（对应 settings.yaml 的 paths.temp）"""
+
     base: str = Field(default="./tmp")
     uploads: str = Field(default="./tmp/uploads")
     processed: str = Field(default="./tmp/processed")
@@ -276,6 +296,7 @@ class TempPathsConfig(BaseModel):
 
 class PathsConfig(BaseModel):
     """路径配置（嵌套结构与 settings.yaml 对齐）"""
+
     data: DataPathsConfig = Field(default_factory=DataPathsConfig)
     logs: LogPathsConfig = Field(default_factory=LogPathsConfig)
     temp: TempPathsConfig = Field(default_factory=TempPathsConfig)

@@ -46,7 +46,9 @@ class AssetStatus(str, Enum):
 class AssetUsage(BaseModel):
     """资产使用范围声明；供下游按片段/场景按需生成，而非全量生成"""
 
-    characters: list[str] = Field(default_factory=list, description="使用该角色的角色名")
+    characters: list[str] = Field(
+        default_factory=list, description="使用该角色的角色名"
+    )
     scenes: list[str] = Field(default_factory=list, description="使用该资产的场景地点")
     fragments: list[str] = Field(default_factory=list, description="使用该资产的片段ID")
 

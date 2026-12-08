@@ -5,7 +5,7 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: ollama_client.py
-@Description: 
+@Description:
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/10 23:16
@@ -23,7 +23,9 @@ class OllamaClient(BaseClient):
 
     def __init__(self, config: AIConfig):
         super().__init__(config)
-        self.base_url = self.llm_config.base_url or "http://localhost:11434"  # Ollama 默认本地地址
+        self.base_url = (
+            self.llm_config.base_url or "http://localhost:11434"
+        )  # Ollama 默认本地地址
 
     def check_package(self) -> bool:
         """检测 Ollama 客户端所需依赖是否已安装"""
@@ -31,6 +33,7 @@ class OllamaClient(BaseClient):
 
     def llm_model(self) -> BaseLanguageModel:
         from langchain_ollama import ChatOllama
+
         return ChatOllama(
             base_url=self.base_url,
             model=self.llm_config.model_name,
@@ -53,9 +56,10 @@ class OllamaClient(BaseClient):
 
     def llm_embed(self) -> Embeddings:
         from langchain_ollama import OllamaEmbeddings
+
         return OllamaEmbeddings(
             model=self.embed_config.model_name,
             keep_alive=self.embed_config.timeout * 5,
             num_thread=8,
-            base_url=self.base_url
+            base_url=self.base_url,
         )

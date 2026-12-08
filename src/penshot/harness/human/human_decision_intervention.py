@@ -11,6 +11,7 @@ See the LICENSE and NOTICE files for details.
 @GitHub: https://github.com/neopen/story-shot-agent
 @Time: 2026/2/5 17:28
 """
+
 import threading
 import time
 from dataclasses import dataclass
@@ -24,6 +25,7 @@ from penshot.logger import error, info, warning
 @dataclass
 class UserInputResult:
     """用户输入结果"""
+
     decision: str
     timeout: bool
     auto_decision: bool
@@ -62,7 +64,10 @@ class ConsoleInputHandler:
 
         # 等待输入或超时
         start_time = time.time()
-        while not self._input_received and (time.time() - start_time) < self.timeout_seconds:
+        while (
+            not self._input_received
+            and (time.time() - start_time) < self.timeout_seconds
+        ):
             time.sleep(0.1)
 
         with self._lock:
@@ -73,7 +78,7 @@ class ConsoleInputHandler:
                     timeout=True,
                     auto_decision=True,
                     timestamp=time.time(),
-                    raw_input=""
+                    raw_input="",
                 )
             elif self._user_input:
                 info(f"接收到人工输入: {self._user_input}")
@@ -82,7 +87,7 @@ class ConsoleInputHandler:
                     timeout=False,
                     auto_decision=False,
                     timestamp=time.time(),
-                    raw_input=self._user_input
+                    raw_input=self._user_input,
                 )
             else:
                 warning("未接收到有效输入，使用默认继续决策")
@@ -91,7 +96,7 @@ class ConsoleInputHandler:
                     timeout=False,
                     auto_decision=True,
                     timestamp=time.time(),
-                    raw_input=""
+                    raw_input="",
                 )
 
     def _display_prompt(self):
@@ -122,13 +127,14 @@ class ConsoleInputHandler:
         try:
             # 使用 sys.stdin.readline() 替代 input()，并处理编码问题
             import sys
+
             try:
                 # 尝试读取输入
                 line = sys.stdin.readline()
                 if line:
                     # 处理可能的编码问题
                     if isinstance(line, bytes):
-                        raw_input = line.decode('utf-8', errors='replace').strip()
+                        raw_input = line.decode("utf-8", errors="replace").strip()
                     else:
                         raw_input = line.strip()
                 else:
@@ -145,7 +151,9 @@ class ConsoleInputHandler:
                     # 验证输入是否为有效决策
                     upper_input = raw_input.upper() if raw_input else "CONTINUE"
                     valid_values = set(self.VALID_DECISIONS.values())
-                    self._user_input = upper_input if upper_input in valid_values else "CONTINUE"
+                    self._user_input = (
+                        upper_input if upper_input in valid_values else "CONTINUE"
+                    )
 
                 self._input_received = True
 
@@ -233,7 +241,9 @@ class HumanIntervention:
                 print(f"     {i}. {truncated}")
 
         if state.execution.total_retries > 0:
-            print(f"重试: {state.execution.total_retries}/{state.execution.global_max_loops}")
+            print(
+                f"重试: {state.execution.total_retries}/{state.execution.global_max_loops}"
+            )
 
         if state.domain.audit_report:
             status = state.domain.audit_report.status.value
@@ -298,9 +308,10 @@ class HumanIntervention:
                 print(f"正向提示词: {asset.get('image_prompt', '')}")
                 print(f"负向提示词: {asset.get('negative_prompt', '')}")
 
-                field = input(
-                    "选择字段 [1] 正向 [2] 负向 [3] 两者（默认1）: "
-                ).strip() or "1"
+                field = (
+                    input("选择字段 [1] 正向 [2] 负向 [3] 两者（默认1）: ").strip()
+                    or "1"
+                )
 
                 edit: dict[str, Any] = {
                     "asset_id": asset_id,
@@ -314,9 +325,7 @@ class HumanIntervention:
                         edit["image_prompt"] = image_prompt
 
                 if field in ("2", "3"):
-                    negative_prompt = input(
-                        "新的负向提示词（回车保持不变）: "
-                    ).strip()
+                    negative_prompt = input("新的负向提示词（回车保持不变）: ").strip()
                     if negative_prompt:
                         edit["negative_prompt"] = negative_prompt
 

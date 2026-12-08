@@ -15,7 +15,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from penshot.engine.community.workflow.workflow_models import PipelineNode, PipelineState
+from penshot.engine.community.workflow.workflow_models import (
+    PipelineNode,
+    PipelineState,
+)
 from penshot.engine.community.workflow.workflow_orchestrator import WorkflowOrchestrator
 
 
@@ -70,7 +73,7 @@ class TestWorkflowOrchestrator:
         """测试设置决策映射"""
         custom_mapping = {
             PipelineState.SUCCESS: "next_node",
-            PipelineState.FAILED: "error_node"
+            PipelineState.FAILED: "error_node",
         }
         orchestrator.set_decision_mapping(custom_mapping)
 
@@ -80,7 +83,9 @@ class TestWorkflowOrchestrator:
         """测试构建工作流"""
         orchestrator.add_node(PipelineNode.PARSE_SCRIPT.value, MagicMock())
         orchestrator.add_node(PipelineNode.SEGMENT_SHOT.value, MagicMock())
-        orchestrator.add_edge(PipelineNode.PARSE_SCRIPT.value, PipelineNode.SEGMENT_SHOT.value)
+        orchestrator.add_edge(
+            PipelineNode.PARSE_SCRIPT.value, PipelineNode.SEGMENT_SHOT.value
+        )
 
         orchestrator.build()
 
@@ -105,7 +110,9 @@ class TestWorkflowOrchestrator:
         """测试验证缺少结束边的工作流"""
         orchestrator.add_node(PipelineNode.PARSE_SCRIPT.value, MagicMock())
         orchestrator.add_node(PipelineNode.SEGMENT_SHOT.value, MagicMock())
-        orchestrator.add_edge(PipelineNode.PARSE_SCRIPT.value, PipelineNode.SEGMENT_SHOT.value)
+        orchestrator.add_edge(
+            PipelineNode.PARSE_SCRIPT.value, PipelineNode.SEGMENT_SHOT.value
+        )
 
         result = orchestrator.validate()
 
@@ -114,9 +121,12 @@ class TestWorkflowOrchestrator:
     def test_validate_valid_workflow(self, orchestrator):
         """测试验证有效的工作流"""
         from langgraph.graph import END
+
         orchestrator.add_node(PipelineNode.PARSE_SCRIPT.value, MagicMock())
         orchestrator.add_node(PipelineNode.SEGMENT_SHOT.value, MagicMock())
-        orchestrator.add_edge(PipelineNode.PARSE_SCRIPT.value, PipelineNode.SEGMENT_SHOT.value)
+        orchestrator.add_edge(
+            PipelineNode.PARSE_SCRIPT.value, PipelineNode.SEGMENT_SHOT.value
+        )
         orchestrator.add_edge(PipelineNode.SEGMENT_SHOT.value, END)
 
         result = orchestrator.validate()
@@ -126,6 +136,7 @@ class TestWorkflowOrchestrator:
     def test_clear(self, orchestrator):
         """测试清空编排器"""
         from langgraph.graph import END
+
         orchestrator.add_node("test_node", MagicMock())
         orchestrator.add_edge("test_node", END)
         orchestrator.build()
@@ -219,9 +230,7 @@ class TestWorkflowOrchestratorIntegration:
         orchestrator.add_node("success", success_node)
         orchestrator.add_node("failure", failure_node)
         orchestrator.add_conditional_edge(
-            "check",
-            check_condition,
-            {True: "success", False: "failure"}
+            "check", check_condition, {True: "success", False: "failure"}
         )
         orchestrator.add_edge("success", END)
         orchestrator.add_edge("failure", END)

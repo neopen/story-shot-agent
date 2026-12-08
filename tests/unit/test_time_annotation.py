@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/12/18
 """
+
 from penshot.agents.common.tools.action_duration_tool import ActionDurationEstimatorTool
 
 
@@ -25,13 +26,11 @@ def test_time_annotations():
         ("等待五秒", False, "平静", "default", 5.0),
         ("停顿了10秒", False, "平静", "default", 10.0),
         ("思考了1分钟", False, "平静", "default", 60.0),
-
         # 对话中的时间标注
         ("说：'等一下'，沉默三秒", True, "平静", "default", 3.0),
         ("电话那头沉默两秒", True, "平静", "default", 2.0),
         ("思考片刻，说：'好的'（停顿4秒）", True, "平静", "default", 4.0),
         ("沉默了3秒后开口", True, "平静", "default", 3.0),
-
         # 没有时间标注的情况（应返回常规估算）
         ("说：'你好'", True, "平静", "default", 0.7),  # 2个字 × 0.35秒/字
         ("快速跑开", False, "平静", "default", 1.05),  # 跑(1.5) × 快速(0.7)

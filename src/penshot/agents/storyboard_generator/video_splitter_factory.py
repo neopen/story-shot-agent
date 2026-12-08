@@ -5,7 +5,7 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: shot_splitter_factory.py
-@Description: 
+@Description:
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/26 22:14
@@ -22,7 +22,9 @@ class VideoSplitterFactory:
     """分镜拆分器工厂"""
 
     @staticmethod
-    def create_splitter(mode_type: AgentMode, config: ShotConfig | None, llm_client = None) -> BaseVideoSplitter:
+    def create_splitter(
+        mode_type: AgentMode, config: ShotConfig | None, llm_client=None
+    ) -> BaseVideoSplitter:
         """创建分镜拆分器"""
         if mode_type == AgentMode.RULE:
             return RuleVideoSplitter(config)
@@ -32,6 +34,7 @@ class VideoSplitterFactory:
             return LLMVideoSplitter(llm_client, config)
         else:
             raise ValueError(f"未知的拆分器类型: {mode_type}")
+
 
 # 使用工厂
 # splitter = VideoSplitterFactory.create_splitter(AgentMode.RULE)

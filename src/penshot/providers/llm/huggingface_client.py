@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/30 18:24
 """
+
 from langchain_community.embeddings import HuggingFaceEmbeddings
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseLanguageModel
@@ -33,11 +34,9 @@ class HuggingFaceClient(BaseClient):
             "m3e-small": "moka-ai/m3e-small",  # 轻量级中文模型
             "m3e-base": "moka-ai/m3e-base",  # 基础中文模型
             "text2vec": "GanymedeNil/text2vec-large-chinese",  # 文本转向量
-
             # 多语言模型
             "paraphrase-multilingual": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
             "multilingual-e5": "intfloat/multilingual-e5-large",
-
             # 英文模型
             "all-MiniLM-L6-v2": "sentence-transformers/all-MiniLM-L6-v2",
             "all-mpnet-base-v2": "sentence-transformers/all-mpnet-base-v2",
@@ -63,7 +62,8 @@ class HuggingFaceClient(BaseClient):
 
         # 默认配置
         default_kwargs = {
-            "model_name": self.embed_config.model_name or "BAAI/bge-small-zh-v1.5",  # 模型名称
+            "model_name": self.embed_config.model_name
+            or "BAAI/bge-small-zh-v1.5",  # 模型名称
             "model_kwargs": {"device": "cpu"},  # 设备：cpu, cuda, mps
             "encode_kwargs": {
                 "normalize_embeddings": True,  # 归一化嵌入向量

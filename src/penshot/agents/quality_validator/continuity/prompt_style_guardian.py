@@ -19,6 +19,7 @@ from typing import Any
 @dataclass
 class StyleProfile:
     """风格画像"""
+
     visual_style: str = ""  # 视觉风格: cinematic, anime, realistic
     color_palette: list[str] = field(default_factory=list)  # 主色调
     lighting_style: str = ""  # 光照风格: natural, dramatic, soft
@@ -51,7 +52,9 @@ class PromptStyleGuardian:
         self.current_style: StyleProfile | None = None
         self.style_history: list[StyleProfile] = []
 
-    def initialize_style(self, parsed_script: Any, style_anchor: dict[str, Any] | None = None) -> StyleProfile:
+    def initialize_style(
+        self, parsed_script: Any, style_anchor: dict[str, Any] | None = None
+    ) -> StyleProfile:
         """
         从剧本内容初始化风格画像
 
@@ -60,8 +63,8 @@ class PromptStyleGuardian:
             style_anchor: 契约风格锚点（优先于知识库召回）
         """
         # 提取剧本中的风格相关描述
-        genre = getattr(parsed_script, 'genre', 'general')
-        style_desc = getattr(parsed_script, 'style_description', '') or ""
+        genre = getattr(parsed_script, "genre", "general")
+        style_desc = getattr(parsed_script, "style_description", "") or ""
 
         if style_anchor:
             self.current_style = self._profile_from_anchor(style_anchor)
@@ -73,9 +76,9 @@ class PromptStyleGuardian:
                 # 默认风格
                 self.current_style = StyleProfile(
                     visual_style=self._infer_visual_style(genre),
-                    lighting_style='natural',
-                    camera_movement='steady',
-                    atmosphere='neutral'
+                    lighting_style="natural",
+                    camera_movement="steady",
+                    atmosphere="neutral",
                 )
 
         # 关键词是漂移检测的基线，必须显式填充，否则相似度恒为 0
@@ -123,11 +126,9 @@ class PromptStyleGuardian:
         ).lower()
         return sorted({word for word in re.findall(r"[a-z]{3,}", text)})
 
-
-
-
-    def enhance_prompt_with_style(self, prompt: str,
-                                  style: StyleProfile | None = None) -> str:
+    def enhance_prompt_with_style(
+        self, prompt: str, style: StyleProfile | None = None
+    ) -> str:
         """
         用风格信息增强提示词
         """
@@ -161,39 +162,43 @@ class PromptStyleGuardian:
 
         for i, prompt in enumerate(prompts):
             # 提取提示词中的关键词
-            prompt_keywords = set(re.findall(r'\b\w+\b', prompt.lower()))
+            prompt_keywords = set(re.findall(r"\b\w+\b", prompt.lower()))
 
             # 计算关键词重叠度
             overlap = base_keywords & prompt_keywords
             similarity = len(overlap) / max(len(base_keywords), 1)
 
             if similarity < 0.3:  # 相似度过低
-                issues.append({
-                    "fragment_index": i,
-                    "similarity": similarity,
-                    "issue": "style_drift",
-                    "suggestion": "提示词风格与基础风格差异过大，建议调整"
-                })
+                issues.append(
+                    {
+                        "fragment_index": i,
+                        "similarity": similarity,
+                        "issue": "style_drift",
+                        "suggestion": "提示词风格与基础风格差异过大，建议调整",
+                    }
+                )
             elif similarity < 0.6:
-                issues.append({
-                    "fragment_index": i,
-                    "similarity": similarity,
-                    "severity": "warning",
-                    "suggestion": "提示词风格有所漂移"
-                })
+                issues.append(
+                    {
+                        "fragment_index": i,
+                        "similarity": similarity,
+                        "severity": "warning",
+                        "suggestion": "提示词风格有所漂移",
+                    }
+                )
 
         return issues
 
     def _infer_visual_style(self, genre: str) -> str:
         """根据类型推断视觉风格"""
         style_map = {
-            'action': 'dynamic cinematic',
-            'drama': 'naturalistic',
-            'comedy': 'bright colorful',
-            'horror': 'dark gritty',
-            'sci-fi': 'futuristic sleek',
-            'fantasy': 'magical epic',
-            'romance': 'warm soft',
-            'documentary': 'realistic neutral'
+            "action": "dynamic cinematic",
+            "drama": "naturalistic",
+            "comedy": "bright colorful",
+            "horror": "dark gritty",
+            "sci-fi": "futuristic sleek",
+            "fantasy": "magical epic",
+            "romance": "warm soft",
+            "documentary": "realistic neutral",
         }
-        return style_map.get(genre, 'cinematic')
+        return style_map.get(genre, "cinematic")

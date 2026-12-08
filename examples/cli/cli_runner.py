@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/9/6 09:40
 """
+
 import os
 import subprocess
 import sys
@@ -21,7 +22,9 @@ from pathlib import Path
 # 离线命令（--version / queue-status）无需 LLM key；breakdown/batch 需要 key，未配置时自动跳过。
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SAMPLE_SCRIPT = REPO_ROOT / "examples" / "data" / "scripts" / "natural_language_script.txt"
+SAMPLE_SCRIPT = (
+    REPO_ROOT / "examples" / "data" / "scripts" / "natural_language_script.txt"
+)
 
 BATCH_SCRIPTS = [
     "男人在海边迎着日出慢跑，浪花拍打沙滩。",
@@ -58,7 +61,14 @@ def run_cli(args: list, timeout: float = 60.0, cwd: Path = REPO_ROOT) -> dict:
     cmd = [sys.executable, "-m", "penshot.adapters.cli", *args]
     print(f"\n$ python -m penshot.adapters.cli {' '.join(args)}")
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", timeout=timeout, cwd=cwd)
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=timeout,
+            cwd=cwd,
+        )
     except subprocess.TimeoutExpired:
         print("  [超时] 命令超过设定时间未结束，跳过。")
         return {"ok": False, "reason": "timeout"}
@@ -70,7 +80,12 @@ def run_cli(args: list, timeout: float = 60.0, cwd: Path = REPO_ROOT) -> dict:
         print(f"  [stderr] {err}")
     ok = proc.returncode == 0
     print(f"  -> 返回码 {proc.returncode} ({'OK' if ok else 'FAILED'})")
-    return {"ok": ok, "returncode": proc.returncode, "stdout": proc.stdout or "", "stderr": proc.stderr or ""}
+    return {
+        "ok": ok,
+        "returncode": proc.returncode,
+        "stdout": proc.stdout or "",
+        "stderr": proc.stderr or "",
+    }
 
 
 def demo_offline() -> list:
@@ -93,7 +108,10 @@ def demo_online() -> list:
         breakdown_out = tmp_dir / "breakdown.json"
 
         # 同步单本拆分：读 data/scripts 样例 → 输出 JSON
-        result = run_cli(["breakdown", "-f", str(SAMPLE_SCRIPT), "--sync", "-o", str(breakdown_out)], timeout=600.0)
+        result = run_cli(
+            ["breakdown", "-f", str(SAMPLE_SCRIPT), "--sync", "-o", str(breakdown_out)],
+            timeout=600.0,
+        )
         if result["ok"] and breakdown_out.exists():
             print(f"  -> 已生成输出文件 {breakdown_out}")
         else:
@@ -101,7 +119,10 @@ def demo_online() -> list:
 
         # 同步批量拆分：每行一个剧本的临时文件
         batch_out = tmp_dir / "batch.json"
-        result = run_cli(["batch", "-f", str(batch_file), "--sync", "-o", str(batch_out)], timeout=600.0)
+        result = run_cli(
+            ["batch", "-f", str(batch_file), "--sync", "-o", str(batch_out)],
+            timeout=600.0,
+        )
         if result["ok"]:
             print(f"  -> 已生成输出文件 {batch_out}")
         else:
@@ -124,8 +145,10 @@ def main():
     if llm_env_configured():
         failures += demo_online()
     else:
-        print("\n未配置 LLM key：跳过 breakdown / batch 等真实拆分演示。"
-              "设置 PENSHOT_LLM__DEFAULT__API_KEY 后重跑可验证完整流程。")
+        print(
+            "\n未配置 LLM key：跳过 breakdown / batch 等真实拆分演示。"
+            "设置 PENSHOT_LLM__DEFAULT__API_KEY 后重跑可验证完整流程。"
+        )
 
     if failures:
         print("\n以下命令执行失败:", [f"[{' '.join(a)}]" for a in failures])

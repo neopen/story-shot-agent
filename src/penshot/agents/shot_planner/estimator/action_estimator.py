@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/19
 """
+
 from typing import Any
 
 from penshot.agents.common.tools.action_duration_tool import ActionDurationEstimatorTool
@@ -45,22 +46,22 @@ class ActionDurationEstimator(BaseDurationEstimator):
                 "max": 4.0,
                 "base": 2.2,
                 "fast_action": 1.8,
-                "slow_action": 2.8
+                "slow_action": 2.8,
             },
             ShotType.MEDIUM_SHOT: {
                 "min": 2.0,
                 "max": 5.0,
                 "base": 2.8,
                 "fast_action": 2.2,
-                "slow_action": 3.5
+                "slow_action": 3.5,
             },
             ShotType.WIDE_SHOT: {
                 "min": 2.5,
                 "max": 6.0,
                 "base": 3.5,
                 "fast_action": 2.8,
-                "slow_action": 4.5
-            }
+                "slow_action": 4.5,
+            },
         }
 
         # 动作复杂度因子
@@ -68,13 +69,13 @@ class ActionDurationEstimator(BaseDurationEstimator):
             "simple": 0.8,
             "normal": 1.0,
             "complex": 1.3,
-            "very_complex": 1.6
+            "very_complex": 1.6,
         }
 
         # 速度关键词
         self.speed_keywords = {
             "fast": ["快速", "迅速", "猛地", "突然", "飞快", "急速"],
-            "slow": ["缓缓", "慢慢", "轻轻", "轻柔", "小心"]
+            "slow": ["缓缓", "慢慢", "轻轻", "轻柔", "小心"],
         }
 
     def estimate_shot(self, shot: ShotInfo, script: ParsedScript) -> float:
@@ -82,7 +83,9 @@ class ActionDurationEstimator(BaseDurationEstimator):
         debug(f"估算动作镜头: {shot.id}")
 
         # 获取镜头类型基准
-        baseline = self.shot_type_baselines.get(shot.shot_type, self.shot_type_baselines[ShotType.MEDIUM_SHOT])
+        baseline = self.shot_type_baselines.get(
+            shot.shot_type, self.shot_type_baselines[ShotType.MEDIUM_SHOT]
+        )
         base_duration = baseline["base"]
 
         # 1. 分析动作描述
@@ -90,7 +93,9 @@ class ActionDurationEstimator(BaseDurationEstimator):
         action_analysis = self._analyze_action_description(description)
 
         # 2. 应用复杂度调整
-        complexity_factor = self.complexity_factors.get(action_analysis["complexity"], 1.0)
+        complexity_factor = self.complexity_factors.get(
+            action_analysis["complexity"], 1.0
+        )
         base_duration *= complexity_factor
 
         # 3. 速度调整
@@ -109,7 +114,9 @@ class ActionDurationEstimator(BaseDurationEstimator):
         # 5. 角色特征调整
         character_type = CharacterType.DEFAULT
         if shot.main_character:
-            character_type, _traits = self._get_character_traits(shot.main_character, script)
+            character_type, _traits = self._get_character_traits(
+                shot.main_character, script
+            )
             if character_type == CharacterType.ELDER:
                 base_duration *= 1.2
             elif character_type == CharacterType.CHILD:
@@ -120,11 +127,11 @@ class ActionDurationEstimator(BaseDurationEstimator):
             description,
             emotion=scene_mood,
             character_type=character_type,
-            intensity=action_analysis["intensity"]
+            intensity=action_analysis["intensity"],
         )
 
         # 综合两种方法（加权平均）
-        final_duration = (base_duration * 0.4 + tool_duration * 0.6)
+        final_duration = base_duration * 0.4 + tool_duration * 0.6
 
         return self._clamp_duration(final_duration, baseline["min"], baseline["max"])
 
@@ -135,7 +142,7 @@ class ActionDurationEstimator(BaseDurationEstimator):
             "is_fast": False,
             "is_slow": False,
             "intensity": IntensityLevel.NORMAL,
-            "word_count": len(description)
+            "word_count": len(description),
         }
 
         # 判断复杂度

@@ -5,11 +5,12 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: config_loader.py
-@Description: 
+@Description:
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/3/31 12:35
 """
+
 import os
 from typing import Any
 
@@ -36,7 +37,9 @@ class ConfigLoader(PydanticBaseSettingsSource):
         self.yaml_config = self._load_yaml_config()
         self.env_config = self._load_env_config()
 
-    def get_field_value(self, field: FieldInfo, field_name: str) -> tuple[Any, str, bool]:
+    def get_field_value(
+        self, field: FieldInfo, field_name: str
+    ) -> tuple[Any, str, bool]:
         """
         返回 (值, 来源, 是否已解析)
         让 pydantic 知道这个 source 能提供值
@@ -57,7 +60,7 @@ class ConfigLoader(PydanticBaseSettingsSource):
         从嵌套字典中获取字段值
         支持: field_name="llm.default.base_url" → config['llm']['default']['base_url']
         """
-        keys = field_name.split('.')
+        keys = field_name.split(".")
         current = config
         for key in keys:
             if isinstance(current, dict) and key in current:
@@ -74,8 +77,10 @@ class ConfigLoader(PydanticBaseSettingsSource):
         # 用环境变量覆盖（环境变量优先级更高）
         config = self._merge_env_into_config(config, self.env_config)
 
-        debug(f"配置合并: YAML配置项={len(self._flatten_dict(self.yaml_config))}, "
-              f"环境变量配置项={len(self._flatten_dict(self.env_config))}")
+        debug(
+            f"配置合并: YAML配置项={len(self._flatten_dict(self.yaml_config))}, "
+            f"环境变量配置项={len(self._flatten_dict(self.env_config))}"
+        )
 
         return config
 
@@ -90,9 +95,11 @@ class ConfigLoader(PydanticBaseSettingsSource):
         settings_file = get_settings_path()
         if settings_file.exists():
             try:
-                with open(settings_file, 'r', encoding='utf-8') as f:
+                with open(settings_file, "r", encoding="utf-8") as f:
                     config = yaml.safe_load(f) or {}
-                    debug(f"加载 settings.yaml: {len(self._flatten_dict(config))} 个配置项")
+                    debug(
+                        f"加载 settings.yaml: {len(self._flatten_dict(config))} 个配置项"
+                    )
             except Exception as e:
                 error(f"加载 settings.yaml 失败: {e}")
         else:
@@ -102,10 +109,12 @@ class ConfigLoader(PydanticBaseSettingsSource):
         env_file = get_env_path(f"{env}.yaml")
         if env_file.exists():
             try:
-                with open(env_file, 'r', encoding='utf-8') as f:
+                with open(env_file, "r", encoding="utf-8") as f:
                     env_config = yaml.safe_load(f) or {}
                     config = self._deep_merge(config, env_config)
-                    debug(f"加载 {env_file.name}: {len(self._flatten_dict(env_config))} 个配置项")
+                    debug(
+                        f"加载 {env_file.name}: {len(self._flatten_dict(env_config))} 个配置项"
+                    )
             except Exception as e:
                 error(f"加载 {env_file} 失败: {e}")
 
@@ -117,9 +126,9 @@ class ConfigLoader(PydanticBaseSettingsSource):
 
         # 关键：从 model_config 读取配置项
         model_config = self.settings_cls.model_config
-        env_prefix = model_config.get('env_prefix', 'PENSHOT_').upper()
-        nested_delimiter = model_config.get('env_nested_delimiter', '__')
-        case_sensitive = model_config.get('case_sensitive', False)
+        env_prefix = model_config.get("env_prefix", "PENSHOT_").upper()
+        nested_delimiter = model_config.get("env_nested_delimiter", "__")
+        case_sensitive = model_config.get("case_sensitive", False)
 
         debug(f"加载环境变量: prefix='{env_prefix}', delimiter='{nested_delimiter}'")
 
@@ -132,14 +141,16 @@ class ConfigLoader(PydanticBaseSettingsSource):
                 continue  # 跳过不带项目前缀的变量
 
             # 步骤2: 去掉前缀后再处理
-            key_without_prefix = env_key[len(env_prefix):]
+            key_without_prefix = env_key[len(env_prefix) :]
 
             # 步骤3: 大小写处理
             if not case_sensitive:
                 key_without_prefix = key_without_prefix.lower()
 
             # 步骤4: 按嵌套分隔符分割
-            key_parts = [p for p in key_without_prefix.split(nested_delimiter) if p]  # 过滤空片段
+            key_parts = [
+                p for p in key_without_prefix.split(nested_delimiter) if p
+            ]  # 过滤空片段
             if not key_parts:
                 continue
 
@@ -152,8 +163,8 @@ class ConfigLoader(PydanticBaseSettingsSource):
 
             # 步骤6: 设置叶子节点 + 类型转换
             last_part = key_parts[-1]
-            if env_value.lower() in ('true', 'false'):
-                current[last_part] = env_value.lower() == 'true'
+            if env_value.lower() in ("true", "false"):
+                current[last_part] = env_value.lower() == "true"
             elif env_value.isdigit():
                 current[last_part] = int(env_value)
             else:
@@ -173,22 +184,34 @@ class ConfigLoader(PydanticBaseSettingsSource):
         else:
             return data
 
-    def _deep_merge(self, base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    def _deep_merge(
+        self, base: dict[str, Any], override: dict[str, Any]
+    ) -> dict[str, Any]:
         """深度合并配置"""
         result = base.copy()
         for key, value in override.items():
-            if key in result and isinstance(result[key], dict) and isinstance(value, dict):
+            if (
+                key in result
+                and isinstance(result[key], dict)
+                and isinstance(value, dict)
+            ):
                 result[key] = self._deep_merge(result[key], value)
             else:
                 result[key] = value
         return result
 
-    def _merge_env_into_config(self, config: dict[str, Any], env_config: dict[str, Any]) -> dict[str, Any]:
+    def _merge_env_into_config(
+        self, config: dict[str, Any], env_config: dict[str, Any]
+    ) -> dict[str, Any]:
         """将环境变量配置合并到主配置中"""
         result = config.copy()
 
         for key, value in env_config.items():
-            if key in result and isinstance(result[key], dict) and isinstance(value, dict):
+            if (
+                key in result
+                and isinstance(result[key], dict)
+                and isinstance(value, dict)
+            ):
                 result[key] = self._merge_env_into_config(result[key], value)
             else:
                 result[key] = value
@@ -200,7 +223,12 @@ class ConfigLoader(PydanticBaseSettingsSource):
         items = {}
         for k, v in d.items():
             if isinstance(v, dict):
-                items.update({f"{k}.{subk}": subv for subk, subv in self._flatten_dict(v).items()})
+                items.update(
+                    {
+                        f"{k}.{subk}": subv
+                        for subk, subv in self._flatten_dict(v).items()
+                    }
+                )
             else:
                 items[k] = v
         return items

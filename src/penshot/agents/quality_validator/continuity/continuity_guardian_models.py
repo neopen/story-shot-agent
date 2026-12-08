@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/18 14:26
 """
+
 import bisect
 from datetime import datetime
 from enum import Enum
@@ -23,6 +24,7 @@ from penshot.engine.community.workflow.workflow_models import PipelineNode
 
 class ContinuityIssueType(str, Enum):
     """连续性问题类型枚举"""
+
     # 角色相关
     CHARACTER_MISSING = "character_missing"  # 角色缺失
     CHARACTER_APPEARANCE_CHANGE = "appearance_change"  # 角色外观变化
@@ -63,6 +65,7 @@ class ContinuityIssueType(str, Enum):
 
 class ContinuitySeverity(str, Enum):
     """连续性问题的严重程度"""
+
     CRITICAL = "critical"  # 严重，必须修复
     MAJOR = "major"  # 主要，建议修复
     MODERATE = "moderate"  # 中度，可考虑修复
@@ -79,7 +82,9 @@ class ContinuityIssue(BaseModel):
     id: str = Field(..., description="问题唯一标识")
     type: ContinuityIssueType = Field(..., description="问题类型")
     description: str = Field(..., description="问题描述", max_length=500)
-    severity: ContinuitySeverity = Field(default=ContinuitySeverity.MODERATE, description="严重程度")
+    severity: ContinuitySeverity = Field(
+        default=ContinuitySeverity.MODERATE, description="严重程度"
+    )
 
     # 位置信息
     fragment_id: str | None = Field(default=None, description="关联的片段ID")
@@ -89,7 +94,9 @@ class ContinuityIssue(BaseModel):
     position: int | None = Field(default=None, description="在序列中的位置索引")
 
     # 时间信息
-    timestamp: float = Field(default_factory=lambda: datetime.now().timestamp(), description="检测时间戳")
+    timestamp: float = Field(
+        default_factory=lambda: datetime.now().timestamp(), description="检测时间戳"
+    )
     start_time: float | None = Field(default=None, description="问题开始时间（秒）")
     end_time: float | None = Field(default=None, description="问题结束时间（秒）")
 
@@ -105,7 +112,7 @@ class ContinuityIssue(BaseModel):
     # 元数据
     metadata: dict[str, Any] = Field(default_factory=dict, description="扩展元数据")
 
-    @field_validator('description')
+    @field_validator("description")
     @classmethod
     def validate_description(cls, v: str) -> str:
         """验证描述不为空"""
@@ -113,7 +120,7 @@ class ContinuityIssue(BaseModel):
             raise ValueError("问题描述不能为空")
         return v.strip()
 
-    @field_validator('fragment_id', 'shot_id', 'scene_id', 'element_id', mode='before')
+    @field_validator("fragment_id", "shot_id", "scene_id", "element_id", mode="before")
     @classmethod
     def validate_id(cls, v: str | None) -> str | None:
         """验证ID格式"""
@@ -123,10 +130,10 @@ class ContinuityIssue(BaseModel):
 
     def model_dump(self, **kwargs) -> dict[str, Any]:
         """序列化时排除空值"""
-        kwargs.setdefault('exclude_none', True)
+        kwargs.setdefault("exclude_none", True)
         return super().model_dump(**kwargs)
 
-    def to_basic_violation(self) -> 'BasicViolation':
+    def to_basic_violation(self) -> "BasicViolation":
         """转换为质量审查的 BasicViolation 格式"""
         from penshot.agents.quality_validator.quality_auditor_models import (
             BasicViolation,
@@ -162,7 +169,7 @@ class ContinuityIssue(BaseModel):
             severity=severity_mapping.get(self.severity, SeverityLevel.MODERATE),
             fragment_id=self.fragment_id,
             suggestion=self.suggestion,
-            source_node=self.source_stage
+            source_node=self.source_stage,
         )
 
 
@@ -173,8 +180,7 @@ class CharacterState(BaseModel):
 
     # 外观状态
     appearance: dict[str, Any] = Field(
-        default_factory=dict,
-        description="外观状态：服装、发型、妆容等"
+        default_factory=dict, description="外观状态：服装、发型、妆容等"
     )
 
     # 位置状态
@@ -182,39 +188,29 @@ class CharacterState(BaseModel):
         default_factory=lambda: {
             "location": "unknown",
             "coordinates": None,
-            "orientation": "front"
+            "orientation": "front",
         },
-        description="位置和朝向"
+        description="位置和朝向",
     )
 
     # 道具状态
-    props: dict[str, Any] = Field(
-        default_factory=dict,
-        description="持有道具状态"
-    )
+    props: dict[str, Any] = Field(default_factory=dict, description="持有道具状态")
 
     # 情绪状态
     emotion: dict[str, Any] = Field(
-        default_factory=lambda: {
-            "type": "neutral",
-            "intensity": 0.5
-        },
-        description="情绪状态"
+        default_factory=lambda: {"type": "neutral", "intensity": 0.5},
+        description="情绪状态",
     )
 
     # 动作状态
     action_state: dict[str, Any] = Field(
-        default_factory=dict,
-        description="当前动作状态"
+        default_factory=dict, description="当前动作状态"
     )
 
     # 视觉状态
     visual_state: dict[str, Any] = Field(
-        default_factory=lambda: {
-            "in_frame": True,
-            "focus_level": "primary"
-        },
-        description="视觉状态"
+        default_factory=lambda: {"in_frame": True, "focus_level": "primary"},
+        description="视觉状态",
     )
 
 
@@ -229,15 +225,14 @@ class SceneState(BaseModel):
             "time_of_day": "day",
             "weather": "clear",
             "lighting": "normal",
-            "temperature": "normal"
+            "temperature": "normal",
         },
-        description="环境状态"
+        description="环境状态",
     )
 
     # 道具状态
     scene_props: dict[str, dict[str, Any]] = Field(
-        default_factory=dict,
-        description="场景道具状态"
+        default_factory=dict, description="场景道具状态"
     )
 
     # 背景状态
@@ -245,18 +240,15 @@ class SceneState(BaseModel):
         default_factory=lambda: {
             "details": "",
             "activity_level": "low",
-            "color_palette": []
+            "color_palette": [],
         },
-        description="背景状态"
+        description="背景状态",
     )
 
     # 音效状态
     audio_state: dict[str, Any] = Field(
-        default_factory=lambda: {
-            "ambient_sound": "silence",
-            "volume": 0.5
-        },
-        description="音效状态"
+        default_factory=lambda: {"ambient_sound": "silence", "volume": 0.5},
+        description="音效状态",
     )
 
 
@@ -268,15 +260,11 @@ class StateSnapshot(BaseModel):
 
     # 角色状态
     character_states: dict[str, CharacterState] = Field(
-        default_factory=dict,
-        description="所有角色状态"
+        default_factory=dict, description="所有角色状态"
     )
 
     # 场景状态
-    scene_state: SceneState | None = Field(
-        default=None,
-        description="场景状态"
-    )
+    scene_state: SceneState | None = Field(default=None, description="场景状态")
 
     # 全局状态
     global_state: dict[str, Any] = Field(
@@ -284,9 +272,9 @@ class StateSnapshot(BaseModel):
             "current_scene": "unknown",
             "time_elapsed": 0.0,
             "narrative_phase": "beginning",
-            "emotional_tone": "neutral"
+            "emotional_tone": "neutral",
         },
-        description="全局状态"
+        description="全局状态",
     )
 
     # 引用信息
@@ -294,9 +282,9 @@ class StateSnapshot(BaseModel):
         default_factory=lambda: {
             "fragment_id": None,
             "shot_id": None,
-            "element_ids": []
+            "element_ids": [],
         },
-        description="状态来源引用"
+        description="状态来源引用",
     )
 
     def get_character_state(self, character_name: str) -> CharacterState | None:
@@ -313,20 +301,17 @@ class StateTimeline(BaseModel):
 
     # 时间线数据
     snapshots: list[StateSnapshot] = Field(
-        default_factory=list,
-        description="状态快照列表，按时间顺序排列"
+        default_factory=list, description="状态快照列表，按时间顺序排列"
     )
 
     # 状态演化记录
     state_evolution: dict[str, list[dict[str, Any]]] = Field(
-        default_factory=dict,
-        description="关键状态的演化历史"
+        default_factory=dict, description="关键状态的演化历史"
     )
 
     # 锚点定义
     continuity_anchors: dict[str, dict[str, Any]] = Field(
-        default_factory=dict,
-        description="连续性锚点定义，用于约束生成"
+        default_factory=dict, description="连续性锚点定义，用于约束生成"
     )
 
     # 容差设置
@@ -335,9 +320,9 @@ class StateTimeline(BaseModel):
             "position_tolerance": "medium",
             "appearance_tolerance": "low",
             "temporal_tolerance": "high",
-            "color_tolerance": "medium"
+            "color_tolerance": "medium",
         },
-        description="连续性容差设置"
+        description="连续性容差设置",
     )
 
     def add_snapshot(self, snapshot: StateSnapshot) -> None:
@@ -383,10 +368,9 @@ class StateTimeline(BaseModel):
         """记录状态演化"""
         if key not in self.state_evolution:
             self.state_evolution[key] = []
-        self.state_evolution[key].append({
-            "timestamp": datetime.now().timestamp(),
-            **value
-        })
+        self.state_evolution[key].append(
+            {"timestamp": datetime.now().timestamp(), **value}
+        )
 
 
 class ContinuityCheckResult(BaseModel):
@@ -399,12 +383,10 @@ class ContinuityCheckResult(BaseModel):
     # 问题分类
     issues: list[ContinuityIssue] = Field(default_factory=list, description="问题列表")
     issues_by_type: dict[str, list[ContinuityIssue]] = Field(
-        default_factory=dict,
-        description="按类型分组的问题"
+        default_factory=dict, description="按类型分组的问题"
     )
     issues_by_severity: dict[str, list[ContinuityIssue]] = Field(
-        default_factory=dict,
-        description="按严重程度分组的问题"
+        default_factory=dict, description="按严重程度分组的问题"
     )
 
     # 统计信息
@@ -414,7 +396,9 @@ class ContinuityCheckResult(BaseModel):
     minor_count: int = Field(default=0, description="轻微问题数量")
 
     # 时间信息
-    check_timestamp: float = Field(default_factory=lambda: datetime.now().timestamp(), description="检查时间")
+    check_timestamp: float = Field(
+        default_factory=lambda: datetime.now().timestamp(), description="检查时间"
+    )
     check_duration: float | None = Field(default=None, description="检查耗时（秒）")
 
     # 元数据
@@ -460,13 +444,16 @@ class ContinuityCheckResult(BaseModel):
             "major": self.major_count,
             "moderate": self.moderate_count,
             "minor": self.minor_count,
-            "warning": len(self.issues_by_severity.get(ContinuitySeverity.WARNING.value, [])),
-            "error": len(self.issues_by_severity.get(ContinuitySeverity.ERROR.value, [])),
+            "warning": len(
+                self.issues_by_severity.get(ContinuitySeverity.WARNING.value, [])
+            ),
+            "error": len(
+                self.issues_by_severity.get(ContinuitySeverity.ERROR.value, [])
+            ),
             "info": len(self.issues_by_severity.get(ContinuitySeverity.INFO.value, [])),
             "issues_by_type": {k: len(v) for k, v in self.issues_by_type.items()},
-            "check_timestamp": self.check_timestamp
+            "check_timestamp": self.check_timestamp,
         }
-
 
     def to_report(self, task_id: str, script_id: str) -> dict[str, Any]:
         """转换为标准报告格式"""
@@ -488,8 +475,10 @@ class ContinuityCheckResult(BaseModel):
                 "position": issue.position,
                 "suggestion": issue.suggestion,
                 "auto_fixable": issue.auto_fixable,
-                "source_stage": issue.source_stage.value if issue.source_stage else None,
-                "timestamp": issue.timestamp
+                "source_stage": issue.source_stage.value
+                if issue.source_stage
+                else None,
+                "timestamp": issue.timestamp,
             }
             structured_issues.append(structured_issue)
 
@@ -498,7 +487,9 @@ class ContinuityCheckResult(BaseModel):
             issues_by_type[type_key] = issues_by_type.get(type_key, 0) + 1
 
             severity_key = issue.severity.value
-            issues_by_severity[severity_key] = issues_by_severity.get(severity_key, 0) + 1
+            issues_by_severity[severity_key] = (
+                issues_by_severity.get(severity_key, 0) + 1
+            )
 
         return {
             "task_id": task_id,
@@ -511,7 +502,7 @@ class ContinuityCheckResult(BaseModel):
             "continuity_passed": self.passed,
             "issues": structured_issues,  # 结构化问题列表
             "summary": self.get_summary(),
-            "metadata": self.metadata
+            "metadata": self.metadata,
         }
 
 

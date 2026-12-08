@@ -5,11 +5,12 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: qwen_client.py
-@Description: 
+@Description:
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/10 23:13
 """
+
 import os
 from urllib.parse import urlparse
 
@@ -29,13 +30,15 @@ from penshot.providers.embedding_compat import (
 PUBLIC_DASHSCOPE_HOST = "dashscope.aliyuncs.com"
 
 
-
 class QwenClient(BaseClient):
     """Qwen LLM 客户端实现"""
 
     def __init__(self, config: AIConfig):
         super().__init__(config)
-        self.base_url = self.llm_config.base_url or "https://dashscope.aliyuncs.com/compatible-mode/v1"
+        self.base_url = (
+            self.llm_config.base_url
+            or "https://dashscope.aliyuncs.com/compatible-mode/v1"
+        )
         self.model_name = self.llm_config.model_name or "qwen3.8-max"
         os.environ["DASHSCOPE_API_KEY"] = self.llm_config.api_key.get_secret_value()
 
@@ -83,10 +86,9 @@ class QwenClient(BaseClient):
         """
         normalized = base_url.rstrip("/")
         host = (urlparse(normalized).hostname or "").lower()
-        is_private_aliyun = (
-            not QwenClient._is_public_dashscope(normalized)
-            and host.endswith("aliyuncs.com")
-        )
+        is_private_aliyun = not QwenClient._is_public_dashscope(
+            normalized
+        ) and host.endswith("aliyuncs.com")
         if is_private_aliyun and normalized.endswith("/api/v1"):
             return normalized[: -len("/api/v1")] + "/compatible-mode/v1"
         return normalized
@@ -129,7 +131,6 @@ class QwenClient(BaseClient):
             extra_body=extra_body,
         )
 
-
     def llm_embed(self) -> Embeddings:
         """创建嵌入模型
 
@@ -162,10 +163,9 @@ class QwenClient(BaseClient):
             "check_embedding_ctx_length": False,
         }
         # 旧版 langchain-openai 未提供 dimensions 字段时直接跳过该参数
-        use_dimensions = (
-            bool(self.embed_config.dimensions)
-            and supports_dimensions_field(OpenAIEmbeddings)
-        )
+        use_dimensions = bool(
+            self.embed_config.dimensions
+        ) and supports_dimensions_field(OpenAIEmbeddings)
         if use_dimensions:
             embedding_kwargs["dimensions"] = self.embed_config.dimensions
 

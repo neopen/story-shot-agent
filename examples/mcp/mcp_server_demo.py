@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/9/6 09:30
 """
+
 import os
 import sys
 import time
@@ -49,7 +50,9 @@ def print_instructions_summary(result: dict) -> None:
     print(f"  片段数: {project_info.get('total_fragments', len(fragments))}")
     print(f"  总时长: {project_info.get('total_duration', 0.0):.1f} 秒")
     for i, frag in enumerate(fragments[:3], 1):
-        print(f"  [{i}] {frag.get('fragment_id')}: {str(frag.get('prompt', ''))[:70]}...")
+        print(
+            f"  [{i}] {frag.get('fragment_id')}: {str(frag.get('prompt', ''))[:70]}..."
+        )
 
 
 def main():
@@ -67,7 +70,13 @@ def main():
         queue_status = client.get_queue_status()
         print("队列状态:", queue_status)
         stats = client.get_stats()
-        print("统计:", {k: stats.get(k) for k in ("total_submitted", "total_completed", "total_failed")})
+        print(
+            "统计:",
+            {
+                k: stats.get(k)
+                for k in ("total_submitted", "total_completed", "total_failed")
+            },
+        )
 
         script = "清晨的山间公路，一辆自行车沿着弯道下坡，朝阳从树缝里洒下来。"
         submit = client.breakdown_script(script, language="zh", wait=False)
@@ -75,14 +84,18 @@ def main():
         print(f"异步提交任务: {task_id}, 初始状态: {submit.get('status')}")
 
         if not llm_env_configured():
-            print("未配置 LLM key：任务将无法完成，本示例到此结束（仅验证链路与工具可达）。")
+            print(
+                "未配置 LLM key：任务将无法完成，本示例到此结束（仅验证链路与工具可达）。"
+            )
             return
 
         for _ in range(15):
             status = client.get_task_status(task_id)
             state = status.get("status")
-            print(f"  状态: {state}, 阶段: {status.get('stage_name') or status.get('current_stage')}, "
-                  f"进度: {status.get('progress')}%")
+            print(
+                f"  状态: {state}, 阶段: {status.get('stage_name') or status.get('current_stage')}, "
+                f"进度: {status.get('progress')}%"
+            )
             if state in TERMINAL_STATUS:
                 break
             time.sleep(2)
@@ -92,7 +105,9 @@ def main():
             print(f"结果成功: 耗时 {result.get('processing_time_ms')}ms")
             print_instructions_summary(result)
         else:
-            print(f"任务最终状态非成功: {result.get('status')}, error={result.get('error')}")
+            print(
+                f"任务最终状态非成功: {result.get('status')}, error={result.get('error')}"
+            )
     except Exception as exc:  # noqa: BLE001 - 示例统一兜底
         print(f"自测失败: {exc}")
         sys.exit(1)

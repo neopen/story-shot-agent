@@ -22,13 +22,14 @@ from penshot.agents.script_parser.script_parser_models import EmotionType
 
 class ShotType(str, Enum):
     """MVP镜头类型（简化）"""
+
     """
         人物对话时的表情变化
         重要道具展示
         情感表达（喜悦、悲伤、愤怒）
         角色反应镜头
     """
-    CLOSE_UP = "close_up"    # 特写
+    CLOSE_UP = "close_up"  # 特写
     """
         眼睛特写（表现恐惧、震惊）
         扣动扳机的手指
@@ -36,7 +37,7 @@ class ShotType(str, Enum):
         瞳孔放大/缩小
         泪水滑落瞬间
     """
-    EXTREME_CLOSE_UP = "extreme_close_up" # 极特写
+    EXTREME_CLOSE_UP = "extreme_close_up"  # 极特写
 
     WIDE_SHOT = "wide_shot"  # 远景/广角
     LONG_SHOT = "long_shot"  # 全景/远景
@@ -57,7 +58,7 @@ class ShotType(str, Enum):
     MOVING = "moving"  # 移动镜头
 
     @classmethod
-    def get_type_mapping(cls) -> dict['ShotType', str]:
+    def get_type_mapping(cls) -> dict["ShotType", str]:
         """获取镜头类型描述映射"""
         return {
             cls.WIDE_SHOT: "远景镜头，展现场景全貌",
@@ -78,6 +79,7 @@ class ShotType(str, Enum):
 
 class ShotInfo(BaseModel):
     """MVP镜头信息模型"""
+
     id: str = Field(..., description="镜头唯一ID，格式：shot_001")
 
     # 基础关联信息
@@ -86,7 +88,7 @@ class ShotInfo(BaseModel):
     # 情绪信息（简化）
     emotion: str = Field(
         default=EmotionType.NEUTRAL.value,
-        description="伴随情绪：neutral/happy/angry/sad/fear"
+        description="伴随情绪：neutral/happy/angry/sad/fear",
     )
 
     # 内容描述
@@ -94,43 +96,24 @@ class ShotInfo(BaseModel):
 
     # 时间信息
     start_time: float = Field(default=0.0, description="全局开始时间（秒）")
-    duration: float = Field(
-        default=3.0,
-        ge=0.5,
-        description="镜头时长（秒）"
-    )
+    duration: float = Field(default=3.0, ge=0.5, description="镜头时长（秒）")
 
     # 视觉类型（简化）
-    shot_type: ShotType = Field(
-        default=ShotType.MEDIUM_SHOT,
-        description="镜头类型"
-    )
+    shot_type: ShotType = Field(default=ShotType.MEDIUM_SHOT, description="镜头类型")
 
     # 核心内容关联
-    main_character: str | None = Field(
-        default=None,
-        description="主要角色（如有）"
-    )
+    main_character: str | None = Field(default=None, description="主要角色（如有）")
 
     # 简化的元素引用
     element_ids: list[str] = Field(
-        default_factory=list,
-        description="引用的剧本元素ID列表"
+        default_factory=list, description="引用的剧本元素ID列表"
     )
 
     # 简化的元数据
-    confidence: float = Field(
-        default=0.8,
-        ge=0.0,
-        le=1.0,
-        description="分镜决策置信度"
-    )
+    confidence: float = Field(default=0.8, ge=0.0, le=1.0, description="分镜决策置信度")
 
     # 是否为场景切换处的过渡镜头（由连续性修复插入）
-    is_transition: bool = Field(
-        default=False,
-        description="是否为场景切换过渡镜头"
-    )
+    is_transition: bool = Field(default=False, description="是否为场景切换过渡镜头")
 
 
 class ShotSequence(BaseModel):
@@ -141,7 +124,7 @@ class ShotSequence(BaseModel):
         default_factory=lambda: {
             "generated_at": datetime.now().isoformat(),
             "version": "mvp_1.0",
-            "parser_type": "shot_splitter_v1"
+            "parser_type": "shot_splitter_v1",
         }
     )
 
@@ -150,14 +133,13 @@ class ShotSequence(BaseModel):
         default_factory=lambda: {
             "title": "",
             "total_elements": 0,
-            "original_duration": 0.0
+            "original_duration": 0.0,
         }
     )
 
     # 核心镜头列表
     shots: list[ShotInfo] = Field(
-        default_factory=list,
-        description="按时间顺序排列的镜头列表"
+        default_factory=list, description="按时间顺序排列的镜头列表"
     )
 
     # 简化的统计数据
@@ -167,6 +149,6 @@ class ShotSequence(BaseModel):
             "total_duration": 0.0,
             "avg_shot_duration": 0.0,
             "close_up_count": 0,
-            "wide_shot_count": 0
+            "wide_shot_count": 0,
         }
     )

@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/9/6 10:00
 """
+
 import asyncio
 import time
 from dataclasses import dataclass, field
@@ -26,6 +27,7 @@ from penshot.sdk import PenshotFunction, PenshotResult
 def llm_env_configured() -> bool:
     """检查是否已配置 LLM（环境变量）。"""
     import os
+
     return any(key.startswith("PENSHOT_LLM") for key in os.environ)
 
 
@@ -48,7 +50,11 @@ class A2ATaskStatus(str, Enum):
     CANCELLED = "cancelled"
 
     def is_terminal(self) -> bool:
-        return self in (A2ATaskStatus.SUCCESS, A2ATaskStatus.FAILED, A2ATaskStatus.CANCELLED)
+        return self in (
+            A2ATaskStatus.SUCCESS,
+            A2ATaskStatus.FAILED,
+            A2ATaskStatus.CANCELLED,
+        )
 
 
 @dataclass
@@ -179,7 +185,9 @@ class A2AOrchestrator:
         if strategy == "least_loaded":
             return min(
                 self.agents.values(),
-                key=lambda a: len([t for t in a.tasks.values() if not t.status.is_terminal()]),
+                key=lambda a: len(
+                    [t for t in a.tasks.values() if not t.status.is_terminal()]
+                ),
             )
         # round_robin
         agent_ids = list(self.agents.keys())
@@ -187,14 +195,24 @@ class A2AOrchestrator:
         self._round_robin_index += 1
         return self.agents[agent_ids[idx]]
 
-    async def dispatch(self, task: A2ATask, agent_id: Optional[str] = None, strategy: str = "round_robin") -> A2ATask:
+    async def dispatch(
+        self,
+        task: A2ATask,
+        agent_id: Optional[str] = None,
+        strategy: str = "round_robin",
+    ) -> A2ATask:
         """分发并阻塞等待完成。"""
         agent = self.agents.get(agent_id) if agent_id else self._select_agent(strategy)
         if not agent:
             raise ValueError("没有可用的代理")
         return await agent.process_task(task)
 
-    async def dispatch_async(self, task: A2ATask, agent_id: Optional[str] = None, strategy: str = "round_robin") -> A2ATask:
+    async def dispatch_async(
+        self,
+        task: A2ATask,
+        agent_id: Optional[str] = None,
+        strategy: str = "round_robin",
+    ) -> A2ATask:
         """非阻塞分发。"""
         agent = self.agents.get(agent_id) if agent_id else self._select_agent(strategy)
         if not agent:
@@ -236,7 +254,9 @@ async def demo_orchestrated():
 
     try:
         tasks = _make_tasks(4)
-        results = [await orchestrator.dispatch(t, strategy="least_loaded") for t in tasks]
+        results = [
+            await orchestrator.dispatch(t, strategy="least_loaded") for t in tasks
+        ]
         for result in results:
             print(f"任务 {result.a2a_id}: 状态={result.status.value}")
             if result.result and result.result.success:

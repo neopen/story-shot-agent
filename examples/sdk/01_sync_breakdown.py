@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/9/6 09:10
 """
+
 import os
 import sys
 from pathlib import Path
@@ -73,7 +74,9 @@ def print_result_summary(result):
 def main():
     """同步方式调用 breakdown_script，等待任务完成后打印结果。"""
     if not llm_env_configured():
-        print("尚未配置 LLM：请先复制 .env.example 为 .env 并填写 PENSHOT_LLM__DEFAULT__API_KEY 等。")
+        print(
+            "尚未配置 LLM：请先复制 .env.example 为 .env 并填写 PENSHOT_LLM__DEFAULT__API_KEY 等。"
+        )
         print("示例仅演示 API 用法，配置后可再次运行。")
         sys.exit(0)
 
@@ -82,16 +85,16 @@ def main():
     try:
         result = agent.breakdown_script(
             SAMPLE_SCRIPT,
-            script_id="sdk-sync-001",        # 同属一个剧本的多次请求可传相同 ID，便于关联
-            language=ShotLanguage.ZH,        # 输出双语提示词，中文注释部分使用中文
-            style=VideoStyle.CINEMATIC,      # 视频风格（可选）
-            wait_timeout=600.0,              # 同步等待超时（秒）
+            script_id="sdk-sync-001",  # 同属一个剧本的多次请求可传相同 ID，便于关联
+            language=ShotLanguage.ZH,  # 输出双语提示词，中文注释部分使用中文
+            style=VideoStyle.CINEMATIC,  # 视频风格（可选）
+            wait_timeout=600.0,  # 同步等待超时（秒）
         )
         print_result_summary(result)
-    except Exception as exc:                 # noqa: BLE001 - 示例中统一兜底打印
+    except Exception as exc:  # noqa: BLE001 - 示例中统一兜底打印
         print(f"调用失败: {exc}")
     finally:
-        agent.shutdown()                     # 释放后台任务线程/事件循环
+        agent.shutdown()  # 释放后台任务线程/事件循环
 
 
 if __name__ == "__main__":

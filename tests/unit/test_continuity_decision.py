@@ -10,7 +10,10 @@ from penshot.agents.quality_validator.continuity.continuity_guardian_models impo
     ContinuitySeverity,
 )
 from penshot.engine.community.workflow.workflow_decision import PipelineDecision
-from penshot.engine.community.workflow.workflow_models import PipelineNode, PipelineState
+from penshot.engine.community.workflow.workflow_models import (
+    PipelineNode,
+    PipelineState,
+)
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
 

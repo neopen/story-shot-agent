@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/19
 """
+
 from typing import Any, ClassVar
 
 from penshot.agents.script_parser.script_parser_models import ParsedScript
@@ -63,7 +64,9 @@ class DurationEstimatorFactory:
         return estimator.estimate_shot(shot, script)
 
     @classmethod
-    def estimate_sequence(cls, sequence: ShotSequence, script: ParsedScript) -> ShotSequence:
+    def estimate_sequence(
+        cls, sequence: ShotSequence, script: ParsedScript
+    ) -> ShotSequence:
         """估算整个序列
 
         主路径使用动作节点确定性公式（FR-075/FR-076）；按镜头类型分派的
@@ -97,9 +100,13 @@ class DurationEstimatorFactory:
             else:
                 shot.duration = compute_duration(shot, script)
                 duration_sources.append("action_nodes")
-                warning(f"镜头 {shot.id} 缺少描述且元素估算失败，使用公式下限 {shot.duration}s")
+                warning(
+                    f"镜头 {shot.id} 缺少描述且元素估算失败，使用公式下限 {shot.duration}s"
+                )
 
-            debug(f"镜头 {i + 1}: {shot.shot_type.value} - {shot.duration}s ({duration_sources[-1]})")
+            debug(
+                f"镜头 {i + 1}: {shot.shot_type.value} - {shot.duration}s ({duration_sources[-1]})"
+            )
 
         # 更新时间戳和统计数据
         current_time = 0.0
@@ -110,7 +117,9 @@ class DurationEstimatorFactory:
         total_duration = round(sum(s.duration for s in sequence.shots), 2)
         target_duration = cls._resolve_target_duration(script)
         duration_delta = (
-            None if target_duration is None else round(target_duration - total_duration, 2)
+            None
+            if target_duration is None
+            else round(target_duration - total_duration, 2)
         )
 
         sequence.stats = cls._update_stats(
@@ -157,7 +166,10 @@ class DurationEstimatorFactory:
         if script is None:
             return None
 
-        for container in (getattr(script, "metadata", None), getattr(script, "stats", None)):
+        for container in (
+            getattr(script, "metadata", None),
+            getattr(script, "stats", None),
+        ):
             if not container or "target_duration" not in container:
                 continue
             value = container["target_duration"]
@@ -204,7 +216,9 @@ class DurationEstimatorFactory:
         }
 
         if stats["shot_count"] > 0:
-            stats["avg_shot_duration"] = round(stats["total_duration"] / stats["shot_count"], 2)
+            stats["avg_shot_duration"] = round(
+                stats["total_duration"] / stats["shot_count"], 2
+            )
 
         for shot in sequence.shots:
             if shot.shot_type == ShotType.CLOSE_UP:

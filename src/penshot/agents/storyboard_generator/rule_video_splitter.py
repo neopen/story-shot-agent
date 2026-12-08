@@ -5,11 +5,12 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: llm_video_splitter.py
-@Description: 
+@Description:
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/26 22:30
 """
+
 from typing import Any
 
 from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
@@ -34,11 +35,17 @@ class RuleVideoSplitter(BaseVideoSplitter):
     def __init__(self, config: ShotConfig | None):
         super().__init__(config)
         # 简单规则：镜头时长>5秒就拆分
-        self.split_threshold = getattr(config, 'duration_split_threshold', 5.5)  # 超过5秒触发分割
+        self.split_threshold = getattr(
+            config, "duration_split_threshold", 5.5
+        )  # 超过5秒触发分割
 
-    def cut(self, shot_sequence: ShotSequence, parsed_script: ParsedScript,
-            repair_params: QualityRepairParams | None,
-            historical_context: dict[str, Any] | None) -> FragmentSequence:
+    def cut(
+        self,
+        shot_sequence: ShotSequence,
+        parsed_script: ParsedScript,
+        repair_params: QualityRepairParams | None,
+        historical_context: dict[str, Any] | None,
+    ) -> FragmentSequence:
         """修复版：正确统计分割情况"""
         info(f"开始视频分割，镜头数: {len(shot_sequence.shots)}")
 
@@ -51,7 +58,7 @@ class RuleVideoSplitter(BaseVideoSplitter):
         source_info = {
             "shot_count": len(shot_sequence.shots),
             "original_duration": shot_sequence.stats.get("total_duration", 0.0),
-            "title": shot_sequence.script_reference.get("title", "")
+            "title": shot_sequence.script_reference.get("title", ""),
         }
 
         for shot_idx, shot in enumerate(shot_sequence.shots):
@@ -63,7 +70,9 @@ class RuleVideoSplitter(BaseVideoSplitter):
                 actual_split_shots += 1
 
             if shot_fragments:
-                current_time = shot_fragments[-1].start_time + shot_fragments[-1].duration
+                current_time = (
+                    shot_fragments[-1].start_time + shot_fragments[-1].duration
+                )
 
         # 修复统计数据
         fragment_count = len(fragments)
@@ -76,26 +85,40 @@ class RuleVideoSplitter(BaseVideoSplitter):
                 "split_method": "rule",
                 "actual_split_shots": actual_split_shots,  # 新增
                 "total_shots": len(shot_sequence.shots),  # 新增
-                "split_ratio": round(actual_split_shots / len(shot_sequence.shots), 2) if shot_sequence.shots else 0,
+                "split_ratio": round(actual_split_shots / len(shot_sequence.shots), 2)
+                if shot_sequence.shots
+                else 0,
                 "total_fragments": fragment_count,
-                "average_duration": round(total_duration / fragment_count, 2) if fragment_count else 0
-            }
+                "average_duration": round(total_duration / fragment_count, 2)
+                if fragment_count
+                else 0,
+            },
         )
 
         # 更新stats
-        fragment_sequence.stats.update({
-            "fragment_count": fragment_count,
-            "total_duration": total_duration,
-            "avg_duration": round(total_duration / fragment_count, 2) if fragment_count else 0,
-            "fragments_split": actual_split_shots,
-            "split_ratio": round(actual_split_shots / len(shot_sequence.shots), 2) if shot_sequence.shots else 0
-        })
+        fragment_sequence.stats.update(
+            {
+                "fragment_count": fragment_count,
+                "total_duration": total_duration,
+                "avg_duration": round(total_duration / fragment_count, 2)
+                if fragment_count
+                else 0,
+                "fragments_split": actual_split_shots,
+                "split_ratio": round(actual_split_shots / len(shot_sequence.shots), 2)
+                if shot_sequence.shots
+                else 0,
+            }
+        )
 
-        info(f"分割统计: 总镜头{len(shot_sequence.shots)}个, 实际分割{actual_split_shots}个, 输出片段{fragment_count}个")
+        info(
+            f"分割统计: 总镜头{len(shot_sequence.shots)}个, 实际分割{actual_split_shots}个, 输出片段{fragment_count}个"
+        )
 
         return self.post_process(fragment_sequence, shot_sequence, parsed_script)
 
-    def split_shot(self, shot: ShotInfo, start_time: float, fragment_offset: int) -> list[VideoFragment]:
+    def split_shot(
+        self, shot: ShotInfo, start_time: float, fragment_offset: int
+    ) -> list[VideoFragment]:
         """分割单个镜头（修复版）"""
         fragments = []
 
@@ -118,13 +141,13 @@ class RuleVideoSplitter(BaseVideoSplitter):
                     "main_character": shot.main_character,
                     "location": f"场景{shot.scene_id}",
                     "main_action": shot.description,
-                    "split_type": "none"  # 标记未分割
+                    "split_type": "none",  # 标记未分割
                 },
                 metadata={
                     "split_by": "rule",
                     "is_split": False,
-                    "original_shot": shot.id
-                }
+                    "original_shot": shot.id,
+                },
             )
             fragments.append(fragment)
         else:
@@ -153,16 +176,16 @@ class RuleVideoSplitter(BaseVideoSplitter):
                         "location": f"场景{shot.scene_id}",
                         "main_action": shot.description if seg_idx == 0 else "动作延续",
                         "split_type": "split",
-                        "part": f"{seg_idx + 1}/{num_segments}"
+                        "part": f"{seg_idx + 1}/{num_segments}",
                     },
                     metadata={
                         "split_by": "rule",
                         "is_split": True,
                         "original_shot": shot.id,
                         "segment_index": seg_idx,
-                        "total_segments": num_segments
+                        "total_segments": num_segments,
                     },
-                    requires_special_attention=(seg_idx > 0)
+                    requires_special_attention=(seg_idx > 0),
                 )
                 fragments.append(fragment)
 

@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/10 - 2025/11
 """
+
 import time
 from typing import Any, cast
 
@@ -59,9 +60,13 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
         self.config = config or {}
 
         if self.config.enable_llm:
-            self.segmenter = ShotSegmenterFactory.create_segmenter(AgentMode.LLM, self.config, self.llm)
+            self.segmenter = ShotSegmenterFactory.create_segmenter(
+                AgentMode.LLM, self.config, self.llm
+            )
         else:
-            self.segmenter = ShotSegmenterFactory.create_segmenter(AgentMode.RULE, self.config)
+            self.segmenter = ShotSegmenterFactory.create_segmenter(
+                AgentMode.RULE, self.config
+            )
 
         # 时长增强器
         self.enhancer = DurationEnhancer() if self.config.enable_enhance else None
@@ -136,24 +141,34 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
         self.last_shot_sequence = shot_sequence
         return shot_sequence
 
-    def _record_shot_repair(self, shot_sequence: ShotSequence, params: QualityRepairParams) -> None:
+    def _record_shot_repair(
+        self, shot_sequence: ShotSequence, params: QualityRepairParams
+    ) -> None:
         """记录分镜修复参数，供产物回溯"""
         if "repair_history" not in shot_sequence.metadata:
             shot_sequence.metadata["repair_history"] = []
-        shot_sequence.metadata["repair_history"].append({
-            "timestamp": time.time(),
-            "repair_params": {
-                "issue_types": params.issue_types,
-                "issue_codes": params.issue_codes,
-                "suggestions": params.suggestions
+        shot_sequence.metadata["repair_history"].append(
+            {
+                "timestamp": time.time(),
+                "repair_params": {
+                    "issue_types": params.issue_types,
+                    "issue_codes": params.issue_codes,
+                    "suggestions": params.suggestions,
+                },
             }
-        })
+        )
 
-    def repair_result(self, shot_sequence: ShotSequence, issues: list[BasicViolation],
-                      structured_script: ParsedScript) -> ShotSequence:
+    def repair_result(
+        self,
+        shot_sequence: ShotSequence,
+        issues: list[BasicViolation],
+        structured_script: ParsedScript,
+    ) -> ShotSequence:
         return self.repair_shots(shot_sequence, issues, structured_script)
 
-    def detect_issues(self, shot_sequence: ShotSequence, structured_script: ParsedScript) -> list[BasicViolation]:
+    def detect_issues(
+        self, shot_sequence: ShotSequence, structured_script: ParsedScript
+    ) -> list[BasicViolation]:
         return self.detect_shot_issues(shot_sequence, structured_script)
 
     def _on_repair_params_applied(self) -> None:
@@ -216,7 +231,9 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
             )
 
             if avg_shot_count:
-                debug(f"历史分镜统计: 平均镜头数={avg_shot_count}, 平均时长={avg_duration}")
+                debug(
+                    f"历史分镜统计: 平均镜头数={avg_shot_count}, 平均时长={avg_duration}"
+                )
 
             if avg_shot_count and avg_shot_count < 5:
                 self._focus_on_shot_variety = True
@@ -241,7 +258,9 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
 
         # 记录历史上下文信息
         if self.current_historical_context:
-            debug(f"历史上下文已加载: 常见问题模式={len(self.get_historical_insights().get('common_issues', {}))}种")
+            debug(
+                f"历史上下文已加载: 常见问题模式={len(self.get_historical_insights().get('common_issues', {}))}种"
+            )
 
         # 记录分割尝试
         attempt = len(self.segment_history) + 1
@@ -252,7 +271,7 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
             shot_sequence = self.segmenter.split(
                 structured_script,
                 self.current_repair_params,
-                self.current_historical_context
+                self.current_historical_context,
             )
 
             if not shot_sequence:
@@ -260,7 +279,9 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
                 return None
 
             # 2. 估算每个镜头的时长
-            shot_sequence = estimator_factory.estimate_sequence(shot_sequence, structured_script)
+            shot_sequence = estimator_factory.estimate_sequence(
+                shot_sequence, structured_script
+            )
 
             # 3. 如果启用增强，进行后处理优化
             if self.enhancer and (self.always_enhance or self.config.enable_llm):
@@ -268,12 +289,14 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
                 enhanced_sequence, corrections = self.enhancer.enhance(
                     shot_sequence,
                     structured_script,
-                    base_confidence=self.llm_confidence
+                    base_confidence=self.llm_confidence,
                 )
 
                 if corrections:
                     for corr in corrections[:5]:
-                        debug(f"  {corr.shot_id}: {corr.original_duration}s -> {corr.corrected_duration}s ({corr.reasons})")
+                        debug(
+                            f"  {corr.shot_id}: {corr.original_duration}s -> {corr.corrected_duration}s ({corr.reasons})"
+                        )
                 shot_sequence = enhanced_sequence
 
             # 4. 记录修复历史
@@ -289,7 +312,9 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
             error(f"镜头拆分异常: {e}")
             return None
 
-    def detect_shot_issues(self, shot_sequence: ShotSequence, structured_script: ParsedScript) -> list[BasicViolation]:
+    def detect_shot_issues(
+        self, shot_sequence: ShotSequence, structured_script: ParsedScript
+    ) -> list[BasicViolation]:
         """
         检测分镜生成中的问题 - 供质量审查节点调用
 
@@ -303,78 +328,92 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
         issues = []
 
         if not shot_sequence or not shot_sequence.shots:
-            issues.append(BasicViolation.create_violation(
-                rule_type=RuleType.SHOT_MISSING,
-                severity=SeverityLevel.ERROR,
-                source_node=PipelineNode.SEGMENT_SHOT,
-                suggestion="请检查剧本结构是否完整"
-            ))
+            issues.append(
+                BasicViolation.create_violation(
+                    rule_type=RuleType.SHOT_MISSING,
+                    severity=SeverityLevel.ERROR,
+                    source_node=PipelineNode.SEGMENT_SHOT,
+                    suggestion="请检查剧本结构是否完整",
+                )
+            )
             return issues
 
         shots = shot_sequence.shots
 
         # 1. 检查镜头数量合理性
-        expected_min_shots = max(1, len(structured_script.scenes) * 2)  # 每场景至少2个镜头
+        expected_min_shots = max(
+            1, len(structured_script.scenes) * 2
+        )  # 每场景至少2个镜头
         if len(shots) < expected_min_shots * 0.5:
-            issues.append(BasicViolation.create_violation(
-                rule_type=RuleType.SHOT_INSUFFICIENT,
-                issue_value=len(shots),
-                standard_value=expected_min_shots,
-                severity=SeverityLevel.MODERATE,
-                source_node=PipelineNode.SEGMENT_SHOT,
-                suggestion="每个场景应至少生成2-3个镜头"
-            ))
+            issues.append(
+                BasicViolation.create_violation(
+                    rule_type=RuleType.SHOT_INSUFFICIENT,
+                    issue_value=len(shots),
+                    standard_value=expected_min_shots,
+                    severity=SeverityLevel.MODERATE,
+                    source_node=PipelineNode.SEGMENT_SHOT,
+                    suggestion="每个场景应至少生成2-3个镜头",
+                )
+            )
 
         # 2. 检查镜头时长
         for shot in shots:
             # 时长过短
             if shot.duration < 1.0:
-                issues.append(BasicViolation.create_violation(
-                    rule_type=RuleType.SHOT_DURATION_TOO_SHORT,
-                    issue_value=shot.duration,
-                    standard_value=1.0,
-                    severity=SeverityLevel.MAJOR,
-                    fragment_id=shot.id,
-                    source_node=PipelineNode.SEGMENT_SHOT,
-                    suggestion="镜头时长应至少1秒"
-                ))
+                issues.append(
+                    BasicViolation.create_violation(
+                        rule_type=RuleType.SHOT_DURATION_TOO_SHORT,
+                        issue_value=shot.duration,
+                        standard_value=1.0,
+                        severity=SeverityLevel.MAJOR,
+                        fragment_id=shot.id,
+                        source_node=PipelineNode.SEGMENT_SHOT,
+                        suggestion="镜头时长应至少1秒",
+                    )
+                )
             # 时长过长
             elif shot.duration > 8.0:
-                issues.append(BasicViolation.create_violation(
-                    rule_type=RuleType.SHOT_DURATION_TOO_LONG,
-                    issue_value=shot.duration,
-                    standard_value=8.0,
-                    severity=SeverityLevel.WARNING,
-                    fragment_id=shot.id,
-                    source_node=PipelineNode.SEGMENT_SHOT,
-                    suggestion="镜头时长应控制在5秒以内，最多不超过8秒"
-                ))
+                issues.append(
+                    BasicViolation.create_violation(
+                        rule_type=RuleType.SHOT_DURATION_TOO_LONG,
+                        issue_value=shot.duration,
+                        standard_value=8.0,
+                        severity=SeverityLevel.WARNING,
+                        fragment_id=shot.id,
+                        source_node=PipelineNode.SEGMENT_SHOT,
+                        suggestion="镜头时长应控制在5秒以内，最多不超过8秒",
+                    )
+                )
 
         # 3. 检查镜头描述
         for shot in shots:
             if not shot.description or len(shot.description.strip()) < 10:
                 desc_len = len(shot.description.strip()) if shot.description else 0
-                issues.append(BasicViolation.create_violation(
-                    rule_type=RuleType.SHOT_DESCRIPTION_MISSING,
-                    issue_value=desc_len,
-                    standard_value=10,
-                    severity=SeverityLevel.MODERATE,
-                    fragment_id=shot.id,
-                    source_node=PipelineNode.SEGMENT_SHOT,
-                    suggestion="为镜头添加详细描述，包括构图、动作、情绪等"
-                ))
+                issues.append(
+                    BasicViolation.create_violation(
+                        rule_type=RuleType.SHOT_DESCRIPTION_MISSING,
+                        issue_value=desc_len,
+                        standard_value=10,
+                        severity=SeverityLevel.MODERATE,
+                        fragment_id=shot.id,
+                        source_node=PipelineNode.SEGMENT_SHOT,
+                        suggestion="为镜头添加详细描述，包括构图、动作、情绪等",
+                    )
+                )
 
         # 4. 检查镜头类型
         shot_types = [s.shot_type.value for s in shots]
         if len(set(shot_types)) < 2:
-            issues.append(BasicViolation.create_violation(
-                rule_type=RuleType.SHOT_TYPE_UNIFORM,
-                issue_value=len(set(shot_types)),
-                standard_value=2,
-                severity=SeverityLevel.WARNING,
-                source_node=PipelineNode.SEGMENT_SHOT,
-                suggestion="使用多种镜头类型（远景、中景、特写等）增加视觉层次"
-            ))
+            issues.append(
+                BasicViolation.create_violation(
+                    rule_type=RuleType.SHOT_TYPE_UNIFORM,
+                    issue_value=len(set(shot_types)),
+                    standard_value=2,
+                    severity=SeverityLevel.WARNING,
+                    source_node=PipelineNode.SEGMENT_SHOT,
+                    suggestion="使用多种镜头类型（远景、中景、特写等）增加视觉层次",
+                )
+            )
 
         # 5. 检查镜头连续性（相邻镜头是否合理）
         seen_repetitive_pairs = set()
@@ -391,13 +430,15 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
                 pair_key = f"{curr_shot.id}_{next_shot.id}"
                 if pair_key not in seen_repetitive_pairs:
                     seen_repetitive_pairs.add(pair_key)
-                    issues.append(BasicViolation.create_violation(
-                        rule_type=RuleType.SHOT_REPETITIVE,
-                        severity=SeverityLevel.WARNING,
-                        fragment_id=curr_shot.id,
-                        source_node=PipelineNode.SEGMENT_SHOT,
-                        suggestion="考虑切换不同镜头类型增加变化"
-                    ))
+                    issues.append(
+                        BasicViolation.create_violation(
+                            rule_type=RuleType.SHOT_REPETITIVE,
+                            severity=SeverityLevel.WARNING,
+                            fragment_id=curr_shot.id,
+                            source_node=PipelineNode.SEGMENT_SHOT,
+                            suggestion="考虑切换不同镜头类型增加变化",
+                        )
+                    )
 
         # 检查角色一致性
         characters_in_shots = set()
@@ -424,19 +465,25 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
             expected_chars = {c.name for c in structured_script.characters}
             missing_chars = expected_chars - characters_in_shots
             if missing_chars:
-                issues.append(BasicViolation.create_violation(
-                    rule_type=RuleType.CHARACTER_NOT_IN_SHOTS,
-                    issue_value=', '.join(sorted(missing_chars)),
-                    standard_value=', '.join(sorted(expected_chars)),
-                    severity=SeverityLevel.MODERATE,
-                    source_node=PipelineNode.SEGMENT_SHOT,
-                    suggestion="确保所有主要角色都有对应的镜头"
-                ))
+                issues.append(
+                    BasicViolation.create_violation(
+                        rule_type=RuleType.CHARACTER_NOT_IN_SHOTS,
+                        issue_value=", ".join(sorted(missing_chars)),
+                        standard_value=", ".join(sorted(expected_chars)),
+                        severity=SeverityLevel.MODERATE,
+                        source_node=PipelineNode.SEGMENT_SHOT,
+                        suggestion="确保所有主要角色都有对应的镜头",
+                    )
+                )
 
         return issues
 
-    def repair_shots(self, shot_sequence: ShotSequence, issues: list[BasicViolation],
-                     structured_script: ParsedScript) -> ShotSequence:
+    def repair_shots(
+        self,
+        shot_sequence: ShotSequence,
+        issues: list[BasicViolation],
+        structured_script: ParsedScript,
+    ) -> ShotSequence:
         """
         根据问题列表修复分镜 - 供质量审查节点调用
 
@@ -454,7 +501,10 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
         original_stats = {
             "shot_count": len(shot_sequence.shots),
             "total_duration": sum(s.duration for s in shot_sequence.shots),
-            "avg_duration": sum(s.duration for s in shot_sequence.shots) / len(shot_sequence.shots) if shot_sequence.shots else 0
+            "avg_duration": sum(s.duration for s in shot_sequence.shots)
+            / len(shot_sequence.shots)
+            if shot_sequence.shots
+            else 0,
         }
 
         repair_actions = []
@@ -511,14 +561,18 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
                 if not shot:
                     continue
 
-                if '过短' in issue.issue_desc:
+                if "过短" in issue.issue_desc:
                     old_duration = shot.duration
                     shot.duration = 2.0  # 修复为2秒
-                    repair_actions.append(f"调整过短时长: {shot_id} {old_duration}s -> 2.0s")
-                elif '过长' in issue.issue_desc:
+                    repair_actions.append(
+                        f"调整过短时长: {shot_id} {old_duration}s -> 2.0s"
+                    )
+                elif "过长" in issue.issue_desc:
                     old_duration = shot.duration
                     shot.duration = min(5.0, old_duration * 0.7)  # 减少30%
-                    repair_actions.append(f"调整过长时长: {shot_id} {old_duration}s -> {shot.duration:.1f}s")
+                    repair_actions.append(
+                        f"调整过长时长: {shot_id} {old_duration}s -> {shot.duration:.1f}s"
+                    )
 
         # ========== 2. 修复描述问题 ==========
         if description_issues:
@@ -538,29 +592,42 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
                             if elem.id in shot.element_ids:
                                 if elem.type == ElementType.ACTION:
                                     shot.description = f"{shot.description or ''} {elem.content}".strip()
-                                    repair_actions.append(f"补充镜头描述: {shot_id} 从动作元素")
+                                    repair_actions.append(
+                                        f"补充镜头描述: {shot_id} 从动作元素"
+                                    )
                                 elif elem.type == ElementType.DIALOGUE:
                                     shot.description = f"{shot.description or ''} {elem.character}说: {elem.content[:50]}".strip()
-                                    repair_actions.append(f"补充镜头描述: {shot_id} 从对话元素")
+                                    repair_actions.append(
+                                        f"补充镜头描述: {shot_id} 从对话元素"
+                                    )
                                 break
 
                 # 如果仍然没有描述，生成默认描述
                 if not shot.description or len(shot.description.strip()) < 10:
-                    shot.description = f"{shot.shot_type.value}镜头，时长{shot.duration}秒"
+                    shot.description = (
+                        f"{shot.shot_type.value}镜头，时长{shot.duration}秒"
+                    )
                     repair_actions.append(f"生成默认描述: {shot_id}")
 
         # ========== 3. 修复镜头类型单一问题 ==========
         if type_issues:
             # 为不同类型的镜头分配不同shot_type
-            shot_types = [ShotType.LONG_SHOT, ShotType.MEDIUM_SHOT, ShotType.CLOSE_UP,
-                          ShotType.EXTREME_CLOSE_UP, ShotType.WIDE_SHOT]
+            shot_types = [
+                ShotType.LONG_SHOT,
+                ShotType.MEDIUM_SHOT,
+                ShotType.CLOSE_UP,
+                ShotType.EXTREME_CLOSE_UP,
+                ShotType.WIDE_SHOT,
+            ]
 
             for i, shot in enumerate(shot_sequence.shots):
                 if i < len(shot_types):
                     old_type = shot.shot_type
                     shot.shot_type = shot_types[i % len(shot_types)]
                     if old_type != shot.shot_type:
-                        repair_actions.append(f"调整镜头类型: {shot.id} {old_type.value} -> {shot.shot_type.value}")
+                        repair_actions.append(
+                            f"调整镜头类型: {shot.id} {old_type.value} -> {shot.shot_type.value}"
+                        )
 
         # ========== 4. 修复重复镜头问题 ==========
         if repetitive_issues:
@@ -573,7 +640,7 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
                 ShotType.EXTREME_CLOSE_UP,  # 极特写
                 ShotType.OVER_SHOULDER,  # 过肩
                 ShotType.POV,  # 主观视角
-                ShotType.TWO_SHOT  # 双人
+                ShotType.TWO_SHOT,  # 双人
             ]
 
             # 去重处理：避免重复修复同一对镜头
@@ -594,7 +661,9 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
                         new_type = alt_types[i % len(alt_types)]
                         old_type = next_shot.shot_type
                         next_shot.shot_type = new_type
-                        repair_actions.append(f"调整重复镜头: {next_shot.id} {old_type.value} -> {new_type.value}")
+                        repair_actions.append(
+                            f"调整重复镜头: {next_shot.id} {old_type.value} -> {new_type.value}"
+                        )
 
         # ========== 5. 修复角色缺失问题 ==========
         if character_issues and structured_script.characters:
@@ -608,7 +677,9 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
                             for elem in scene.elements:
                                 if elem.character:
                                     shot.main_character = elem.character
-                                    repair_actions.append(f"分配主角色: {shot.id} -> {elem.character}")
+                                    repair_actions.append(
+                                        f"分配主角色: {shot.id} -> {elem.character}"
+                                    )
                                     break
                             break
 
@@ -665,23 +736,28 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
         new_stats = {
             "shot_count": len(shot_sequence.shots),
             "total_duration": sum(s.duration for s in shot_sequence.shots),
-            "avg_duration": sum(s.duration for s in shot_sequence.shots) / len(shot_sequence.shots) if shot_sequence.shots else 0
+            "avg_duration": sum(s.duration for s in shot_sequence.shots)
+            / len(shot_sequence.shots)
+            if shot_sequence.shots
+            else 0,
         }
 
         # 记录修复历史
-        if not hasattr(shot_sequence, 'metadata'):
+        if not hasattr(shot_sequence, "metadata"):
             shot_sequence.metadata = {}
         if "repair_history" not in shot_sequence.metadata:
             shot_sequence.metadata["repair_history"] = []
 
-        shot_sequence.metadata["repair_history"].append({
-            "timestamp": time.time(),
-            "actions": repair_actions,
-            "issue_count": len(issues),
-            "original_stats": original_stats,
-            "new_stats": new_stats,
-            "fixed_issues": len(repair_actions)
-        })
+        shot_sequence.metadata["repair_history"].append(
+            {
+                "timestamp": time.time(),
+                "actions": repair_actions,
+                "issue_count": len(issues),
+                "original_stats": original_stats,
+                "new_stats": new_stats,
+                "fixed_issues": len(repair_actions),
+            }
+        )
 
         info(f"分镜修复完成，执行了{len(repair_actions)}个修复操作")
         if repair_actions:

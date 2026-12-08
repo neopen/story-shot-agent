@@ -5,11 +5,12 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: base_client.py
-@Description: 
+@Description:
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/10 23:12
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -26,16 +27,13 @@ from penshot.providers.client_config import AIConfig
 
 
 class BaseClient(ABC):
-    def __init__(
-            self,
-            config: AIConfig
-    ):
+    def __init__(self, config: AIConfig):
         self.llm_config = config.llm
         self.embed_config = config.embed
 
     @abstractmethod
     def check_package(self) -> bool:
-        """ 检测 package 是否可用 """
+        """检测 package 是否可用"""
 
     @abstractmethod
     def llm_model(self) -> BaseLanguageModel:
@@ -77,7 +75,7 @@ class BaseClient(ABC):
         return True
 
     def check_llm(self) -> bool:
-        """ 检查 LLM 服务是否可用 """
+        """检查 LLM 服务是否可用"""
         try:
             llm = self.llm_model()
             llm.invoke("Hello, world!")

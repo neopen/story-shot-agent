@@ -5,11 +5,12 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: base_config.py
-@Description: 
+@Description:
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/13 16:36
 """
+
 from abc import abstractmethod
 from pathlib import Path
 from typing import Any
@@ -64,7 +65,7 @@ class BaseConfig:
             return
 
         try:
-            with open(self.config_path, 'r', encoding='utf-8') as f:
+            with open(self.config_path, "r", encoding="utf-8") as f:
                 self._config_data = yaml.safe_load(f) or {}
                 # import copy
                 # _current_config = copy.deepcopy(yaml.safe_load(f))
@@ -100,7 +101,7 @@ class BaseConfig:
         通过点分路径（如 'a.b.c'）获取嵌套配置值。
         如果路径不存在，返回 default（默认为 None）。
         """
-        keys = key_path.split('.')
+        keys = key_path.split(".")
         value = self._config_data
 
         try:

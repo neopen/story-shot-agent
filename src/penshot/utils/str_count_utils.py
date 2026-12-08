@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @GitHub: https://github.com/neopen/story-shot-agent
 @Time: 2026/3/29 16:41
 """
+
 import re
 from typing import Literal
 
@@ -31,7 +32,6 @@ def count_words_advanced(text: str, include_numbers: bool = True) -> int:
 
     words = re.findall(pattern, text)
     return len(words)
-
 
 
 def count_words_mixed(text: str, include_numbers=False) -> dict:
@@ -58,10 +58,10 @@ def count_words_mixed(text: str, include_numbers=False) -> dict:
         numbers = re.findall(r"\b\d+(?:\.\d+)?\b", text)
 
     return {
-        'english_words': len(english_words),
-        'chinese_chars': len(chinese_chars),
-        'numbers': len(numbers),
-        'total_tokens': len(english_words) + len(chinese_chars) + len(numbers)
+        "english_words": len(english_words),
+        "chinese_chars": len(chinese_chars),
+        "numbers": len(numbers),
+        "total_tokens": len(english_words) + len(chinese_chars) + len(numbers),
     }
 
 
@@ -69,6 +69,7 @@ def count_words_mixed(text: str, include_numbers=False) -> dict:
 # nltk.download('punkt')
 def count_words_nltk(text: str) -> int:
     from nltk.tokenize import word_tokenize
+
     """使用 NLTK 进行专业分词"""
     try:
         tokens = word_tokenize(text)
@@ -82,10 +83,10 @@ def count_words_nltk(text: str) -> int:
 
 
 def count_words_full(
-        text: str,
-        mode: Literal['all', 'words_only', 'cn_only', 'en_only'] = 'all',
-        include_numbers: bool = True,
-        include_punctuation: bool = False
+    text: str,
+    mode: Literal["all", "words_only", "cn_only", "en_only"] = "all",
+    include_numbers: bool = True,
+    include_punctuation: bool = False,
 ) -> int:
     """
     灵活的单词计数函数
@@ -101,33 +102,35 @@ def count_words_full(
         include_punctuation: 是否计入标点（一般不推荐）
     """
     patterns = {
-        'en_words': r"\b[a-zA-Z]+(?:[-'][a-zA-Z]+)*\b",
-        'cn_chars': r"[\u4e00-\u9fff]",  # 基本汉字
-        'cn_extended': r"[\u4e00-\u9fff\u3400-\u4dbf\U00020000-\U0002a6df]",  # 扩展汉字
-        'numbers': r"\b\d+(?:\.\d+)?\b",
-        'punctuation': r"[，。！？；：''""、…—]",  # 中文标点
+        "en_words": r"\b[a-zA-Z]+(?:[-'][a-zA-Z]+)*\b",
+        "cn_chars": r"[\u4e00-\u9fff]",  # 基本汉字
+        "cn_extended": r"[\u4e00-\u9fff\u3400-\u4dbf\U00020000-\U0002a6df]",  # 扩展汉字
+        "numbers": r"\b\d+(?:\.\d+)?\b",
+        "punctuation": r"[，。！？；：''" "、…—]",  # 中文标点
     }
 
-    if mode == 'en_only':
-        pattern = patterns['en_words']
-    elif mode == 'cn_only':
-        pattern = patterns['cn_chars']
-    elif mode == 'words_only':
+    if mode == "en_only":
+        pattern = patterns["en_words"]
+    elif mode == "cn_only":
+        pattern = patterns["cn_chars"]
+    elif mode == "words_only":
         pattern = f"{patterns['en_words']}|{patterns['cn_chars']}"
     else:  # 'all'
-        parts = [patterns['en_words'], patterns['cn_chars']]
+        parts = [patterns["en_words"], patterns["cn_chars"]]
         if include_numbers:
-            parts.append(patterns['numbers'])
+            parts.append(patterns["numbers"])
         if include_punctuation:
-            parts.append(patterns['punctuation'])
-        pattern = '|'.join(parts)
+            parts.append(patterns["punctuation"])
+        pattern = "|".join(parts)
 
     return len(re.findall(pattern, text))
 
 
 def only_count_en(text: str) -> int:
     """仅统计英文字符数"""
-    return count_words_full(text, mode="en_only", include_numbers=False, include_punctuation=False)
+    return count_words_full(
+        text, mode="en_only", include_numbers=False, include_punctuation=False
+    )
 
 
 def final_count_words(text: str) -> int:
@@ -138,8 +141,7 @@ def final_count_words(text: str) -> int:
         return count_words_full(text)
 
 
-if __name__ == '__main__':
-
+if __name__ == "__main__":
     text = "Hello 世界！I have 3 个 apples 和 2 个 oranges."
     print(f"NLTK 单词数：{final_count_words(text)}")  # 输出：8
     print("-----------------")
@@ -153,4 +155,3 @@ if __name__ == '__main__':
     # 测试
     print(count_words_advanced(text, include_numbers=True))  # 6
     print(count_words_advanced(text, include_numbers=False))  # 4
-

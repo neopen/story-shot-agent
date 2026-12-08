@@ -319,9 +319,7 @@ def test_route_model_node_marks_pending_assets_when_required_not_ready():
 
     decision = state.domain.instructions.route_plan["decisions"][0]
     assert decision["status"] == "pending_assets"
-    assert any(
-        "required_assets_pending" in warning for warning in decision["warnings"]
-    )
+    assert any("required_assets_pending" in warning for warning in decision["warnings"])
 
 
 def _scene_route_contract() -> GlobalConsistencyContract:

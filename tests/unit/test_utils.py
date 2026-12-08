@@ -5,11 +5,12 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: testddd.py
-@Description: 
+@Description:
 @Author: neopen
 @GitHub: https://github.com/neopen/story-shot-agent
 @Time: 2026/3/29 15:24
 """
+
 import json
 from dataclasses import dataclass
 from enum import Enum
@@ -17,7 +18,11 @@ from typing import List, Dict
 
 from pydantic import BaseModel
 
-from penshot.utils.obj_utils import obj_to_dict, convert_data_dict, convert_data_dict_safe
+from penshot.utils.obj_utils import (
+    obj_to_dict,
+    convert_data_dict,
+    convert_data_dict_safe,
+)
 
 
 # 多层枚举定义
@@ -74,7 +79,7 @@ def test_dict_util():
                     Task("任务 2", ModelType.SORA, Status.PROCESSING),
                 ],
                 metadata={"stage1": Status.PENDING, "stage2": Status.COMPLETED},
-                priority=Priority.HIGH
+                priority=Priority.HIGH,
             ),
             Project(
                 title="图像生成",
@@ -82,17 +87,17 @@ def test_dict_util():
                     Task("任务 3", ModelType.MIDJOURNEY, Status.COMPLETED),
                 ],
                 metadata={"stage1": Status.PROCESSING},
-                priority=Priority.MEDIUM
-            )
+                priority=Priority.MEDIUM,
+            ),
         ],
         config={
             "group1": {"model_a": ModelType.RUNWAY, "model_b": ModelType.SORA},
-            "group2": {"model_c": ModelType.MIDJOURNEY}
-        }
+            "group2": {"model_c": ModelType.MIDJOURNEY},
+        },
     )
 
     # 转换测试
-    result = obj_to_dict(org, enum_mode='value')
+    result = obj_to_dict(org, enum_mode="value")
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
@@ -118,14 +123,10 @@ def test_batch_obj_to_dict():
         priority: int = 5
 
     # 创建你的 data 结构
-    data = {
-        'instructions': DD(),
-        'eee': EE(),
-        'ssss': SS()
-    }
+    data = {"instructions": DD(), "eee": EE(), "ssss": SS()}
 
     # 转换整个 data
-    result = convert_data_dict(data, enum_mode='value')
+    result = convert_data_dict(data, enum_mode="value")
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
@@ -147,27 +148,26 @@ def test_deepcopy_util():
         enabled: bool = True
 
     # 原对象
-    data = {
-        'instructions': DD(),
-        'eee': EE()
-    }
+    data = {"instructions": DD(), "eee": EE()}
 
     # 安全转换
     converted = convert_data_dict_safe(data)
 
     # 修改转换结果
-    converted['instructions']['tags'].append("modified")
-    converted['instructions']['name'] = "changed"
-    converted['eee']['enabled'] = False
+    converted["instructions"]["tags"].append("modified")
+    converted["instructions"]["name"] = "changed"
+    converted["eee"]["enabled"] = False
 
     # 验证原对象未受影响
-    print("原对象 tags:", data['instructions'].tags)  # ['default']
-    print("原对象 name:", data['instructions'].name)  # 'dd_model'
-    print("原对象 enabled:", data['eee'].enabled)  # True
+    print("原对象 tags:", data["instructions"].tags)  # ['default']
+    print("原对象 name:", data["instructions"].name)  # 'dd_model'
+    print("原对象 enabled:", data["eee"].enabled)  # True
 
-    print("\n转换结果 tags:", converted['instructions']['tags'])  # ['default', 'modified']
-    print("转换结果 name:", converted['instructions']['name'])  # 'changed'
-    print("转换结果 enabled:", converted['eee']['enabled'])  # False
+    print(
+        "\n转换结果 tags:", converted["instructions"]["tags"]
+    )  # ['default', 'modified']
+    print("转换结果 name:", converted["instructions"]["name"])  # 'changed'
+    print("转换结果 enabled:", converted["eee"]["enabled"])  # False
 
     # JSON 序列化测试
     json_str = json.dumps(converted, ensure_ascii=False)

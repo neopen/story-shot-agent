@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @GitHub: https://github.com/neopen/story-shot-agent
 @Time: 2026/3/28 20:45
 """
+
 import re
 import time
 import uuid
@@ -135,11 +136,7 @@ def _main_garment_signature(text: str) -> set[str]:
 
 def _color_signature(text: str) -> set[str]:
     """提取片段中出现的颜色词，用于同款服装的配色漂移检测"""
-    return {
-        keyword
-        for keyword in COLOR_KEYWORDS
-        if contains_keyword(text, (keyword,))
-    }
+    return {keyword for keyword in COLOR_KEYWORDS if contains_keyword(text, (keyword,))}
 
 
 class ContinuityGuardianChecker:
@@ -194,8 +191,13 @@ class ContinuityGuardianChecker:
 
         return result
 
-    def _create_issue(self, issue_type: ContinuityIssueType, description: str,
-                      severity: ContinuitySeverity, **kwargs: Any) -> ContinuityIssue | None:
+    def _create_issue(
+        self,
+        issue_type: ContinuityIssueType,
+        description: str,
+        severity: ContinuitySeverity,
+        **kwargs: Any,
+    ) -> ContinuityIssue | None:
         """创建连续性问题"""
         # 生成唯一签名用于去重
         fragment_id = kwargs.get("fragment_id", "") or kwargs.get("shot_id", "") or ""
@@ -220,11 +222,12 @@ class ContinuityGuardianChecker:
             type=issue_type,
             description=description,
             severity=severity,
-            **kwargs
+            **kwargs,
         )
 
-    def check_character_continuity(self, context: dict[str, Any],
-                                   result: ContinuityCheckResult) -> None:
+    def check_character_continuity(
+        self, context: dict[str, Any], result: ContinuityCheckResult
+    ) -> None:
         """检查角色连续性"""
         parsed_script = context.get("parsed_script")
         shot_sequence = context.get("shot_sequence")
@@ -236,9 +239,7 @@ class ContinuityGuardianChecker:
         characters = {c.name: c for c in parsed_script.characters}
 
         # 跟踪角色出现情况
-        character_appearances: dict[str, list[str]] = {
-            char: [] for char in characters
-        }
+        character_appearances: dict[str, list[str]] = {char: [] for char in characters}
 
         # 去重：跟踪已处理的角色-场景对
         processed_character_scene = set()
@@ -270,7 +271,7 @@ class ContinuityGuardianChecker:
                         scene_id=scene.id,
                         suggestion=f"为角色'{char}'添加镜头",
                         source_stage=PipelineNode.SEGMENT_SHOT.value,
-                        auto_fixable=True
+                        auto_fixable=True,
                     )
                     if issue:
                         result.add_issue(issue)
@@ -285,12 +286,17 @@ class ContinuityGuardianChecker:
                         prompt.prompt,
                         i,
                         prompt.fragment_id,
-                        result
+                        result,
                     )
 
-    def _check_character_appearance_continuity(self, character: str, prompt: str,
-                                               index: int, fragment_id: str,
-                                               result: ContinuityCheckResult) -> None:
+    def _check_character_appearance_continuity(
+        self,
+        character: str,
+        prompt: str,
+        index: int,
+        fragment_id: str,
+        result: ContinuityCheckResult,
+    ) -> None:
         """检查角色服装连续性
 
         比较片段间命中的主体服装词：只有片段明确描述了服装、且与上次已知服装
@@ -311,7 +317,7 @@ class ContinuityGuardianChecker:
                 position=index,
                 suggestion="保持角色外观一致性",
                 source_stage=PipelineNode.CONVERT_PROMPT.value,
-                auto_fixable=True
+                auto_fixable=True,
             )
             if issue:
                 result.add_issue(issue)
@@ -349,8 +355,9 @@ class ContinuityGuardianChecker:
         if colors:
             self._last_color[character] = colors
 
-    def check_scene_continuity(self, context: dict[str, Any],
-                               result: ContinuityCheckResult) -> None:
+    def check_scene_continuity(
+        self, context: dict[str, Any], result: ContinuityCheckResult
+    ) -> None:
         """检查场景连续性"""
         shot_sequence = context.get("shot_sequence")
 
@@ -423,8 +430,9 @@ class ContinuityGuardianChecker:
             if issue:
                 result.add_issue(issue)
 
-    def check_action_continuity(self, context: dict[str, Any],
-                                result: ContinuityCheckResult) -> None:
+    def check_action_continuity(
+        self, context: dict[str, Any], result: ContinuityCheckResult
+    ) -> None:
         """检查动作连续性"""
         shot_sequence = context.get("shot_sequence")
 
@@ -470,8 +478,9 @@ class ContinuityGuardianChecker:
             previous_shot = shot
             previous_action = current_action
 
-    def check_style_continuity(self, context: dict[str, Any],
-                               result: ContinuityCheckResult) -> None:
+    def check_style_continuity(
+        self, context: dict[str, Any], result: ContinuityCheckResult
+    ) -> None:
         """检查视觉风格连续性"""
         instructions = context.get("instructions")
 
@@ -499,9 +508,7 @@ class ContinuityGuardianChecker:
                         seen_keywords.add(kw)
 
                 # 相邻片段风格关键词完全不相交 → 风格突变
-                current_tokens = {
-                    token for token in style_keywords if len(token) > 2
-                }
+                current_tokens = {token for token in style_keywords if len(token) > 2}
                 if (
                     previous_style_tokens
                     and current_tokens
@@ -543,13 +550,14 @@ class ContinuityGuardianChecker:
                     description=f"检测到{len(unique_styles)}种不同风格: {', '.join(style_list)}",
                     severity=ContinuitySeverity.MODERATE,
                     suggestion="统一使用1-2种视觉风格保持连贯性",
-                    source_stage=PipelineNode.CONVERT_PROMPT.value
+                    source_stage=PipelineNode.CONVERT_PROMPT.value,
                 )
                 if issue:
                     result.add_issue(issue)
 
-    def check_time_continuity(self, context: dict[str, Any],
-                              result: ContinuityCheckResult) -> None:
+    def check_time_continuity(
+        self, context: dict[str, Any], result: ContinuityCheckResult
+    ) -> None:
         """检查时间连续性"""
         fragment_sequence = context.get("fragment_sequence")
 
@@ -587,7 +595,7 @@ class ContinuityGuardianChecker:
                         position=i,
                         suggestion="按镜头顺序重排片段时间轴",
                         source_stage=PipelineNode.SPLIT_VIDEO.value,
-                        auto_fixable=True
+                        auto_fixable=True,
                     )
                     if issue:
                         result.add_issue(issue)
@@ -606,7 +614,7 @@ class ContinuityGuardianChecker:
                             position=i,
                             suggestion="修复时间连续性，确保片段首尾相接",
                             source_stage=PipelineNode.SPLIT_VIDEO.value,
-                            auto_fixable=True
+                            auto_fixable=True,
                         )
                         if issue:
                             result.add_issue(issue)
@@ -622,13 +630,14 @@ class ContinuityGuardianChecker:
                             position=i,
                             suggestion="调整片段时间，避免重叠",
                             source_stage=PipelineNode.SPLIT_VIDEO.value,
-                            auto_fixable=True
+                            auto_fixable=True,
                         )
                         if issue:
                             result.add_issue(issue)
 
-    def check_prop_continuity(self, context: dict[str, Any],
-                              result: ContinuityCheckResult) -> None:
+    def check_prop_continuity(
+        self, context: dict[str, Any], result: ContinuityCheckResult
+    ) -> None:
         """检查道具连续性"""
         parsed_script = context.get("parsed_script")
 
@@ -695,8 +704,9 @@ class ContinuityGuardianChecker:
                     held_prop[elem.character] = obj
                     held_scene[elem.character] = scene.id
 
-    def check_with_contract(self, context: dict[str, Any],
-                            contract: GlobalConsistencyContract) -> ContinuityCheckResult:
+    def check_with_contract(
+        self, context: dict[str, Any], contract: GlobalConsistencyContract
+    ) -> ContinuityCheckResult:
         """带契约的连续性检查（主链入口）
 
         先执行原有六项基础检查，再叠加契约校验与结构化锚点，
@@ -709,9 +719,12 @@ class ContinuityGuardianChecker:
 
         return result
 
-    def _apply_contract_checks(self, context: dict[str, Any],
-                               contract: GlobalConsistencyContract,
-                               result: ContinuityCheckResult) -> None:
+    def _apply_contract_checks(
+        self,
+        context: dict[str, Any],
+        contract: GlobalConsistencyContract,
+        result: ContinuityCheckResult,
+    ) -> None:
         """契约校验：角色缺席、场景角色与结构化锚点"""
         # 1. 角色长期缺席：结构性问题，解析/分镜无法确定性修复
         for issue_data in contract.get_character_appearance_consistency():
@@ -747,46 +760,57 @@ class ContinuityGuardianChecker:
         anchors: list[ContinuityAnchor] = []
 
         for name, char in (getattr(contract, "characters", {}) or {}).items():
-            anchors.append(ContinuityAnchor(
-                anchor_id=f"character_{name}",
-                anchor_type="character",
-                name=name,
-                value=dict(getattr(char, "appearance_anchors", {}) or {}),
-                priority=2,
-            ))
+            anchors.append(
+                ContinuityAnchor(
+                    anchor_id=f"character_{name}",
+                    anchor_type="character",
+                    name=name,
+                    value=dict(getattr(char, "appearance_anchors", {}) or {}),
+                    priority=2,
+                )
+            )
 
         for num, scene in (getattr(contract, "scenes", {}) or {}).items():
-            anchors.append(ContinuityAnchor(
-                anchor_id=f"scene_{num}",
-                anchor_type="scene",
-                name=str(num),
-                value={
-                    "location": getattr(scene, "location", ""),
-                    "time_of_day": getattr(scene, "time_of_day", ""),
-                    "weather": getattr(scene, "weather", ""),
-                    "characters": list(getattr(scene, "characters_in_scene", []) or []),
-                },
-                priority=1,
-            ))
+            anchors.append(
+                ContinuityAnchor(
+                    anchor_id=f"scene_{num}",
+                    anchor_type="scene",
+                    name=str(num),
+                    value={
+                        "location": getattr(scene, "location", ""),
+                        "time_of_day": getattr(scene, "time_of_day", ""),
+                        "weather": getattr(scene, "weather", ""),
+                        "characters": list(
+                            getattr(scene, "characters_in_scene", []) or []
+                        ),
+                    },
+                    priority=1,
+                )
+            )
 
         style_anchor = getattr(contract, "style_anchor", {}) or {}
         if style_anchor:
-            anchors.append(ContinuityAnchor(
-                anchor_id="style",
-                anchor_type="style",
-                name="global_style",
-                value=dict(style_anchor),
-                priority=3,
-            ))
+            anchors.append(
+                ContinuityAnchor(
+                    anchor_id="style",
+                    anchor_type="style",
+                    name="global_style",
+                    value=dict(style_anchor),
+                    priority=3,
+                )
+            )
 
         self.timeline.continuity_anchors = {
             anchor.anchor_id: anchor.model_dump() for anchor in anchors
         }
         return anchors
 
-    def _check_style_anchor(self, context: dict[str, Any],
-                            anchors: list[ContinuityAnchor],
-                            result: ContinuityCheckResult) -> None:
+    def _check_style_anchor(
+        self,
+        context: dict[str, Any],
+        anchors: list[ContinuityAnchor],
+        result: ContinuityCheckResult,
+    ) -> None:
         """校验片段是否落实风格锚点（有锚点但片段缺风格即提示）"""
         style_anchor = next(
             (anchor for anchor in anchors if anchor.anchor_type == "style"), None
@@ -809,8 +833,7 @@ class ContinuityGuardianChecker:
         issue = self._create_issue(
             issue_type=ContinuityIssueType.STYLE_INCONSISTENT,
             description=(
-                f"{len(missing)}个片段未落实全局风格锚点: "
-                f"{', '.join(missing[:5])}"
+                f"{len(missing)}个片段未落实全局风格锚点: {', '.join(missing[:5])}"
             ),
             severity=ContinuitySeverity.WARNING,
             fragment_id=missing[0],
@@ -822,7 +845,9 @@ class ContinuityGuardianChecker:
             result.add_issue(issue)
 
     def _check_character_appearance_anchors(
-        self, context: dict[str, Any], anchors: list[ContinuityAnchor],
+        self,
+        context: dict[str, Any],
+        anchors: list[ContinuityAnchor],
         result: ContinuityCheckResult,
     ) -> None:
         """用角色外观锚点校验片段服装；首个片段也有基线，不再只比较上一片段"""
@@ -869,7 +894,9 @@ class ContinuityGuardianChecker:
                 result.add_issue(issue)
 
     def _check_scene_anchors(
-        self, context: dict[str, Any], anchors: list[ContinuityAnchor],
+        self,
+        context: dict[str, Any],
+        anchors: list[ContinuityAnchor],
         result: ContinuityCheckResult,
     ) -> None:
         """用场景锚点校验分镜场景是否越界，以及相邻场景地点/时间是否冲突"""
@@ -926,7 +953,8 @@ class ContinuityGuardianChecker:
                     severity=ContinuitySeverity.WARNING,
                     scene_id=(
                         f"scene_{int(current.name):03d}"
-                        if str(current.name).isdigit() else current.name
+                        if str(current.name).isdigit()
+                        else current.name
                     ),
                     suggestion="补充时间过渡说明或统一场景时间",
                     source_stage=PipelineNode.CONTINUITY_CHECK,
@@ -935,8 +963,9 @@ class ContinuityGuardianChecker:
                 if issue:
                     result.add_issue(issue)
 
-    def _check_window_transitions(self, context: dict[str, Any],
-                                 result: ContinuityCheckResult) -> None:
+    def _check_window_transitions(
+        self, context: dict[str, Any], result: ContinuityCheckResult
+    ) -> None:
         """用重叠滑动窗口检查相邻场景范围间的角色连续性。"""
         parsed_script = context.get("parsed_script")
         if not parsed_script:
@@ -974,7 +1003,9 @@ class ContinuityGuardianChecker:
                     result.add_issue(issue)
 
     def check_style_drift_with_guardian(
-        self, context: dict[str, Any], guardian: Any,
+        self,
+        context: dict[str, Any],
+        guardian: Any,
         result: ContinuityCheckResult,
     ) -> None:
         """使用 PromptStyleGuardian 检测提示词风格漂移并转为连续性问题"""
@@ -1002,7 +1033,8 @@ class ContinuityGuardianChecker:
                     f"(相似度={item.get('similarity', 0):.2f})"
                 ),
                 severity=(
-                    ContinuitySeverity.MODERATE if is_drift
+                    ContinuitySeverity.MODERATE
+                    if is_drift
                     else ContinuitySeverity.WARNING
                 ),
                 fragment_id=prompt.fragment_id,
@@ -1014,8 +1046,9 @@ class ContinuityGuardianChecker:
             if issue:
                 result.add_issue(issue)
 
-    def _check_scene_consistency_with_contract(self, context: dict[str, Any],
-                                               contract: GlobalConsistencyContract) -> list[ContinuityIssue]:
+    def _check_scene_consistency_with_contract(
+        self, context: dict[str, Any], contract: GlobalConsistencyContract
+    ) -> list[ContinuityIssue]:
         """检查场景与契约的一致性"""
         issues: list[ContinuityIssue] = []
         shot_sequence = context.get("shot_sequence")
@@ -1037,9 +1070,14 @@ class ContinuityGuardianChecker:
         for scene_num, scene_contract in contract.scenes.items():
             scene_key = f"scene_{scene_num:03d}"
             if scene_key in scene_characters:
-                missing_chars = set(scene_contract.characters_in_scene) - scene_characters[scene_key]
+                missing_chars = (
+                    set(scene_contract.characters_in_scene)
+                    - scene_characters[scene_key]
+                )
                 if missing_chars:
-                    missing_key = f"{scene_key}_missing_{','.join(sorted(missing_chars))}"
+                    missing_key = (
+                        f"{scene_key}_missing_{','.join(sorted(missing_chars))}"
+                    )
                     if missing_key not in seen_scene_keys:
                         seen_scene_keys.add(missing_key)
                         issue = self._create_issue(
@@ -1049,7 +1087,7 @@ class ContinuityGuardianChecker:
                             scene_id=scene_key,
                             suggestion="为缺失的角色添加镜头",
                             source_stage=PipelineNode.CONTINUITY_CHECK,
-                            auto_fixable=True
+                            auto_fixable=True,
                         )
                         if issue:
                             issues.append(issue)
@@ -1064,7 +1102,7 @@ class ContinuityGuardianChecker:
             timestamp=time.time(),
             snapshot_id=f"snapshot_{self.snapshot_counter:04d}",
             character_states={},
-            scene_state=None
+            scene_state=None,
         )
 
         parsed_script = context.get("parsed_script")
@@ -1073,7 +1111,7 @@ class ContinuityGuardianChecker:
                 snapshot.character_states[char.name] = CharacterState(
                     character_name=char.name,
                     appearance={"description": char.description or ""},
-                    emotion={"type": "neutral", "intensity": 0.5}
+                    emotion={"type": "neutral", "intensity": 0.5},
                 )
 
         # 用最新片段序列补全快照引用，便于按时间回溯“当时执行到哪”

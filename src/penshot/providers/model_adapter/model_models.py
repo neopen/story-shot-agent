@@ -106,7 +106,9 @@ class PromptReference(BaseModel):
     """片段对资产的声明式引用；下游据此按需生成/复用资产"""
 
     asset_id: str = Field(..., description="引用的资产ID（PenShot 规范ID）")
-    role: str = Field(default="character", description="引用角色：character/prop/scene/first_frame")
+    role: str = Field(
+        default="character", description="引用角色：character/prop/scene/first_frame"
+    )
     view: str = Field(default="front", description="希望使用的视角")
     as_first_frame: bool = Field(default=True, description="是否作为图生视频首帧")
     required: bool = Field(default=True, description="缺失时是否必须回退文生视频")
@@ -123,7 +125,9 @@ class PromptOverride(BaseModel):
     """下游对提示词的二次修改记录；只允许改提示词字段，不允许改资产身份"""
 
     target_id: str = Field(..., description="目标片段ID")
-    target_type: str = Field(default="package", description="目标类型：package/fragment/asset")
+    target_type: str = Field(
+        default="package", description="目标类型：package/fragment/asset"
+    )
     field: str = Field(..., description="被修改的字段名")
     value: str = Field(default="", description="修改后的值")
     source: str = Field(default="", description="修改来源（下游节点/人工/模型）")
@@ -143,9 +147,7 @@ class AdaptedPromptPackage(BaseModel):
     prompt: str = Field(..., description="模型专属正向提示词")
     negative_prompt: str = Field(default="", description="模型专属负向提示词")
     duration: float = Field(..., gt=0, description="适配后的片段时长（秒）")
-    style: str | None = Field(
-        default=None, description="风格描述（模型美学偏好兜底）"
-    )
+    style: str | None = Field(default=None, description="风格描述（模型美学偏好兜底）")
     camera: str | None = Field(default=None, description="模型专属相机表述")
     camera_control: CameraControl | None = Field(
         default=None, description="结构化相机控制参数（目标模型支持时直出）"
@@ -202,9 +204,7 @@ class RouteDecision(BaseModel):
     mode: RouteMode = Field(
         default=RouteMode.TEXT_TO_VIDEO, description="该片段采用的生成模式"
     )
-    asset_ref: str = Field(
-        default="", description="图生视频引用的资产锚点（无则为空）"
-    )
+    asset_ref: str = Field(default="", description="图生视频引用的资产锚点（无则为空）")
     capability: ModelCapability | None = Field(
         default=None, description="目标模型能力声明"
     )

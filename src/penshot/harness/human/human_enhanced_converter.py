@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/2/5 17:47
 """
+
 from typing import Any
 
 from penshot.engine.community.workflow.workflow_models import PipelineState
@@ -22,27 +23,28 @@ class EnhancedHumanDecisionConverter(HumanDecisionConverter):
     def __init__(self):
         super().__init__()
         # 添加自定义映射
-        self.INPUT_TO_STANDARD_MAP.update({
-            # 中文支持
-            "继续": "CONTINUE",
-            "重启": "RETRY",
-            "重试": "RETRY",
-            "修复": "REPAIR",
-            "调整": "REPAIR",
-            "优化": "REPAIR",
-            "升级": "ESCALATE",
-            "中止": "ABORT",
-            "停止": "ABORT",
-
-            # 更多英文变体
-            "REPAIR": "REPAIR",
-            "CORRECT": "REPAIR",
-            "RESOLVE": "REPAIR",
-            "HUMAN": "ESCALATE",
-            "INTERVENTION": "ESCALATE",
-            "STOP": "ABORT",
-            "CANCEL": "ABORT",
-        })
+        self.INPUT_TO_STANDARD_MAP.update(
+            {
+                # 中文支持
+                "继续": "CONTINUE",
+                "重启": "RETRY",
+                "重试": "RETRY",
+                "修复": "REPAIR",
+                "调整": "REPAIR",
+                "优化": "REPAIR",
+                "升级": "ESCALATE",
+                "中止": "ABORT",
+                "停止": "ABORT",
+                # 更多英文变体
+                "REPAIR": "REPAIR",
+                "CORRECT": "REPAIR",
+                "RESOLVE": "REPAIR",
+                "HUMAN": "ESCALATE",
+                "INTERVENTION": "ESCALATE",
+                "STOP": "ABORT",
+                "CANCEL": "ABORT",
+            }
+        )
 
     def suggest_decision(self, context: dict[str, Any]) -> str:
         """根据上下文建议决策
@@ -84,8 +86,9 @@ class EnhancedHumanDecisionConverter(HumanDecisionConverter):
         # 默认建议
         return "CONTINUE"
 
-    def explain_decision(self, decision_state: PipelineState,
-                         input_str: str | None = None) -> dict[str, str]:
+    def explain_decision(
+        self, decision_state: PipelineState, input_str: str | None = None
+    ) -> dict[str, str]:
         """解释决策
 
         Args:
@@ -141,12 +144,16 @@ class EnhancedHumanDecisionConverter(HumanDecisionConverter):
 
         # 如果是修复状态，添加详细建议
         if decision_state == PipelineState.NEEDS_REPAIR:
-            explanation["repair_suggestions"] = repair_details[PipelineState.NEEDS_REPAIR]
+            explanation["repair_suggestions"] = repair_details[
+                PipelineState.NEEDS_REPAIR
+            ]
 
         if input_str:
             explanation["input"] = input_str
             explanation["normalized"] = self.normalize_input(input_str)
-            explanation["input_description"] = self.get_standard_input_description(explanation["normalized"])
+            explanation["input_description"] = self.get_standard_input_description(
+                explanation["normalized"]
+            )
 
         return explanation
 
@@ -189,7 +196,9 @@ class EnhancedHumanDecisionConverter(HumanDecisionConverter):
         elif has_errors and retry_count >= max_retries:
             analysis["situation"] = "retry_exhausted"
             analysis["suggested_decision"] = "ESCALATE"
-            analysis["reasons"].append(f"已重试{retry_count}次，超过最大重试限制{max_retries}")
+            analysis["reasons"].append(
+                f"已重试{retry_count}次，超过最大重试限制{max_retries}"
+            )
 
         elif has_errors:
             analysis["situation"] = "needs_retry"
@@ -208,15 +217,20 @@ class EnhancedHumanDecisionConverter(HumanDecisionConverter):
 
         # 获取建议决策的完整信息
         suggested_standard = analysis["suggested_decision"]
-        suggested_state = self.STANDARD_TO_STATE_MAP.get(suggested_standard, PipelineState.SUCCESS)
+        suggested_state = self.STANDARD_TO_STATE_MAP.get(
+            suggested_standard, PipelineState.SUCCESS
+        )
 
         analysis["suggested_state"] = suggested_state.value
-        analysis["suggested_description"] = self.get_decision_description(suggested_state)
+        analysis["suggested_description"] = self.get_decision_description(
+            suggested_state
+        )
 
         return analysis
 
-    def validate_with_context(self, decision_state: PipelineState,
-                              context: dict[str, Any]) -> dict[str, Any]:
+    def validate_with_context(
+        self, decision_state: PipelineState, context: dict[str, Any]
+    ) -> dict[str, Any]:
         """结合上下文验证决策
 
         Args:
@@ -246,7 +260,9 @@ class EnhancedHumanDecisionConverter(HumanDecisionConverter):
 
         if decision_state == PipelineState.NEEDS_RETRY and retry_count >= max_retries:
             validation_result["is_valid"] = False
-            validation_result["warnings"].append(f"重试次数已耗尽 ({retry_count}/{max_retries})")
+            validation_result["warnings"].append(
+                f"重试次数已耗尽 ({retry_count}/{max_retries})"
+            )
             validation_result["suggestions"].append("考虑使用NEEDS_REPAIR或NEEDS_HUMAN")
 
         # 如果是中止，确认上下文允许
@@ -260,9 +276,13 @@ class EnhancedHumanDecisionConverter(HumanDecisionConverter):
             # 检查是否真的需要人工干预
             error_count = context.get("error_count", 0)
             if error_count < 2:
-                validation_result["suggestions"].append("问题较少，可以考虑使用RETRY或NEEDS_REPAIR")
+                validation_result["suggestions"].append(
+                    "问题较少，可以考虑使用RETRY或NEEDS_REPAIR"
+                )
 
         # 添加决策解释
-        validation_result["decision_explanation"] = self.explain_decision(decision_state)
+        validation_result["decision_explanation"] = self.explain_decision(
+            decision_state
+        )
 
         return validation_result

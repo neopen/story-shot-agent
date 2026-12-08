@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/19
 """
+
 from datetime import datetime
 from typing import Any
 
@@ -40,7 +41,7 @@ class DurationEnhancer:
         self.shot_baselines = {
             ShotType.CLOSE_UP: {"min": 1.5, "max": 4.5, "optimal": 2.5},
             ShotType.MEDIUM_SHOT: {"min": 2.0, "max": 5.0, "optimal": 3.0},
-            ShotType.WIDE_SHOT: {"min": 3.0, "max": 6.0, "optimal": 4.0}
+            ShotType.WIDE_SHOT: {"min": 3.0, "max": 6.0, "optimal": 4.0},
         }
 
         # 情感镜头延长
@@ -51,13 +52,12 @@ class DurationEnhancer:
             "opening": 1.2,  # 开场镜头略长
             "climax": 1.3,  # 高潮镜头延长
             "ending": 1.2,  # 结尾镜头略长
-            "transition": 0.8  # 过渡镜头加快
+            "transition": 0.8,  # 过渡镜头加快
         }
 
-    def enhance(self,
-                sequence: ShotSequence,
-                script: ParsedScript,
-                base_confidence: float = 0.7) -> tuple[ShotSequence, list[CorrectionRecord]]:
+    def enhance(
+        self, sequence: ShotSequence, script: ParsedScript, base_confidence: float = 0.7
+    ) -> tuple[ShotSequence, list[CorrectionRecord]]:
         """增强时长估算"""
         debug("开始时长增强")
 
@@ -83,20 +83,22 @@ class DurationEnhancer:
         enhanced.stats = self._update_stats(enhanced)
 
         # 记录历史
-        self.correction_history.append({
-            "timestamp": datetime.now().isoformat(),
-            "correction_count": len(corrections),
-            "total_change": sum(abs(c.corrected_duration - c.original_duration) for c in corrections)
-        })
+        self.correction_history.append(
+            {
+                "timestamp": datetime.now().isoformat(),
+                "correction_count": len(corrections),
+                "total_change": sum(
+                    abs(c.corrected_duration - c.original_duration) for c in corrections
+                ),
+            }
+        )
 
         info(f"增强完成: 修正{len(corrections)}个镜头")
         return enhanced, corrections
 
-    def _enhance_shot(self,
-                      shot: ShotInfo,
-                      script: ParsedScript,
-                      position: int,
-                      total_shots: int) -> CorrectionRecord | None:
+    def _enhance_shot(
+        self, shot: ShotInfo, script: ParsedScript, position: int, total_shots: int
+    ) -> CorrectionRecord | None:
         """增强单个镜头"""
         original = shot.duration
         new_duration = original
@@ -117,7 +119,15 @@ class DurationEnhancer:
 
         # 2. 情感镜头调整
         scene_mood = self._get_scene_mood(shot, script)
-        if scene_mood in [EmotionType.SAD.value, EmotionType.EMOTIONAL.value, EmotionType.TENSE.value] and shot.shot_type == ShotType.CLOSE_UP:
+        if (
+            scene_mood
+            in [
+                EmotionType.SAD.value,
+                EmotionType.EMOTIONAL.value,
+                EmotionType.TENSE.value,
+            ]
+            and shot.shot_type == ShotType.CLOSE_UP
+        ):
             if new_duration < 3.0:
                 new_duration = 3.0
                 reasons.append(CorrectionReason.EMOTIONAL)
@@ -157,7 +167,7 @@ class DurationEnhancer:
             corrected_duration=shot.duration,
             correction_level=level,
             reasons=reasons,
-            rules_applied=rules
+            rules_applied=rules,
         )
 
     def _check_consistency(self, sequence: ShotSequence) -> ShotSequence:
@@ -208,7 +218,9 @@ class DurationEnhancer:
         }
 
         if stats["shot_count"] > 0:
-            stats["avg_shot_duration"] = round(stats["total_duration"] / stats["shot_count"], 2)
+            stats["avg_shot_duration"] = round(
+                stats["total_duration"] / stats["shot_count"], 2
+            )
 
         for shot in sequence.shots:
             if shot.shot_type == ShotType.CLOSE_UP:

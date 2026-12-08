@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/18 14:31
 """
+
 import uuid
 from datetime import datetime
 from enum import Enum, unique
@@ -36,12 +37,15 @@ class PrefixEnum(Enum):
     def match_all_prefix(cls, text, case_sensitive=False):
         text = text if case_sensitive else text.lower()
         return [
-            member for member in cls
-            if (member.value if case_sensitive else member.value.lower()).startswith(text)
+            member
+            for member in cls
+            if (member.value if case_sensitive else member.value.lower()).startswith(
+                text
+            )
         ]
 
     @classmethod
-    def match_by_prefix(cls, text: str, min_length: int = 3) -> Optional['Enum']:
+    def match_by_prefix(cls, text: str, min_length: int = 3) -> Optional["Enum"]:
         """
         根据前缀匹配枚举值（默认前三位相同即匹配）
 
@@ -66,7 +70,7 @@ class PrefixEnum(Enum):
         return None
 
     @classmethod
-    def match_all_by_prefix(cls, text: str, min_length: int = 3) -> list['Enum']:
+    def match_all_by_prefix(cls, text: str, min_length: int = 3) -> list["Enum"]:
         """返回所有前缀匹配的枚举成员"""
         if not text or len(text) < min_length:
             return []
@@ -91,7 +95,7 @@ class PrefixValueEnum(Enum):
     """枚举值为前缀，支持匹配完整输入值"""
 
     @classmethod
-    def match_by_input(cls, input_text: str, min_length: int = 3) -> Optional['Enum']:
+    def match_by_input(cls, input_text: str, min_length: int = 3) -> Optional["Enum"]:
         """
         根据完整输入值匹配枚举（枚举值是前缀）
 
@@ -123,7 +127,7 @@ class PrefixValueEnum(Enum):
         return None
 
     @classmethod
-    def match_all_by_input(cls, input_text: str, min_length: int = 3) -> list['Enum']:
+    def match_all_by_input(cls, input_text: str, min_length: int = 3) -> list["Enum"]:
         """返回所有匹配的枚举成员"""
         if not input_text:
             return []
@@ -148,6 +152,7 @@ class PrefixValueEnum(Enum):
 # ==================== 基础枚举和类型定义 ====================
 class ScriptType(str, Enum):
     """剧本格式类型"""
+
     NATURAL_LANGUAGE = "natural_language"  # 自然语言描述
     AI_STORYBOARD = "ai_storyboard"  # AI分镜脚本
     STRUCTURED_SCENE = "structured_scene"  # 结构化场景描述
@@ -167,20 +172,22 @@ class ElementType(str, Enum):
 
 class AgentMode(str, Enum):
     """agent 实现的模式"""
+
     LLM = "llm"  # 基于 LLM 实现
     RULE = "rule"  # 基于本地规则
 
 
 class VideoStyle(str, Enum):
     """视频风格/场景枚举（适用于背景声）"""
+
     # 逼真写实
-    REALISTIC = 'realistic'
+    REALISTIC = "realistic"
     # 动漫
-    ANIME = 'anime'
+    ANIME = "anime"
     # 电影
-    CINEMATIC = 'cinematic'
+    CINEMATIC = "cinematic"
     # 卡通
-    CARTOON = 'cartoon'
+    CARTOON = "cartoon"
     # 风格化
     STYLIZED = "stylized"
     # 氛围/环境
@@ -189,6 +196,7 @@ class VideoStyle(str, Enum):
 
 class VideoModelType(str, PrefixValueEnum):
     """AI视频模型类型枚举"""
+
     RUNWAY_GEN2 = "runway_gen2"  # Runway Gen-2
     RUNWAY = "runway"
     SORA = "sora"
@@ -201,6 +209,7 @@ class VideoModelType(str, PrefixValueEnum):
 
 class AudioModelType(str, Enum):
     """AI音频模型类型枚举"""
+
     XTTSv2 = "XTTSv2"  # 台词、旁白、人声
     AUDIOLDM_3 = "AudioLDM_3"  # 背景声、环境音、音效
     BARK = "Bark"  # 创造性语音（带语气词）
@@ -212,6 +221,7 @@ class AudioModelType(str, Enum):
 @unique
 class GenerationStatus(str, Enum):
     """生成状态"""
+
     PENDING = "pending"  # 等待生成
     GENERATING = "generating"  # 生成中
     SUCCESS = "success"  # 成功
@@ -223,6 +233,7 @@ class GenerationStatus(str, Enum):
 # ==================== 基础模型类 ====================
 class BaseMetadata(BaseModel):
     """时间戳混合类"""
+
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     created_at: datetime = Field(default_factory=datetime.now)
     updated_at: datetime | None = None

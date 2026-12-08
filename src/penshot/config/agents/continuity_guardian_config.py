@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/11/3 21:31
 """
+
 import os
 from typing import Any
 
@@ -20,18 +21,18 @@ from penshot.logger import debug, warning
 
 
 class ContinuityGuardianConfig:
-    def __init__(self, language:ShotLanguage = None):
+    def __init__(self, language: ShotLanguage = None):
         """初始化连续性守护智能体
-        
+
         Args:
             language: 语言枚举，默认使用系统设置的语言
         """
         # 角色状态记忆
         self.character_states = {}
-        
+
         # 设置当前语言
         self._language = language or ShotLanguage.ZH.value
-        
+
         # 设置配置文件路径
         self._set_config_path()
 
@@ -39,29 +40,27 @@ class ContinuityGuardianConfig:
         self.config = self._load_config()
 
         # 从配置中加载默认角色外观
-        self.default_appearances = self.config.get('default_appearances', {})
+        self.default_appearances = self.config.get("default_appearances", {})
 
         # 构建情绪映射表
         self._build_emotion_mapping()
-    
+
     def _set_config_path(self):
         """设置配置文件路径"""
         current_dir = os.path.dirname(os.path.dirname(__file__))
-        
+
         # 根据语言选择配置文件路径
         if self._language == ShotLanguage.EN.value:
-            config_file = 'en/continuity_guardian_config.yaml'
+            config_file = "en/continuity_guardian_config.yaml"
         else:
-            config_file = 'zh/continuity_guardian_config.yaml'
-        
-        self.config_path = os.path.join(
-            current_dir, 'config', config_file
-        )
+            config_file = "zh/continuity_guardian_config.yaml"
+
+        self.config_path = os.path.join(current_dir, "config", config_file)
 
     def _load_config(self) -> dict[str, Any]:
         """加载连续性守护智能体配置"""
         try:
-            with open(self.config_path, 'r', encoding='utf-8') as f:
+            with open(self.config_path, "r", encoding="utf-8") as f:
                 config = yaml.safe_load(f)
             debug(f"成功加载连续性守护智能体配置: {self.config_path}")
             return config
@@ -69,24 +68,23 @@ class ContinuityGuardianConfig:
             warning(f"加载连续性守护智能体配置失败: {e}")
             # 返回默认配置
             return {
-                'default_appearances': {
+                "default_appearances": {
                     "pose": "站立",
                     "position": "画面中央",
                     "emotion": "平静",
                     "gaze_direction": "前方",
-                    "holding": "无"
+                    "holding": "无",
                 },
-                'emotion_mapping': {},
-                'emotion_transition_rules': {}
+                "emotion_mapping": {},
+                "emotion_transition_rules": {},
             }
-
 
     def _build_emotion_mapping(self):
         """从配置构建情绪映射表"""
         self.emotion_categories = {}
 
         # 从配置加载情绪映射
-        emotion_mapping = self.config.get('emotion_mapping', {})
+        emotion_mapping = self.config.get("emotion_mapping", {})
 
         # 构建情绪到类别的映射（配置文件中已直接使用中文类别）
         for category, emotions in emotion_mapping.items():
@@ -129,20 +127,21 @@ class ContinuityGuardianConfig:
             return self.character_states[character_name].copy()
         else:
             # 返回默认状态
-            return {
-                "character_name": character_name,
-                **self.default_appearances
-            }
+            return {"character_name": character_name, **self.default_appearances}
 
     def set_character_appearance(self, character_name: str, appearance: dict[str, Any]):
         """设置角色的外观信息"""
         if character_name not in self.character_states:
-            self.character_states[character_name] = self.get_character_state(character_name)
-        
+            self.character_states[character_name] = self.get_character_state(
+                character_name
+            )
+
         # 添加外观信息到角色状态
         self.character_states[character_name]["appearance"] = appearance
 
-    def generate_character_constraints(self, character_name: str, state: dict[str, Any]) -> dict[str, Any]:
+    def generate_character_constraints(
+        self, character_name: str, state: dict[str, Any]
+    ) -> dict[str, Any]:
         """生成角色连续性约束"""
         constraints = {
             "must_start_with_pose": state.get("pose", "unknown"),
@@ -150,16 +149,20 @@ class ContinuityGuardianConfig:
             "must_start_with_emotion": state.get("emotion", "unknown"),
             "must_start_with_gaze": state.get("gaze_direction", "unknown"),
             "must_start_with_holding": state.get("holding", "unknown"),
-            "character_description": self._generate_character_description(character_name, state)
+            "character_description": self._generate_character_description(
+                character_name, state
+            ),
         }
-        
+
         # 如果有外观信息，添加到约束中
         if "appearance" in state:
             constraints["appearance"] = state["appearance"]
-        
+
         return constraints
 
-    def _generate_character_description(self, character_name: str, state: dict[str, Any]) -> str:
+    def _generate_character_description(
+        self, character_name: str, state: dict[str, Any]
+    ) -> str:
         """生成角色描述"""
         # 如果有外观信息，使用更详细的描述
         if "appearance" in state:
@@ -167,12 +170,12 @@ class ContinuityGuardianConfig:
             desc_parts = [
                 character_name,
                 f"{appearance.get('age', 'unknown')}岁",
-                appearance.get('gender', 'unknown'),
+                appearance.get("gender", "unknown"),
                 f"{appearance.get('clothing', '')}",
                 f"{appearance.get('hair', '')}",
                 f"{appearance.get('base_features', '')}",
                 f"姿势: {state.get('pose', 'unknown')}",
-                f"情绪: {state.get('emotion', 'unknown')}"
+                f"情绪: {state.get('emotion', 'unknown')}",
             ]
             # 过滤掉空字符串
             desc_parts = [part for part in desc_parts if part]
@@ -180,10 +183,10 @@ class ContinuityGuardianConfig:
         else:
             # 没有外观信息时使用简单描述
             return f"{character_name}, {state.get('pose')}, {state.get('emotion')}"
-    
+
     def set_language(self, language: ShotLanguage):
         """设置语言并重新加载配置
-        
+
         Args:
             language: 语言枚举
         """
@@ -191,6 +194,6 @@ class ContinuityGuardianConfig:
             self._language = language.value
             self._set_config_path()
             self.config = self._load_config()
-            self.default_appearances = self.config.get('default_appearances', {})
+            self.default_appearances = self.config.get("default_appearances", {})
             self._build_emotion_mapping()
             debug(f"连续性守护智能体配置语言已切换为: {self._language}")

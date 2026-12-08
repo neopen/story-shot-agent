@@ -5,15 +5,21 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: test_shot_splitter.py
-@Description: 
+@Description:
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/26 22:11
 """
+
 import logging
 
 from penshot.agents.base.base_models import ElementType
-from penshot.agents.script_parser.script_parser_models import BaseElement, SceneInfo, CharacterInfo, ParsedScript
+from penshot.agents.script_parser.script_parser_models import (
+    BaseElement,
+    SceneInfo,
+    CharacterInfo,
+    ParsedScript,
+)
 from penshot.agents.shot_planner.rule_shot_segmenter import RuleShotSegmenter
 
 
@@ -26,8 +32,12 @@ def main():
     parsed_script = ParsedScript(
         title="深夜对话",
         characters=[
-            CharacterInfo(name="张三", gender="男", role="主角", description="中年男性"),
-            CharacterInfo(name="李四", gender="女", role="主角", description="年轻女性")
+            CharacterInfo(
+                name="张三", gender="男", role="主角", description="中年男性"
+            ),
+            CharacterInfo(
+                name="李四", gender="女", role="主角", description="年轻女性"
+            ),
         ],
         scenes=[
             SceneInfo(
@@ -42,7 +52,7 @@ def main():
                         sequence=1,
                         content="张三紧张地环顾四周",
                         character="张三",
-                        duration=3.0
+                        duration=3.0,
                     ),
                     BaseElement(
                         id="elem_002",
@@ -50,15 +60,12 @@ def main():
                         sequence=2,
                         content="你听到了吗？",
                         character="张三",
-                        duration=2.0
-                    )
-                ]
+                        duration=2.0,
+                    ),
+                ],
             )
         ],
-        stats={
-            "total_elements": 2,
-            "total_duration": 5.0
-        }
+        stats={"total_elements": 2, "total_duration": 5.0},
     )
 
     # 使用规则拆分器（MVP推荐）

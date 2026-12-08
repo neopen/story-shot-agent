@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/9/6 09:20
 """
+
 import time
 
 import httpx
@@ -29,13 +30,19 @@ def print_instructions(data: dict) -> None:
     instructions = data.get("instructions", {})
     fragments = instructions.get("fragments", [])
     print(f"片段数: {len(fragments)}")
-    print(f"总时长: {instructions.get('project_info', {}).get('total_duration', 0.0):.1f} 秒")
+    print(
+        f"总时长: {instructions.get('project_info', {}).get('total_duration', 0.0):.1f} 秒"
+    )
     for i, frag in enumerate(fragments[:3], 1):
-        print(f"  [{i}] {frag.get('fragment_id')}: {str(frag.get('prompt', ''))[:80]}...")
+        print(
+            f"  [{i}] {frag.get('fragment_id')}: {str(frag.get('prompt', ''))[:80]}..."
+        )
 
 
 def main():
-    with httpx.Client(base_url=BASE_URL, timeout=httpx.Timeout(connect=5.0, read=20.0)) as client:
+    with httpx.Client(
+        base_url=BASE_URL, timeout=httpx.Timeout(connect=5.0, read=20.0)
+    ) as client:
         # 1) 异步提交：立即返回 task_id
         payload = {
             "script": "办公室的午后，程序员小李正在修改代码，突然接到一通电话，神情惊讶。",
@@ -66,7 +73,9 @@ def main():
         result = client.get(f"/api/v1/result/{task_id}")
         result.raise_for_status()
         data = result.json()
-        print(f"结果成功: {data.get('success')}, 处理耗时: {data.get('processing_time_ms')}ms")
+        print(
+            f"结果成功: {data.get('success')}, 处理耗时: {data.get('processing_time_ms')}ms"
+        )
         if data.get("success"):
             print_instructions(data.get("data") or {})
         else:

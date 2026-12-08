@@ -94,7 +94,7 @@ class PathResolver:
             # 向上查找调用者
             while frame:
                 # 获取frame的文件路径
-                frame_file = frame.f_globals.get('__file__')
+                frame_file = frame.f_globals.get("__file__")
                 if frame_file:
                     file_path = Path(frame_file).resolve()
                     # 从这个文件开始向上查找标记文件
@@ -114,7 +114,7 @@ class PathResolver:
         return Path.cwd().resolve()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     # 使用示例
     PROJECT_ROOT = PathResolver.get_project_root()
     DATA_DIR = PROJECT_ROOT / "data"

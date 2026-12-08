@@ -42,9 +42,7 @@ class LineClassifier(ABC):
         """分类器名称，用于注册与诊断"""
 
     @abstractmethod
-    def match(
-        self, token: LineToken, vocabulary: "RuleVocabulary"
-    ) -> LineMatch | None:
+    def match(self, token: LineToken, vocabulary: "RuleVocabulary") -> LineMatch | None:
         """尝试匹配该行，未命中返回 None"""
 
 

@@ -184,9 +184,7 @@ class WorkflowOutputFixer:
 
             if config is None:
                 script_id = getattr(initial_state.input, "script_id", None)
-                config = {
-                    "configurable": {"thread_id": f"{script_id}_{task_id}"}
-                }
+                config = {"configurable": {"thread_id": f"{script_id}_{task_id}"}}
 
             # 同步 SqliteSaver 不支持 ainvoke，放到线程池执行，避免阻塞事件循环
             invoke_input = None if resume else initial_state
@@ -470,9 +468,7 @@ class WorkflowOutputFixer:
             debug(f"检查有效性时出错: {e!s}")
             return False
 
-    def _convert_to_fragment_sequence(
-        self, candidate: Any
-    ) -> FragmentSequence | None:
+    def _convert_to_fragment_sequence(self, candidate: Any) -> FragmentSequence | None:
         """转换为FragmentSequence对象"""
         try:
             if isinstance(candidate, FragmentSequence):
@@ -518,7 +514,9 @@ class WorkflowOutputFixer:
             state_dict = to_dict(state_dict)
 
             # 保留最终输出中的兼容字段，避免重建 envelope 时丢失下游数据
-            inner_data = dict(to_dict(state_dict.get("output")).get("final_output") or {})
+            inner_data = dict(
+                to_dict(state_dict.get("output")).get("final_output") or {}
+            )
 
             # FilmPlan 是规范领域数据，修复兼容 DTO 时不得将其替换或丢弃
             film_plan = _get_canonical_film_plan(state_dict)
@@ -550,9 +548,7 @@ class WorkflowOutputFixer:
             if isinstance(final_instructions, dict):
                 instruction_fragments = final_instructions.get("fragments")
             else:
-                instruction_fragments = getattr(
-                    final_instructions, "fragments", None
-                )
+                instruction_fragments = getattr(final_instructions, "fragments", None)
             success = isinstance(instruction_fragments, list) and bool(
                 instruction_fragments
             )
@@ -695,10 +691,9 @@ class WorkflowOutputFixer:
             # 添加审计信息：规范质量报告优先，旧审计 DTO 作为回退
             plan_data = _film_plan_data(_get_canonical_film_plan(state_dict))
             quality_report = (plan_data or {}).get("quality_report") or {}
-            quality_details = (
-                (plan_data or {}).get("extensions", {}).get(QUALITY_NAMESPACE)
-                or {}
-            )
+            quality_details = (plan_data or {}).get("extensions", {}).get(
+                QUALITY_NAMESPACE
+            ) or {}
             quality_stats = quality_details.get("stats") or {}
             audit_report = domain.get("audit_report")
             if audit_report is None:
@@ -709,9 +704,8 @@ class WorkflowOutputFixer:
                 or domain.get("audit_executed")
             )
             if has_canonical_audit:
-                audit_status = (
-                    quality_details.get("status")
-                    or quality_report.get("verdict", "passed")
+                audit_status = quality_details.get("status") or quality_report.get(
+                    "verdict", "passed"
                 )
                 stats["audit"] = {
                     "score": quality_report.get("overall_score", 100),

@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/9/6 09:30
 """
+
 import os
 import time
 from typing import Optional
@@ -42,11 +43,18 @@ class HTTPMCPClient:
         return resp.json()
 
     # ---- 任务工具（POST /tools/{name}）----
-    def breakdown_script(self, script: str, language: str = "zh", wait: bool = False, timeout: int = 300) -> dict:
+    def breakdown_script(
+        self, script: str, language: str = "zh", wait: bool = False, timeout: int = 300
+    ) -> dict:
         """拆分剧本；wait=False 立即返回 task_id。"""
         resp = self._client.post(
             "/tools/breakdown_script",
-            json={"script": script, "language": language, "wait": wait, "timeout": timeout},
+            json={
+                "script": script,
+                "language": language,
+                "wait": wait,
+                "timeout": timeout,
+            },
         )
         resp.raise_for_status()
         return resp.json()
@@ -71,7 +79,9 @@ class HTTPMCPClient:
 
     def list_tasks(self, status_filter: Optional[str] = None, limit: int = 20) -> dict:
         """列出近期任务摘要，可按状态筛选。"""
-        resp = self._client.post("/tools/list_tasks", json={"status_filter": status_filter, "limit": limit})
+        resp = self._client.post(
+            "/tools/list_tasks", json={"status_filter": status_filter, "limit": limit}
+        )
         resp.raise_for_status()
         return resp.json()
 
@@ -101,7 +111,9 @@ def print_instructions_summary(result: dict) -> None:
     print(f"  片段数: {project_info.get('total_fragments', len(fragments))}")
     print(f"  总时长: {project_info.get('total_duration', 0.0):.1f} 秒")
     for i, frag in enumerate(fragments[:3], 1):
-        print(f"  [{i}] {frag.get('fragment_id')}: {str(frag.get('prompt', ''))[:70]}...")
+        print(
+            f"  [{i}] {frag.get('fragment_id')}: {str(frag.get('prompt', ''))[:70]}..."
+        )
 
 
 def main():
@@ -119,25 +131,33 @@ def main():
         for _ in range(15):
             status = client.get_task_status(task_id)
             state = status.get("status")
-            print(f"  状态: {state}, 阶段: {status.get('stage_name') or status.get('current_stage')}, "
-                  f"进度: {status.get('progress')}%")
+            print(
+                f"  状态: {state}, 阶段: {status.get('stage_name') or status.get('current_stage')}, "
+                f"进度: {status.get('progress')}%"
+            )
             if state in TERMINAL_STATUS:
                 break
             time.sleep(2)
 
         result = client.get_task_result(task_id)
         if result.get("success"):
-            print(f"结果成功: {result.get('success')}, 处理耗时: {result.get('processing_time_ms')}ms")
+            print(
+                f"结果成功: {result.get('success')}, 处理耗时: {result.get('processing_time_ms')}ms"
+            )
             print_instructions_summary(result)
         else:
             print("任务未成功完成：若已配置 LLM key，请提高轮询次数。")
 
         queue_status = client.get_queue_status()
-        print(f"队列: 长度={queue_status.get('queue_length')}, "
-              f"活跃={queue_status.get('active_tasks')}, 最大并发={queue_status.get('max_concurrent')}")
+        print(
+            f"队列: 长度={queue_status.get('queue_length')}, "
+            f"活跃={queue_status.get('active_tasks')}, 最大并发={queue_status.get('max_concurrent')}"
+        )
         stats = client.get_stats()
-        print(f"统计: 提交={stats.get('total_submitted')}, "
-              f"完成={stats.get('total_completed')}, 失败={stats.get('total_failed')}")
+        print(
+            f"统计: 提交={stats.get('total_submitted')}, "
+            f"完成={stats.get('total_completed')}, 失败={stats.get('total_failed')}"
+        )
     except Exception as exc:  # noqa: BLE001 - 示例统一兜底
         print(f"调用失败: {exc}")
         print("请确认已先启动服务：python -m penshot.adapters.mcp.http_server")

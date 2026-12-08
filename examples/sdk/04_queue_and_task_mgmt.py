@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/9/6 09:10
 """
+
 import os
 import time
 from pathlib import Path
@@ -81,12 +82,16 @@ def demo_submit_and_cancel(agent: PenshotFunction) -> None:
     deadline = time.time() + 60
     while time.time() < deadline:
         stats = agent.get_stats()
-        if stats.get("total_completed", 0) + stats.get("total_failed", 0) >= len(task_ids):
+        if stats.get("total_completed", 0) + stats.get("total_failed", 0) >= len(
+            task_ids
+        ):
             break
         time.sleep(2)
     stats = agent.get_stats()
-    print(f"任务结束后统计: submitted={stats.get('total_submitted', 0)}, "
-          f"completed={stats.get('total_completed', 0)}, failed={stats.get('total_failed', 0)}")
+    print(
+        f"任务结束后统计: submitted={stats.get('total_submitted', 0)}, "
+        f"completed={stats.get('total_completed', 0)}, failed={stats.get('total_failed', 0)}"
+    )
 
 
 def main():
@@ -97,7 +102,9 @@ def main():
         if llm_env_configured():
             demo_submit_and_cancel(agent)
         else:
-            print("\n（未配置 LLM，跳过真实任务提交演示；队列/统计接口无需 LLM 也可调用）")
+            print(
+                "\n（未配置 LLM，跳过真实任务提交演示；队列/统计接口无需 LLM 也可调用）"
+            )
     except Exception as exc:  # noqa: BLE001 - 示例中统一兜底打印
         print(f"调用失败: {exc}")
     finally:

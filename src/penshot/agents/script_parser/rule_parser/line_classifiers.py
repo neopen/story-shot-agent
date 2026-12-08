@@ -161,9 +161,7 @@ class SceneHeadingClassifier(LineClassifier):
     def name(self) -> str:
         return "scene_heading"
 
-    def match(
-        self, token: LineToken, vocabulary: RuleVocabulary
-    ) -> LineMatch | None:
+    def match(self, token: LineToken, vocabulary: RuleVocabulary) -> LineMatch | None:
         for candidate in _heading_candidates(token):
             for pattern in vocabulary.scene_start_patterns:
                 payload = self._match_pattern(candidate, pattern)
@@ -202,9 +200,7 @@ class TransitionClassifier(LineClassifier):
     def name(self) -> str:
         return "transition"
 
-    def match(
-        self, token: LineToken, vocabulary: RuleVocabulary
-    ) -> LineMatch | None:
+    def match(self, token: LineToken, vocabulary: RuleVocabulary) -> LineMatch | None:
         text = token.text
         if _HORIZONTAL_RULE_RE.match(text):
             return LineMatch(
@@ -245,9 +241,7 @@ class ParentheticalClassifier(LineClassifier):
     def name(self) -> str:
         return "parenthetical"
 
-    def match(
-        self, token: LineToken, vocabulary: RuleVocabulary
-    ) -> LineMatch | None:
+    def match(self, token: LineToken, vocabulary: RuleVocabulary) -> LineMatch | None:
         match = _PARENTHETICAL_RE.match(token.text)
         if not match:
             return None
@@ -266,9 +260,7 @@ class CharacterCueClassifier(LineClassifier):
     def name(self) -> str:
         return "character_cue"
 
-    def match(
-        self, token: LineToken, vocabulary: RuleVocabulary
-    ) -> LineMatch | None:
+    def match(self, token: LineToken, vocabulary: RuleVocabulary) -> LineMatch | None:
         text = token.text
         if text in vocabulary.metadata_labels or text in NON_CHARACTER_WORDS:
             return None
@@ -313,9 +305,7 @@ class ColonDialogueClassifier(LineClassifier):
     def name(self) -> str:
         return "colon_dialogue"
 
-    def match(
-        self, token: LineToken, vocabulary: RuleVocabulary
-    ) -> LineMatch | None:
+    def match(self, token: LineToken, vocabulary: RuleVocabulary) -> LineMatch | None:
         text = token.text
         if is_metadata_label(text, vocabulary.metadata_labels):
             return None
@@ -352,9 +342,7 @@ class MetadataLabelClassifier(LineClassifier):
     def name(self) -> str:
         return "metadata_label"
 
-    def match(
-        self, token: LineToken, vocabulary: RuleVocabulary
-    ) -> LineMatch | None:
+    def match(self, token: LineToken, vocabulary: RuleVocabulary) -> LineMatch | None:
         text = token.text
 
         match = _TITLE_RE.match(text)
@@ -408,9 +396,7 @@ class ActionClassifier(LineClassifier):
     def name(self) -> str:
         return "action"
 
-    def match(
-        self, token: LineToken, vocabulary: RuleVocabulary
-    ) -> LineMatch | None:
+    def match(self, token: LineToken, vocabulary: RuleVocabulary) -> LineMatch | None:
         text = token.text
         payload: dict[str, Any] = {"content": text}
 

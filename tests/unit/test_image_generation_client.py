@@ -44,7 +44,9 @@ def _config(tmp_path, enabled=True, max_retries=0) -> ImageBaseConfig:
 def test_disabled_client_skips_generation(tmp_path):
     """未启用时不发起调用，直接返回未配置错误"""
     client = _FakeImageClient(_config(tmp_path, enabled=False))
-    result = client.generate(ImageGenerationRequest(asset_id="char_001", prompt="a hero"))
+    result = client.generate(
+        ImageGenerationRequest(asset_id="char_001", prompt="a hero")
+    )
     assert result.success is False
     assert result.error == "image_client_not_configured"
     assert result.image_path == ""
@@ -53,7 +55,9 @@ def test_disabled_client_skips_generation(tmp_path):
 def test_generate_saves_asset_to_output_dir(tmp_path):
     """成功生成时把图片落盘并返回本地引用"""
     client = _FakeImageClient(_config(tmp_path))
-    result = client.generate(ImageGenerationRequest(asset_id="char_001", prompt="a hero"))
+    result = client.generate(
+        ImageGenerationRequest(asset_id="char_001", prompt="a hero")
+    )
     assert result.success is True
     assert result.image_path.endswith("char_001.png")
     assert (tmp_path / "char_001.png").read_bytes() == b"fake-png"

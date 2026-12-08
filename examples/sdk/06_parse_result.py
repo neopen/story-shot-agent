@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/9/6 09:10
 """
+
 import argparse
 import json
 import os
@@ -19,7 +20,12 @@ from typing import Any, Dict, Optional
 from penshot import ShotLanguage
 from penshot.sdk import PenshotFunction
 
-SAMPLE_RESULT_JSON = Path(__file__).resolve().parents[1] / "data" / "results" / "function_calls_data.json"
+SAMPLE_RESULT_JSON = (
+    Path(__file__).resolve().parents[1]
+    / "data"
+    / "results"
+    / "function_calls_data.json"
+)
 
 
 def explain_schema() -> None:
@@ -48,7 +54,9 @@ def walk_instructions(instructions: Dict[str, Any]) -> int:
     print(f"  项目: {project_info.get('title', '(未命名)')}")
     print(f"  片段总数: {project_info.get('total_fragments', len(fragments))}")
     print(f"  总时长: {project_info.get('total_duration', 0.0):.1f} 秒")
-    print(f"  视频模型: {metadata.get('video_model')}, 音频模型: {metadata.get('audio_model')}")
+    print(
+        f"  视频模型: {metadata.get('video_model')}, 音频模型: {metadata.get('audio_model')}"
+    )
 
     for i, frag in enumerate(fragments, 1):
         audio = frag.get("audio")
@@ -79,11 +87,15 @@ def parse_real_result(out_path: Optional[str]) -> None:
 
     agent = PenshotFunction(language=ShotLanguage.ZH, max_concurrent=5)
     try:
-        result = agent.breakdown_script("雨夜街角，一个青年撑着伞等待未归的朋友。", wait_timeout=600.0)
+        result = agent.breakdown_script(
+            "雨夜街角，一个青年撑着伞等待未归的朋友。", wait_timeout=600.0
+        )
         if not result:
             print("未返回结果")
             return
-        print(f"任务: {result.task_id}, 成功: {result.success}, 状态: {result.status.value}")
+        print(
+            f"任务: {result.task_id}, 成功: {result.success}, 状态: {result.status.value}"
+        )
         if not result.success:
             print(f"错误: {result.error}")
             return
@@ -97,14 +109,20 @@ def parse_real_result(out_path: Optional[str]) -> None:
             )
             print(f"已将 result.data 保存到: {out_path}")
         else:
-            print(f"\n（提示：可用 --out 将 result.data 保存为 JSON 文件；共 {count} 个片段）")
+            print(
+                f"\n（提示：可用 --out 将 result.data 保存为 JSON 文件；共 {count} 个片段）"
+            )
     finally:
         agent.shutdown()
 
 
 def main():
-    parser = argparse.ArgumentParser(description="解析 Penshot 分镜结果 data.instructions")
-    parser.add_argument("--offline", action="store_true", help="仅解析仓库自带样例，不调用 LLM")
+    parser = argparse.ArgumentParser(
+        description="解析 Penshot 分镜结果 data.instructions"
+    )
+    parser.add_argument(
+        "--offline", action="store_true", help="仅解析仓库自带样例，不调用 LLM"
+    )
     parser.add_argument("--out", help="将真实调用的 result.data 保存到指定 JSON 文件")
     args = parser.parse_args()
 

@@ -5,11 +5,12 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: base_prompt_converter.py
-@Description: 
+@Description:
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/26 23:36
 """
+
 from abc import ABC, abstractmethod
 from typing import Any
 
@@ -39,8 +40,13 @@ class BasePromptConverter(ABC):
         info(f"初始化提示词转换器: {self.__class__.__name__}")
 
     @abstractmethod
-    def convert(self, fragment_sequence: FragmentSequence, parsed_script: ParsedScript,
-                repair_params: QualityRepairParams | None, historical_context: dict[str, Any] | None) -> AIVideoInstructions:
+    def convert(
+        self,
+        fragment_sequence: FragmentSequence,
+        parsed_script: ParsedScript,
+        repair_params: QualityRepairParams | None,
+        historical_context: dict[str, Any] | None,
+    ) -> AIVideoInstructions:
         """将片段序列转换为AI提示词（抽象方法）"""
 
     def post_process(self, instructions: AIVideoInstructions) -> AIVideoInstructions:
@@ -54,18 +60,19 @@ class BasePromptConverter(ABC):
         # 计算项目信息
         total_duration = sum(frag.duration for frag in fragments)
 
-        instructions.project_info.update({
-            "title": instructions.project_info.get("title", "AI视频项目"),
-            "total_fragments": len(fragments),
-            "total_duration": round(total_duration, 2),
-            "source_fragments": [frag.fragment_id for frag in fragments]
-        })
+        instructions.project_info.update(
+            {
+                "title": instructions.project_info.get("title", "AI视频项目"),
+                "total_fragments": len(fragments),
+                "total_duration": round(total_duration, 2),
+                "source_fragments": [frag.fragment_id for frag in fragments],
+            }
+        )
 
         # 更新元数据
-        instructions.metadata.update({
-            "total_prompts": len(fragments),
-            "converter_type": self.__class__.__name__
-        })
+        instructions.metadata.update(
+            {"total_prompts": len(fragments), "converter_type": self.__class__.__name__}
+        )
 
         # 景别归一（FR-104）：提示词转换与修复重写后统一收敛开头景别短语
         normalized = normalize_instructions_shot_phrases(instructions)
@@ -77,7 +84,6 @@ class BasePromptConverter(ABC):
 
         info(f"转换完成: {len(fragments)}个提示词, 总时长{total_duration:.1f}秒")
         return instructions
-
 
     def _generate_base_prompt(self, fragment: VideoFragment) -> str:
         """生成基础提示词（模板方法）"""
@@ -95,7 +101,4 @@ class BasePromptConverter(ABC):
             character = fragment.continuity_notes["main_character"]
             description = f"{character}, {description}"
 
-        return base_template.format(
-            description=description,
-            style=style
-        )
+        return base_template.format(description=description, style=style)

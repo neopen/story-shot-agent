@@ -8,6 +8,7 @@ See the LICENSE and NOTICE files for details.
 @Description: JSON 解析工具回归测试：截断响应识别与 Markdown 代码块提取
 @Author: neopen
 """
+
 import json
 
 import pytest
@@ -75,4 +76,6 @@ def test_is_incomplete_json():
 
 def test_parse_with_fallback_returns_fallback_for_truncated():
     """截断响应在宽松模式下应返回 fallback，不向调用方抛出异常"""
-    assert JsonResponseParser.parse_with_fallback(TRUNCATED_RESPONSE, fallback_value={"ok": False}) == {"ok": False}
+    assert JsonResponseParser.parse_with_fallback(
+        TRUNCATED_RESPONSE, fallback_value={"ok": False}
+    ) == {"ok": False}

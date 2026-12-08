@@ -8,6 +8,7 @@ See the LICENSE and NOTICE files for details.
 @Description: 嵌入模型工厂缓存单元测试（确保同一配置只初始化一次）
 @Author: neopen
 """
+
 import pytest
 
 from penshot.config.config_models import EmbeddingBaseConfig
@@ -31,7 +32,9 @@ def test_get_default_embedding_reuses_instance(monkeypatch):
         calls.append(kwargs)
         return object()
 
-    monkeypatch.setattr(client_factory, "_get_default_embedding_client", fake_embedding_client)
+    monkeypatch.setattr(
+        client_factory, "_get_default_embedding_client", fake_embedding_client
+    )
 
     first = client_factory.get_default_embedding()
     second = client_factory.get_default_embedding()
@@ -48,7 +51,9 @@ def test_get_default_embedding_caches_by_overrides(monkeypatch):
         calls.append(kwargs)
         return object()
 
-    monkeypatch.setattr(client_factory, "_get_default_embedding_client", fake_embedding_client)
+    monkeypatch.setattr(
+        client_factory, "_get_default_embedding_client", fake_embedding_client
+    )
 
     first = client_factory.get_default_embedding(embed_model_name="model-a")
     second = client_factory.get_default_embedding(embed_model_name="model-b")
@@ -66,13 +71,17 @@ def test_get_embedding_client_reuses_instance(monkeypatch):
             calls.append(1)
             return object()
 
-    monkeypatch.setattr(client_factory, "get_client", lambda provider, config: FakeClient())
+    monkeypatch.setattr(
+        client_factory, "get_client", lambda provider, config: FakeClient()
+    )
 
-    config = AIConfig(embed=EmbeddingBaseConfig(
-        base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
-        model_name="qwen-embed",
-        api_key="test-key",
-    ))
+    config = AIConfig(
+        embed=EmbeddingBaseConfig(
+            base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
+            model_name="qwen-embed",
+            api_key="test-key",
+        )
+    )
 
     first = client_factory.get_embedding_client(config)
     second = client_factory.get_embedding_client(config)
@@ -89,7 +98,9 @@ def test_failed_initialization_is_not_cached(monkeypatch):
         attempts.append(1)
         raise RuntimeError("embedding init failed")
 
-    monkeypatch.setattr(client_factory, "_get_default_embedding_client", failing_embedding_client)
+    monkeypatch.setattr(
+        client_factory, "_get_default_embedding_client", failing_embedding_client
+    )
 
     assert client_factory.get_default_embedding() is None
     first_attempts = len(attempts)

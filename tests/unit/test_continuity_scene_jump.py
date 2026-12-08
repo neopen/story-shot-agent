@@ -24,7 +24,10 @@ from penshot.agents.shot_planner.shot_segmenter_models import (
 )
 from penshot.agents.shot_planner.agent import ShotSegmenterAgent
 from penshot.engine.community.workflow.workflow_decision import PipelineDecision
-from penshot.engine.community.workflow.workflow_models import PipelineNode, PipelineState
+from penshot.engine.community.workflow.workflow_models import (
+    PipelineNode,
+    PipelineState,
+)
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
 

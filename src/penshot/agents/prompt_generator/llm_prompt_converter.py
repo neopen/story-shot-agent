@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/26 23:36
 """
+
 import json
 import time
 from collections.abc import Callable
@@ -71,12 +72,17 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
         self.system_prompt = self._get_prompt_template("prompt_converter_system")
         self.user_prompt_template = self._get_prompt_template("prompt_converter_user")
 
-
-    def convert(self, fragment_sequence: FragmentSequence, parsed_script: ParsedScript,
-                repair_params: QualityRepairParams | None,
-                historical_context: dict[str, Any] | None) -> AIVideoInstructions:
+    def convert(
+        self,
+        fragment_sequence: FragmentSequence,
+        parsed_script: ParsedScript,
+        repair_params: QualityRepairParams | None,
+        historical_context: dict[str, Any] | None,
+    ) -> AIVideoInstructions:
         """使用LLM转换提示词 - 同时生成视频和音频提示词"""
-        info(f"使用LLM转换提示词，片段数: {len(fragment_sequence.fragments)}。此过程较耗时，可能需要数分钟，请耐心等待....")
+        info(
+            f"使用LLM转换提示词，片段数: {len(fragment_sequence.fragments)}。此过程较耗时，可能需要数分钟，请耐心等待...."
+        )
 
         # 保存历史上下文
         self.current_historical_context = historical_context
@@ -101,7 +107,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
         project_info = {
             "title": fragment_sequence.source_info.get("title", "AI视频项目"),
             "total_fragments": fragment_sequence.stats.get("fragment_count", 0),
-            "total_duration": fragment_sequence.stats.get("total_duration", 0.0)
+            "total_duration": fragment_sequence.stats.get("total_duration", 0.0),
         }
 
         for fragment in fragment_sequence.fragments:
@@ -116,10 +122,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
                 fallback_prompt = template_converter.convert_fragment(fragment)
                 prompts.append(fallback_prompt)
 
-        instructions = AIVideoInstructions(
-            project_info=project_info,
-            fragments=prompts
-        )
+        instructions = AIVideoInstructions(project_info=project_info, fragments=prompts)
 
         # 应用修复参数
         if self.current_repair_params and self.current_repair_params.fix_needed:
@@ -127,9 +130,9 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
 
         return self.post_process(instructions)
 
-
-    def _apply_repair_params(self, instructions: AIVideoInstructions,
-                             fragment_sequence: FragmentSequence) -> AIVideoInstructions:
+    def _apply_repair_params(
+        self, instructions: AIVideoInstructions, fragment_sequence: FragmentSequence
+    ) -> AIVideoInstructions:
         """应用修复参数调整提示词"""
         if not self.current_repair_params:
             return instructions
@@ -177,9 +180,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
 
         # 3. 修复截断问题
         if "prompt_truncated" in issue_codes:
-            instructions = apply_repair(
-                "prompt_truncated", self._fix_truncated_prompts
-            )
+            instructions = apply_repair("prompt_truncated", self._fix_truncated_prompts)
 
         # 4. 修复风格不一致
         if "style_inconsistent" in issue_codes:
@@ -214,8 +215,9 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
 
         return instructions
 
-    def _fix_empty_prompts(self, instructions: AIVideoInstructions,
-                           fragment_sequence: FragmentSequence) -> AIVideoInstructions:
+    def _fix_empty_prompts(
+        self, instructions: AIVideoInstructions, fragment_sequence: FragmentSequence
+    ) -> AIVideoInstructions:
         """修复空提示词"""
         fragment_map = {f.id: f for f in fragment_sequence.fragments}
 
@@ -231,29 +233,40 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
 
         return instructions
 
-    def _fix_length_issues(self, instructions: AIVideoInstructions) -> AIVideoInstructions:
+    def _fix_length_issues(
+        self, instructions: AIVideoInstructions
+    ) -> AIVideoInstructions:
         """修复长度问题"""
         for prompt in instructions.fragments:
             prompt_length = only_count_en(prompt.prompt)
 
             if prompt_length > self.config.prompt_length_max_threshold:
                 # 截断
-                prompt.prompt = prompt.prompt[:self.config.prompt_length_max_threshold - 20] + "..."
-                info(f"截断过长提示词: {prompt.fragment_id} {prompt_length} -> {self.config.prompt_length_max_threshold}")
+                prompt.prompt = (
+                    prompt.prompt[: self.config.prompt_length_max_threshold - 20]
+                    + "..."
+                )
+                info(
+                    f"截断过长提示词: {prompt.fragment_id} {prompt_length} -> {self.config.prompt_length_max_threshold}"
+                )
 
             elif prompt_length < self.config.prompt_length_min_threshold:
                 # 扩展
                 extension = "，高清画质，电影级质感"
                 prompt.prompt = prompt.prompt + extension
-                info(f"扩展过短提示词: {prompt.fragment_id} {prompt_length} -> {only_count_en(prompt.prompt)}")
+                info(
+                    f"扩展过短提示词: {prompt.fragment_id} {prompt_length} -> {only_count_en(prompt.prompt)}"
+                )
 
         return instructions
 
-    def _fix_truncated_prompts(self, instructions: AIVideoInstructions) -> AIVideoInstructions:
+    def _fix_truncated_prompts(
+        self, instructions: AIVideoInstructions
+    ) -> AIVideoInstructions:
         """修复截断提示词"""
         for prompt in instructions.fragments:
-            if prompt.prompt.endswith('...') or prompt.prompt.endswith('…'):
-                prompt.prompt = prompt.prompt.rstrip('...').rstrip('…')
+            if prompt.prompt.endswith("...") or prompt.prompt.endswith("…"):
+                prompt.prompt = prompt.prompt.rstrip("...").rstrip("…")
                 info(f"修复截断提示词: {prompt.fragment_id}")
         return instructions
 
@@ -281,16 +294,23 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
                 info(f"统一风格: {prompt.fragment_id} {old_style} -> {target_style}")
         return instructions
 
-    def _fix_negative_prompts(self, instructions: AIVideoInstructions) -> AIVideoInstructions:
+    def _fix_negative_prompts(
+        self, instructions: AIVideoInstructions
+    ) -> AIVideoInstructions:
         """修复负面提示词"""
-        default_negative = self.config.default_negative_prompt or "low quality, blurry, distorted, bad anatomy"
+        default_negative = (
+            self.config.default_negative_prompt
+            or "low quality, blurry, distorted, bad anatomy"
+        )
         for prompt in instructions.fragments:
             if not prompt.negative_prompt or len(prompt.negative_prompt.strip()) < 10:
                 prompt.negative_prompt = default_negative
                 info(f"添加负面提示词: {prompt.fragment_id}")
         return instructions
 
-    def _fix_audio_issues(self, instructions: AIVideoInstructions) -> AIVideoInstructions:
+    def _fix_audio_issues(
+        self, instructions: AIVideoInstructions
+    ) -> AIVideoInstructions:
         """修复音频问题"""
         from penshot.agents.prompt_generator.prompt_converter_models import (
             AIAudioPrompt,
@@ -312,16 +332,18 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
                     model_type=AudioModelType.XTTSv2,
                     voice_type=AudioVoiceType.CHARACTER_DIALOGUE,
                     dialogue_language=self.script_language,
-                    duration_seconds=prompt.duration
+                    duration_seconds=prompt.duration,
                 )
                 info(f"创建默认音频提示词: {prompt.fragment_id}")
-            elif prompt.audio.duration_seconds and abs(prompt.audio.duration_seconds - prompt.duration) > 0.5:
+            elif (
+                prompt.audio.duration_seconds
+                and abs(prompt.audio.duration_seconds - prompt.duration) > 0.5
+            ):
                 # 修复时长不匹配
                 prompt.audio.duration_seconds = prompt.duration
                 info(f"修复音频时长: {prompt.fragment_id} -> {prompt.duration}s")
 
         return instructions
-
 
     def _build_history_hint(self, historical_context: dict[str, Any] | None) -> str:
         """构建历史上下文提示"""
@@ -344,7 +366,9 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
             audio_ratio = audio_count / max(prompt_count, 1)
 
             if avg_prompt_length > 0:
-                hints.append(f"历史转换统计: 平均提示词长度={avg_prompt_length:.0f}字符, 音频覆盖率={audio_ratio:.0%}")
+                hints.append(
+                    f"历史转换统计: 平均提示词长度={avg_prompt_length:.0f}字符, 音频覆盖率={audio_ratio:.0%}"
+                )
 
             if avg_prompt_length > 200:
                 hints.append("历史数据表明提示词偏长，建议精简描述，保持简洁。")
@@ -352,27 +376,34 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
                 hints.append("历史数据表明提示词偏短，建议增加细节描述。")
 
             if audio_ratio < 0.5:
-                hints.append("历史数据表明音频提示词覆盖率较低，请为有对话或环境音的片段生成音频描述。")
+                hints.append(
+                    "历史数据表明音频提示词覆盖率较低，请为有对话或环境音的片段生成音频描述。"
+                )
 
         # 3. 成功模式参考
         successful_patterns = historical_context.get("successful_patterns")
-        if successful_patterns and isinstance(successful_patterns, list) and successful_patterns:
-            pattern_summary = successful_patterns[0][:100] if isinstance(successful_patterns[0], str) else str(successful_patterns[0])[:100]
+        if (
+            successful_patterns
+            and isinstance(successful_patterns, list)
+            and successful_patterns
+        ):
+            pattern_summary = (
+                successful_patterns[0][:100]
+                if isinstance(successful_patterns[0], str)
+                else str(successful_patterns[0])[:100]
+            )
             hints.append(f"参考成功模式: {pattern_summary}...")
 
         if not hints:
             return ""
 
-        return "\n".join([
-            "",
-            "【历史提示词参考信息】",
-            *[f"  - {hint}" for hint in hints],
-            ""
-        ])
+        return "\n".join(
+            ["", "【历史提示词参考信息】", *[f"  - {hint}" for hint in hints], ""]
+        )
 
-
-    def _convert_fragment_with_llm(self, fragment: VideoFragment,
-                                   historical_context: dict[str, Any] | None) -> AIVideoPrompt:
+    def _convert_fragment_with_llm(
+        self, fragment: VideoFragment, historical_context: dict[str, Any] | None
+    ) -> AIVideoPrompt:
         """使用LLM转换单个片段 - 同时生成视频和音频提示词"""
 
         # 检测原始剧本语言
@@ -396,12 +427,16 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
 
         # 构建修复提示
         repair_hint = ""
-        if self.current_repair_params and self.current_repair_params.fix_needed and self.current_repair_params.issue_types:
+        if (
+            self.current_repair_params
+            and self.current_repair_params.fix_needed
+            and self.current_repair_params.issue_types
+        ):
             repair_hint = f"""
             【重要：修复要求】
             之前的提示词存在以下问题：
-            - 问题类型: {', '.join(self.current_repair_params.issue_types)}
-            - 修复建议: {json.dumps(self.current_repair_params.suggestions, ensure_ascii=False) if self.current_repair_params.suggestions else '无'}
+            - 问题类型: {", ".join(self.current_repair_params.issue_types)}
+            - 修复建议: {json.dumps(self.current_repair_params.suggestions, ensure_ascii=False) if self.current_repair_params.suggestions else "无"}
         
             请根据上述建议调整提示词生成策略，避免再次出现相同问题。
             """
@@ -428,7 +463,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
             audio_context=json.dumps(audio_context, ensure_ascii=False, indent=2),
             characters_json=characters_json,
             repair_hint=repair_hint,
-            history_hint=history_hint  # 添加历史上下文提示
+            history_hint=history_hint,  # 添加历史上下文提示
         )
 
         # 调用LLM
@@ -451,7 +486,9 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
             fragment_id=fragment.id,
             prompt=combined_prompt,
             main_character=fragment.continuity_notes.get("main_character", ""),
-            negative_prompt=result.get("negative_prompt", self.config.default_negative_prompt),
+            negative_prompt=result.get(
+                "negative_prompt", self.config.default_negative_prompt
+            ),
             duration=fragment.duration,
             seed=self.config.video_seed,
             model=self.config.video_model,
@@ -459,7 +496,6 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
             audio=audio,
             camera=build_camera_control(combined_prompt, fragment.shot_type),
         )
-
 
     def _build_element_map(self):
         """构建元素ID到原始内容的映射"""
@@ -476,7 +512,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
                     "scene_id": scene.id,
                     "sequence": elem.sequence,
                     "emotion": elem.emotion,
-                    "intensity": elem.intensity
+                    "intensity": elem.intensity,
                 }
 
     def _get_character_info_json(self) -> str:
@@ -491,13 +527,15 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
                 "gender": char.gender,
                 "role": char.role,
                 "description": char.description or "",
-                "key_traits": char.key_traits or []
+                "key_traits": char.key_traits or [],
             }
             characters_data.append(char_dict)
 
         return json.dumps(characters_data, ensure_ascii=False, indent=2)
 
-    def _get_audio_context_for_fragment(self, fragment: VideoFragment) -> dict[str, Any]:
+    def _get_audio_context_for_fragment(
+        self, fragment: VideoFragment
+    ) -> dict[str, Any]:
         """从ParsedScript中获取已解析的音频上下文"""
         if not self.parsed_script:
             return {}
@@ -522,7 +560,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
         # 获取元素的音频上下文
         element_audios = []
         element_ids = []
-        if hasattr(fragment, 'metadata') and fragment.metadata:
+        if hasattr(fragment, "metadata") and fragment.metadata:
             element_ids = fragment.metadata.get("element_ids", [])
 
         for scene in self.parsed_script.scenes:
@@ -535,13 +573,19 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
             "scene_audio": scene_audio.dict() if scene_audio else {},
             "element_audios": element_audios,
             "element_ids": element_ids,
-            "global_atmosphere": self.global_metadata.audio_atmosphere if self.global_metadata else "neutral",
-            "recurring_sounds": self.global_metadata.recurring_sounds if self.global_metadata else []
+            "global_atmosphere": self.global_metadata.audio_atmosphere
+            if self.global_metadata
+            else "neutral",
+            "recurring_sounds": self.global_metadata.recurring_sounds
+            if self.global_metadata
+            else [],
         }
 
         return context
 
-    def _build_audio_prompt_from_llm_result(self, result: dict[str, Any], fragment: VideoFragment) -> AIAudioPrompt | None:
+    def _build_audio_prompt_from_llm_result(
+        self, result: dict[str, Any], fragment: VideoFragment
+    ) -> AIAudioPrompt | None:
         """从LLM返回的数据构建AIAudioPrompt对象"""
         if "audio" in result:
             audio_data = result["audio"]
@@ -582,7 +626,10 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
             audio = AIAudioPrompt(
                 audio_id=f"audio{fragment.id[4:]}",
                 prompt=combined_prompt,
-                negative_prompt=audio_data.get("negative_prompt", "noisy, low quality, distorted, robotic, bad audio"),
+                negative_prompt=audio_data.get(
+                    "negative_prompt",
+                    "noisy, low quality, distorted, robotic, bad audio",
+                ),
                 model_type=model_type,
                 voice_type=voice_type,
                 dialogue_language=dialogue_language,
@@ -599,7 +646,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
                 sample_rate=audio_data.get("sample_rate", 24000),
                 seed=audio_data.get("seed"),
                 scene_context=audio_data.get("scene_context"),
-                previous_audio_id=self.last_audio_id
+                previous_audio_id=self.last_audio_id,
             )
             # 确定性归一为准，不依赖LLM自行遵守台词语言约束（FR-086/FR-087）
             return normalize_audio_language(audio, dialogue_language)
@@ -623,7 +670,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
 
         # 遍历所有场景，找到包含该镜头的场景
         for scene in self.parsed_script.scenes:
-            if hasattr(scene, 'elements') and scene.elements:
+            if hasattr(scene, "elements") and scene.elements:
                 if "location" in fragment.continuity_notes:
                     location = fragment.continuity_notes["location"]
                     if location in scene.location or scene.id in location:
@@ -635,8 +682,8 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
 
         for scene in self.parsed_script.scenes:
             if scene.id == scene_id:
-                weather = getattr(scene, 'weather', '未知')
-                time_of_day = getattr(scene, 'time_of_day', '未知')
+                weather = getattr(scene, "weather", "未知")
+                time_of_day = getattr(scene, "time_of_day", "未知")
                 characters = []
                 for elem in scene.elements:
                     if elem.character and elem.character not in characters:
@@ -652,7 +699,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
 
         # 从fragment的metadata中获取element_ids
         element_ids = []
-        if hasattr(fragment, 'metadata') and fragment.metadata:
+        if hasattr(fragment, "metadata") and fragment.metadata:
             element_ids = fragment.metadata.get("element_ids", [])
 
             # 如果有original_element_ids（从video_splitter继承的），也加入
@@ -675,18 +722,28 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
         for elem_id in element_ids:  # 保持原始顺序
             if elem_id in self.element_map:
                 elem = self.element_map[elem_id]
-                elem_type = "对话" if elem["type"] == ElementType.DIALOGUE else "动作" if elem["type"] == ElementType.ACTION else "场景"
-                char_info = f"（角色：{elem['character']}）" if elem['character'] else ""
+                elem_type = (
+                    "对话"
+                    if elem["type"] == ElementType.DIALOGUE
+                    else "动作"
+                    if elem["type"] == ElementType.ACTION
+                    else "场景"
+                )
+                char_info = (
+                    f"（角色：{elem['character']}）" if elem["character"] else ""
+                )
 
                 # 优先使用content（包含完整描述），其次使用description
-                content = elem['content'] if elem['content'] else elem['description']
+                content = elem["content"] if elem["content"] else elem["description"]
 
                 elements_text.append(f"  - [{elem_type}{char_info}] {content}")
 
         if elements_text:
             return "本片段包含的原始元素：\n" + "\n".join(elements_text)
 
-        warning(f"片段 {fragment.id} 的 element_ids 无法对应任何剧本元素: {element_ids}")
+        warning(
+            f"片段 {fragment.id} 的 element_ids 无法对应任何剧本元素: {element_ids}"
+        )
         return "本片段无对应原始元素"
 
     def _get_full_script_context(self, fragment: VideoFragment) -> str:
@@ -711,6 +768,6 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
 
     def _detect_original_language(self, fragment: VideoFragment) -> str:
         """检测原始剧本语言"""
-        if hasattr(fragment, 'metadata') and fragment.metadata:
+        if hasattr(fragment, "metadata") and fragment.metadata:
             return fragment.metadata.get("original_language", "zh")
         return get_language().value

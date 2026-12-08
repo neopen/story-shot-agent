@@ -18,6 +18,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/08 - 2025/11
 """
+
 import argparse
 import signal
 import sys
@@ -33,8 +34,8 @@ from penshot.logger import debug, error, get_logging_manager, info, warning
 from penshot.utils.log_utils import print_log_exception
 
 # 设置编码为UTF-8以确保中文显示正常
-sys.stdout.reconfigure(encoding='utf-8')
-sys.stderr.reconfigure(encoding='utf-8')
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
 
 
 class PenShotApp(AppBaseEnv):
@@ -48,7 +49,7 @@ class PenShotApp(AppBaseEnv):
         def signal_handler(sig, frame):
             info("\n[信息] 收到中断信号，正在关闭服务器...")
             # 使用uvicorn的Config和Server类以便更好地控制服务器生命周期
-            if hasattr(self, 'server'):
+            if hasattr(self, "server"):
                 self.server.should_exit = True
             sys.exit(0)
 
@@ -60,9 +61,9 @@ class PenShotApp(AppBaseEnv):
             signal.signal(signal.SIGTERM, signal_handler)  # 处理终止信号
 
             # 解析命令行参数
-            parser = argparse.ArgumentParser(description='PenShot 应用启动脚本')
-            parser.add_argument('--host', type=str, help='服务器监听地址')
-            parser.add_argument('--port', type=int, help='服务器监听端口')
+            parser = argparse.ArgumentParser(description="PenShot 应用启动脚本")
+            parser.add_argument("--host", type=str, help="服务器监听地址")
+            parser.add_argument("--port", type=int, help="服务器监听端口")
             args = parser.parse_args()
 
             # 从配置中获取API服务器参数，设置合理的默认值
@@ -79,7 +80,9 @@ class PenShotApp(AppBaseEnv):
                 workers = 1
 
             # 输出启动信息
-            debug(f"服务器配置: host={host}, port={port}, reload={reload}, workers={workers}")
+            debug(
+                f"服务器配置: host={host}, port={port}, reload={reload}, workers={workers}"
+            )
             info("服务启动成功: 可以按 Ctrl+C 停止服务器")
 
             # 单进程（含热重载）与 CLI/模块入口共用同一启动实现
@@ -99,10 +102,15 @@ class PenShotApp(AppBaseEnv):
 
                 try:
                     from penshot.utils.redis_utils import RedisClient
+
                     if RedisClient().get_client() is None:
-                        warning(f"多进程模式(workers={workers})下 Redis 不可用，任务状态将在进程间分裂，强烈建议配置 PENSHOT_REDIS_URL")
+                        warning(
+                            f"多进程模式(workers={workers})下 Redis 不可用，任务状态将在进程间分裂，强烈建议配置 PENSHOT_REDIS_URL"
+                        )
                 except Exception:
-                    warning(f"多进程模式(workers={workers})下 Redis 连接失败，任务状态将在进程间分裂，强烈建议配置 PENSHOT_REDIS_URL")
+                    warning(
+                        f"多进程模式(workers={workers})下 Redis 连接失败，任务状态将在进程间分裂，强烈建议配置 PENSHOT_REDIS_URL"
+                    )
 
                 # 多进程模式下使用传统方式（此时reload一定为False）
                 uvicorn.run(
@@ -112,7 +120,7 @@ class PenShotApp(AppBaseEnv):
                     reload=False,  # 确保在多进程模式下reload为False
                     workers=workers,
                     log_level=log_level,
-                    access_log=True
+                    access_log=True,
                 )
 
             return True

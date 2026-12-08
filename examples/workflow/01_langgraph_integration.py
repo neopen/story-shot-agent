@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/9/6 09:50
 """
+
 import asyncio
 import os
 from enum import Enum
@@ -48,12 +49,16 @@ class StoryboardState(BaseModel):
 
     # 输入
     script_text: str = Field(..., description="输入剧本文本")
-    script_id: Optional[str] = Field(default=None, description="调用方剧本关联 ID（非轮询 ID）")
+    script_id: Optional[str] = Field(
+        default=None, description="调用方剧本关联 ID（非轮询 ID）"
+    )
     language: str = Field(default="zh", description="输出语言")
 
     # 中间状态
     stage: WorkflowStage = Field(default=WorkflowStage.INIT, description="当前阶段")
-    task_id_assigned: Optional[str] = Field(default=None, description="提交后返回的真实任务 ID")
+    task_id_assigned: Optional[str] = Field(
+        default=None, description="提交后返回的真实任务 ID"
+    )
     poll_count: int = Field(default=0, description="轮询次数（避免无限轮询）")
 
     # 结果
@@ -100,7 +105,9 @@ def print_instructions_summary(result: PenshotResult) -> None:
     print(f"片段数: {project_info.get('total_fragments', len(fragments))}")
     print(f"总时长: {project_info.get('total_duration', 0.0):.1f} 秒")
     for i, frag in enumerate(fragments[:3], 1):
-        print(f"  [{i}] {frag.get('fragment_id')}: {str(frag.get('prompt', ''))[:70]}...")
+        print(
+            f"  [{i}] {frag.get('fragment_id')}: {str(frag.get('prompt', ''))[:70]}..."
+        )
 
 
 class StoryboardWorkflowNodes:
@@ -140,14 +147,23 @@ class StoryboardWorkflowNodes:
 
         status = task.get("status")
         progress = task.get("progress", 0)
-        print(f"[节点] 轮询 {task_id}: status={getattr(status, 'value', status)}, 进度={progress}%")
+        print(
+            f"[节点] 轮询 {task_id}: status={getattr(status, 'value', status)}, 进度={progress}%"
+        )
 
         terminal = terminal_status(status)
         if terminal == "success":
             result = self.agent.get_task_result(task_id)
-            return {"stage": WorkflowStage.COMPLETED, "result": result, "progress": 100.0}
+            return {
+                "stage": WorkflowStage.COMPLETED,
+                "result": result,
+                "progress": 100.0,
+            }
         if terminal == "failed":
-            return {"stage": WorkflowStage.FAILED, "error": str(task.get("error", "未知错误"))}
+            return {
+                "stage": WorkflowStage.FAILED,
+                "error": str(task.get("error", "未知错误")),
+            }
         if terminal == "cancelled":
             return {"stage": WorkflowStage.FAILED, "error": "任务已取消"}
 
@@ -166,7 +182,11 @@ class StoryboardWorkflowNodes:
         print(f"[节点] 等待结果: {task_id}")
         result = await self.agent.wait_for_result_async(task_id, timeout=900.0)
         if result.success:
-            return {"stage": WorkflowStage.COMPLETED, "result": result, "progress": 100.0}
+            return {
+                "stage": WorkflowStage.COMPLETED,
+                "result": result,
+                "progress": 100.0,
+            }
         return {"stage": WorkflowStage.FAILED, "error": result.error, "progress": 0}
 
 
@@ -234,7 +254,9 @@ class StoryboardWorkflowBuilder:
         return workflow.compile()
 
 
-async def _run(graph: CompiledStateGraph, script_text: str, script_id: str, label: str) -> StoryboardState:
+async def _run(
+    graph: CompiledStateGraph, script_text: str, script_id: str, label: str
+) -> StoryboardState:
     print(f"\n=== {label} ===")
     final = await graph.ainvoke(
         StoryboardState(script_text=script_text, script_id=script_id, language="zh")
@@ -256,7 +278,9 @@ async def main():
     print("两个工作流图已成功编译（LangGraph 节点封装验证通过）。")
 
     if not llm_env_configured():
-        print("未配置 LLM key：跳过真实执行。设置 PENSHOT_LLM__DEFAULT__API_KEY 后重跑可走完整流程。")
+        print(
+            "未配置 LLM key：跳过真实执行。设置 PENSHOT_LLM__DEFAULT__API_KEY 后重跑可走完整流程。"
+        )
         builder.nodes.agent.shutdown()
         return
 

@@ -27,6 +27,7 @@ from penshot.logger import debug, error, info, warning
 
 class ErrorType(Enum):
     """错误类型枚举"""
+
     NETWORK = "network"
     TIMEOUT = "timeout"
     RATE_LIMIT = "rate_limit"
@@ -38,6 +39,7 @@ class ErrorType(Enum):
 
 class ErrorSeverity(Enum):
     """错误严重程度枚举"""
+
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
@@ -46,6 +48,7 @@ class ErrorSeverity(Enum):
 
 class ErrorAction(Enum):
     """错误处理动作枚举"""
+
     RETRY = "retry"
     DELAY_RETRY = "delay_retry"
     REPAIR = "repair"
@@ -57,8 +60,13 @@ class ErrorAction(Enum):
 class WorkflowError(Exception):
     """工作流错误基类"""
 
-    def __init__(self, message: str, error_type: ErrorType = ErrorType.UNKNOWN,
-                 severity: ErrorSeverity = ErrorSeverity.MEDIUM, source: PipelineNode | None = None):
+    def __init__(
+        self,
+        message: str,
+        error_type: ErrorType = ErrorType.UNKNOWN,
+        severity: ErrorSeverity = ErrorSeverity.MEDIUM,
+        source: PipelineNode | None = None,
+    ):
         super().__init__(message)
         self.message = message
         self.error_type = error_type
@@ -101,7 +109,7 @@ class WorkflowErrorHandler:
     def __init__(self, max_retries: int = 3, max_delay: int = 60):
         """
         初始化错误处理器
-        
+
         Args:
             max_retries: 最大重试次数
             max_delay: 最大延迟时间（秒）
@@ -124,7 +132,7 @@ class WorkflowErrorHandler:
     def register_handler(self, error_type: ErrorType, handler: Callable):
         """
         注册自定义错误处理器
-        
+
         Args:
             error_type: 错误类型
             handler: 处理函数
@@ -132,14 +140,16 @@ class WorkflowErrorHandler:
         self._error_handlers[error_type] = handler
         info(f"注册自定义错误处理器: {error_type.value}")
 
-    def classify_error(self, exception: Exception, source: PipelineNode | None = None) -> WorkflowError:
+    def classify_error(
+        self, exception: Exception, source: PipelineNode | None = None
+    ) -> WorkflowError:
         """
         分类错误
-        
+
         Args:
             exception: 异常对象
             source: 错误来源节点
-        
+
         Returns:
             分类后的工作流错误
         """
@@ -147,29 +157,52 @@ class WorkflowErrorHandler:
         message_lower = message.lower()
 
         # 网络错误
-        if any(keyword in message_lower for keyword in ['timeout', 'connection', 'network', 'socket', 'http', 'request failed']):
+        if any(
+            keyword in message_lower
+            for keyword in [
+                "timeout",
+                "connection",
+                "network",
+                "socket",
+                "http",
+                "request failed",
+            ]
+        ):
             return NetworkError(message, source)
 
         # 限流错误
-        if any(keyword in message_lower for keyword in ['rate limit', 'too many requests', '429', 'quota']):
-            return WorkflowError(message, ErrorType.RATE_LIMIT, ErrorSeverity.HIGH, source)
+        if any(
+            keyword in message_lower
+            for keyword in ["rate limit", "too many requests", "429", "quota"]
+        ):
+            return WorkflowError(
+                message, ErrorType.RATE_LIMIT, ErrorSeverity.HIGH, source
+            )
 
         # 验证错误
-        if any(keyword in message_lower for keyword in ['invalid', 'validation', 'not valid', 'wrong format']):
+        if any(
+            keyword in message_lower
+            for keyword in ["invalid", "validation", "not valid", "wrong format"]
+        ):
             return ValidationError(message, source)
 
         # 配置错误
-        if any(keyword in message_lower for keyword in ['config', 'configuration', 'setting']):
+        if any(
+            keyword in message_lower
+            for keyword in ["config", "configuration", "setting"]
+        ):
             return ConfigError(message, source)
 
         # 超时错误
-        if 'timeout' in message_lower:
+        if "timeout" in message_lower:
             return WorkflowError(message, ErrorType.TIMEOUT, ErrorSeverity.HIGH, source)
 
         # 默认：业务错误
         return BusinessError(message, source)
 
-    def determine_action(self, error: WorkflowError, execution_state: ExecutionState) -> ErrorAction:
+    def determine_action(
+        self, error: WorkflowError, execution_state: ExecutionState
+    ) -> ErrorAction:
         """
         根据错误类型和执行状态决定处理动作
 
@@ -200,8 +233,13 @@ class WorkflowErrorHandler:
 
         return action_map.get(error.error_type, ErrorAction.RETRY)
 
-    def handle_error(self, exception: Exception, source: PipelineNode | None,
-                     error_state: ErrorState, execution_state: ExecutionState) -> ErrorAction:
+    def handle_error(
+        self,
+        exception: Exception,
+        source: PipelineNode | None,
+        error_state: ErrorState,
+        execution_state: ExecutionState,
+    ) -> ErrorAction:
         """
         处理错误的主入口
 
@@ -252,7 +290,9 @@ class WorkflowErrorHandler:
             f"[{workflow_error.severity.value}]: {workflow_error.message}{source_info}"
         )
 
-    def _execute_action(self, action: ErrorAction, error: WorkflowError, execution_state: ExecutionState):
+    def _execute_action(
+        self, action: ErrorAction, error: WorkflowError, execution_state: ExecutionState
+    ):
         """执行错误处理动作"""
         if action == ErrorAction.DELAY_RETRY:
             delay = self._calculate_delay(error, execution_state)
@@ -266,8 +306,8 @@ class WorkflowErrorHandler:
 
         elif action == ErrorAction.REPAIR:
             info("标记需要修复")
-            execution_state.recovery_flags['need_repair'] = True
-            execution_state.recovery_flags['repair_type'] = "validation"
+            execution_state.recovery_flags["need_repair"] = True
+            execution_state.recovery_flags["repair_type"] = "validation"
 
         elif action == ErrorAction.HUMAN:
             info("标记需要人工干预")
@@ -290,7 +330,7 @@ class WorkflowErrorHandler:
         else:
             retry_count = execution_state.total_retries
 
-        base_delay = 2 ** retry_count  # 指数退避
+        base_delay = 2**retry_count  # 指数退避
         return min(base_delay, self.max_delay)
 
     def _execute_delay(self, delay_seconds: float):
@@ -337,10 +377,10 @@ class WorkflowErrorHandler:
     def get_retry_node(self, source: PipelineNode | None) -> PipelineNode:
         """
         根据错误来源获取重试节点
-        
+
         Args:
             source: 错误来源节点
-        
+
         Returns:
             应该重试的节点
         """
@@ -359,10 +399,10 @@ class WorkflowErrorHandler:
     def format_error_report(self, error_state: ErrorState) -> dict[str, Any]:
         """
         格式化错误报告
-        
+
         Args:
             error_state: 错误状态
-        
+
         Returns:
             格式化的错误报告
         """
@@ -370,7 +410,9 @@ class WorkflowErrorHandler:
             "error_count": len(error_state.error_messages),
             "errors": error_state.error_messages,
             "last_error": error_state.error,
-            "error_source": error_state.error_source.value if error_state.error_source else None,
+            "error_source": error_state.error_source.value
+            if error_state.error_source
+            else None,
             "last_error_timestamp": error_state.last_error_timestamp,
             "handling_history": error_state.error_handling_history,
         }
@@ -385,10 +427,10 @@ class ErrorHandlerMiddleware:
     def wrap_node(self, node_func: Callable) -> Callable:
         """
         包装工作流节点函数，添加错误处理
-        
+
         Args:
             node_func: 节点函数
-            
+
         Returns:
             包装后的节点函数
         """
@@ -398,15 +440,17 @@ class ErrorHandlerMiddleware:
                 return node_func(state)
             except Exception as e:
                 # 处理错误
-                error_state = state.errors if hasattr(state, 'errors') else None
-                execution_state = state.execution if hasattr(state, 'execution') else None
+                error_state = state.errors if hasattr(state, "errors") else None
+                execution_state = (
+                    state.execution if hasattr(state, "execution") else None
+                )
 
                 if error_state and execution_state:
                     action = self.error_handler.handle_error(
                         e,
-                        state.current_node if hasattr(state, 'current_node') else None,
+                        state.current_node if hasattr(state, "current_node") else None,
                         error_state,
-                        execution_state
+                        execution_state,
                     )
 
                     # 根据处理动作设置状态
@@ -423,10 +467,10 @@ class ErrorHandlerMiddleware:
     async def wrap_node_async(self, node_func: Callable) -> Callable:
         """
         异步包装工作流节点函数
-        
+
         Args:
             node_func: 异步节点函数
-            
+
         Returns:
             包装后的异步节点函数
         """
@@ -435,15 +479,17 @@ class ErrorHandlerMiddleware:
             try:
                 return await node_func(state)
             except Exception as e:
-                error_state = state.errors if hasattr(state, 'errors') else None
-                execution_state = state.execution if hasattr(state, 'execution') else None
+                error_state = state.errors if hasattr(state, "errors") else None
+                execution_state = (
+                    state.execution if hasattr(state, "execution") else None
+                )
 
                 if error_state and execution_state:
                     self.error_handler.handle_error(
                         e,
-                        state.current_node if hasattr(state, 'current_node') else None,
+                        state.current_node if hasattr(state, "current_node") else None,
                         error_state,
-                        execution_state
+                        execution_state,
                     )
 
                 raise

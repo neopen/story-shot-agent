@@ -20,7 +20,9 @@ def test_stage_runner_runs_in_order_and_reports_progress():
             Stage("double", lambda value: value * 2),
             Stage("increment", lambda value: value + 1),
         ),
-        on_progress=lambda name, current, total: progress.append((name, current, total)),
+        on_progress=lambda name, current, total: progress.append(
+            (name, current, total)
+        ),
     )
 
     assert result == 3

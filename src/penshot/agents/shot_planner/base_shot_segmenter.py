@@ -5,11 +5,12 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: base_shot_generator.py
-@Description: 
+@Description:
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/17 22:03
 """
+
 from abc import ABC, abstractmethod
 from typing import Any
 
@@ -33,7 +34,12 @@ class BaseShotSegmenter(ABC):
         info(f"初始化分镜拆分器: {self.__class__.__name__}")
 
     @abstractmethod
-    def split(self, parsed_script: ParsedScript, repair_params: QualityRepairParams | None, historical_context: dict[str, Any] | None) -> ShotSequence:
+    def split(
+        self,
+        parsed_script: ParsedScript,
+        repair_params: QualityRepairParams | None,
+        historical_context: dict[str, Any] | None,
+    ) -> ShotSequence:
         """拆分剧本为镜头序列（抽象方法）"""
 
     def _post_process(self, shot_sequence: ShotSequence) -> ShotSequence:
@@ -47,24 +53,27 @@ class BaseShotSegmenter(ABC):
         # 计算统计数据
         total_duration = sum(shot.duration for shot in shots)
         close_up_count = sum(1 for shot in shots if shot.shot_type == ShotType.CLOSE_UP)
-        wide_shot_count = sum(1 for shot in shots if shot.shot_type == ShotType.WIDE_SHOT)
+        wide_shot_count = sum(
+            1 for shot in shots if shot.shot_type == ShotType.WIDE_SHOT
+        )
         medium_shot_count = len(shots) - close_up_count - wide_shot_count
 
         # 更新统计数据
-        shot_sequence.stats.update({
-            "shot_count": len(shots),
-            "total_duration": round(total_duration, 2),
-            "avg_shot_duration": round(total_duration / len(shots), 2),
-            "close_up_count": close_up_count,
-            "wide_shot_count": wide_shot_count,
-            "medium_shot_count": medium_shot_count
-        })
+        shot_sequence.stats.update(
+            {
+                "shot_count": len(shots),
+                "total_duration": round(total_duration, 2),
+                "avg_shot_duration": round(total_duration / len(shots), 2),
+                "close_up_count": close_up_count,
+                "wide_shot_count": wide_shot_count,
+                "medium_shot_count": medium_shot_count,
+            }
+        )
 
         # 更新元数据
-        shot_sequence.metadata.update({
-            "total_shots": len(shots),
-            "splitter_type": self.__class__.__name__
-        })
+        shot_sequence.metadata.update(
+            {"total_shots": len(shots), "splitter_type": self.__class__.__name__}
+        )
 
         info(f"分镜完成: {len(shots)}个镜头, 总时长{total_duration:.1f}秒")
         return shot_sequence

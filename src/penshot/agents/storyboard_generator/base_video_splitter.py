@@ -5,11 +5,12 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: base_video_splitter.py
-@Description: 
+@Description:
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/26 22:30
 """
+
 from abc import ABC, abstractmethod
 from typing import Any
 
@@ -52,8 +53,13 @@ class BaseVideoSplitter(ABC):
         debug(f"初始化视频分割器: {self.__class__.__name__}")
 
     @abstractmethod
-    def cut(self, shot_sequence: ShotSequence, parsed_script: ParsedScript,
-            repair_params: QualityRepairParams | None, historical_context: dict[str, Any] | None) -> FragmentSequence:
+    def cut(
+        self,
+        shot_sequence: ShotSequence,
+        parsed_script: ParsedScript,
+        repair_params: QualityRepairParams | None,
+        historical_context: dict[str, Any] | None,
+    ) -> FragmentSequence:
         """将镜头序列分割为片段（抽象方法）"""
 
     def post_process(
@@ -193,9 +199,7 @@ class BaseVideoSplitter(ABC):
                 "shot_id": previous.shot_id,
             }
 
-            merged = merge_fragments(
-                previous, current, max_duration=max_duration
-            )
+            merged = merge_fragments(previous, current, max_duration=max_duration)
             if merged is not None:
                 result.append(merged)
                 record.update(
@@ -241,9 +245,7 @@ class BaseVideoSplitter(ABC):
             "same_shot_count": len(eligible),
             "skipped_cross_shot": len(skipped),
             "merged": sum(1 for op in operations if op["action"] == "merge"),
-            "resplit": sum(
-                1 for op in operations if op["action"] == ACTION_RESPLIT
-            ),
+            "resplit": sum(1 for op in operations if op["action"] == ACTION_RESPLIT),
             "truncated": len(truncated_operations),
             # T-117：合并不可行而截断时，丢弃时长与片段必须可追溯
             "dropped_duration_total": dropped_duration_total,
@@ -257,11 +259,7 @@ class BaseVideoSplitter(ABC):
             ],
             "manual_review_required": bool(truncated_operations),
             "split_shots": len(
-                {
-                    op["shot_id"]
-                    for op in operations
-                    if op["action"] == ACTION_RESPLIT
-                }
+                {op["shot_id"] for op in operations if op["action"] == ACTION_RESPLIT}
             ),
         }
 
@@ -289,9 +287,7 @@ class BaseVideoSplitter(ABC):
             new_id = self._generate_fragment_id(index)
             metadata = dict(fragment.metadata or {})
             source_ids = (
-                metadata.get("merged_from")
-                or metadata.get("resplit_from")
-                or [old_id]
+                metadata.get("merged_from") or metadata.get("resplit_from") or [old_id]
             )
             metadata["pre_renumber_id"] = old_id
             fragment.metadata = metadata
@@ -312,9 +308,7 @@ class BaseVideoSplitter(ABC):
             groups.setdefault(shot_key, []).append(fragment)
 
         split_shots = sum(1 for group in groups.values() if len(group) > 1)
-        shot_count = int(
-            fragment_sequence.source_info.get("shot_count") or len(groups)
-        )
+        shot_count = int(fragment_sequence.source_info.get("shot_count") or len(groups))
 
         fragment_sequence.stats["fragments_split"] = split_shots
         fragment_sequence.stats["split_ratio"] = (
@@ -337,7 +331,9 @@ class BaseVideoSplitter(ABC):
         # 检查时长限制
         for i, frag in enumerate(fragments):
             if frag.duration > self.config.duration_split_threshold:
-                error(f"片段{i + 1}超时: {frag.duration}秒 > {self.config.duration_split_threshold}秒")
+                error(
+                    f"片段{i + 1}超时: {frag.duration}秒 > {self.config.duration_split_threshold}秒"
+                )
                 return False
 
             if frag.duration < self.config.min_fragment_duration:

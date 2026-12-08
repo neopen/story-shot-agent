@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/9/6 10:00
 """
+
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -129,12 +130,21 @@ def _coerce_dt(value: Any) -> Optional[datetime]:
 
 def _public_config(config) -> Dict[str, Any]:
     """返回不包含密钥的安全配置子集。"""
-    scalar = ["video_model", "audio_model", "max_fragment_duration", "min_fragment_duration",
-              "duration_split_threshold", "max_total_loops", "enable_llm"]
+    scalar = [
+        "video_model",
+        "audio_model",
+        "max_fragment_duration",
+        "min_fragment_duration",
+        "duration_split_threshold",
+        "max_total_loops",
+        "enable_llm",
+    ]
     return {key: getattr(config, key, None) for key in scalar}
 
 
-def create_web_app(config: Optional[ShotConfig] = None, enable_cors: bool = True) -> FastAPI:
+def create_web_app(
+    config: Optional[ShotConfig] = None, enable_cors: bool = True
+) -> FastAPI:
     """创建封装 Penshot 的 FastAPI 应用。"""
     app = FastAPI(title="Penshot 分镜生成 API", version="0.1.0")
     if enable_cors:
@@ -150,11 +160,18 @@ def create_web_app(config: Optional[ShotConfig] = None, enable_cors: bool = True
 
     @app.get("/", tags=["Health"])
     async def root():
-        return {"service": "Penshot API", "version": "0.1.0", "docs": "/docs", "status": "running"}
+        return {
+            "service": "Penshot API",
+            "version": "0.1.0",
+            "docs": "/docs",
+            "status": "running",
+        }
 
     @app.get("/health", response_model=WebHealth, tags=["Health"])
     async def health_check():
-        return WebHealth(status="healthy", service="penshot", timestamp=datetime.now(timezone.utc))
+        return WebHealth(
+            status="healthy", service="penshot", timestamp=datetime.now(timezone.utc)
+        )
 
     @app.post("/api/generate", response_model=WebTaskCreated, tags=["Storyboard"])
     async def generate_storyboard(request: WebScriptRequest):
@@ -172,7 +189,9 @@ def create_web_app(config: Optional[ShotConfig] = None, enable_cors: bool = True
                 return WebTaskCreated(
                     task_id=result.task_id,
                     status=_status_str(result.status),
-                    message="同步处理完成" if result.success else f"处理失败: {result.error}",
+                    message="同步处理完成"
+                    if result.success
+                    else f"处理失败: {result.error}",
                     created_at=now,
                 )
             task_id = penshot.breakdown_script_async(
@@ -214,10 +233,14 @@ def create_web_app(config: Optional[ShotConfig] = None, enable_cors: bool = True
     @app.post("/api/generate/batch", response_model=WebBatchResult, tags=["Storyboard"])
     async def batch_generate(request: WebBatchRequest):
         """批量分镜：wait=True 用 batch_breakdown 同步等待并统计结果。"""
-        batch_id = request.batch_id or f"batch-{datetime.now().strftime('%Y%m%d%H%M%S')}"
+        batch_id = (
+            request.batch_id or f"batch-{datetime.now().strftime('%Y%m%d%H%M%S')}"
+        )
         language = ShotLanguage.ZH if request.language == "zh" else ShotLanguage.EN
         try:
-            results = penshot.batch_breakdown(request.scripts, language=language, wait_timeout=600.0)
+            results = penshot.batch_breakdown(
+                request.scripts, language=language, wait_timeout=600.0
+            )
         except Exception as exc:
             raise HTTPException(status_code=500, detail=f"批量处理失败: {exc}") from exc
 
@@ -260,7 +283,9 @@ def create_web_app(config: Optional[ShotConfig] = None, enable_cors: bool = True
         """拉取任务结果。"""
         result = penshot.get_task_result(task_id)
         if not result:
-            raise HTTPException(status_code=404, detail=f"任务不存在或未完成: {task_id}")
+            raise HTTPException(
+                status_code=404, detail=f"任务不存在或未完成: {task_id}"
+            )
         return WebTaskResult(
             task_id=result.task_id,
             success=result.success,
@@ -277,7 +302,9 @@ def create_web_app(config: Optional[ShotConfig] = None, enable_cors: bool = True
         """取消任务。"""
         success = penshot.cancel_task(task_id)
         if not success:
-            raise HTTPException(status_code=404, detail=f"任务不存在或无法取消: {task_id}")
+            raise HTTPException(
+                status_code=404, detail=f"任务不存在或无法取消: {task_id}"
+            )
         return {"task_id": task_id, "status": "cancelled", "message": "任务已取消"}
 
     @app.get("/api/config", tags=["Config"])
@@ -289,13 +316,23 @@ def create_web_app(config: Optional[ShotConfig] = None, enable_cors: bool = True
 
     @app.get("/api/languages", tags=["Config"])
     async def get_languages():
-        return {"languages": [{"code": "zh", "name": "中文"}, {"code": "en", "name": "English"}], "default": "zh"}
+        return {
+            "languages": [
+                {"code": "zh", "name": "中文"},
+                {"code": "en", "name": "English"},
+            ],
+            "default": "zh",
+        }
 
     return app
 
 
-def run_web_app(host: str = "0.0.0.0", port: int = 8000, reload: bool = False,
-                config: Optional[ShotConfig] = None) -> None:
+def run_web_app(
+    host: str = "0.0.0.0",
+    port: int = 8000,
+    reload: bool = False,
+    config: Optional[ShotConfig] = None,
+) -> None:
     """启动 FastAPI 服务。"""
     import uvicorn
 

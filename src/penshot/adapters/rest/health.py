@@ -1,4 +1,3 @@
-
 """
 Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
@@ -11,11 +10,13 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/10/22 23:40
 """
+
 from fastapi import APIRouter
 
 from penshot.agents.base.base_models import VideoStyle
 
 router = APIRouter(tags=["Penshot"])
+
 
 @router.get("/")
 def read_root():
@@ -26,7 +27,7 @@ def read_root():
         "message": "剧本分镜智能体服务",
         "version": "1.0.0",
         "docs": "/docs",
-        "redoc": "/redoc"
+        "redoc": "/redoc",
     }
 
 
@@ -45,8 +46,5 @@ def get_supported_styles():
     """
     return {
         "supported_styles": [style.value for style in VideoStyle],
-        "default_style": "realistic"
+        "default_style": "realistic",
     }
-
-
-

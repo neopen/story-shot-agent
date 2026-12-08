@@ -33,43 +33,31 @@ class SceneDurationEstimator(BaseDurationEstimator):
                 "max": 8.0,
                 "establishing": 4.5,
                 "atmosphere": 4.0,
-                "ending": 4.5
+                "ending": 4.5,
             },
             ShotType.MEDIUM_SHOT: {
                 "min": 2.0,
                 "max": 6.0,
                 "base": 3.0,
-                "transition": 2.5
+                "transition": 2.5,
             },
-            ShotType.CLOSE_UP: {
-                "min": 1.5,
-                "max": 4.0,
-                "detail": 2.0
-            }
+            ShotType.CLOSE_UP: {"min": 1.5, "max": 4.0, "detail": 2.0},
         }
 
         # 场景类型调整
-        self.scene_type_factors = {
-            "室内": 1.0,
-            "室外": 1.2,
-            "内景": 1.0,
-            "外景": 1.2
-        }
+        self.scene_type_factors = {"室内": 1.0, "室外": 1.2, "内景": 1.0, "外景": 1.2}
 
         # 时间调整
-        self.time_factors = {
-            "白天": 1.0,
-            "夜晚": 1.2,
-            "黎明": 1.1,
-            "黄昏": 1.1
-        }
+        self.time_factors = {"白天": 1.0, "夜晚": 1.2, "黎明": 1.1, "黄昏": 1.1}
 
     def estimate_shot(self, shot: ShotInfo, script: ParsedScript) -> float:
         """估算场景镜头时长"""
         debug(f"估算场景镜头: {shot.id}")
 
         # 获取镜头类型基准
-        baseline = self.shot_type_baselines.get(shot.shot_type, self.shot_type_baselines[ShotType.MEDIUM_SHOT])
+        baseline = self.shot_type_baselines.get(
+            shot.shot_type, self.shot_type_baselines[ShotType.MEDIUM_SHOT]
+        )
 
         # 1. 根据镜头目的确定基础时长
         base_duration = baseline.get("base", 3.0)
@@ -95,7 +83,14 @@ class SceneDurationEstimator(BaseDurationEstimator):
 
         # 4. 情绪调整
         scene_mood = self._get_scene_mood(shot, script)
-        if scene_mood in ["magnificent", "imposing", "majestic", "grandiose", "palatial", "majestical"]:
+        if scene_mood in [
+            "magnificent",
+            "imposing",
+            "majestic",
+            "grandiose",
+            "palatial",
+            "majestical",
+        ]:
             base_duration *= 1.3
         elif scene_mood in [EmotionType.REPRESSION.value, EmotionType.HEAVY.value]:
             base_duration *= 1.2
@@ -108,7 +103,6 @@ class SceneDurationEstimator(BaseDurationEstimator):
 
         return self._clamp_duration(base_duration, baseline["min"], baseline["max"])
 
-
     def _get_scene_mood(self, shot: ShotInfo, script: ParsedScript) -> str:
         """获取场景情绪"""
         for scene in script.scenes:
@@ -116,14 +110,13 @@ class SceneDurationEstimator(BaseDurationEstimator):
                 return scene.audio_context.atmosphere
         return "neutral"
 
-
     def _detect_time(self, description: str) -> str:
         """检测时间"""
         time_keywords = {
             "白天": ["白天", "上午", "下午", "中午"],
             "夜晚": ["夜晚", "晚上", "深夜", "night"],
             "黎明": ["黎明", "清晨", "dawn"],
-            "黄昏": ["黄昏", "傍晚", "dusk"]
+            "黄昏": ["黄昏", "傍晚", "dusk"],
         }
 
         for time_key, keywords in time_keywords.items():

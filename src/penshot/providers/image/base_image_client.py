@@ -119,7 +119,7 @@ class BaseImageGenerationClient(ABC):
                     f"asset={request.asset_id}, error={last_error}"
                 )
                 if attempt < attempts - 1:
-                    time.sleep(min(2 ** attempt, 8))
+                    time.sleep(min(2**attempt, 8))
 
         return ImageGenerationResult(
             asset_id=request.asset_id,

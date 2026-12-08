@@ -30,23 +30,30 @@ class ResultStorage:
     def __init__(self, base_output_dir: str | None = None):
         """
         初始化结果存储管理器
-        
+
         Args:
             base_output_dir: 基础输出目录路径，默认为配置文件中的data_output路径
         """
         # 延迟导入以避免循环导入
-        self.base_output_dir = base_output_dir or settings.get_data_paths()['data_output']
+        self.base_output_dir = (
+            base_output_dir or settings.get_data_paths()["data_output"]
+        )
         debug(f"结果存储初始化完成，基础目录: {self.base_output_dir}")
 
-    def get_result_path(self, script_id: str, task_id: str, result_filename: str = "script_parser_result.json") -> str:
+    def get_result_path(
+        self,
+        script_id: str,
+        task_id: str,
+        result_filename: str = "script_parser_result.json",
+    ) -> str:
         """
         获取特定结果文件的完整路径
-        
+
         Args:
             script_id: 剧本ID
             task_id: 请求的唯一标识符
             result_filename: 结果文件名
-            
+
         Returns:
             结果文件的完整路径
         """
@@ -59,19 +66,33 @@ class ResultStorage:
 
     def save_obj(self, script_id: str, task_id: str, result_data: Any):
         # 转换为字典
-        return self.save_json_result(script_id, task_id, obj_to_dict(result_data), f"{task_id}.json")
+        return self.save_json_result(
+            script_id, task_id, obj_to_dict(result_data), f"{task_id}.json"
+        )
 
-    def save_obj_result(self, script_id: str, task_id: str, result_data: Any, result_filename: str):
+    def save_obj_result(
+        self, script_id: str, task_id: str, result_data: Any, result_filename: str
+    ):
         # 转换为字典
-        return self.save_json_result(script_id, task_id, obj_to_dict(result_data), result_filename)
+        return self.save_json_result(
+            script_id, task_id, obj_to_dict(result_data), result_filename
+        )
 
-    def save_json_result(self, script_id: str, task_id: str, data_dict: dict[str, Any], result_filename: str):
+    def save_json_result(
+        self,
+        script_id: str,
+        task_id: str,
+        data_dict: dict[str, Any],
+        result_filename: str,
+    ):
         """保存json"""
         try:
             # 递归检查并处理可能被截断的字符串
             self._ensure_string_integrity(data_dict)
 
-            save_result = self.save_result(script_id, task_id, data_dict, result_filename)
+            save_result = self.save_result(
+                script_id, task_id, data_dict, result_filename
+            )
             debug(f"成功保存: data/output/{script_id}/{task_id}/{result_filename}")
             return save_result
         except Exception as save_error:
@@ -79,9 +100,14 @@ class ResultStorage:
             # 抛出异常以便上层处理
             raise
 
-    def save_result(self, script_id: str, task_id: str, result_data: dict[str, Any],
-                    result_filename: str = "script_parser_result.json",
-                    add_timestamp: bool = True) -> str:
+    def save_result(
+        self,
+        script_id: str,
+        task_id: str,
+        result_data: dict[str, Any],
+        result_filename: str = "script_parser_result.json",
+        add_timestamp: bool = True,
+    ) -> str:
         """
         保存智能体结果到指定文件
 
@@ -112,15 +138,15 @@ class ResultStorage:
                 save_data["metadata"]["uuid"] = task_id
 
             # === 保存数据到JSON文件（增强版）===
-            with open(result_path, 'w', encoding='utf-8') as f:
+            with open(result_path, "w", encoding="utf-8") as f:
                 # 使用更安全的JSON序列化设置
                 json.dump(
                     save_data,
                     f,
                     ensure_ascii=False,  # 确保中文正常显示
                     indent=2,  # 保持缩进以便阅读
-                    separators=(',', ': '),  # 使用标准分隔符，不压缩
-                    default=str  # 处理不可序列化的对象
+                    separators=(",", ": "),  # 使用标准分隔符，不压缩
+                    default=str,  # 处理不可序列化的对象
                 )
                 # 确保所有数据都被写入
                 f.flush()
@@ -128,7 +154,9 @@ class ResultStorage:
 
             # 验证文件是否成功写入
             if os.path.exists(result_path) and os.path.getsize(result_path) > 0:
-                debug(f"结果保存成功: {result_path} (大小: {os.path.getsize(result_path)} 字节)")
+                debug(
+                    f"结果保存成功: {result_path} (大小: {os.path.getsize(result_path)} 字节)"
+                )
             else:
                 warning(f"结果文件可能未正确写入: {result_path}")
 
@@ -150,12 +178,12 @@ class ResultStorage:
         # 合法截断标记的特征
         # 提示词中的省略号、台词截断等都是合法的
         valid_truncation_patterns = [
-            '...',  # 标准省略号
-            '…',  # 中文省略号
-            '[truncated]',
-            '(截断)',
-            'ta hu...',  # 台词截断示例
-            'ten minutes ...',  # 英文截断示例
+            "...",  # 标准省略号
+            "…",  # 中文省略号
+            "[truncated]",
+            "(截断)",
+            "ta hu...",  # 台词截断示例
+            "ten minutes ...",  # 英文截断示例
         ]
 
         if isinstance(data, dict):
@@ -174,11 +202,15 @@ class ResultStorage:
 
                     if ends_with_truncation or has_truncation_near_end:
                         # 合法截断标记，降级为 DEBUG 级别
-                        debug(f"合法截断标记: {new_context} 以 '...' 结尾 (长度: {len(value)})")
+                        debug(
+                            f"合法截断标记: {new_context} 以 '...' 结尾 (长度: {len(value)})"
+                        )
                     else:
                         # 其他以 ... 结尾但不在合法模式中的情况才发出警告
-                        if value.endswith('...') or value.rstrip().endswith('...'):
-                            warning(f"检测到可能的异常截断: {new_context} 以 '...' 结尾")
+                        if value.endswith("...") or value.rstrip().endswith("..."):
+                            warning(
+                                f"检测到可能的异常截断: {new_context} 以 '...' 结尾"
+                            )
                 else:
                     self._ensure_string_integrity(value, new_context)
         elif isinstance(data, list):
@@ -212,9 +244,16 @@ class ResultStorage:
                     else:
                         result[k] = v
                 return json.dumps(result, ensure_ascii=False, default=str)
-            return json.dumps({"error": "序列化失败", "original": str(data)}, ensure_ascii=False)
+            return json.dumps(
+                {"error": "序列化失败", "original": str(data)}, ensure_ascii=False
+            )
 
-    def load_result(self, script_id: str, task_id: str, result_filename: str = "script_parser_result.json") -> dict[str, Any] | None:
+    def load_result(
+        self,
+        script_id: str,
+        task_id: str,
+        result_filename: str = "script_parser_result.json",
+    ) -> dict[str, Any] | None:
         """
         从文件加载智能体结果
 
@@ -243,7 +282,7 @@ class ResultStorage:
             debug(f"加载结果文件: {result_path} (大小: {file_size} 字节)")
 
             # 加载JSON文件
-            with open(result_path, 'r', encoding='utf-8') as f:
+            with open(result_path, "r", encoding="utf-8") as f:
                 result_data = json.load(f)
 
             debug(f"结果加载成功: {result_path}")
@@ -256,7 +295,12 @@ class ResultStorage:
             error(f"加载结果失败 (UUID: {task_id}): {e!s}")
             raise OSError(f"无法加载结果: {e!s}")
 
-    def result_exists(self, script_id: str, task_id: str, result_filename: str = "script_parser_result.json") -> bool:
+    def result_exists(
+        self,
+        script_id: str,
+        task_id: str,
+        result_filename: str = "script_parser_result.json",
+    ) -> bool:
         """
         检查特定UUID的结果文件是否存在
 
@@ -271,7 +315,12 @@ class ResultStorage:
         result_path = self.get_result_path(script_id, task_id, result_filename)
         return os.path.exists(result_path)
 
-    def delete_result(self, script_id: str, task_id: str, result_filename: str = "script_parser_result.json") -> bool:
+    def delete_result(
+        self,
+        script_id: str,
+        task_id: str,
+        result_filename: str = "script_parser_result.json",
+    ) -> bool:
         """
         删除特定UUID的结果文件
 
@@ -320,12 +369,14 @@ class ResultStorage:
                     continue
 
                 # 查找结果文件
-                parser_result_path = os.path.join(uuid_path, "script_parser_result.json")
+                parser_result_path = os.path.join(
+                    uuid_path, "script_parser_result.json"
+                )
 
                 if os.path.exists(parser_result_path):
                     try:
                         # 加载元数据信息
-                        with open(parser_result_path, 'r', encoding='utf-8') as f:
+                        with open(parser_result_path, "r", encoding="utf-8") as f:
                             data = json.load(f)
 
                         metadata = data.get("metadata", {})
@@ -334,7 +385,7 @@ class ResultStorage:
                             "saved_at": metadata.get("saved_at", "未知"),
                             "last_modified": datetime.fromtimestamp(
                                 os.path.getmtime(parser_result_path)
-                            ).isoformat()
+                            ).isoformat(),
                         }
 
                     except Exception as e:
@@ -344,7 +395,7 @@ class ResultStorage:
                             "saved_at": "未知",
                             "last_modified": datetime.fromtimestamp(
                                 os.path.getmtime(parser_result_path)
-                            ).isoformat()
+                            ).isoformat(),
                         }
 
             debug(f"找到{len(results)}个可用结果")
@@ -366,4 +417,3 @@ def create_result_storage(base_output_dir: str | None = None) -> ResultStorage:
         ResultStorage实例
     """
     return ResultStorage(base_output_dir)
-

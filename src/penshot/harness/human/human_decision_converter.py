@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/2/5 17:09
 """
+
 import time
 from typing import Any, ClassVar
 
@@ -36,7 +37,6 @@ class HumanDecisionConverter:
         "5": "ESCALATE",
         "6": "ABORT",
         "7": "EDIT_ASSET",
-
         # 常见输入变体
         "CONTINUE": "CONTINUE",
         "C": "CONTINUE",
@@ -44,45 +44,37 @@ class HumanDecisionConverter:
         "OK": "CONTINUE",
         "YES": "CONTINUE",
         "Y": "CONTINUE",
-
         "APPROVE": "APPROVE",
         "A": "APPROVE",
         "PASS": "APPROVE",
         "ACCEPT": "APPROVE",
-
         "RETRY": "RETRY",
         "R": "RETRY",
         "RESTART": "RETRY",
         "TRY_AGAIN": "RETRY",
         "REPEAT": "RETRY",
-
         "ADJUST": "REPAIR",
         "MODIFY": "REPAIR",
         "TWEAK": "REPAIR",
         "CHANGE": "REPAIR",
         "EDIT": "REPAIR",
-
         "FIX": "REPAIR",
         "REPAIR": "REPAIR",
         "CORRECT": "REPAIR",
         "RESOLVE": "REPAIR",
-
         "OPTIMIZE": "REPAIR",
         "IMPROVE": "REPAIR",
         "ENHANCE": "REPAIR",
         "REFINE": "REPAIR",
-
         "ESCALATE": "ESCALATE",
         "E": "ESCALATE",
         "MANAGER": "ESCALATE",
         "SUPERVISOR": "ESCALATE",
         "HELP": "ESCALATE",
-
         "EDIT_ASSET": "EDIT_ASSET",
         "ASSET_EDIT": "EDIT_ASSET",
         "资产编辑": "EDIT_ASSET",
         "编辑资产": "EDIT_ASSET",
-
         "ABORT": "ABORT",
         "STOP": "ABORT",
         "CANCEL": "ABORT",
@@ -99,7 +91,7 @@ class HumanDecisionConverter:
         "REPAIR": PipelineState.NEEDS_REPAIR,
         "ESCALATE": PipelineState.NEEDS_HUMAN,
         "EDIT_ASSET": PipelineState.NEEDS_ASSET_EDIT,
-        "ABORT": PipelineState.ABORT
+        "ABORT": PipelineState.ABORT,
     }
 
     def __init__(self):
@@ -141,8 +133,9 @@ class HumanDecisionConverter:
         warning(f"未知输入: '{raw_input}'，使用默认值 'CONTINUE'")
         return "CONTINUE"
 
-    def convert_to_decision_state(self, normalized_input: str,
-                                  context: dict[str, Any] | None = None) -> PipelineState:
+    def convert_to_decision_state(
+        self, normalized_input: str, context: dict[str, Any] | None = None
+    ) -> PipelineState:
         """转换为决策状态
 
         Args:
@@ -155,23 +148,26 @@ class HumanDecisionConverter:
         # 获取映射
         decision_state = self.STANDARD_TO_STATE_MAP.get(
             normalized_input,
-            PipelineState.SUCCESS  # 默认值
+            PipelineState.SUCCESS,  # 默认值
         )
 
         # 记录转换历史
-        self.conversion_history.append({
-            "timestamp": time.time(),
-            "input": normalized_input,
-            "decision": decision_state.value,
-            "context": context
-        })
+        self.conversion_history.append(
+            {
+                "timestamp": time.time(),
+                "input": normalized_input,
+                "decision": decision_state.value,
+                "context": context,
+            }
+        )
 
         info(f"决策转换: '{normalized_input}' -> {decision_state.value}")
 
         return decision_state
 
-    def validate_decision(self, decision_state: PipelineState,
-                          context: dict[str, Any] | None = None) -> bool:
+    def validate_decision(
+        self, decision_state: PipelineState, context: dict[str, Any] | None = None
+    ) -> bool:
         """验证决策的合理性
 
         Args:

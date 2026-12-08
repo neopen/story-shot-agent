@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/9/6 09:30
 """
+
 import json
 import os
 import queue
@@ -48,7 +49,11 @@ class MCPStdioClient:
     避免阻塞式 readline 在 Windows 上的兼容问题。
     """
 
-    def __init__(self, python: Optional[str] = None, server_module: str = "penshot.adapters.mcp.server"):
+    def __init__(
+        self,
+        python: Optional[str] = None,
+        server_module: str = "penshot.adapters.mcp.server",
+    ):
         self.python = python or sys.executable
         self.server_module = server_module
         self.process: Optional[subprocess.Popen] = None
@@ -100,13 +105,20 @@ class MCPStdioClient:
         with self._stderr_lock:
             return "\n".join(self._stderr_lines)
 
-    def _call(self, method: str, params: Optional[dict] = None, timeout: float = 120.0) -> dict:
+    def _call(
+        self, method: str, params: Optional[dict] = None, timeout: float = 120.0
+    ) -> dict:
         """发送一次 JSON-RPC 请求，等待与自增 id 匹配的响应。"""
         if self.process is None or self.process.poll() is not None:
             raise RuntimeError(f"server 未在运行：\n{self.stderr_tail()}")
 
         self._request_id += 1
-        payload = {"jsonrpc": "2.0", "id": self._request_id, "method": method, "params": params or {}}
+        payload = {
+            "jsonrpc": "2.0",
+            "id": self._request_id,
+            "method": method,
+            "params": params or {},
+        }
         assert self.process.stdin is not None
         self.process.stdin.write(json.dumps(payload, ensure_ascii=False) + "\n")
         self.process.stdin.flush()
@@ -115,7 +127,9 @@ class MCPStdioClient:
         while True:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise TimeoutError(f"请求 {method} 超时（{timeout}s）：\n{self.stderr_tail()}")
+                raise TimeoutError(
+                    f"请求 {method} 超时（{timeout}s）：\n{self.stderr_tail()}"
+                )
             try:
                 message = self._responses.get(timeout=remaining)
             except queue.Empty:
@@ -145,7 +159,9 @@ class MCPStdioClient:
         return {}
 
     # ---- 对 7 个内置工具的语义化封装 ----
-    def breakdown_script(self, script: str, language: str = "zh", wait: bool = False, timeout: int = 300) -> dict:
+    def breakdown_script(
+        self, script: str, language: str = "zh", wait: bool = False, timeout: int = 300
+    ) -> dict:
         """拆分剧本；wait=False 立即返回 task_id，wait=True 同步等待结果。"""
         return self.call_tool(
             "breakdown_script",
@@ -196,13 +212,17 @@ def print_instructions_summary(result: dict) -> None:
     print(f"  片段数: {project_info.get('total_fragments', len(fragments))}")
     print(f"  总时长: {project_info.get('total_duration', 0.0):.1f} 秒")
     for i, frag in enumerate(fragments[:3], 1):
-        print(f"  [{i}] {frag.get('fragment_id')}: {str(frag.get('prompt', ''))[:70]}...")
+        print(
+            f"  [{i}] {frag.get('fragment_id')}: {str(frag.get('prompt', ''))[:70]}..."
+        )
 
 
 def main():
     """本地拉起 mcp_server 并演示：握手 → tools/list → 异步提交 → 轮询 → 结果。"""
     if not llm_env_configured():
-        print("未配置 LLM API key：任务无法真正完成。设置 PENSHOT_LLM__DEFAULT__API_KEY 后再试。")
+        print(
+            "未配置 LLM API key：任务无法真正完成。设置 PENSHOT_LLM__DEFAULT__API_KEY 后再试。"
+        )
 
     client = MCPStdioClient()
     try:
@@ -219,15 +239,21 @@ def main():
         for _ in range(15):
             status = client.get_task_status(task_id)
             state = status.get("status")
-            print(f"  状态: {state}, 阶段: {status.get('stage_name') or status.get('current_stage')}, "
-                  f"进度: {status.get('progress')}%")
+            print(
+                f"  状态: {state}, 阶段: {status.get('stage_name') or status.get('current_stage')}, "
+                f"进度: {status.get('progress')}%"
+            )
             if state in TERMINAL_STATUS or state == "not_found":
                 break
             time.sleep(2)
 
-        if state in {"success", "not_found"} and client.get_task_result(task_id).get("success"):
+        if state in {"success", "not_found"} and client.get_task_result(task_id).get(
+            "success"
+        ):
             result = client.get_task_result(task_id)
-            print(f"结果成功: {result.get('success')}, 处理耗时: {result.get('processing_time_ms')}ms")
+            print(
+                f"结果成功: {result.get('success')}, 处理耗时: {result.get('processing_time_ms')}ms"
+            )
             print_instructions_summary(result)
         else:
             print("任务未成功完成：若已配置 key，请提高轮询次数或检查 server 日志。")

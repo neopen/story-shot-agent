@@ -10,12 +10,14 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/27 19:12
 """
+
 from enum import Enum, unique
 
 
 @unique
 class AgentStage(str, Enum):
     """智能体工作流阶段枚举类，定义工作流的不同阶段状态"""
+
     START = "loaded"  # 开始状态
     INIT = "initialized"  # 初始化状态
     PARSER = "parsed"  # 剧本解析完成
@@ -49,6 +51,7 @@ class PipelineState(str, Enum):
     2. 正交性: 状态之间互斥，不重叠
     3. 可操作性: 每个状态都能映射到具体的下一步操作
     """
+
     # 成功状态
     SUCCESS = "success"  # 完全成功
     VALID = "valid"  # 验证通过（有小问题）
@@ -87,6 +90,7 @@ class PipelineNode(str, Enum):
     D. 特殊处理阶段: 人工干预和错误处理
     E. 流程状态: 流程的开始和结束
     """
+
     # 核心处理阶段
     PARSE_SCRIPT = "parse_script"  # 剧本解析节点
     GENERATE_ASSETS = "generate_assets"  # 资产锚点生成节点（角色三视图/道具/场景）

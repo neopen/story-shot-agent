@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/9/6 09:20
 """
+
 from pathlib import Path
 
 import httpx
@@ -38,12 +39,16 @@ def print_instructions(data: dict) -> None:
     print(f"片段数: {project_info.get('total_fragments', len(fragments))}")
     print(f"总时长: {project_info.get('total_duration', 0.0):.1f} 秒")
     for i, frag in enumerate(fragments[:3], 1):
-        print(f"  [{i}] {frag.get('fragment_id')}: {str(frag.get('prompt', ''))[:80]}...")
+        print(
+            f"  [{i}] {frag.get('fragment_id')}: {str(frag.get('prompt', ''))[:80]}..."
+        )
 
 
 def main():
     """调用同步接口，等待任务完成后直接返回结果。"""
-    with httpx.Client(base_url=BASE_URL, timeout=httpx.Timeout(connect=5.0, read=30.0)) as client:
+    with httpx.Client(
+        base_url=BASE_URL, timeout=httpx.Timeout(connect=5.0, read=30.0)
+    ) as client:
         payload = {
             "script": load_sample_script(),
             "script_id": "rest-sync-001",
@@ -54,7 +59,11 @@ def main():
 
         if resp.status_code != 200:
             # 同步接口在业务失败时返回 HTTP 400，detail 携带错误信息
-            detail = resp.json().get("detail", resp.text) if resp.headers.get("content-type", "").startswith("application/json") else resp.text
+            detail = (
+                resp.json().get("detail", resp.text)
+                if resp.headers.get("content-type", "").startswith("application/json")
+                else resp.text
+            )
             raise SystemExit(f"同步分镜失败(HTTP {resp.status_code}): {detail}")
 
         result = resp.json()

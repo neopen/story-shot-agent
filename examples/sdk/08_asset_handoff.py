@@ -44,7 +44,10 @@ def build_demo_output() -> dict:
     result.data.asset_plan、result.data.instructions.route_plan。
     """
     contract = GlobalConsistencyContract(script_id="demo-script", task_id="demo-task")
-    contract.style_anchor = {"genre": "neo-noir", "description": "cinematic, moody lighting"}
+    contract.style_anchor = {
+        "genre": "neo-noir",
+        "description": "cinematic, moody lighting",
+    }
     contract.register_character("林然", 1, "他穿着黑色西装，戴金丝眼镜")
 
     instructions = AIVideoInstructions(

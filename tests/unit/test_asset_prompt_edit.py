@@ -16,7 +16,10 @@ from penshot.agents.quality_validator.continuity.consistency_contract import (
     GlobalConsistencyContract,
 )
 from penshot.engine.community.workflow.workflow_decision import PipelineDecision
-from penshot.engine.community.workflow.workflow_models import PipelineNode, PipelineState
+from penshot.engine.community.workflow.workflow_models import (
+    PipelineNode,
+    PipelineState,
+)
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
 
@@ -48,7 +51,9 @@ def _parsed_script() -> SimpleNamespace:
                 )
             ],
             key_locations=[
-                SimpleNamespace(name="霓虹街道", visual_cues=["neon signs", "wet asphalt"])
+                SimpleNamespace(
+                    name="霓虹街道", visual_cues=["neon signs", "wet asphalt"]
+                )
             ],
             character_outfits=[
                 SimpleNamespace(
@@ -85,7 +90,9 @@ def test_prompt_edit_updates_plan_and_contract():
     contract = _contract()
     plan = agent.plan_assets(_parsed_script(), contract, task_id="t1")
     asset_id = next(
-        spec.asset_id for spec in plan.assets if spec.asset_type == AssetType.CHARACTER_SHEET
+        spec.asset_id
+        for spec in plan.assets
+        if spec.asset_type == AssetType.CHARACTER_SHEET
     )
 
     report = agent.generate_assets(
@@ -104,7 +111,9 @@ def test_prompt_edit_updates_plan_and_contract():
     )
 
     spec = next(item for item in plan.assets if item.asset_id == asset_id)
-    assert spec.image_prompt == "character sheet of 林然 in a black suit, neon rim light"
+    assert (
+        spec.image_prompt == "character sheet of 林然 in a black suit, neon rim light"
+    )
     assert spec.negative_prompt == "extra limbs, blurry face"
     assert spec.metadata["human_edited"] is True
     assert spec.metadata["edit_revision"] == "human-1"
@@ -121,7 +130,9 @@ def test_edit_invalidates_old_asset_ref_and_manifest_binding():
     contract = _contract()
     plan = agent.plan_assets(_parsed_script(), contract, task_id="t1")
     asset_id = next(
-        spec.asset_id for spec in plan.assets if spec.asset_type == AssetType.CHARACTER_SHEET
+        spec.asset_id
+        for spec in plan.assets
+        if spec.asset_type == AssetType.CHARACTER_SHEET
     )
 
     spec = next(item for item in plan.assets if item.asset_id == asset_id)

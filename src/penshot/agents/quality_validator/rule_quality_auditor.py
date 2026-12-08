@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/27 0:00
 """
+
 from collections.abc import Mapping
 from typing import Any
 
@@ -80,7 +81,7 @@ class RuleQualityAuditor(BaseQualityAuditor):
             project_info={
                 "title": instructions.project_info.get("title", "未命名项目"),
                 "fragment_count": len(instructions.fragments),
-                "total_duration": instructions.project_info.get("total_duration", 0.0)
+                "total_duration": instructions.project_info.get("total_duration", 0.0),
             }
         )
 
@@ -106,7 +107,9 @@ class RuleQualityAuditor(BaseQualityAuditor):
     def _should_use_cached_result(self) -> bool:
         return False
 
-    def _check_fragment_duration(self, instructions: AIVideoInstructions, report: QualityAuditReport) -> None:
+    def _check_fragment_duration(
+        self, instructions: AIVideoInstructions, report: QualityAuditReport
+    ) -> None:
         """检查片段时长"""
         check_name = "片段时长限制检查"
         violations_count = 0
@@ -121,7 +124,7 @@ class RuleQualityAuditor(BaseQualityAuditor):
                     standard_value=self.config.duration_split_threshold,
                     severity=SeverityLevel.ERROR,
                     fragment_id=fragment.fragment_id,
-                    suggestion=f"将片段时长调整为 ≤{self.config.duration_split_threshold}秒"
+                    suggestion=f"将片段时长调整为 ≤{self.config.duration_split_threshold}秒",
                 )
                 violations_count += 1
 
@@ -134,16 +137,20 @@ class RuleQualityAuditor(BaseQualityAuditor):
                     standard_value=self.config.min_fragment_duration,
                     severity=SeverityLevel.WARNING,
                     fragment_id=fragment.fragment_id,
-                    suggestion=f"将片段时长调整为 ≥{self.config.min_fragment_duration}秒"
+                    suggestion=f"将片段时长调整为 ≥{self.config.min_fragment_duration}秒",
                 )
                 violations_count += 1
 
         if violations_count == 0:
             self._add_check(report, check_name, "passed", "所有片段时长符合要求")
         else:
-            self._add_check(report, check_name, "failed", f"发现{violations_count}个时长问题")
+            self._add_check(
+                report, check_name, "failed", f"发现{violations_count}个时长问题"
+            )
 
-    def _check_prompt_content(self, instructions: AIVideoInstructions, report: QualityAuditReport) -> None:
+    def _check_prompt_content(
+        self, instructions: AIVideoInstructions, report: QualityAuditReport
+    ) -> None:
         """检查提示词内容"""
         check_name = "提示词内容检查"
         empty_count = 0
@@ -156,16 +163,20 @@ class RuleQualityAuditor(BaseQualityAuditor):
                     source_node=PipelineNode.CONVERT_PROMPT,
                     severity=SeverityLevel.ERROR,
                     fragment_id=fragment.fragment_id,
-                    suggestion="为片段添加描述性的提示词"
+                    suggestion="为片段添加描述性的提示词",
                 )
                 empty_count += 1
 
         if empty_count == 0:
             self._add_check(report, check_name, "passed", "所有提示词非空")
         else:
-            self._add_check(report, check_name, "failed", f"发现{empty_count}个空提示词")
+            self._add_check(
+                report, check_name, "failed", f"发现{empty_count}个空提示词"
+            )
 
-    def _check_prompt_length(self, instructions: AIVideoInstructions, report: QualityAuditReport) -> None:
+    def _check_prompt_length(
+        self, instructions: AIVideoInstructions, report: QualityAuditReport
+    ) -> None:
         """检查提示词长度"""
         check_name = "提示词长度检查"
         too_long_count = 0
@@ -183,7 +194,7 @@ class RuleQualityAuditor(BaseQualityAuditor):
                     standard_value=self.config.max_prompt_length,
                     severity=SeverityLevel.WARNING,
                     fragment_id=fragment.fragment_id,
-                    suggestion=f"将提示词缩短到{self.config.max_prompt_length} 个单词以内"
+                    suggestion=f"将提示词缩短到{self.config.max_prompt_length} 个单词以内",
                 )
                 too_long_count += 1
 
@@ -196,7 +207,7 @@ class RuleQualityAuditor(BaseQualityAuditor):
                     standard_value=self.config.min_prompt_length,
                     severity=SeverityLevel.WARNING,
                     fragment_id=fragment.fragment_id,
-                    suggestion="添加更多描述性内容到提示词"
+                    suggestion="添加更多描述性内容到提示词",
                 )
                 too_short_count += 1
 
@@ -210,7 +221,9 @@ class RuleQualityAuditor(BaseQualityAuditor):
                 details.append(f"{too_short_count}个过短")
             self._add_check(report, check_name, "needs_review", ", ".join(details))
 
-    def _check_fragment_count(self, instructions: AIVideoInstructions, report: QualityAuditReport) -> None:
+    def _check_fragment_count(
+        self, instructions: AIVideoInstructions, report: QualityAuditReport
+    ) -> None:
         """检查片段数量"""
         check_name = "片段数量检查"
         fragment_count = len(instructions.fragments)
@@ -226,7 +239,9 @@ class RuleQualityAuditor(BaseQualityAuditor):
         else:
             self._add_check(report, check_name, "passed", f"共{fragment_count}个片段")
 
-    def _check_model_support(self, instructions: AIVideoInstructions, report: QualityAuditReport) -> None:
+    def _check_model_support(
+        self, instructions: AIVideoInstructions, report: QualityAuditReport
+    ) -> None:
         """检查模型支持
 
         路由产物（如 kling_3/runway_gen4）以能力注册表为准；旧版
@@ -248,13 +263,17 @@ class RuleQualityAuditor(BaseQualityAuditor):
                 source_node=PipelineNode.CONVERT_PROMPT,
                 issue_value=f"{', '.join(unique_models)}",
                 severity=SeverityLevel.WARNING,
-                suggestion=f"使用已注册模型: {', '.join(sorted(list_model_names()))}"
+                suggestion=f"使用已注册模型: {', '.join(sorted(list_model_names()))}",
             )
-            self._add_check(report, check_name, "warning", f"发现{len(unique_models)}个不支持的模型")
+            self._add_check(
+                report, check_name, "warning", f"发现{len(unique_models)}个不支持的模型"
+            )
         else:
             self._add_check(report, check_name, "passed", "所有模型都受支持")
 
-    def _check_appearance_anchor_pollution(self, contract: Any | None, report: QualityAuditReport) -> None:
+    def _check_appearance_anchor_pollution(
+        self, contract: Any | None, report: QualityAuditReport
+    ) -> None:
         """检查外观锚点污染（FR-060/FR-064）
 
         命中任一条件即为污染：``clothing`` 含情绪/动作/表演词、锚点以半截词
@@ -262,7 +281,9 @@ class RuleQualityAuditor(BaseQualityAuditor):
         """
         check_name = "外观锚点污染检查"
         if contract is None:
-            self._add_check(report, check_name, "skipped", "缺少一致性契约，跳过锚点污染校验")
+            self._add_check(
+                report, check_name, "skipped", "缺少一致性契约，跳过锚点污染校验"
+            )
             return
 
         characters = getattr(contract, "characters", None) or {}
@@ -296,13 +317,15 @@ class RuleQualityAuditor(BaseQualityAuditor):
                     standard_value="外观锚点仅含单一语义域、完整子句、无表演词",
                     severity=SeverityLevel.MAJOR,
                     asset_id=asset_id,
-                    suggestion=f"角色{name}的{field_name}锚点需重新提取：{'；'.join(reasons)}"
+                    suggestion=f"角色{name}的{field_name}锚点需重新提取：{'；'.join(reasons)}",
                 )
 
         if pollution_count == 0:
             self._add_check(report, check_name, "passed", "所有角色外观锚点字段纯净")
         else:
-            self._add_check(report, check_name, "failed", f"发现{pollution_count}个锚点污染问题")
+            self._add_check(
+                report, check_name, "failed", f"发现{pollution_count}个锚点污染问题"
+            )
 
     def _check_contract_violations(
         self,
@@ -319,7 +342,9 @@ class RuleQualityAuditor(BaseQualityAuditor):
         """
         check_name = "契约一致性复核检查"
         if contract is None:
-            self._add_check(report, check_name, "skipped", "缺少一致性契约，跳过契约违规复核")
+            self._add_check(
+                report, check_name, "skipped", "缺少一致性契约，跳过契约违规复核"
+            )
             return
         if not contract_violations:
             self._add_check(report, check_name, "passed", "最终产物通过契约一致性复核")
@@ -363,7 +388,9 @@ class RuleQualityAuditor(BaseQualityAuditor):
             report, check_name, "failed", f"发现{len(contract_violations)}个契约违规项"
         )
 
-    def _check_shot_type_prompt_consistency(self, instructions: AIVideoInstructions, report: QualityAuditReport) -> None:
+    def _check_shot_type_prompt_consistency(
+        self, instructions: AIVideoInstructions, report: QualityAuditReport
+    ) -> None:
         """检查 camera.shot_type 与最终提示词景别表述是否一致（FR-061/FR-064）
 
         结构化景别以镜头计划（source_shot_type）为准，提示词里的景别短语只作
@@ -389,7 +416,10 @@ class RuleQualityAuditor(BaseQualityAuditor):
                 report=report,
                 rule_type=RuleType.SHOT_TYPE_PROMPT_MISMATCH,
                 source_node=PipelineNode.CONVERT_PROMPT,
-                issue_value={"camera_shot_type": expected, "prompt_shot_type": detected},
+                issue_value={
+                    "camera_shot_type": expected,
+                    "prompt_shot_type": detected,
+                },
                 standard_value=expected,
                 severity=SeverityLevel.WARNING,
                 fragment_id=fragment.fragment_id,
@@ -399,9 +429,13 @@ class RuleQualityAuditor(BaseQualityAuditor):
         if mismatch_count == 0:
             self._add_check(report, check_name, "passed", "景别与提示词表述一致")
         else:
-            self._add_check(report, check_name, "failed", f"发现{mismatch_count}个景别不一致片段")
+            self._add_check(
+                report, check_name, "failed", f"发现{mismatch_count}个景别不一致片段"
+            )
 
-    def _check_camera_motion_prompt_consistency(self, instructions: AIVideoInstructions, report: QualityAuditReport) -> None:
+    def _check_camera_motion_prompt_consistency(
+        self, instructions: AIVideoInstructions, report: QualityAuditReport
+    ) -> None:
         """反向校验 camera.motion 与最终提示词运镜表述（0.4.5 任务 5）
 
         推镜/拉镜/变焦同属 dolly 族，不告警；提示词写死 static 而 motion 是运动族
@@ -436,15 +470,19 @@ class RuleQualityAuditor(BaseQualityAuditor):
                 standard_value="运镜表述与 camera.motion 一致",
                 severity=SeverityLevel.WARNING,
                 fragment_id=fragment.fragment_id,
-                suggestion=message
+                suggestion=message,
             )
 
         if mismatch_count == 0:
             self._add_check(report, check_name, "passed", "运镜与提示词表述一致")
         else:
-            self._add_check(report, check_name, "failed", f"发现{mismatch_count}个运镜不一致片段")
+            self._add_check(
+                report, check_name, "failed", f"发现{mismatch_count}个运镜不一致片段"
+            )
 
-    def _check_style_lighting_conflict(self, instructions: AIVideoInstructions, report: QualityAuditReport) -> None:
+    def _check_style_lighting_conflict(
+        self, instructions: AIVideoInstructions, report: QualityAuditReport
+    ) -> None:
         """检查风格前缀中的互斥打光并存（FR-062/FR-064）
 
         同一风格字符串只报一次，并以首个使用该风格的片段作为定位点。
@@ -475,15 +513,19 @@ class RuleQualityAuditor(BaseQualityAuditor):
                 standard_value="同一风格前缀只保留一个打光族",
                 severity=SeverityLevel.WARNING,
                 fragment_id=fragment.fragment_id,
-                suggestion=f"合并互斥打光表述：{', '.join(markers)}"
+                suggestion=f"合并互斥打光表述：{', '.join(markers)}",
             )
 
         if conflict_count == 0:
             self._add_check(report, check_name, "passed", "风格前缀打光表述互斥")
         else:
-            self._add_check(report, check_name, "failed", f"发现{conflict_count}个互斥打光并存")
+            self._add_check(
+                report, check_name, "failed", f"发现{conflict_count}个互斥打光并存"
+            )
 
-    def _check_asset_usage(self, instructions: AIVideoInstructions, report: QualityAuditReport) -> None:
+    def _check_asset_usage(
+        self, instructions: AIVideoInstructions, report: QualityAuditReport
+    ) -> None:
         """检查 route_plan 引用的资产是否在 usage.fragments 中声明（FR-063/FR-064）
 
         读取 M3 已回填的 ``asset_plan`` / ``route_plan``：路由引用集合必须是
@@ -493,7 +535,12 @@ class RuleQualityAuditor(BaseQualityAuditor):
         route_plan = getattr(instructions, "route_plan", None)
         asset_plan = getattr(instructions, "asset_plan", None)
         if not route_plan or not asset_plan:
-            self._add_check(report, check_name, "skipped", "缺少路由计划或资产计划，跳过使用范围校验")
+            self._add_check(
+                report,
+                check_name,
+                "skipped",
+                "缺少路由计划或资产计划，跳过使用范围校验",
+            )
             return
 
         usage_by_asset: dict[str, set] = {}
@@ -503,7 +550,9 @@ class RuleQualityAuditor(BaseQualityAuditor):
                 continue
             usage = self._read_field(spec, "usage", None)
             used_fragments = self._read_field(usage, "fragments", None) or []
-            usage_by_asset[asset_id] = {str(fragment_id) for fragment_id in used_fragments}
+            usage_by_asset[asset_id] = {
+                str(fragment_id) for fragment_id in used_fragments
+            }
 
         missing_count = 0
         for package in self._read_field(route_plan, "adapted_packages", None) or []:
@@ -526,18 +575,26 @@ class RuleQualityAuditor(BaseQualityAuditor):
                     report=report,
                     rule_type=RuleType.ASSET_USAGE_MISSING,
                     source_node=PipelineNode.ROUTE_MODEL,
-                    issue_value={"fragment_id": fragment_id, "asset_id": asset_id, "reason": reason},
+                    issue_value={
+                        "fragment_id": fragment_id,
+                        "asset_id": asset_id,
+                        "reason": reason,
+                    },
                     standard_value="route_plan 引用的资产必须声明该片段的使用范围",
                     severity=SeverityLevel.MAJOR,
                     fragment_id=fragment_id,
                     asset_id=asset_id,
-                    suggestion=f"回填资产{asset_id}的 usage.fragments，加入片段{fragment_id}"
+                    suggestion=f"回填资产{asset_id}的 usage.fragments，加入片段{fragment_id}",
                 )
 
         if missing_count == 0:
-            self._add_check(report, check_name, "passed", "路由引用资产均已声明使用片段")
+            self._add_check(
+                report, check_name, "passed", "路由引用资产均已声明使用片段"
+            )
         else:
-            self._add_check(report, check_name, "failed", f"发现{missing_count}个资产使用范围缺失")
+            self._add_check(
+                report, check_name, "failed", f"发现{missing_count}个资产使用范围缺失"
+            )
 
     @staticmethod
     def _find_character_asset_id(contract: Any, name: str) -> str | None:

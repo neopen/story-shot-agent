@@ -72,8 +72,7 @@ def test_film_plan_serialized_output_passes_contract_schema():
     validator = validator_for(FILM_PLAN_SCHEMA)
     errors = sorted(validator.iter_errors(payload), key=lambda e: list(e.path))
     detail = "\n".join(
-        f"{'/'.join(str(p) for p in e.path) or '<root>'}: {e.message}"
-        for e in errors
+        f"{'/'.join(str(p) for p in e.path) or '<root>'}: {e.message}" for e in errors
     )
     assert errors == [], f"FilmPlan 序列化输出不符合契约:\n{detail}"
 

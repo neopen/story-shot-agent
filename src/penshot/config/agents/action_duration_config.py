@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/10/24 14:01
 """
+
 from typing import Any
 
 import jieba
@@ -25,6 +26,7 @@ class ActionDurationConfig(BaseConfig):
     - 角色因子仅在顶层应用一次
     - 动作/对话内部逻辑与角色完全解耦合
     """
+
     def _initialize_config(self, language: ShotLanguage = ShotLanguage.ZH):
         self._language = language
         self._init_jieba()
@@ -36,9 +38,9 @@ class ActionDurationConfig(BaseConfig):
     def _init_jieba(self):
         """优化中文分词"""
         for verb in self._config_data.get("base_actions", {}):
-            jieba.add_word(verb, freq=2000, tag='v')
+            jieba.add_word(verb, freq=2000, tag="v")
         for mod in self._config_data.get("modifiers", {}):
-            jieba.add_word(mod, freq=2000, tag='d')
+            jieba.add_word(mod, freq=2000, tag="d")
 
     def get_config(self) -> dict[str, Any]:
         """获取当前配置"""

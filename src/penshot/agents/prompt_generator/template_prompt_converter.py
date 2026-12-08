@@ -5,11 +5,12 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: template_prompt_converter.py
-@Description: 
+@Description:
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/26 23:41
 """
+
 from typing import Any
 
 from penshot.agents.prompt_generator.base_prompt_converter import BasePromptConverter
@@ -38,11 +39,16 @@ class TemplatePromptConverter(BasePromptConverter):
         self.templates = {
             ShotType.CLOSE_UP: "{character} close-up shot, {action}, cinematic lighting, detailed facial expression",
             ShotType.MEDIUM_SHOT: "Medium shot of {character}, {action}, {location}, cinematic style",
-            ShotType.WIDE_SHOT: "Wide shot, {location}, {description}, cinematic, establishing shot"
+            ShotType.WIDE_SHOT: "Wide shot, {location}, {description}, cinematic, establishing shot",
         }
 
-    def convert(self, fragment_sequence: FragmentSequence, parsed_script: ParsedScript,
-                repair_params: QualityRepairParams | None, historical_context: dict[str, Any] | None) -> AIVideoInstructions:
+    def convert(
+        self,
+        fragment_sequence: FragmentSequence,
+        parsed_script: ParsedScript,
+        repair_params: QualityRepairParams | None,
+        historical_context: dict[str, Any] | None,
+    ) -> AIVideoInstructions:
         """使用模板将片段转换为提示词"""
         info(f"开始提示词转换，片段数: {len(fragment_sequence.fragments)}")
 
@@ -52,7 +58,7 @@ class TemplatePromptConverter(BasePromptConverter):
         project_info = {
             "title": fragment_sequence.source_info.get("title", "AI视频项目"),
             "total_fragments": fragment_sequence.stats.get("fragment_count", 0),
-            "total_duration": fragment_sequence.stats.get("total_duration", 0.0)
+            "total_duration": fragment_sequence.stats.get("total_duration", 0.0),
         }
 
         # 转换每个片段
@@ -66,8 +72,8 @@ class TemplatePromptConverter(BasePromptConverter):
             fragments=prompts,
             global_settings={
                 "style_consistency": True,
-                "use_common_negative_prompt": True
-            }
+                "use_common_negative_prompt": True,
+            },
         )
 
         # 后处理
@@ -91,7 +97,7 @@ class TemplatePromptConverter(BasePromptConverter):
             character=character,
             action=action,
             location=location,
-            description=fragment.description
+            description=fragment.description,
         )
 
         # 添加风格提示
@@ -128,7 +134,9 @@ class TemplatePromptConverter(BasePromptConverter):
 
         if "特写" in description_lower or ShotType.CLOSE_UP.value in description_lower:
             return ShotType.CLOSE_UP
-        elif "全景" in description_lower or ShotType.WIDE_SHOT.value in description_lower:
+        elif (
+            "全景" in description_lower or ShotType.WIDE_SHOT.value in description_lower
+        ):
             return ShotType.WIDE_SHOT
         else:
             return ShotType.MEDIUM_SHOT

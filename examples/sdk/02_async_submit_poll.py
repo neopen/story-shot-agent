@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/9/6 09:10
 """
+
 import asyncio
 import os
 import sys
@@ -89,7 +90,9 @@ async def demo_wait_async(agent: PenshotFunction) -> Optional[PenshotResult]:
     )
     print(f"任务已提交: {task_id}")
 
-    result = await agent.wait_for_result_async(task_id, timeout=600.0, poll_interval=1.0)
+    result = await agent.wait_for_result_async(
+        task_id, timeout=600.0, poll_interval=1.0
+    )
     print(f"最终结果: success={result.success}, status={result.status.value}")
     return result
 

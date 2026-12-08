@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/26 17:40
 """
+
 from typing import Any
 
 from penshot.agents.base.base_models import ElementType
@@ -42,7 +43,12 @@ class RuleShotSegmenter(BaseShotSegmenter):
             "max_dialogue_duration": 5.0,  # 最长对话时长
         }
 
-    def split(self, parsed_script: ParsedScript, repair_params: QualityRepairParams | None, historical_context: dict[str, Any] | None) -> ShotSequence:
+    def split(
+        self,
+        parsed_script: ParsedScript,
+        repair_params: QualityRepairParams | None,
+        historical_context: dict[str, Any] | None,
+    ) -> ShotSequence:
         """使用简单规则拆分剧本"""
         info(f"开始分镜拆分，剧本: {parsed_script.title}")
 
@@ -53,7 +59,7 @@ class RuleShotSegmenter(BaseShotSegmenter):
         script_ref = {
             "title": parsed_script.title or "未命名剧本",
             "total_elements": parsed_script.stats.get("total_elements", 0),
-            "original_duration": parsed_script.stats.get("total_duration", 0.0)
+            "original_duration": parsed_script.stats.get("total_duration", 0.0),
         }
 
         # 遍历所有场景
@@ -66,15 +72,14 @@ class RuleShotSegmenter(BaseShotSegmenter):
                 current_time = scene_shots[-1].start_time + scene_shots[-1].duration
 
         # 构建序列
-        shot_sequence = ShotSequence(
-            script_reference=script_ref,
-            shots=shots
-        )
+        shot_sequence = ShotSequence(script_reference=script_ref, shots=shots)
 
         # 后处理
         return self._post_process(shot_sequence)
 
-    def split_scene(self, scene: SceneInfo, start_time: float, shot_offset: int) -> list[ShotInfo]:
+    def split_scene(
+        self, scene: SceneInfo, start_time: float, shot_offset: int
+    ) -> list[ShotInfo]:
         """拆分单个场景"""
         shots = []
         current_scene_time = start_time
@@ -111,7 +116,7 @@ class RuleShotSegmenter(BaseShotSegmenter):
                 shot_type=shot_type,
                 main_character=main_character,
                 element_ids=element_ids,
-                confidence=self._calculate_group_confidence(group)
+                confidence=self._calculate_group_confidence(group),
             )
 
             shots.append(shot)
@@ -148,23 +153,29 @@ class RuleShotSegmenter(BaseShotSegmenter):
     def _should_merge_elements(self, elem1: BaseElement, elem2: BaseElement) -> bool:
         """判断两个元素是否应该合并到同一个镜头"""
         # 规则1：连续对话且角色相同 -> 合并
-        if (elem1.type == ElementType.DIALOGUE and
-                elem2.type == ElementType.DIALOGUE and
-                elem1.character == elem2.character and
-                self.rules["merge_consecutive_dialogues"]):
+        if (
+            elem1.type == ElementType.DIALOGUE
+            and elem2.type == ElementType.DIALOGUE
+            and elem1.character == elem2.character
+            and self.rules["merge_consecutive_dialogues"]
+        ):
             return True
 
         # 规则2：连续动作且角色相同 -> 不合并（默认）
-        if (elem1.type == ElementType.ACTION and
-                elem2.type == ElementType.ACTION and
-                elem1.character == elem2.character and
-                self.rules["merge_consecutive_actions"]):
+        if (
+            elem1.type == ElementType.ACTION
+            and elem2.type == ElementType.ACTION
+            and elem1.character == elem2.character
+            and self.rules["merge_consecutive_actions"]
+        ):
             return True
 
         # 规则3：对话后紧跟简短动作 -> 合并（如果动作是对话的延续）
-        if (elem1.type == ElementType.DIALOGUE and
-                elem2.type == ElementType.ACTION and
-                elem2.duration < 3.0):
+        if (
+            elem1.type == ElementType.DIALOGUE
+            and elem2.type == ElementType.ACTION
+            and elem2.duration < 3.0
+        ):
             return True
 
         # 默认不合并
@@ -186,7 +197,9 @@ class RuleShotSegmenter(BaseShotSegmenter):
         # 其他情况用中景
         return ShotType.MEDIUM_SHOT
 
-    def _generate_shot_description(self, group: list[BaseElement], scene: SceneInfo) -> str:
+    def _generate_shot_description(
+        self, group: list[BaseElement], scene: SceneInfo
+    ) -> str:
         """生成镜头描述"""
         if not group:
             return "空镜头"
@@ -200,11 +213,11 @@ class RuleShotSegmenter(BaseShotSegmenter):
         # 如果用户在配置中指定了最大长度，则按该长度截断并保留省略号
         max_len = None
         if self.config is not None:
-            max_len = getattr(self.config, 'max_description_length', None)
+            max_len = getattr(self.config, "max_description_length", None)
 
         if max_len and isinstance(max_len, int) and max_len > 10:
             if len(base_desc) > max_len:
-                base_desc = base_desc[:max_len - 3] + "..."
+                base_desc = base_desc[: max_len - 3] + "..."
 
         # 如果是对话，添加说话者
         if first_elem.type == ElementType.DIALOGUE and first_elem.character:

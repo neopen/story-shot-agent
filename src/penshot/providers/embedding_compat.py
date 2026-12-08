@@ -9,6 +9,7 @@ See the LICENSE and NOTICE files for details.
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 """
+
 from collections.abc import Callable
 from typing import Any
 
@@ -35,7 +36,15 @@ def is_dimensions_error(error: BaseException) -> bool:
     # 常见报错：Unrecognized request argument supplied: dimensions / InvalidParameter: dimensions ...
     return any(
         keyword in message
-        for keyword in ("unrecognized", "unknown", "unsupported", "not support", "invalid", "400", "422")
+        for keyword in (
+            "unrecognized",
+            "unknown",
+            "unsupported",
+            "not support",
+            "invalid",
+            "400",
+            "422",
+        )
     )
 
 

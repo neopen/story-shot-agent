@@ -7,7 +7,11 @@ from penshot.agents.script_parser.script_parser_models import (
     ParsedScript,
     SceneInfo,
 )
-from penshot.engine.community.retrieval.lexical import lexical_score, rank_documents, tokenize
+from penshot.engine.community.retrieval.lexical import (
+    lexical_score,
+    rank_documents,
+    tokenize,
+)
 from penshot.engine.community.retrieval.script_knowledge import ScriptKnowledgeBase
 
 

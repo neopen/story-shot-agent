@@ -25,10 +25,7 @@ def fill_scene_metadata(parsed: ParsedScript, script_text: object) -> ParsedScri
 
     if len(parsed.scenes) == len(headings):
         aligned = headings
-    elif (
-        len(parsed.scenes) == len(headings) + 1
-        and headings[0][0] > 0
-    ):
+    elif len(parsed.scenes) == len(headings) + 1 and headings[0][0] > 0:
         aligned = [(0, headings[0][0], False), *headings]
     else:
         return parsed

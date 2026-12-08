@@ -83,7 +83,9 @@ class WorkflowMemory:
         # 启动时恢复长期记忆中的常见问题模式
         self._load_common_patterns()
 
-    def after_stage_completion(self, stage: str, result: Any, metadata: dict[str, Any] | None = None) -> None:
+    def after_stage_completion(
+        self, stage: str, result: Any, metadata: dict[str, Any] | None = None
+    ) -> None:
         """
         阶段完成后保存记忆 - 优化版
 
@@ -130,7 +132,9 @@ class WorkflowMemory:
             # 4. 长期记忆知识存储（成功模式）
             self.store_long_term_memory(stage_key, result, stats, timestamp)
 
-            info(f"阶段记忆保存完成: {stage_key}, 统计摘要: {json.dumps(stats, ensure_ascii=False, default=str)[:200]}")
+            info(
+                f"阶段记忆保存完成: {stage_key}, 统计摘要: {json.dumps(stats, ensure_ascii=False, default=str)[:200]}"
+            )
 
         except Exception as e:
             error(f"保存阶段记忆失败: {stage_key}, 错误: {e!s}")
@@ -147,34 +151,50 @@ class WorkflowMemory:
             包含短期、中期、长期记忆的上下文字典
         """
         context = {
-            "recent_stats": self.get_memory_dict(stage_stats_key(stage_key), level=MemoryLevel.MEDIUM_TERM, default={}),
-            "recent_issues": self.get_memory_list(stage_issues_key(stage_key), level=MemoryLevel.SHORT_TERM, default=[]),
-            "common_patterns": self.get_memory_list(common_patterns_key(stage_key), level=MemoryLevel.LONG_TERM, default=[]),
-            "successful_patterns": self.get_memory_list(successful_patterns_key(stage_key), level=MemoryLevel.LONG_TERM, default=[]),
-            "latest_result": self.memory_manager.get(stage_latest_key(stage_key), level=MemoryLevel.SHORT_TERM, default=None),
-            "has_memory": False
+            "recent_stats": self.get_memory_dict(
+                stage_stats_key(stage_key), level=MemoryLevel.MEDIUM_TERM, default={}
+            ),
+            "recent_issues": self.get_memory_list(
+                stage_issues_key(stage_key), level=MemoryLevel.SHORT_TERM, default=[]
+            ),
+            "common_patterns": self.get_memory_list(
+                common_patterns_key(stage_key), level=MemoryLevel.LONG_TERM, default=[]
+            ),
+            "successful_patterns": self.get_memory_list(
+                successful_patterns_key(stage_key),
+                level=MemoryLevel.LONG_TERM,
+                default=[],
+            ),
+            "latest_result": self.memory_manager.get(
+                stage_latest_key(stage_key), level=MemoryLevel.SHORT_TERM, default=None
+            ),
+            "has_memory": False,
         }
 
         # 检查是否有任何有效记忆
         has_any_memory = (
-            context["recent_stats"] or
-            context["recent_issues"] or
-            context["common_patterns"] or
-            context["successful_patterns"] or
-            context["latest_result"]
+            context["recent_stats"]
+            or context["recent_issues"]
+            or context["common_patterns"]
+            or context["successful_patterns"]
+            or context["latest_result"]
         )
 
         if has_any_memory:
             context["has_memory"] = True
-            info(f"恢复阶段记忆: {stage_key}, "
-                 f"统计={bool(context['recent_stats'])}, "
-                 f"问题={len(context['recent_issues'])}, "
-                 f"模式={len(context['common_patterns'])}, "
-                 f"成功模式={len(context['successful_patterns'])}")
+            info(
+                f"恢复阶段记忆: {stage_key}, "
+                f"统计={bool(context['recent_stats'])}, "
+                f"问题={len(context['recent_issues'])}, "
+                f"模式={len(context['common_patterns'])}, "
+                f"成功模式={len(context['successful_patterns'])}"
+            )
 
         return context
 
-    def store_short_term_value(self, key: str, value: Any, metadata: dict | None = None) -> None:
+    def store_short_term_value(
+        self, key: str, value: Any, metadata: dict | None = None
+    ) -> None:
         """按指定 key 写入短期记忆（供审计结果等非阶段键使用）"""
         if not self.memory_manager:
             return
@@ -256,7 +276,9 @@ class WorkflowMemory:
             for item in deduped
         )
         common_key = common_patterns_key(stage_key)
-        patterns = self.get_memory_list(common_key, level=MemoryLevel.LONG_TERM, default=[])
+        patterns = self.get_memory_list(
+            common_key, level=MemoryLevel.LONG_TERM, default=[]
+        )
         by_type = {
             str(item.get("issue_type")): item
             for item in patterns
@@ -275,7 +297,11 @@ class WorkflowMemory:
             input_text=common_key,
             output_text=patterns,
             level=MemoryLevel.LONG_TERM,
-            metadata={"_serialized": True, "stage": stage_key, "type": "common_patterns"},
+            metadata={
+                "_serialized": True,
+                "stage": stage_key,
+                "type": "common_patterns",
+            },
         )
 
     @staticmethod
@@ -294,7 +320,9 @@ class WorkflowMemory:
                     continue
         return {"description": str(issue)}
 
-    def get_memory_dict(self, key: str, level: MemoryLevel, default: dict | None = None) -> dict:
+    def get_memory_dict(
+        self, key: str, level: MemoryLevel, default: dict | None = None
+    ) -> dict:
         """
         从记忆获取字典类型数据（自动反序列化）
 
@@ -324,7 +352,9 @@ class WorkflowMemory:
 
         return value
 
-    def get_memory_list(self, key: str, level: MemoryLevel, default: list | None = None) -> list:
+    def get_memory_list(
+        self, key: str, level: MemoryLevel, default: list | None = None
+    ) -> list:
         """
         从记忆获取列表类型数据（自动反序列化）
 
@@ -393,11 +423,7 @@ class WorkflowMemory:
         Returns:
             统计信息字典
         """
-        stats = {
-            "stage": stage_key,
-            "has_result": result is not None,
-            "success": True
-        }
+        stats = {"stage": stage_key, "has_result": result is not None, "success": True}
 
         if result is None:
             return stats
@@ -405,73 +431,108 @@ class WorkflowMemory:
         try:
             # 根据阶段类型提取不同的统计信息
             if stage_key == "parse_script":
-                if hasattr(result, 'stats'):
-                    stats.update({
-                        "total_elements": result.stats.get("total_elements", 0),
-                        "total_duration": result.stats.get("total_duration", 0),
-                        "dialogue_count": result.stats.get("dialogue_count", 0),
-                        "action_count": result.stats.get("action_count", 0),
-                        "completeness_score": result.stats.get("completeness_score", 0),
-                        "parsing_confidence": result.stats.get("parsing_confidence", {}),
-                        "parse_attempts": result.stats.get("parse_attempts", 1)
-                    })
-                if hasattr(result, 'scenes'):
+                if hasattr(result, "stats"):
+                    stats.update(
+                        {
+                            "total_elements": result.stats.get("total_elements", 0),
+                            "total_duration": result.stats.get("total_duration", 0),
+                            "dialogue_count": result.stats.get("dialogue_count", 0),
+                            "action_count": result.stats.get("action_count", 0),
+                            "completeness_score": result.stats.get(
+                                "completeness_score", 0
+                            ),
+                            "parsing_confidence": result.stats.get(
+                                "parsing_confidence", {}
+                            ),
+                            "parse_attempts": result.stats.get("parse_attempts", 1),
+                        }
+                    )
+                if hasattr(result, "scenes"):
                     stats["scene_count"] = len(result.scenes)
-                if hasattr(result, 'characters'):
+                if hasattr(result, "characters"):
                     stats["character_count"] = len(result.characters)
 
             elif stage_key == "segment_shot":
-                if hasattr(result, 'stats'):
-                    stats.update({
-                        "shot_count": result.stats.get("shot_count", 0),
-                        "total_duration": result.stats.get("total_duration", 0),
-                        "avg_shot_duration": result.stats.get("avg_shot_duration", 0),
-                        "close_up_count": result.stats.get("close_up_count", 0),
-                        "wide_shot_count": result.stats.get("wide_shot_count", 0),
-                        "medium_shot_count": result.stats.get("medium_shot_count", 0)
-                    })
-                if hasattr(result, 'shots'):
+                if hasattr(result, "stats"):
+                    stats.update(
+                        {
+                            "shot_count": result.stats.get("shot_count", 0),
+                            "total_duration": result.stats.get("total_duration", 0),
+                            "avg_shot_duration": result.stats.get(
+                                "avg_shot_duration", 0
+                            ),
+                            "close_up_count": result.stats.get("close_up_count", 0),
+                            "wide_shot_count": result.stats.get("wide_shot_count", 0),
+                            "medium_shot_count": result.stats.get(
+                                "medium_shot_count", 0
+                            ),
+                        }
+                    )
+                if hasattr(result, "shots"):
                     stats["shots_generated"] = len(result.shots)
 
             elif stage_key == "split_video":
-                if hasattr(result, 'stats'):
-                    stats.update({
-                        "fragment_count": result.stats.get("fragment_count", 0),
-                        "total_duration": result.stats.get("total_duration", 0),
-                        "avg_duration": result.stats.get("avg_duration", 0),
-                        "fragments_under_5s": result.stats.get("fragments_under_5s", 0),
-                        "fragments_split": result.stats.get("fragments_split", 0),
-                        "split_ratio": result.stats.get("split_ratio", 0)
-                    })
-                if hasattr(result, 'fragments'):
+                if hasattr(result, "stats"):
+                    stats.update(
+                        {
+                            "fragment_count": result.stats.get("fragment_count", 0),
+                            "total_duration": result.stats.get("total_duration", 0),
+                            "avg_duration": result.stats.get("avg_duration", 0),
+                            "fragments_under_5s": result.stats.get(
+                                "fragments_under_5s", 0
+                            ),
+                            "fragments_split": result.stats.get("fragments_split", 0),
+                            "split_ratio": result.stats.get("split_ratio", 0),
+                        }
+                    )
+                if hasattr(result, "fragments"):
                     stats["fragments_generated"] = len(result.fragments)
-                if hasattr(result, 'metadata'):
-                    stats["split_method"] = result.metadata.get("split_method", "unknown")
+                if hasattr(result, "metadata"):
+                    stats["split_method"] = result.metadata.get(
+                        "split_method", "unknown"
+                    )
                     stats["ai_split_count"] = result.metadata.get("ai_split_count", 0)
-                    stats["rule_split_count"] = result.metadata.get("rule_split_count", 0)
+                    stats["rule_split_count"] = result.metadata.get(
+                        "rule_split_count", 0
+                    )
 
             elif stage_key == "convert_prompt":
-                if hasattr(result, 'fragments'):
+                if hasattr(result, "fragments"):
                     prompts = result.fragments
                     stats["prompt_count"] = len(prompts)
-                    stats["audio_prompt_count"] = sum(1 for p in prompts if hasattr(p, 'audio') and p.audio)
+                    stats["audio_prompt_count"] = sum(
+                        1 for p in prompts if hasattr(p, "audio") and p.audio
+                    )
 
                     if prompts:
-                        prompt_lengths = [len(p.prompt) if hasattr(p, 'prompt') else 0 for p in prompts]
-                        stats["avg_prompt_length"] = sum(prompt_lengths) / len(prompt_lengths) if prompt_lengths else 0
-                        stats["min_prompt_length"] = min(prompt_lengths) if prompt_lengths else 0
-                        stats["max_prompt_length"] = max(prompt_lengths) if prompt_lengths else 0
+                        prompt_lengths = [
+                            len(p.prompt) if hasattr(p, "prompt") else 0
+                            for p in prompts
+                        ]
+                        stats["avg_prompt_length"] = (
+                            sum(prompt_lengths) / len(prompt_lengths)
+                            if prompt_lengths
+                            else 0
+                        )
+                        stats["min_prompt_length"] = (
+                            min(prompt_lengths) if prompt_lengths else 0
+                        )
+                        stats["max_prompt_length"] = (
+                            max(prompt_lengths) if prompt_lengths else 0
+                        )
 
                         # 统计风格分布
                         style_counts = {}
                         for p in prompts:
-                            if hasattr(p, 'style') and p.style:
+                            if hasattr(p, "style") and p.style:
                                 style_counts[p.style] = style_counts.get(p.style, 0) + 1
                         if style_counts:
                             stats["style_distribution"] = style_counts
 
-                if hasattr(result, 'project_info'):
-                    stats["total_duration"] = result.project_info.get("total_duration", 0)
+                if hasattr(result, "project_info"):
+                    stats["total_duration"] = result.project_info.get(
+                        "total_duration", 0
+                    )
 
             else:
                 # 通用统计提取
@@ -490,8 +551,14 @@ class WorkflowMemory:
             result: 阶段结果对象
             stats: 统计信息字典（会被修改）
         """
-        if hasattr(result, '__dict__'):
-            specific_attrs = ['duration', 'count', 'total_elements', 'fragment_count', 'shot_count']
+        if hasattr(result, "__dict__"):
+            specific_attrs = [
+                "duration",
+                "count",
+                "total_elements",
+                "fragment_count",
+                "shot_count",
+            ]
 
             for attr in specific_attrs:
                 if hasattr(result, attr):
@@ -499,7 +566,9 @@ class WorkflowMemory:
                 elif isinstance(result, dict) and attr in result:
                     stats[attr] = result[attr]
 
-    def store_short_term_memory(self, stage_key: str, result: Any, stats: dict, timestamp: str) -> None:
+    def store_short_term_memory(
+        self, stage_key: str, result: Any, stats: dict, timestamp: str
+    ) -> None:
         """
         存储短期记忆 - 缓存最近的阶段结果
 
@@ -513,9 +582,9 @@ class WorkflowMemory:
             # 序列化结果对象
             serialized_result = None
             if result is not None:
-                if hasattr(result, 'model_dump'):
+                if hasattr(result, "model_dump"):
                     serialized_result = result.model_dump()
-                elif hasattr(result, 'dict'):
+                elif hasattr(result, "dict"):
                     serialized_result = result.dict()
                 elif isinstance(result, dict):
                     serialized_result = result
@@ -529,10 +598,7 @@ class WorkflowMemory:
                 "stats": stats,
                 "result": serialized_result,
                 "has_result": result is not None,
-                "metadata": {
-                    "version": "mvp_1.0",
-                    "source": "workflow_nodes"
-                }
+                "metadata": {"version": "mvp_1.0", "source": "workflow_nodes"},
             }
 
             # 存储到短期记忆（自动覆盖同一阶段的最新结果）
@@ -544,22 +610,21 @@ class WorkflowMemory:
                     "_serialized": True,
                     "stage": stage_key,
                     "timestamp": timestamp,
-                    "type": "stage_result"
-                }
+                    "type": "stage_result",
+                },
             )
 
             # 同时存储到历史列表（保留最近5条）
             history_key = stage_history_key(stage_key)
-            history = self.memory_manager.get(history_key, level=MemoryLevel.SHORT_TERM, default=[])
+            history = self.memory_manager.get(
+                history_key, level=MemoryLevel.SHORT_TERM, default=[]
+            )
 
             if not isinstance(history, list):
                 history = []
 
             # 添加新条目
-            history.append({
-                "timestamp": timestamp,
-                "stats": stats
-            })
+            history.append({"timestamp": timestamp, "stats": stats})
 
             # 只保留最近5条
             if len(history) > 5:
@@ -569,7 +634,11 @@ class WorkflowMemory:
                 input_text=history_key,
                 output_text=history,
                 level=MemoryLevel.SHORT_TERM,
-                metadata={"_serialized": True, "stage": stage_key, "type": "stage_history"}
+                metadata={
+                    "_serialized": True,
+                    "stage": stage_key,
+                    "type": "stage_history",
+                },
             )
 
             debug(f"短期记忆已存储: {stage_key}")
@@ -577,7 +646,9 @@ class WorkflowMemory:
         except Exception as e:
             warning(f"存储短期记忆失败: {stage_key}, {e}")
 
-    def store_medium_term_memory(self, stage_key: str, stats: dict, timestamp: str) -> None:
+    def store_medium_term_memory(
+        self, stage_key: str, stats: dict, timestamp: str
+    ) -> None:
         """
         存储中期记忆 - 阶段统计摘要持久化
 
@@ -590,7 +661,9 @@ class WorkflowMemory:
         try:
             # 获取该阶段的现有统计历史
             stats_key = stage_stats_key(stage_key)
-            existing_stats = self.memory_manager.get(stats_key, level=MemoryLevel.MEDIUM_TERM, default={})
+            existing_stats = self.memory_manager.get(
+                stats_key, level=MemoryLevel.MEDIUM_TERM, default={}
+            )
 
             if not isinstance(existing_stats, dict):
                 existing_stats = {}
@@ -599,10 +672,7 @@ class WorkflowMemory:
             history = existing_stats.get("history", [])
 
             # 添加当前统计
-            history.append({
-                "timestamp": timestamp,
-                "stats": stats.copy()
-            })
+            history.append({"timestamp": timestamp, "stats": stats.copy()})
 
             # 只保留最近20条记录
             if len(history) > 20:
@@ -618,7 +688,7 @@ class WorkflowMemory:
                 "total_attempts": len(history),
                 "summary": summary,
                 "history": history,
-                "latest_stats": stats
+                "latest_stats": stats,
             }
 
             self.memory_manager.add(
@@ -629,22 +699,30 @@ class WorkflowMemory:
                     "_serialized": True,
                     "stage": stage_key,
                     "type": "stage_statistics",
-                    "version": "mvp_1.0"
-                }
+                    "version": "mvp_1.0",
+                },
             )
 
             # 同时更新阶段完成计数
             completion_key = f"stage_{stage_key}_completions"
-            completions = self.memory_manager.get(completion_key, level=MemoryLevel.MEDIUM_TERM, default=[])
+            completions = self.memory_manager.get(
+                completion_key, level=MemoryLevel.MEDIUM_TERM, default=[]
+            )
 
             if not isinstance(completions, list):
                 completions = []
 
-            completions.append({
-                "timestamp": timestamp,
-                "success": stats.get("success", True),
-                "stats_summary": {k: v for k, v in stats.items() if isinstance(v, (int, float, str, bool))}
-            })
+            completions.append(
+                {
+                    "timestamp": timestamp,
+                    "success": stats.get("success", True),
+                    "stats_summary": {
+                        k: v
+                        for k, v in stats.items()
+                        if isinstance(v, (int, float, str, bool))
+                    },
+                }
+            )
 
             if len(completions) > 50:
                 completions = completions[-50:]
@@ -653,7 +731,7 @@ class WorkflowMemory:
                 input_text=completion_key,
                 output_text=completions,
                 level=MemoryLevel.MEDIUM_TERM,
-                metadata={"_serialized": True, "type": "completion_history"}
+                metadata={"_serialized": True, "type": "completion_history"},
             )
 
             debug(f"中期记忆已存储: {stage_key}, 总尝试次数={len(history)}")
@@ -694,7 +772,7 @@ class WorkflowMemory:
                     "avg": sum(values) / len(values),
                     "min": min(values),
                     "max": max(values),
-                    "count": len(values)
+                    "count": len(values),
                 }
 
         # 添加趋势判断
@@ -710,7 +788,9 @@ class WorkflowMemory:
 
         return summary
 
-    def store_long_term_memory(self, stage_key: str, result: Any, stats: dict, timestamp: str) -> None:
+    def store_long_term_memory(
+        self, stage_key: str, result: Any, stats: dict, timestamp: str
+    ) -> None:
         """
         存储长期记忆 - 成功模式和可复用知识
 
@@ -744,8 +824,8 @@ class WorkflowMemory:
                 "metadata": {
                     "version": "mvp_1.0",
                     "source": "workflow_nodes",
-                    "success": True
-                }
+                    "success": True,
+                },
             }
 
             # 存储到长期记忆（用于本地词法检索）
@@ -757,13 +837,15 @@ class WorkflowMemory:
                     "_serialized": True,
                     "stage": stage_key,
                     "type": "successful_pattern",
-                    "content_hash": hash(content[:200]) if content else None
-                }
+                    "content_hash": hash(content[:200]) if content else None,
+                },
             )
 
             # 更新成功模式列表（用于历史上下文）
             patterns_key = successful_patterns_key(stage_key)
-            patterns = self.memory_manager.get(patterns_key, level=MemoryLevel.LONG_TERM, default=[])
+            patterns = self.memory_manager.get(
+                patterns_key, level=MemoryLevel.LONG_TERM, default=[]
+            )
 
             if not isinstance(patterns, list):
                 patterns = []
@@ -771,9 +853,13 @@ class WorkflowMemory:
             # 添加新模式
             pattern_entry = {
                 "timestamp": timestamp,
-                "stats": {k: v for k, v in stats.items() if isinstance(v, (int, float, str, bool))},
+                "stats": {
+                    k: v
+                    for k, v in stats.items()
+                    if isinstance(v, (int, float, str, bool))
+                },
                 "content_preview": content[:200] if content else "",
-                "content_hash": hash(content[:200]) if content else None
+                "content_hash": hash(content[:200]) if content else None,
             }
 
             patterns.append(pattern_entry)
@@ -786,7 +872,11 @@ class WorkflowMemory:
                 input_text=patterns_key,
                 output_text=patterns,
                 level=MemoryLevel.LONG_TERM,
-                metadata={"_serialized": True, "stage": stage_key, "type": "successful_patterns"}
+                metadata={
+                    "_serialized": True,
+                    "stage": stage_key,
+                    "type": "successful_patterns",
+                },
             )
 
             # 更新知识管理器的成功提示词记录
@@ -835,7 +925,9 @@ class WorkflowMemory:
 
         return True
 
-    def _extract_long_term_content(self, stage_key: str, result: Any, stats: dict) -> str:
+    def _extract_long_term_content(
+        self, stage_key: str, result: Any, stats: dict
+    ) -> str:
         """
         提取用于长期记忆存储的内容
 
@@ -856,31 +948,39 @@ class WorkflowMemory:
 
             # 根据阶段提取具体内容
             if stage_key == "parse_script":
-                if hasattr(result, 'scenes'):
-                    scene_descs = [f"场景{s.id}: {s.description[:100]}" for s in result.scenes[:5]]
+                if hasattr(result, "scenes"):
+                    scene_descs = [
+                        f"场景{s.id}: {s.description[:100]}" for s in result.scenes[:5]
+                    ]
                     content_parts.append(f"场景: {scene_descs}")
-                if hasattr(result, 'characters'):
+                if hasattr(result, "characters"):
                     char_names = [c.name for c in result.characters]
                     content_parts.append(f"角色: {', '.join(char_names)}")
 
             elif stage_key == "segment_shot":
-                if hasattr(result, 'shots'):
-                    shot_summaries = [f"镜头{s.id}: {s.shot_type.value if hasattr(s.shot_type, 'value') else s.shot_type}, {s.duration}s"
-                                      for s in result.shots[:10]]
+                if hasattr(result, "shots"):
+                    shot_summaries = [
+                        f"镜头{s.id}: {s.shot_type.value if hasattr(s.shot_type, 'value') else s.shot_type}, {s.duration}s"
+                        for s in result.shots[:10]
+                    ]
                     content_parts.append(f"镜头: {shot_summaries}")
 
             elif stage_key == "split_video":
-                if hasattr(result, 'fragments'):
-                    frag_summaries = [f"片段{f.id}: {f.duration}s" for f in result.fragments[:10]]
+                if hasattr(result, "fragments"):
+                    frag_summaries = [
+                        f"片段{f.id}: {f.duration}s" for f in result.fragments[:10]
+                    ]
                     content_parts.append(f"片段: {frag_summaries}")
 
             elif stage_key == "convert_prompt":
-                if hasattr(result, 'fragments'):
+                if hasattr(result, "fragments"):
                     prompt_summaries = []
                     for f in result.fragments[:5]:
-                        style = getattr(f, 'style', 'unknown')
-                        prompt_len = len(getattr(f, 'prompt', ''))
-                        prompt_summaries.append(f"片段{f.fragment_id}: 风格={style}, 长度={prompt_len}")
+                        style = getattr(f, "style", "unknown")
+                        prompt_len = len(getattr(f, "prompt", ""))
+                        prompt_summaries.append(
+                            f"片段{f.fragment_id}: 风格={style}, 长度={prompt_len}"
+                        )
                     content_parts.append(f"提示词: {prompt_summaries}")
 
             # 合并所有部分
@@ -908,7 +1008,7 @@ class WorkflowMemory:
             stats: 统计信息（可携带 audit_status / severities）
         """
         try:
-            if not hasattr(result, 'fragments') or not self.knowledge_manager:
+            if not hasattr(result, "fragments") or not self.knowledge_manager:
                 return
 
             decision = decide_ingestion(
@@ -924,10 +1024,10 @@ class WorkflowMemory:
                 return
 
             for fragment in result.fragments:
-                fragment_id = getattr(fragment, 'fragment_id', 'unknown')
-                prompt_text = getattr(fragment, 'prompt', '')
-                style = getattr(fragment, 'style', 'cinematic')
-                duration = getattr(fragment, 'duration', 0)
+                fragment_id = getattr(fragment, "fragment_id", "unknown")
+                prompt_text = getattr(fragment, "prompt", "")
+                style = getattr(fragment, "style", "cinematic")
+                duration = getattr(fragment, "duration", 0)
 
                 if prompt_text and len(prompt_text) > 20:
                     self.knowledge_manager.save_successful_prompt(
@@ -938,7 +1038,7 @@ class WorkflowMemory:
                         additional_metadata={
                             "style": style,
                             "duration": duration,
-                            "stage": "convert_prompt"
+                            "stage": "convert_prompt",
                         },
                         source=decision.source,
                         audit_status=decision.audit_status,

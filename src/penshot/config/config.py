@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/01
 """
+
 import os
 from typing import Any
 
@@ -90,12 +91,12 @@ class Settings(BaseSettings):
 
     @classmethod
     def settings_customise_sources(
-            cls,
-            settings_cls: type[BaseSettings],
-            init_settings: PydanticBaseSettingsSource,
-            env_settings: PydanticBaseSettingsSource,
-            dotenv_settings: PydanticBaseSettingsSource,
-            file_secret_settings: PydanticBaseSettingsSource,
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
         """
         自定义配置源加载顺序: 优先级链: YAML(settings.yaml → {env}.yaml) → .env → 系统env → init
@@ -139,11 +140,15 @@ class Settings(BaseSettings):
             },
             "llm": {
                 "default_model": self.llm.default.model_name,
-                "fallback_model": self.llm.fallback.model_name if self.llm.fallback else None,
+                "fallback_model": self.llm.fallback.model_name
+                if self.llm.fallback
+                else None,
             },
             "embedding": {
                 "default_model": self.embed.default.model_name,
-                "fallback_model": self.embed.fallback.model_name if self.embed.fallback else None,
+                "fallback_model": self.embed.fallback.model_name
+                if self.embed.fallback
+                else None,
             },
             "storyboard": {
                 "max_shots": self.storyboard.structure.max_shots,
@@ -229,7 +234,9 @@ if __name__ == "__main__":
 
     print("✅ 配置加载成功")
     print(f"🌍 环境: {settings.app.environment}")
-    print(f"🌐 API: http://{settings.api.host}:{settings.api.port}{settings.api.docs_url}")
+    print(
+        f"🌐 API: http://{settings.api.host}:{settings.api.port}{settings.api.docs_url}"
+    )
     print(f"🤖 LLM: {settings.llm.default.model_name}")
     print(f"🤖 LLM fallback: {settings.llm.fallback.model_name}")
     print(f"🧠 Embedding: {settings.embed.default.model_name}")

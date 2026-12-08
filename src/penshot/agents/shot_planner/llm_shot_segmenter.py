@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/26 17:35
 """
+
 import json
 import re
 from typing import Any
@@ -43,7 +44,7 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
         BaseLLMAgent.__init__(self, llm_client, config)
         self.llm_client = llm_client
         self.current_repair_params = None
-        self.current_historical_context  = None
+        self.current_historical_context = None
 
         # 初始化提示词
         self._init_prompts()
@@ -58,8 +59,12 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
 
     # llm_shot_segmenter.py - 修改 split 方法
 
-    def split(self, parsed_script: ParsedScript, repair_params: QualityRepairParams | None,
-              historical_context: dict[str, Any] | None) -> ShotSequence:
+    def split(
+        self,
+        parsed_script: ParsedScript,
+        repair_params: QualityRepairParams | None,
+        historical_context: dict[str, Any] | None,
+    ) -> ShotSequence:
         """使用LLM拆分剧本"""
         info(f"使用LLM拆分分镜，剧本: {parsed_script.title}")
 
@@ -77,16 +82,18 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
         script_ref = {
             "title": parsed_script.title or "未命名剧本",
             "total_elements": parsed_script.stats.get("total_elements", 0),
-            "original_duration": parsed_script.stats.get("total_duration", 0.0)
+            "original_duration": parsed_script.stats.get("total_duration", 0.0),
         }
 
         # 为每个场景调用LLM
         for scene_idx, scene in enumerate(parsed_script.scenes):
             try:
                 scene_shots = self._split_scene_with_llm(
-                    scene, current_time, len(all_shots),
+                    scene,
+                    current_time,
+                    len(all_shots),
                     parsed_script.global_metadata,
-                    historical_context  # 传递历史上下文
+                    historical_context,  # 传递历史上下文
                 )
                 all_shots.extend(scene_shots)
 
@@ -97,13 +104,12 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
                 error(f"场景{scene.id}分镜失败: {e!s}")
                 print_log_exception()
                 rule_splitter = RuleShotSegmenter(self.config)
-                fallback_shots = rule_splitter.split_scene(scene, current_time, len(all_shots))
+                fallback_shots = rule_splitter.split_scene(
+                    scene, current_time, len(all_shots)
+                )
                 all_shots.extend(fallback_shots)
 
-        shot_sequence = ShotSequence(
-            script_reference=script_ref,
-            shots=all_shots
-        )
+        shot_sequence = ShotSequence(script_reference=script_ref, shots=all_shots)
 
         shot_sequence = self._post_process(shot_sequence)
 
@@ -112,27 +118,39 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
 
         return shot_sequence
 
-
-    def _split_scene_with_llm(self, scene: SceneInfo, start_time: float,
-                              shot_offset: int, global_metadata: GlobalMetadata,
-                              historical_context: dict[str, Any] | None = None) -> list[ShotInfo]:
+    def _split_scene_with_llm(
+        self,
+        scene: SceneInfo,
+        start_time: float,
+        shot_offset: int,
+        global_metadata: GlobalMetadata,
+        historical_context: dict[str, Any] | None = None,
+    ) -> list[ShotInfo]:
         """使用LLM拆分单个场景"""
 
-        global_context = self._format_global_metadata(global_metadata, scene_id=scene.id, format_type="shot")
+        global_context = self._format_global_metadata(
+            global_metadata, scene_id=scene.id, format_type="shot"
+        )
 
-        elements_list = "\n".join([
-            f"  {i + 1}. [{elem.id}][{elem.type.value}] {elem.character or '场景'}, {elem.emotion}: {elem.content} (预估时长: {elem.duration}秒)"
-            for i, elem in enumerate(scene.elements)
-        ])
+        elements_list = "\n".join(
+            [
+                f"  {i + 1}. [{elem.id}][{elem.type.value}] {elem.character or '场景'}, {elem.emotion}: {elem.content} (预估时长: {elem.duration}秒)"
+                for i, elem in enumerate(scene.elements)
+            ]
+        )
 
         # 构建修复提示
         repair_hint = ""
-        if self.current_repair_params and self.current_repair_params.fix_needed and self.current_repair_params.issue_types:
+        if (
+            self.current_repair_params
+            and self.current_repair_params.fix_needed
+            and self.current_repair_params.issue_types
+        ):
             repair_hint = f"""
                 【重要：修复要求】
                 之前的分镜存在以下问题：
-                - 问题类型: {', '.join(self.current_repair_params.issue_types)}
-                - 修复建议: {json.dumps(self.current_repair_params.suggestions, ensure_ascii=False) if self.current_repair_params.suggestions else '无'}
+                - 问题类型: {", ".join(self.current_repair_params.issue_types)}
+                - 修复建议: {json.dumps(self.current_repair_params.suggestions, ensure_ascii=False) if self.current_repair_params.suggestions else "无"}
             
                 请根据上述建议调整分镜生成策略，避免再次出现相同问题。
             """
@@ -151,7 +169,7 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
             elements_list=elements_list,
             global_context=global_context,
             repair_hint=repair_hint,
-            history_hint=history_hint
+            history_hint=history_hint,
         )
 
         debug(f"场景{scene.id}分镜提示词长度: {len(user_prompt)}字符")
@@ -160,7 +178,6 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
         shots_data = self._parse_ai_response(response, scene, start_time, shot_offset)
 
         return shots_data
-
 
     def _build_history_hint(self, historical_context: dict[str, Any] | None) -> str:
         """构建历史上下文提示"""
@@ -181,7 +198,9 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
             avg_duration = historical_stats.get("avg_duration", 0)
 
             if avg_shot_count > 0:
-                hints.append(f"历史分镜统计: 平均镜头数={avg_shot_count:.0f}, 平均时长={avg_duration:.1f}秒")
+                hints.append(
+                    f"历史分镜统计: 平均镜头数={avg_shot_count:.0f}, 平均时长={avg_duration:.1f}秒"
+                )
 
             if avg_shot_count < 5:
                 hints.append("历史数据表明镜头数量偏少，建议增加镜头数量丰富画面。")
@@ -196,13 +215,9 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
         if not hints:
             return ""
 
-        return "\n".join([
-            "",
-            "【历史分镜参考信息】",
-            *[f"  - {hint}" for hint in hints],
-            ""
-        ])
-
+        return "\n".join(
+            ["", "【历史分镜参考信息】", *[f"  - {hint}" for hint in hints], ""]
+        )
 
     def _parse_ai_response(
         self, response: str, scene: SceneInfo, start_time: float, shot_offset: int
@@ -215,11 +230,11 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
             # 尝试解析JSON
             # 清理响应：移除markdown代码块标记
             cleaned_response = response.strip()
-            if cleaned_response.startswith('```json'):
+            if cleaned_response.startswith("```json"):
                 cleaned_response = cleaned_response[7:]
-            elif cleaned_response.startswith('```'):
+            elif cleaned_response.startswith("```"):
                 cleaned_response = cleaned_response[3:]
-            cleaned_response = cleaned_response.removesuffix('```')
+            cleaned_response = cleaned_response.removesuffix("```")
             cleaned_response = cleaned_response.strip()
 
             # 解析JSON
@@ -272,7 +287,7 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
                     element_ids=self._normalize_element_ids(
                         scene, shot_data.get("element_ids", []), element_id_mode
                     ),
-                    confidence=shot_data.get("confidence", 0.8)
+                    confidence=shot_data.get("confidence", 0.8),
                 )
 
                 shots.append(shot)
@@ -369,7 +384,7 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
     def _extract_json_from_text(self, text: str) -> list[dict] | None:
         """从文本中提取JSON数据"""
         # 尝试匹配JSON数组
-        json_pattern = r'\[\s*\{.*?\}\s*\]'
+        json_pattern = r"\[\s*\{.*?\}\s*\]"
         match = re.search(json_pattern, text, re.DOTALL)
         if match:
             try:
@@ -388,14 +403,14 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
 
         return None
 
-    def _apply_repair_params(self, shot_sequence: ShotSequence, parsed_script: ParsedScript) -> ShotSequence:
+    def _apply_repair_params(
+        self, shot_sequence: ShotSequence, parsed_script: ParsedScript
+    ) -> ShotSequence:
         """应用修复参数调整分镜"""
         if not self.current_repair_params:
             return shot_sequence
 
-        info(
-            f"应用修复参数调整分镜，问题码: {self.current_repair_params.issue_codes}"
-        )
+        info(f"应用修复参数调整分镜，问题码: {self.current_repair_params.issue_codes}")
 
         # 根据问题码进行确定性调整
         issue_types = set(self.current_repair_params.issue_codes or [])
@@ -430,7 +445,9 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
         """在缺乏视觉提示的场景边界插入过渡镜头"""
         return insert_transition_shots(shot_sequence)
 
-    def _add_more_shots(self, shot_sequence: ShotSequence, parsed_script: ParsedScript) -> ShotSequence:
+    def _add_more_shots(
+        self, shot_sequence: ShotSequence, parsed_script: ParsedScript
+    ) -> ShotSequence:
         """增加更多镜头"""
         new_shots = []
         for shot in shot_sequence.shots:
@@ -447,7 +464,7 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
                     shot_type=ShotType.CLOSE_UP,
                     main_character=shot.main_character,
                     element_ids=shot.element_ids,
-                    confidence=0.7
+                    confidence=0.7,
                 )
                 new_shots.append(closeup)
                 info(f"增加特写镜头: {closeup.id}")
@@ -477,10 +494,12 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
                     shot_type=shot.shot_type,
                     main_character=shot.main_character,
                     element_ids=shot.element_ids,
-                    confidence=shot.confidence * 0.9
+                    confidence=shot.confidence * 0.9,
                 )
                 new_shots.append(shot2)
-                info(f"拆分镜头: {shot.id} {shot.duration}s -> {half_duration:.1f}s + {half_duration:.1f}s")
+                info(
+                    f"拆分镜头: {shot.id} {shot.duration}s -> {half_duration:.1f}s + {half_duration:.1f}s"
+                )
             else:
                 new_shots.append(shot)
         shot_sequence.shots = new_shots
@@ -493,7 +512,7 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
             ShotType.MEDIUM_SHOT,  # 中景
             ShotType.CLOSE_UP,  # 特写
             ShotType.LONG_SHOT,  # 长焦
-            ShotType.EXTREME_CLOSE_UP  # 极特写
+            ShotType.EXTREME_CLOSE_UP,  # 极特写
         ]
 
         for i, shot in enumerate(shot_sequence.shots):
@@ -502,7 +521,9 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
             old_type = shot.shot_type
             shot.shot_type = shot_types[type_index]
             if old_type != shot.shot_type:
-                info(f"调整镜头类型: {shot.id} {old_type.value} -> {shot.shot_type.value}")
+                info(
+                    f"调整镜头类型: {shot.id} {old_type.value} -> {shot.shot_type.value}"
+                )
 
         return shot_sequence
 
@@ -521,12 +542,16 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
                     if alt_type != curr.shot_type:
                         old_type = next_shot.shot_type
                         next_shot.shot_type = alt_type
-                        info(f"修复重复镜头: {next_shot.id} {old_type.value} -> {alt_type.value}")
+                        info(
+                            f"修复重复镜头: {next_shot.id} {old_type.value} -> {alt_type.value}"
+                        )
                         break
 
         return shot_sequence
 
-    def _enhance_descriptions(self, shot_sequence: ShotSequence, parsed_script: ParsedScript) -> ShotSequence:
+    def _enhance_descriptions(
+        self, shot_sequence: ShotSequence, parsed_script: ParsedScript
+    ) -> ShotSequence:
         """增强镜头描述"""
         for shot in shot_sequence.shots:
             if not shot.description or len(shot.description.strip()) < 15:
@@ -536,7 +561,7 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
                     ShotType.MEDIUM_SHOT: "中景镜头，清晰展现人物动作和表情",
                     ShotType.CLOSE_UP: "特写镜头，聚焦细节和情感",
                     ShotType.LONG_SHOT: "长焦镜头，营造空间感",
-                    ShotType.EXTREME_CLOSE_UP: "极特写，强调关键细节"
+                    ShotType.EXTREME_CLOSE_UP: "极特写，强调关键细节",
                 }
 
                 default_desc = type_desc.get(shot.shot_type, "镜头画面")

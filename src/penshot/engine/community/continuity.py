@@ -80,7 +80,9 @@ def build_cross_window_issues(
     issues: list[ContinuityIssue] = []
     for name, item in merged_state.items():
         appearances = _as_ints(item.get("appearance_scenes"))
-        current_appearances = set(_as_ints(current_state.get(name, {}).get("appearance_scenes")))
+        current_appearances = set(
+            _as_ints(current_state.get(name, {}).get("appearance_scenes"))
+        )
         for before, after in itertools.pairwise(appearances):
             gap = after - before - 1
             if gap <= MAX_GAP_SCENES or after not in current_appearances:
@@ -104,7 +106,9 @@ def build_continuity_state(
     previous: Mapping[str, object] | None,
     contract: GlobalConsistencyContract,
     total_scenes: int,
-) -> tuple[dict[str, object], dict[str, dict[str, object]], dict[str, dict[str, object]]]:
+) -> tuple[
+    dict[str, object], dict[str, dict[str, object]], dict[str, dict[str, object]]
+]:
     """返回（输出上下文、合并后状态、当前窗口状态）。"""
     current = extract_character_state(contract)
     previous_characters = None

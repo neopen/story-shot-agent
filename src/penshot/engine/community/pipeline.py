@@ -100,7 +100,9 @@ def _build_continuity_states(
         for character_id in getattr(shot, "character_ids", []) or []:
             key = _id_text(character_id)
             name = character_names.get(key, key)
-            char_contract = contract_characters.get(key) or contract_characters.get(name)
+            char_contract = contract_characters.get(key) or contract_characters.get(
+                name
+            )
             anchors = getattr(char_contract, "appearance_anchors", {}) or {}
             appearance = "; ".join(
                 f"{anchor_key}: {value}"
@@ -288,7 +290,9 @@ class NativeCommunityPipeline:
         window: dict[str, object] | None = None
         window_text: str | None = None
         if scene_range is not None:
-            parsed, window, window_text = self._select_window(parsed, script, scene_range)
+            parsed, window, window_text = self._select_window(
+                parsed, script, scene_range
+            )
             if window_text:
                 plan = plan.model_copy(
                     update={
@@ -304,15 +308,15 @@ class NativeCommunityPipeline:
             [
                 {
                     "document_id": f"{self.script_id}_char_{getattr(c, 'character_id', i)}",
-                    "text": str(getattr(c, 'name', '')),
+                    "text": str(getattr(c, "name", "")),
                     "metadata": {
                         "kind": "character",
                         "script_id": self.script_id,
-                        "role": str(getattr(c, 'role_type', '')),
-                        "desc": str(getattr(c, 'description', ''))[:500],
+                        "role": str(getattr(c, "role_type", "")),
+                        "desc": str(getattr(c, "description", ""))[:500],
                     },
                 }
-                for i, c in enumerate(getattr(parsed, 'characters', []))
+                for i, c in enumerate(getattr(parsed, "characters", []))
             ],
             namespace="characters",
         )
@@ -328,9 +332,7 @@ class NativeCommunityPipeline:
         if fragments is None:
             raise CommunityPlanningError("视频分割未返回片段序列")
         if scene_range is not None:
-            fragments = _prefix_sequence(
-                fragments, "fragments", scene_range.id_prefix
-            )
+            fragments = _prefix_sequence(fragments, "fragments", scene_range.id_prefix)
         plan = upsert_fragment_sequence(plan, fragments)
 
         instructions = self.prompt_converter.process(fragments, parsed)
@@ -346,16 +348,16 @@ class NativeCommunityPipeline:
             [
                 {
                     "document_id": f"{self.script_id}_prompt_{getattr(f, 'fragment_id', i)}",
-                    "text": str(getattr(f, 'prompt', ''))[:2000],
+                    "text": str(getattr(f, "prompt", ""))[:2000],
                     "metadata": {
                         "kind": "prompt_fragment",
                         "script_id": self.script_id,
-                        "shot_type": str(getattr(f, 'shot_type', '')),
-                        "duration": getattr(f, 'duration', 0),
+                        "shot_type": str(getattr(f, "shot_type", "")),
+                        "duration": getattr(f, "duration", 0),
                     },
                 }
-                for i, f in enumerate(getattr(instructions, 'fragments', []))
-                if getattr(f, 'prompt', None)
+                for i, f in enumerate(getattr(instructions, "fragments", []))
+                if getattr(f, "prompt", None)
             ],
             namespace="prompt_fragments",
         )
@@ -379,8 +381,7 @@ class NativeCommunityPipeline:
         scene_states: list[dict[str, object]] | None = None
         if continuity is not None and window is not None:
             total_scenes = int(
-                (continuity_context or {}).get("total_scenes")
-                or window["total_scenes"]
+                (continuity_context or {}).get("total_scenes") or window["total_scenes"]
             )
             continuity_state, merged, current = build_continuity_state(
                 continuity_context, contract, total_scenes
@@ -421,8 +422,12 @@ class NativeCommunityPipeline:
                         "script_id": self.script_id,
                         "num_scenes": len(plan.scenes),
                         "num_shots": len(plan.shots),
-                        "continuity_score": getattr(getattr(plan, 'continuity', None), 'score', None),
-                        "issue_count": len(getattr(getattr(plan, 'continuity', None), 'issues', [])),
+                        "continuity_score": getattr(
+                            getattr(plan, "continuity", None), "score", None
+                        ),
+                        "issue_count": len(
+                            getattr(getattr(plan, "continuity", None), "issues", [])
+                        ),
                     },
                 }
             ],
@@ -491,7 +496,11 @@ class NativeCommunityPipeline:
         """按解析后的场景索引截取窗口，并返回窗口元数据与原文。"""
         total = len(parsed.scenes)
         end = scene_range.end_index if scene_range.end_index is not None else total
-        if scene_range.start_index >= total or end > total or end <= scene_range.start_index:
+        if (
+            scene_range.start_index >= total
+            or end > total
+            or end <= scene_range.start_index
+        ):
             raise CommunityPlanningError(
                 f"场景范围越界: [{scene_range.start_index}, {end}) / 共 {total} 个场景"
             )

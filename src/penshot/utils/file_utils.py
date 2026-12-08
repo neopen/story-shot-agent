@@ -5,11 +5,12 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: file_utils.py
-@Description: 
+@Description:
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/18 12:24
 """
+
 import json
 from importlib import resources
 from pathlib import Path
@@ -20,7 +21,7 @@ from penshot.utils.obj_utils import dict_to_obj
 
 def load_from_json(json_path: str) -> str:
     """从JSON文件加载数据"""
-    with open(json_path, 'r', encoding='utf-8') as f:
+    with open(json_path, "r", encoding="utf-8") as f:
         data = json.load(f)
 
     return data
@@ -42,6 +43,7 @@ def get_file_path(package, file_name) -> Path:
     """获取配置文件路径"""
     with resources.path(f"penshot.{package}", file_name) as path:
         return Path(path)
+
 
 def get_subdir_path(subdir: str, filename: str) -> Path:
     """
@@ -67,6 +69,7 @@ def get_subdir_path(subdir: str, filename: str) -> Path:
 def get_env_path(file_name) -> Path:
     """获取配置文件路径"""
     return get_file_path("config.env", file_name)
+
 
 def get_config_path(file_name) -> Path:
     """获取配置文件路径"""

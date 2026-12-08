@@ -24,7 +24,10 @@ from penshot.agents.quality_validator.continuity.prompt_style_guardian import (
     PromptStyleGuardian,
 )
 from penshot.engine.community.workflow.workflow_decision import PipelineDecision
-from penshot.engine.community.workflow.workflow_models import PipelineNode, PipelineState
+from penshot.engine.community.workflow.workflow_models import (
+    PipelineNode,
+    PipelineState,
+)
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_orchestrator import WorkflowOrchestrator
 from penshot.engine.community.workflow.workflow_output import WorkflowOutputWriter

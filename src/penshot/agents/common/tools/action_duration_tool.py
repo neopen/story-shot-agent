@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/10/24 14:01
 """
+
 import re
 from typing import Any
 
@@ -44,13 +45,18 @@ class ActionDurationEstimatorTool:
             IntensityLevel.LOW: 0.5,
             IntensityLevel.NORMAL: 1.0,
             IntensityLevel.HIGH: 1.5,
-            IntensityLevel.VERY_HIGH: 2.0
+            IntensityLevel.VERY_HIGH: 2.0,
         }
 
     def _validate_config(self):
         """验证配置完整性"""
-        required_sections = ["base_actions", "modifiers", "dialogue",
-                             "character_speed_factors", "segmentation"]
+        required_sections = [
+            "base_actions",
+            "modifiers",
+            "dialogue",
+            "character_speed_factors",
+            "segmentation",
+        ]
 
         for section in required_sections:
             if section not in self.duration_config:
@@ -66,19 +72,19 @@ class ActionDurationEstimatorTool:
                 "base_per_char": 0.35,
                 "min_duration": 1.5,
                 "max_duration": 6.0,
-                "emotion_multipliers": {"默认": 1.0}
+                "emotion_multipliers": {"默认": 1.0},
             },
             "character_speed_factors": {"default": 1.0},
-            "segmentation": {"min_action_duration": 0.4}
+            "segmentation": {"min_action_duration": 0.4},
         }
         return defaults.get(section, {})
 
     def estimate_action(
-            self,
-            action_text: str,
-            emotion: str = EmotionType.NEUTRAL.value,
-            character_type: CharacterType = CharacterType.DEFAULT,
-            intensity: IntensityLevel = IntensityLevel.NORMAL
+        self,
+        action_text: str,
+        emotion: str = EmotionType.NEUTRAL.value,
+        character_type: CharacterType = CharacterType.DEFAULT,
+        intensity: IntensityLevel = IntensityLevel.NORMAL,
     ) -> float:
         """
         估算动作时长（秒）
@@ -113,8 +119,7 @@ class ActionDurationEstimatorTool:
                 duration = self._estimate_action_core(action_text, emotion, config)
                 # 应用角色因子
                 char_factor = config["character_speed_factors"].get(
-                    character_type,
-                    config["character_speed_factors"]["default"]
+                    character_type, config["character_speed_factors"]["default"]
                 )
 
             # 2. 应用角色因子
@@ -130,7 +135,7 @@ class ActionDurationEstimatorTool:
                 max_dur = config["dialogue"]["max_duration"]
             else:
                 min_dur = config["segmentation"]["min_action_duration"]
-                max_dur = float('inf')
+                max_dur = float("inf")
 
             duration = max(min_dur, min(duration, max_dur))
 
@@ -157,14 +162,14 @@ class ActionDurationEstimatorTool:
             return True
 
         # 检查冒号后的内容
-        if re.search(r'说\s*[：:]\s*\S+', text):
+        if re.search(r"说\s*[：:]\s*\S+", text):
             return True
 
         # 检查常见对话模式
         dialogue_patterns = [
             r'[“”"\'`].*?[“”"\'`]',  # 引号内容
-            r'：.*',  # 中文冒号后
-            r':.*',  # 英文冒号后
+            r"：.*",  # 中文冒号后
+            r":.*",  # 英文冒号后
         ]
 
         for pattern in dialogue_patterns:
@@ -181,7 +186,7 @@ class ActionDurationEstimatorTool:
             return quote_match.group(1).strip()
 
         # 尝试匹配冒号后内容
-        colon_match = re.search(r'[：:]\s*(.*?)$', text)
+        colon_match = re.search(r"[：:]\s*(.*?)$", text)
         if colon_match:
             return colon_match.group(1).strip()
 
@@ -200,8 +205,9 @@ class ActionDurationEstimatorTool:
 
         # 统计中文字符
         chinese_chars = [
-            c for c in dialogue
-            if '\u4e00' <= c <= '\u9fff' or c in "，。！？；：“”‘’、"
+            c
+            for c in dialogue
+            if "\u4e00" <= c <= "\u9fff" or c in "，。！？；：“”‘’、"
         ]
         char_count = len(chinese_chars)
 
@@ -257,7 +263,7 @@ class ActionDurationEstimatorTool:
     def _check_explicit_time(self, text: str) -> float:
         """检查显式时间标注"""
         # 数字时间（如"3秒"）
-        time_match = re.search(r'(\d+)秒|(\d+)分钟|(\d+)小时', text)
+        time_match = re.search(r"(\d+)秒|(\d+)分钟|(\d+)小时", text)
         if time_match:
             if time_match.group(1):  # 秒
                 return float(time_match.group(1))
@@ -268,9 +274,19 @@ class ActionDurationEstimatorTool:
 
         # 中文数字时间（如"三秒"）
         chinese_nums = {
-            '一': 1, '二': 2, '两': 2, '三': 3, '四': 4, '五': 5,
-            '六': 6, '七': 7, '八': 8, '九': 9, '十': 10,
-            '几': 3, '数': 2
+            "一": 1,
+            "二": 2,
+            "两": 2,
+            "三": 3,
+            "四": 4,
+            "五": 5,
+            "六": 6,
+            "七": 7,
+            "八": 8,
+            "九": 9,
+            "十": 10,
+            "几": 3,
+            "数": 2,
         }
 
         for cn, num in chinese_nums.items():
@@ -313,7 +329,7 @@ class ActionDurationEstimatorTool:
                     action_text=action.get("text", ""),
                     emotion=action.get("emotion", EmotionType.NEUTRAL.value),
                     character_type=action.get("character_type", CharacterType.DEFAULT),
-                    intensity=action.get("intensity", IntensityLevel.NORMAL)
+                    intensity=action.get("intensity", IntensityLevel.NORMAL),
                 )
                 results.append(duration)
             except Exception as e:
@@ -333,5 +349,5 @@ class ActionDurationEstimatorTool:
             "hits": self.estimate_action.cache_info().hits,
             "misses": self.estimate_action.cache_info().misses,
             "maxsize": self.estimate_action.cache_info().maxsize,
-            "currsize": self.estimate_action.cache_info().currsize
+            "currsize": self.estimate_action.cache_info().currsize,
         }

@@ -5,11 +5,12 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: enum_utils.py
-@Description: 
+@Description:
 @Author: neopen
 @GitHub: https://github.com/neopen/story-shot-agent
 @Time: 2026/3/28 20:18
 """
+
 from enum import Enum
 
 
@@ -18,10 +19,10 @@ class EnumPrefixMatcher:
 
     @staticmethod
     def match(
-            enum_class: Enum,
-            input_text: str,
-            min_length: int = 3,
-            case_sensitive: bool = False
+        enum_class: Enum,
+        input_text: str,
+        min_length: int = 3,
+        case_sensitive: bool = False,
     ) -> Enum | None:
         """
         匹配完整输入值到枚举前缀
@@ -55,10 +56,10 @@ class EnumPrefixMatcher:
 
     @staticmethod
     def match_all(
-            enum_class: Enum,
-            input_text: str,
-            min_length: int = 3,
-            case_sensitive: bool = False
+        enum_class: Enum,
+        input_text: str,
+        min_length: int = 3,
+        case_sensitive: bool = False,
     ) -> list[Enum]:
         """返回所有匹配的枚举成员"""
         if not input_text:
@@ -82,10 +83,10 @@ class EnumPrefixMatcher:
 
     @staticmethod
     def validate(
-            enum_class: Enum,
-            input_text: str,
-            min_length: int = 3,
-            case_sensitive: bool = False
+        enum_class: Enum,
+        input_text: str,
+        min_length: int = 3,
+        case_sensitive: bool = False,
     ) -> tuple[bool, Enum | None, str]:
         """
         验证输入并返回详细信息
@@ -108,7 +109,9 @@ class EnumPrefixMatcher:
             return False, None, f"未匹配，有效前缀：{', '.join(suggestions)}"
 
     @staticmethod
-    def extract_prefix(input_text: str, enum_class: Enum, min_length: int = 3) -> str | None:
+    def extract_prefix(
+        input_text: str, enum_class: Enum, min_length: int = 3
+    ) -> str | None:
         """
         从输入值中提取匹配的枚举前缀
 

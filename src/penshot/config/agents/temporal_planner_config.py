@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/10/27 17:24
 """
+
 from typing import Any
 
 from penshot.config.agents.base_config import BaseConfig
@@ -22,7 +23,7 @@ class TemporalPlannerConfig(BaseConfig):
 
     def _initialize_config(self, language: ShotLanguage = ShotLanguage.ZH):
         """初始化配置管理器
-        
+
         Args:
             language: 语言枚举，默认使用系统设置的语言
         """
@@ -46,15 +47,15 @@ class TemporalPlannerConfig(BaseConfig):
     def _load_config(self):
         """从配置文件加载动作时长数据"""
         # 加载基础动作时长
-        self._base_config = self._config_data.get('base_config', {})
+        self._base_config = self._config_data.get("base_config", {})
 
         # 加载修饰词修正系数
-        self._scene_estimator = self._config_data.get('scene_estimator', {})
+        self._scene_estimator = self._config_data.get("scene_estimator", {})
 
         # 加载对话参数
-        self._dialogue_estimator = self._config_data.get('dialogue_estimator', {})
+        self._dialogue_estimator = self._config_data.get("dialogue_estimator", {})
         # 加载动作参数
-        self._action_estimator = self._config_data.get('action_estimator', {})
+        self._action_estimator = self._config_data.get("action_estimator", {})
 
         # 默认动作时长
         self._default_duration = 0.8
@@ -122,7 +123,7 @@ class TemporalPlannerConfig(BaseConfig):
             "target_segment_duration": self._target_segment_duration,
             "max_duration_deviation": self._max_duration_deviation,
             "min_action_duration": self._min_action_duration,
-            "language": self._language
+            "language": self._language,
         }
 
 
@@ -133,10 +134,10 @@ planner_config = TemporalPlannerConfig()
 def get_planner_config(language: ShotLanguage = None) -> TemporalPlannerConfig:
     """
     获取时序规划配置实例
-    
+
     Args:
         language: 语言枚举，默认使用系统设置的语言
-        
+
     Returns:
         TemporalPlannerConfig: 配置实例
     """

@@ -5,11 +5,12 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: deepseek_client.py
-@Description: 
+@Description:
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/10 23:17
 """
+
 import os
 
 from langchain_core.embeddings import Embeddings
@@ -45,12 +46,12 @@ class DeepSeekClient(BaseClient):
             model_kwargs=self._get_model_kwargs(),
         )
 
-
     def _get_model_kwargs(self):
         """返回模型参数字典"""
-        model_kwargs = {
-        }
+        model_kwargs = {}
         return model_kwargs
 
     def llm_embed(self) -> Embeddings:
-        raise NotImplementedError("DeepSeek does not provide an embedding API. Consider using OpenAI, Ollama, or Qwen for embeddings.")
+        raise NotImplementedError(
+            "DeepSeek does not provide an embedding API. Consider using OpenAI, Ollama, or Qwen for embeddings."
+        )

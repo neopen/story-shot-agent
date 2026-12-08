@@ -5,11 +5,12 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: openai_client.py
-@Description: 
+@Description:
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/10 23:15
 """
+
 import os
 
 from langchain_core.embeddings import Embeddings
@@ -56,10 +57,9 @@ class OpenAIClient(BaseClient):
             "max_retries": self.embed_config.max_retries,
         }
         # 旧版 langchain-openai 未提供 dimensions 字段时直接跳过该参数
-        use_dimensions = (
-            bool(self.embed_config.dimensions)
-            and supports_dimensions_field(OpenAIEmbeddings)
-        )
+        use_dimensions = bool(
+            self.embed_config.dimensions
+        ) and supports_dimensions_field(OpenAIEmbeddings)
         if use_dimensions:
             embedding_kwargs["dimensions"] = self.embed_config.dimensions
 

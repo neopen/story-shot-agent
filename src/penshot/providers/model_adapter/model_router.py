@@ -65,7 +65,10 @@ def _condition_matches(
         and features.duration > conditions.max_duration
     ):
         return False
-    return not (conditions.needs_first_last_frame is not None and conditions.needs_first_last_frame != features.needs_first_last_frame)
+    return not (
+        conditions.needs_first_last_frame is not None
+        and conditions.needs_first_last_frame != features.needs_first_last_frame
+    )
 
 
 def _select_rule(features: RouteFeatures) -> RoutingRuleConfig | None:

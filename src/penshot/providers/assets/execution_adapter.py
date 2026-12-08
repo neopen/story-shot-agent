@@ -100,7 +100,9 @@ class ImageClientExecutionAdapter:
                     )
                 )
             else:
-                error = result.error if result is not None else "image_generation_no_result"
+                error = (
+                    result.error if result is not None else "image_generation_no_result"
+                )
                 bindings.append(
                     AssetBinding(
                         asset_id=spec.asset_id,

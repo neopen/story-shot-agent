@@ -8,6 +8,7 @@ See the LICENSE and NOTICE files for details.
 @Description: 嵌套路径配置与 get_data_paths() 兼容性回归测试
 @Author: neopen
 """
+
 import os
 
 from penshot.config.config import settings

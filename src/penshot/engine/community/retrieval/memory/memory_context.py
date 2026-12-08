@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @GitHub: https://github.com/neopen/story-shot-agent
 @Time: 2026/4/1 14:01
 """
+
 from typing import Any
 
 
@@ -75,11 +76,11 @@ class MemoryContext:
         truncated = text[:max_chars]
 
         # 尝试在完整句子处截断
-        last_period = truncated.rfind('。')
-        last_newline = truncated.rfind('\n')
+        last_period = truncated.rfind("。")
+        last_newline = truncated.rfind("\n")
         cut_pos = max(last_period, last_newline)
 
         if cut_pos > max_chars * 0.7:  # 如果截断点在后70%位置
-            truncated = truncated[:cut_pos + 1]
+            truncated = truncated[: cut_pos + 1]
 
         return truncated + "\n[上下文已截断]"

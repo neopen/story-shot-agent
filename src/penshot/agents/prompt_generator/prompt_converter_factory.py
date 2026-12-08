@@ -5,7 +5,7 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: shot_splitter_factory.py
-@Description: 
+@Description:
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/26 22:14
@@ -24,7 +24,9 @@ class PromptConverterFactory:
     """分镜拆分器工厂"""
 
     @staticmethod
-    def create_converter(mode_type: AgentMode, config: ShotConfig | None, llm_client = None) -> BasePromptConverter:
+    def create_converter(
+        mode_type: AgentMode, config: ShotConfig | None, llm_client=None
+    ) -> BasePromptConverter:
         """创建分镜拆分器"""
         if mode_type == AgentMode.RULE:
             return TemplatePromptConverter(config)
@@ -34,6 +36,7 @@ class PromptConverterFactory:
             return LLMPromptConverter(llm_client, config)
         else:
             raise ValueError(f"未知的拆分器类型: {mode_type}")
+
 
 # 使用工厂
 # converter = PromptConverterFactory.create_converter(AgentMode.RULE)

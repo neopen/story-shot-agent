@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/08 - 2025/11
 """
+
 import logging
 import os
 import sys
@@ -30,23 +31,23 @@ try:
         logging.INFO: Fore.GREEN,
         logging.WARNING: Fore.YELLOW,
         logging.ERROR: Fore.RED,
-        logging.CRITICAL: Fore.MAGENTA
+        logging.CRITICAL: Fore.MAGENTA,
     }
 except ImportError:
     HAS_COLORAMA = False
     # 定义ANSI颜色代码作为备选
     COLORS = {
-        logging.DEBUG: '\033[94m',  # 蓝色
-        logging.INFO: '\033[92m',  # 绿色
-        logging.WARNING: '\033[93m',  # 黄色
-        logging.ERROR: '\033[91m',  # 红色
-        logging.CRITICAL: '\033[95m',  # 紫色
+        logging.DEBUG: "\033[94m",  # 蓝色
+        logging.INFO: "\033[92m",  # 绿色
+        logging.WARNING: "\033[93m",  # 黄色
+        logging.ERROR: "\033[91m",  # 红色
+        logging.CRITICAL: "\033[95m",  # 紫色
     }
     # 重置颜色代码
-    RESET = '\033[0m'
+    RESET = "\033[0m"
 
 # 检查操作系统
-IS_WINDOWS = sys.platform == 'win32'
+IS_WINDOWS = sys.platform == "win32"
 
 
 def init_console_colors():
@@ -79,14 +80,14 @@ def init_console_colors():
 def get_level_color(level):
     """
     获取日志级别的颜色
-    
+
     Args:
         level: 日志级别
-        
+
     Returns:
         对应的颜色代码或colorama对象
     """
-    return COLORS.get(level, '')
+    return COLORS.get(level, "")
 
 
 def get_reset_code():
@@ -99,7 +100,7 @@ def get_reset_code():
         return RESET
 
 
-def colored_log_formatter_factory(fmt=None, datefmt=None, style='%'):
+def colored_log_formatter_factory(fmt=None, datefmt=None, style="%"):
     """
     创建一个支持颜色的日志格式化器
     针对Windows平台特别优化
@@ -153,22 +154,22 @@ class ColoredFormatter(logging.Formatter):
 
     # 正确的颜色代码
     COLORS: ClassVar[dict[str, str]] = {
-        'DEBUG': '\033[36m',  # 青色 - cyan
-        'INFO': '\033[32m',  # 绿色 - green
-        'WARNING': '\033[33m',  # 黄色 - yellow
-        'ERROR': '\033[31m',  # 红色 - red
-        'CRITICAL': '\033[35m',  # 品红色 - magenta
-        'RESET': '\033[0m'  # 重置
+        "DEBUG": "\033[36m",  # 青色 - cyan
+        "INFO": "\033[32m",  # 绿色 - green
+        "WARNING": "\033[33m",  # 黄色 - yellow
+        "ERROR": "\033[31m",  # 红色 - red
+        "CRITICAL": "\033[35m",  # 品红色 - magenta
+        "RESET": "\033[0m",  # 重置
     }
 
     # 或者使用更鲜艳的颜色（可选）
     BRIGHT_COLORS: ClassVar[dict[str, str]] = {
-        'DEBUG': '\033[96m',  # 亮青色
-        'INFO': '\033[92m',  # 亮绿色
-        'WARNING': '\033[93m',  # 亮黄色
-        'ERROR': '\033[91m',  # 亮红色
-        'CRITICAL': '\033[95m',  # 亮品红色
-        'RESET': '\033[0m'
+        "DEBUG": "\033[96m",  # 亮青色
+        "INFO": "\033[92m",  # 亮绿色
+        "WARNING": "\033[93m",  # 亮黄色
+        "ERROR": "\033[91m",  # 亮红色
+        "CRITICAL": "\033[95m",  # 亮品红色
+        "RESET": "\033[0m",
     }
 
     def __init__(self, fmt: str, datefmt: str | None = None):
@@ -186,9 +187,18 @@ class ColoredFormatter(logging.Formatter):
             return HAS_COLORAMA
 
         # Unix-like系统检查TERM变量
-        term = os.getenv('TERM', '')
-        supported_terms = ['xterm', 'xterm-256color', 'screen', 'screen-256color',
-                           'linux', 'cygwin', 'vt100', 'vt220', 'ansi']
+        term = os.getenv("TERM", "")
+        supported_terms = [
+            "xterm",
+            "xterm-256color",
+            "screen",
+            "screen-256color",
+            "linux",
+            "cygwin",
+            "vt100",
+            "vt220",
+            "ansi",
+        ]
 
         for term_type in supported_terms:
             if term_type in term:
@@ -204,7 +214,7 @@ class ColoredFormatter(logging.Formatter):
         # 如果需要颜色，添加颜色代码
         if self.use_color and record.levelname in self.COLORS:
             color = self.COLORS[record.levelname]
-            reset = self.COLORS['RESET']
+            reset = self.COLORS["RESET"]
             result = f"{color}{result}{reset}"
 
         return result
@@ -215,25 +225,25 @@ class LevelOnlyColoredFormatter(logging.Formatter):
 
     # 级别颜色映射
     LEVEL_COLORS: ClassVar[dict[int, str]] = {
-        logging.DEBUG: '\033[36m',  # 青色
-        logging.INFO: '\033[32m',  # 绿色
-        logging.WARNING: '\033[33m',  # 黄色
-        logging.ERROR: '\033[31m',  # 红色
-        logging.CRITICAL: '\033[35m',  # 紫色
+        logging.DEBUG: "\033[36m",  # 青色
+        logging.INFO: "\033[32m",  # 绿色
+        logging.WARNING: "\033[33m",  # 黄色
+        logging.ERROR: "\033[31m",  # 红色
+        logging.CRITICAL: "\033[35m",  # 紫色
     }
-    RESET = '\033[0m'
+    RESET = "\033[0m"
 
     def __init__(self, fmt=None, datefmt=None):
         if fmt is None:
-            fmt = '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+            fmt = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
         super().__init__(fmt, datefmt)
 
     def format(self, record):
         # 检查是否应该使用颜色
         if sys.stdout.isatty() and (not IS_WINDOWS or HAS_COLORAMA):
             # 获取颜色
-            color = self.LEVEL_COLORS.get(record.levelno, '')
-            reset = self.RESET if color else ''
+            color = self.LEVEL_COLORS.get(record.levelno, "")
+            reset = self.RESET if color else ""
 
             # 在格式化字符串中插入颜色
             # 我们需要修改格式化过程，只给 %(levelname)s 加颜色

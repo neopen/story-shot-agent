@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/9/6 09:10
 """
+
 import os
 import sys
 from pathlib import Path
@@ -44,7 +45,9 @@ def main():
 
     api_key = os.getenv("PENSHOT_LLM__DEFAULT__API_KEY") or os.getenv("OPENAI_API_KEY")
     if not api_key:
-        print("未配置 LLM API key，跳过真实拆分。设置 PENSHOT_LLM__DEFAULT__API_KEY 后可再次运行。")
+        print(
+            "未配置 LLM API key，跳过真实拆分。设置 PENSHOT_LLM__DEFAULT__API_KEY 后可再次运行。"
+        )
         sys.exit(0)
 
     agent = PenshotFunction(language=ShotLanguage.ZH, max_concurrent=5)
@@ -61,8 +64,10 @@ def main():
             instructions = (result.data or {}).get("instructions", {})
             project_info = instructions.get("project_info", {})
             print(f"成功: {result.status.value}")
-            print(f"片段数: {project_info.get('total_fragments')}, "
-                  f"总时长: {project_info.get('total_duration')}s")
+            print(
+                f"片段数: {project_info.get('total_fragments')}, "
+                f"总时长: {project_info.get('total_duration')}s"
+            )
         else:
             print(f"失败: {result.error}")
     except Exception as exc:  # noqa: BLE001 - 示例中统一兜底打印

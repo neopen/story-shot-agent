@@ -11,7 +11,6 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/11/05
 """
 
-
 from penshot.config.config import settings
 from penshot.config.config_models import ImageBaseConfig
 from penshot.logger import warning

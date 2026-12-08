@@ -11,7 +11,6 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/11/01
 """
 
-
 from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
 )

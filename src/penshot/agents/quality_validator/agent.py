@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/25 21:59
 """
+
 import time
 from typing import Any, cast
 
@@ -49,11 +50,17 @@ class QualityAuditorAgent:
         self.config = config or {}
 
         # 初始化各审查器
-        if getattr(self.config, 'enable_llm', False):
-            self.rule_auditor = QualityAuditorFactory.create_auditor(AgentMode.RULE, config)
-            self.llm_auditor = QualityAuditorFactory.create_auditor(AgentMode.LLM, config, llm)
+        if getattr(self.config, "enable_llm", False):
+            self.rule_auditor = QualityAuditorFactory.create_auditor(
+                AgentMode.RULE, config
+            )
+            self.llm_auditor = QualityAuditorFactory.create_auditor(
+                AgentMode.LLM, config, llm
+            )
         else:
-            self.rule_auditor = QualityAuditorFactory.create_auditor(AgentMode.RULE, config)
+            self.rule_auditor = QualityAuditorFactory.create_auditor(
+                AgentMode.RULE, config
+            )
             self.llm_auditor = None
 
         # 问题类型到来源节点的映射（扩展）
@@ -63,21 +70,17 @@ class QualityAuditorAgent:
             IssueType.CHARACTER: PipelineNode.PARSE_SCRIPT,
             IssueType.DIALOGUE: PipelineNode.PARSE_SCRIPT,
             IssueType.ACTION: PipelineNode.PARSE_SCRIPT,
-
             # 分镜生成阶段
             IssueType.FRAGMENT: PipelineNode.SEGMENT_SHOT,
             IssueType.CONTINUITY: PipelineNode.SEGMENT_SHOT,
-
             # 视频分割阶段
             IssueType.DURATION: PipelineNode.SPLIT_VIDEO,
-
             # 提示词转换阶段
             IssueType.TRUNCATION: PipelineNode.CONVERT_PROMPT,
             IssueType.PROMPT: PipelineNode.CONVERT_PROMPT,
             IssueType.STYLE: PipelineNode.CONVERT_PROMPT,
             IssueType.MODEL: PipelineNode.CONVERT_PROMPT,
             IssueType.AUDIO: PipelineNode.CONVERT_PROMPT,
-
             # 其他
             IssueType.WEATHER: PipelineNode.PARSE_SCRIPT,
             IssueType.FORMAT: PipelineNode.PARSE_SCRIPT,
@@ -127,12 +130,18 @@ class QualityAuditorAgent:
         # 记录历史上下文信息
         if historical_context:
             debug("使用历史上下文优化质量审查")
-            historical_audit_results = historical_context.get("historical_audit_results")
+            historical_audit_results = historical_context.get(
+                "historical_audit_results"
+            )
             if historical_audit_results:
                 debug(f"加载了 {len(historical_audit_results)} 条历史审查记录")
-            successful_repair_patterns = historical_context.get("successful_repair_patterns")
+            successful_repair_patterns = historical_context.get(
+                "successful_repair_patterns"
+            )
             if successful_repair_patterns:
-                debug(f"加载了 {len(successful_repair_patterns) if isinstance(successful_repair_patterns, list) else 1} 条修复成功模式")
+                debug(
+                    f"加载了 {len(successful_repair_patterns) if isinstance(successful_repair_patterns, list) else 1} 条修复成功模式"
+                )
 
         # 初始化阶段问题
         if stage_issues is None:
@@ -164,15 +173,21 @@ class QualityAuditorAgent:
                 )
 
             # 3. 合并报告（包含各阶段问题，带去重）
-            merged_report = self._merge_reports_with_dedup(rule_report, llm_report, instructions, stage_issues)
+            merged_report = self._merge_reports_with_dedup(
+                rule_report, llm_report, instructions, stage_issues
+            )
 
             # 4. 增强报告：添加问题分类和修复参数
-            enhanced_report = self._enhance_report(merged_report, instructions, stage_issues, historical_context)
+            enhanced_report = self._enhance_report(
+                merged_report, instructions, stage_issues, historical_context
+            )
 
             # 5. 后处理（计算分数、状态等）
             final_report = self._post_process_report(enhanced_report)
 
-            info(f"质量审查完成: 状态={final_report.status.value}, 分数={final_report.score:.1f}%, 问题={len(final_report.violations)}个")
+            info(
+                f"质量审查完成: 状态={final_report.status.value}, 分数={final_report.score:.1f}%, 问题={len(final_report.violations)}个"
+            )
             return final_report
 
         except Exception as e:
@@ -210,7 +225,13 @@ class QualityAuditorAgent:
                 continue
 
             # 跳过包含"系统日志"、"根据提供的对话内容"等关键词的条目
-            skip_keywords = ["系统日志", "根据提供的对话内容", "解析尝试", "完整度得分", "置信度"]
+            skip_keywords = [
+                "系统日志",
+                "根据提供的对话内容",
+                "解析尝试",
+                "完整度得分",
+                "置信度",
+            ]
             should_skip = any(kw in issue for kw in skip_keywords)
 
             if not should_skip and len(issue) < 500:
@@ -226,14 +247,16 @@ class QualityAuditorAgent:
 
         # 确保 issues_fixed 列表不会过大
         if len(filtered_issues) > 20:
-            filtered_issues = filtered_issues[:20] + [f"... 还有{len(filtered_issues) - 20}个问题"]
+            filtered_issues = filtered_issues[:20] + [
+                f"... 还有{len(filtered_issues) - 20}个问题"
+            ]
 
         repair_record = RepairHistory(
             timestamp=time.time(),
             stage=stage,
             issue_count=len(filtered_issues),
             issues_fixed=filtered_issues,
-            success=success
+            success=success,
         )
         self.repair_history.append(repair_record)
 
@@ -241,11 +264,13 @@ class QualityAuditorAgent:
         if len(self.repair_history) > 100:
             self.repair_history = self.repair_history[-100:]
 
-        debug(f"记录修复: stage={stage}, fixed={len(filtered_issues)}, success={success}")
+        debug(
+            f"记录修复: stage={stage}, fixed={len(filtered_issues)}, success={success}"
+        )
 
-
-    def get_repair_history(self, stage: str | None = None,
-                           success_only: bool = False) -> list[RepairHistory]:
+    def get_repair_history(
+        self, stage: str | None = None, success_only: bool = False
+    ) -> list[RepairHistory]:
         """
         获取修复历史
 
@@ -304,7 +329,7 @@ class QualityAuditorAgent:
                     "total": 0,
                     "success": 0,
                     "failed": 0,
-                    "common_issues": {}
+                    "common_issues": {},
                 }
 
             stage_stats[record.stage]["total"] += 1
@@ -329,28 +354,28 @@ class QualityAuditorAgent:
 
             # 只保留高频问题（出现次数>=2）
             common = stat["common_issues"]
-            stat["common_issues"] = {
-                k: v for k, v in common.items() if v >= 2
-            }
+            stat["common_issues"] = {k: v for k, v in common.items() if v >= 2}
 
         return {
             "total_repairs": len(self.repair_history),
             "overall_success_rate": self.get_repair_success_rate(),
-            "by_stage": stage_stats
+            "by_stage": stage_stats,
         }
 
-
-    def _merge_reports_with_dedup(self, rule_report: QualityAuditReport,
-                                  llm_report: QualityAuditReport | None,
-                                  instructions: AIVideoInstructions,
-                                  stage_issues: dict[PipelineNode, list[BasicViolation]]) -> QualityAuditReport:
+    def _merge_reports_with_dedup(
+        self,
+        rule_report: QualityAuditReport,
+        llm_report: QualityAuditReport | None,
+        instructions: AIVideoInstructions,
+        stage_issues: dict[PipelineNode, list[BasicViolation]],
+    ) -> QualityAuditReport:
         """合并基本规则、LLM审查报告和各阶段问题（带去重）"""
         # 创建合并报告（基于规则报告）
         merged = QualityAuditReport(
             project_info=instructions.project_info,
             checks=rule_report.checks.copy(),
             violations=[],
-            stats=rule_report.stats.copy()
+            stats=rule_report.stats.copy(),
         )
 
         # 去重缓存
@@ -366,19 +391,27 @@ class QualityAuditorAgent:
                 return False
 
             # 生成唯一签名
-            fragment_id = getattr(violation, 'fragment_id', None) or ''
-            description = getattr(violation, 'issue_desc', '')[:150] if getattr(violation, 'issue_desc', '') else ''
-            severity = getattr(violation, 'severity', SeverityLevel.WARNING)
-            severity_str = severity.value if hasattr(severity, 'value') else str(severity)
-            issue_type = getattr(violation, 'issue_type', IssueType.OTHER)
-            issue_type_str = issue_type.value if hasattr(issue_type, 'value') else str(issue_type)
+            fragment_id = getattr(violation, "fragment_id", None) or ""
+            description = (
+                getattr(violation, "issue_desc", "")[:150]
+                if getattr(violation, "issue_desc", "")
+                else ""
+            )
+            severity = getattr(violation, "severity", SeverityLevel.WARNING)
+            severity_str = (
+                severity.value if hasattr(severity, "value") else str(severity)
+            )
+            issue_type = getattr(violation, "issue_type", IssueType.OTHER)
+            issue_type_str = (
+                issue_type.value if hasattr(issue_type, "value") else str(issue_type)
+            )
 
             signature = f"{fragment_id}_{severity_str}_{issue_type_str}_{description}"
 
             if signature not in seen_signatures:
                 seen_signatures.add(signature)
                 # 设置来源节点
-                if source_node and not hasattr(violation, 'source_node'):
+                if source_node and not hasattr(violation, "source_node"):
                     violation.source_node = source_node
                 merged.violations.append(violation)
                 return True
@@ -407,10 +440,14 @@ class QualityAuditorAgent:
                                 issue_code=issue.get("issue_code", ""),
                                 issue_type=issue.get("issue_type", IssueType.OTHER),
                                 issue_desc=issue.get("issue_desc", ""),
-                                source_node=PipelineNode(issue.get("source_node", node.value)),
-                                severity=SeverityLevel(issue.get("severity", SeverityLevel.WARNING.value)),
+                                source_node=PipelineNode(
+                                    issue.get("source_node", node.value)
+                                ),
+                                severity=SeverityLevel(
+                                    issue.get("severity", SeverityLevel.WARNING.value)
+                                ),
                                 fragment_id=issue.get("fragment_id"),
-                                suggestion=issue.get("suggestion")
+                                suggestion=issue.get("suggestion"),
                             )
                             add_violation(basic_issue, node)
                         except Exception as e:
@@ -423,7 +460,9 @@ class QualityAuditorAgent:
                 info(f"合并阶段 {node.value} 的问题: {len(issues)}个")
 
         if total_stage_issues > 0:
-            debug(f"总共合并各阶段问题: {total_stage_issues}个，去重后: {len(merged.violations)}个")
+            debug(
+                f"总共合并各阶段问题: {total_stage_issues}个，去重后: {len(merged.violations)}个"
+            )
 
         return merged
 
@@ -442,7 +481,7 @@ class QualityAuditorAgent:
                 if isinstance(violation, dict):
                     severity = violation.get("severity")
                     # 如果 severity 是字典，可能包含 value 属性
-                    if hasattr(severity, 'value'):
+                    if hasattr(severity, "value"):
                         severity = severity.value
                     elif isinstance(severity, dict):
                         severity = severity.get("value", "warning")
@@ -451,9 +490,9 @@ class QualityAuditorAgent:
                 else:
                     # 处理 BasicViolation 对象
                     severity = violation.severity
-                    if hasattr(severity, 'value'):
+                    if hasattr(severity, "value"):
                         severity = severity.value
-                    elif hasattr(severity, '__str__'):
+                    elif hasattr(severity, "__str__"):
                         severity = str(severity)
 
                 # 获取权重
@@ -487,8 +526,8 @@ class QualityAuditorAgent:
         """收集修复建议"""
         suggestions = {}
         for issue in issues:
-            fragment_id = getattr(issue, 'fragment_id', None)
-            suggestion = getattr(issue, 'suggestion', None)
+            fragment_id = getattr(issue, "fragment_id", None)
+            suggestion = getattr(issue, "suggestion", None)
             if fragment_id and suggestion:
                 if fragment_id not in suggestions:
                     suggestions[fragment_id] = []
@@ -519,7 +558,7 @@ class QualityAuditorAgent:
             else:
                 # 对象类型
                 severity_value = issue.severity
-                if hasattr(severity_value, 'value'):
+                if hasattr(severity_value, "value"):
                     severity_str = severity_value.value
                 else:
                     severity_str = str(severity_value) if severity_value else "warning"
@@ -533,19 +572,35 @@ class QualityAuditorAgent:
         severity_counts = {severity.value: 0 for severity in SeverityLevel}
         for violation in report.violations:
             severity = violation.severity
-            severity_str = severity.value if hasattr(severity, 'value') else str(severity)
+            severity_str = (
+                severity.value if hasattr(severity, "value") else str(severity)
+            )
             severity_counts[severity_str] = severity_counts.get(severity_str, 0) + 1
 
         # 更新 stats，移除 quality_score 避免混淆
-        report.stats.update({
-            "total_violations": len(report.violations),
-            SeverityLevel.INFO.value: severity_counts.get(SeverityLevel.INFO.value, 0),
-            SeverityLevel.WARNING.value: severity_counts.get(SeverityLevel.WARNING.value, 0),
-            SeverityLevel.MODERATE.value: severity_counts.get(SeverityLevel.MODERATE.value, 0),
-            SeverityLevel.MAJOR.value: severity_counts.get(SeverityLevel.MAJOR.value, 0),
-            SeverityLevel.CRITICAL.value: severity_counts.get(SeverityLevel.CRITICAL.value, 0),
-            SeverityLevel.ERROR.value: severity_counts.get(SeverityLevel.ERROR.value, 0),
-        })
+        report.stats.update(
+            {
+                "total_violations": len(report.violations),
+                SeverityLevel.INFO.value: severity_counts.get(
+                    SeverityLevel.INFO.value, 0
+                ),
+                SeverityLevel.WARNING.value: severity_counts.get(
+                    SeverityLevel.WARNING.value, 0
+                ),
+                SeverityLevel.MODERATE.value: severity_counts.get(
+                    SeverityLevel.MODERATE.value, 0
+                ),
+                SeverityLevel.MAJOR.value: severity_counts.get(
+                    SeverityLevel.MAJOR.value, 0
+                ),
+                SeverityLevel.CRITICAL.value: severity_counts.get(
+                    SeverityLevel.CRITICAL.value, 0
+                ),
+                SeverityLevel.ERROR.value: severity_counts.get(
+                    SeverityLevel.ERROR.value, 0
+                ),
+            }
+        )
 
         # 移除 stats 中的 quality_score 字段，避免与顶层 score 混淆
         if "quality_score" in report.stats:
@@ -572,7 +627,9 @@ class QualityAuditorAgent:
         base_score = 100.0
         for violation in report.violations:
             severity = violation.severity
-            severity_str = severity.value if hasattr(severity, 'value') else str(severity)
+            severity_str = (
+                severity.value if hasattr(severity, "value") else str(severity)
+            )
             penalty = self.severity_weights.get(severity_str, 5)
             base_score -= penalty
         if checks and not report.violations:
@@ -617,11 +674,17 @@ class QualityAuditorAgent:
         if report.stats.get(SeverityLevel.ERROR.value, 0) > 0:
             issues_summary.append(f"{report.stats[SeverityLevel.ERROR.value]}个错误")
         if report.stats.get(SeverityLevel.CRITICAL.value, 0) > 0:
-            issues_summary.append(f"{report.stats[SeverityLevel.CRITICAL.value]}个严重问题")
+            issues_summary.append(
+                f"{report.stats[SeverityLevel.CRITICAL.value]}个严重问题"
+            )
         if report.stats.get(SeverityLevel.MAJOR.value, 0) > 0:
-            issues_summary.append(f"{report.stats[SeverityLevel.MAJOR.value]}个主要问题")
+            issues_summary.append(
+                f"{report.stats[SeverityLevel.MAJOR.value]}个主要问题"
+            )
         if report.stats.get(SeverityLevel.MODERATE.value, 0) > 0:
-            issues_summary.append(f"{report.stats[SeverityLevel.MODERATE.value]}个中度问题")
+            issues_summary.append(
+                f"{report.stats[SeverityLevel.MODERATE.value]}个中度问题"
+            )
         if report.stats.get(SeverityLevel.WARNING.value, 0) > 0:
             issues_summary.append(f"{report.stats[SeverityLevel.WARNING.value]}个警告")
 
@@ -648,7 +711,9 @@ class QualityAuditorAgent:
 
         return f"发现{len(report.violations)}个问题，质量分数:{report.score:.1f}%"
 
-    def _create_fallback_report(self, instructions: AIVideoInstructions) -> QualityAuditReport:
+    def _create_fallback_report(
+        self, instructions: AIVideoInstructions
+    ) -> QualityAuditReport:
         """创建回退报告"""
         fragment_count = len(instructions.fragments)
 
@@ -656,20 +721,23 @@ class QualityAuditorAgent:
             project_info={
                 "title": instructions.project_info.get("title", "未命名项目"),
                 "fragment_count": fragment_count,
-                "total_duration": instructions.project_info.get("total_duration", 0.0)
+                "total_duration": instructions.project_info.get("total_duration", 0.0),
             },
             status=AuditStatus.FAILED,
             checks=[],
             violations=[],
             stats={SeverityLevel.ERROR.value: 1},
             score=0.0,
-            conclusion="质量审查失败，请检查系统状态后重试"
+            conclusion="质量审查失败，请检查系统状态后重试",
         )
 
-    def _enhance_report(self, report: QualityAuditReport,
-                        instructions: AIVideoInstructions,
-                        stage_issues: dict[PipelineNode, list[BasicViolation]],
-                        historical_context: dict[str, Any] | None = None) -> QualityAuditReport:
+    def _enhance_report(
+        self,
+        report: QualityAuditReport,
+        instructions: AIVideoInstructions,
+        stage_issues: dict[PipelineNode, list[BasicViolation]],
+        historical_context: dict[str, Any] | None = None,
+    ) -> QualityAuditReport:
         """增强报告：添加问题分类和修复参数"""
         # 初始化分类
         issues_by_source = {
@@ -719,16 +787,23 @@ class QualityAuditorAgent:
                 repair_params_by_source[source] = QualityRepairParams(
                     fix_needed=True,
                     issue_count=len(issues),
-                    issue_types=list({i.issue_type.value for i in issues if i.issue_type}),
-                    issue_codes=list(dict.fromkeys(
-                        code for code in (
-                            str(getattr(i, "issue_code", "") or "").strip() for i in issues
-                        ) if code
-                    )),
+                    issue_types=list(
+                        {i.issue_type.value for i in issues if i.issue_type}
+                    ),
+                    issue_codes=list(
+                        dict.fromkeys(
+                            code
+                            for code in (
+                                str(getattr(i, "issue_code", "") or "").strip()
+                                for i in issues
+                            )
+                            if code
+                        )
+                    ),
                     fragments=list({i.fragment_id for i in issues if i.fragment_id}),
                     suggestions=self._collect_suggestions(issues),
                     severity_summary=self._get_severity_summary(issues),
-                    issues=issues  # 保存完整问题列表供修复使用
+                    issues=issues,  # 保存完整问题列表供修复使用
                 )
 
         # 记录各阶段问题统计
@@ -738,42 +813,55 @@ class QualityAuditorAgent:
                 stage_issue_stats[node.value] = {
                     "count": len(issues),
                     "by_severity": self._get_severity_summary(issues),
-                    "by_type": self._get_type_summary(issues)
+                    "by_type": self._get_type_summary(issues),
                 }
 
         # ========== 新增：使用历史上下文优化修复参数 ==========
         if historical_context:
             # 获取历史成功修复模式
-            successful_repair_patterns = historical_context.get("successful_repair_patterns")
+            successful_repair_patterns = historical_context.get(
+                "successful_repair_patterns"
+            )
             if successful_repair_patterns:
                 # 根据历史成功模式优化修复建议
-                self._optimize_repair_params_with_history(repair_params_by_source, successful_repair_patterns)
+                self._optimize_repair_params_with_history(
+                    repair_params_by_source, successful_repair_patterns
+                )
 
             # 获取历史审计结果
-            historical_audit_results = historical_context.get("historical_audit_results")
+            historical_audit_results = historical_context.get(
+                "historical_audit_results"
+            )
             if historical_audit_results:
                 # 根据历史结果调整问题严重程度
-                self._adjust_severity_with_history(repair_params_by_source, historical_audit_results)
+                self._adjust_severity_with_history(
+                    repair_params_by_source, historical_audit_results
+                )
 
         # 添加到报告
         report.detailed_analysis = {
             "issues_by_source": {
                 source.value: [v.model_dump() for v in issues]
-                for source, issues in issues_by_source.items() if issues
+                for source, issues in issues_by_source.items()
+                if issues
             },
             "issues_by_type": {
                 issue_type.value: [v.model_dump() for v in issues]
-                for issue_type, issues in issues_by_type.items() if issues
+                for issue_type, issues in issues_by_type.items()
+                if issues
             },
             "issues_by_severity": {
                 severity.value: [v.model_dump() for v in issues]
-                for severity, issues in issues_by_severity.items() if issues
+                for severity, issues in issues_by_severity.items()
+                if issues
             },
             "repair_params_by_source": {
-                source.value: params.model_dump() for source, params in repair_params_by_source.items()
+                source.value: params.model_dump()
+                for source, params in repair_params_by_source.items()
             },
             "stage_issue_stats": stage_issue_stats,
-            "historical_context_applied": historical_context is not None  # 标记是否使用了历史上下文
+            "historical_context_applied": historical_context
+            is not None,  # 标记是否使用了历史上下文
         }
 
         # 保存到报告属性
@@ -782,7 +870,9 @@ class QualityAuditorAgent:
 
         return report
 
-    def _optimize_repair_params_with_history(self, repair_params: dict, successful_patterns: list):
+    def _optimize_repair_params_with_history(
+        self, repair_params: dict, successful_patterns: list
+    ):
         """
         根据历史成功修复模式优化修复参数
 
@@ -801,7 +891,9 @@ class QualityAuditorAgent:
                 if isinstance(pattern, dict):
                     issue_types = pattern.get("issue_types", [])
                     for issue_type in issue_types:
-                        pattern_issue_counts[issue_type] = pattern_issue_counts.get(issue_type, 0) + 1
+                        pattern_issue_counts[issue_type] = (
+                            pattern_issue_counts.get(issue_type, 0) + 1
+                        )
 
             # 对于高频问题，增加修复优先级
             high_freq_issues = {t: c for t, c in pattern_issue_counts.items() if c > 2}
@@ -823,7 +915,9 @@ class QualityAuditorAgent:
             # 2. 使用本地修复历史
             local_patterns = self.get_repair_patterns()
             if local_patterns and local_patterns.get("by_stage"):
-                debug(f"使用本地修复历史: {local_patterns.get('total_repairs', 0)}条记录")
+                debug(
+                    f"使用本地修复历史: {local_patterns.get('total_repairs', 0)}条记录"
+                )
 
                 for stage_name, stats in local_patterns.get("by_stage", {}).items():
                     high_freq_issues = stats.get("common_issues", {})
@@ -839,8 +933,9 @@ class QualityAuditorAgent:
                                     if hint not in params.suggestions["global"]:
                                         params.suggestions["global"].append(hint)
 
-
-    def _adjust_severity_with_history(self, repair_params: dict, historical_results: list):
+    def _adjust_severity_with_history(
+        self, repair_params: dict, historical_results: list
+    ):
         """
         根据历史审计结果调整问题严重程度
 
@@ -924,7 +1019,9 @@ class QualityAuditorAgent:
                 return PipelineNode.CONVERT_PROMPT
             return PipelineNode.CONVERT_PROMPT
         else:
-            source = getattr(violation, 'source_node', None)
+            source = getattr(violation, "source_node", None)
             if source:
                 return source
-            return self.issue_source_mapping.get(violation.issue_type, PipelineNode.CONVERT_PROMPT)
+            return self.issue_source_mapping.get(
+                violation.issue_type, PipelineNode.CONVERT_PROMPT
+            )

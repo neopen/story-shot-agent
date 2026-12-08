@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/9 21:23
 """
+
 import json
 from typing import Any
 
@@ -27,7 +28,6 @@ from penshot.providers.client_config import AIConfig
 
 
 class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
-
     def __init__(self, llm_client, config: AIConfig):
         """
         初始化剧本解析智能体
@@ -45,12 +45,16 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
             ScriptType.AI_STORYBOARD: self._get_ai_storyboard_prompt(),
             ScriptType.STRUCTURED_SCENE: self._get_structured_scene_prompt(),
             ScriptType.DIALOGUE_ONLY: self._get_dialogue_only_prompt(),
-            "default": self._get_default_prompt()
+            "default": self._get_default_prompt(),
         }
 
-    def parser(self, script_text: Any, script_format: ScriptType,
-               repair_params: QualityRepairParams | None, historical_context: dict[str, Any] | None) -> ParsedScript | None:
-
+    def parser(
+        self,
+        script_text: Any,
+        script_format: ScriptType,
+        repair_params: QualityRepairParams | None,
+        historical_context: dict[str, Any] | None,
+    ) -> ParsedScript | None:
         """
         优化版剧本解析函数
         将整段中文剧本转换为结构化动作序列
@@ -66,8 +70,7 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
         """
         # 构建针对格式的系统提示词
         system_prompt = self.system_prompts.get(
-            script_format,
-            self.system_prompts["default"]
+            script_format, self.system_prompts["default"]
         )
 
         # 构建修复提示
@@ -76,8 +79,8 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
             repair_hint = f"""
                 【重要：修复要求】
                     之前的解析存在以下问题：
-                    - 问题类型: {', '.join(repair_params.issue_types)}
-                    - 修复建议: {json.dumps(repair_params.suggestions, ensure_ascii=False) if repair_params.suggestions else '无'}
+                    - 问题类型: {", ".join(repair_params.issue_types)}
+                    - 修复建议: {json.dumps(repair_params.suggestions, ensure_ascii=False) if repair_params.suggestions else "无"}
 
                     请根据上述建议调整解析策略，避免再次出现相同问题。
                 """
@@ -91,9 +94,7 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
         prompt_template = self._build_user_prompt(script_text, script_format)
 
         user_prompt = prompt_template.format(
-            script_text=script_text,
-            repair_hint=repair_hint,
-            history_hint=history_hint
+            script_text=script_text, repair_hint=repair_hint, history_hint=history_hint
         )
 
         debug(f"AI系统提示词（摘要）: {system_prompt[:150]}...")
@@ -134,27 +135,29 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
         if historical_stats and isinstance(historical_stats, dict):
             avg_completeness = historical_stats.get("completeness_score", 0)
             if avg_completeness < 0.6:
-                hints.append(f"历史解析平均完整度较低({avg_completeness:.0%})，请提高解析质量。")
+                hints.append(
+                    f"历史解析平均完整度较低({avg_completeness:.0%})，请提高解析质量。"
+                )
             elif avg_completeness < 0.8:
-                hints.append(f"历史解析平均完整度为{avg_completeness:.0%}，请关注关键字段识别。")
+                hints.append(
+                    f"历史解析平均完整度为{avg_completeness:.0%}，请关注关键字段识别。"
+                )
 
         # 3. 最近策略建议
         recent_strategy = historical_context.get("recent_strategy")
         if recent_strategy and isinstance(recent_strategy, dict):
-            strategy_hint = recent_strategy.get("suggestion") or recent_strategy.get("strategy")
+            strategy_hint = recent_strategy.get("suggestion") or recent_strategy.get(
+                "strategy"
+            )
             if strategy_hint:
                 hints.append(f"参考最近成功策略: {strategy_hint}")
 
         if not hints:
             return ""
 
-        return "\n".join([
-            "",
-            "【历史参考信息】",
-            *[f"  - {hint}" for hint in hints],
-            ""
-        ])
-
+        return "\n".join(
+            ["", "【历史参考信息】", *[f"  - {hint}" for hint in hints], ""]
+        )
 
     def _get_default_prompt(self) -> str:
         """获取默认系统提示词"""
@@ -162,23 +165,33 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
 
     def _get_natural_language_prompt(self) -> str:
         """自然语言描述的系统提示词"""
-        return self._get_default_prompt() + self._get_prompt_template("natural_language_script")
+        return self._get_default_prompt() + self._get_prompt_template(
+            "natural_language_script"
+        )
 
     def _get_standard_script_prompt(self) -> str:
         """标准剧本格式的系统提示词"""
-        return self._get_default_prompt() + self._get_prompt_template("screenplay_format_script")
+        return self._get_default_prompt() + self._get_prompt_template(
+            "screenplay_format_script"
+        )
 
     def _get_ai_storyboard_prompt(self) -> str:
         """AI分镜脚本的系统提示词"""
-        return self._get_default_prompt() + self._get_prompt_template("ai_storyboard_script")
+        return self._get_default_prompt() + self._get_prompt_template(
+            "ai_storyboard_script"
+        )
 
     def _get_structured_scene_prompt(self) -> str:
         """结构化场景描述的系统提示词"""
-        return self._get_default_prompt() + self._get_prompt_template("structured_scene_script")
+        return self._get_default_prompt() + self._get_prompt_template(
+            "structured_scene_script"
+        )
 
     def _get_dialogue_only_prompt(self) -> str:
         """纯对话剧本的系统提示词"""
-        return self._get_default_prompt() + self._get_prompt_template("dialogue_only_script")
+        return self._get_default_prompt() + self._get_prompt_template(
+            "dialogue_only_script"
+        )
 
     def _build_user_prompt(self, text: str, format_type: ScriptType) -> str:
         """构建用户提示词"""
@@ -210,7 +223,4 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
         except json.JSONDecodeError as e:
             error(f" AI返回了无效的JSON: {e}")
             # 如果无法提取JSON，返回空结构
-            return {
-                "scenes": [],
-                "characters": []
-            }
+            return {"scenes": [], "characters": []}

@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/5/14 20:55
 """
+
 import glob
 import os
 import sqlite3
@@ -33,8 +34,9 @@ from penshot.logger import debug, info, warning
 
 class CheckpointMode(str, Enum):
     """检查点存储模式"""
-    MEMORY = "memory"   # 内存模式（开发测试）
-    SQLITE = "sqlite"   # SQLite 模式（本地生产）
+
+    MEMORY = "memory"  # 内存模式（开发测试）
+    SQLITE = "sqlite"  # SQLite 模式（本地生产）
 
 
 def _normalize_path(path: str) -> str:
@@ -45,6 +47,7 @@ def _normalize_path(path: str) -> str:
 @dataclass
 class CheckpointStats:
     """检查点统计信息"""
+
     script_id: str
     task_id: str
     mode: str
@@ -110,21 +113,25 @@ class WorkflowCheckpointer:
             script_id=script_id,
             task_id=task_id,
             mode=self.mode.value,
-            db_path=self.db_path
+            db_path=self.db_path,
         )
 
         info(f"检查点管理器初始化: {script_id}/{task_id}, mode={self.mode.value}")
 
     def _determine_mode(self) -> CheckpointMode:
         """确定存储模式（非法取值统一回退为 auto）"""
-        raw_mode = getattr(self.config, 'checkpoint_mode', 'auto')
-        mode = raw_mode.value if isinstance(raw_mode, CheckpointMode) else str(raw_mode).lower()
+        raw_mode = getattr(self.config, "checkpoint_mode", "auto")
+        mode = (
+            raw_mode.value
+            if isinstance(raw_mode, CheckpointMode)
+            else str(raw_mode).lower()
+        )
 
-        if mode not in ('auto', 'memory', 'sqlite'):
+        if mode not in ("auto", "memory", "sqlite"):
             warning(f"未知的检查点模式: {raw_mode}，回退为 auto")
-            mode = 'auto'
+            mode = "auto"
 
-        if mode == 'memory':
+        if mode == "memory":
             return CheckpointMode.MEMORY
 
         # 依赖缺失时提前回退，避免 mode 显示为 sqlite 但实际使用 MemorySaver
@@ -134,11 +141,13 @@ class WorkflowCheckpointer:
 
         # auto 或 sqlite：先探测目录可写性，失败则降级到内存
         try:
-            checkpoint_dir = getattr(self.config, 'checkpoint_dir', None) or 'data/checkpoints'
+            checkpoint_dir = (
+                getattr(self.config, "checkpoint_dir", None) or "data/checkpoints"
+            )
             os.makedirs(checkpoint_dir, exist_ok=True)
-            test_path = os.path.join(checkpoint_dir, '.write_test')
-            with open(test_path, 'w') as f:
-                f.write('test')
+            test_path = os.path.join(checkpoint_dir, ".write_test")
+            with open(test_path, "w") as f:
+                f.write("test")
             os.remove(test_path)
             return CheckpointMode.SQLITE
         except Exception:
@@ -148,7 +157,9 @@ class WorkflowCheckpointer:
     def _setup_storage(self) -> None:
         """设置存储路径"""
         if self.mode == CheckpointMode.SQLITE:
-            checkpoint_dir = getattr(self.config, 'checkpoint_dir', None) or 'data/checkpoints'
+            checkpoint_dir = (
+                getattr(self.config, "checkpoint_dir", None) or "data/checkpoints"
+            )
             script_dir = os.path.join(checkpoint_dir, self.script_id)
             os.makedirs(script_dir, exist_ok=True)
             self.db_path = os.path.join(script_dir, f"task_{self.task_id}.db")
@@ -166,14 +177,18 @@ class WorkflowCheckpointer:
         if self.mode == CheckpointMode.MEMORY:
             # 使用 MemorySaver（仅内存）
             from langgraph.checkpoint.memory import MemorySaver
+
             self._saver = MemorySaver()
             info("使用 MemorySaver（内存模式）")
 
         elif self.mode == CheckpointMode.SQLITE:
             if SqliteSaver is None:
                 # langgraph-checkpoint-sqlite 未安装：回退为内存模式
-                warning("langgraph-checkpoint-sqlite 未安装，SQLite 检查点不可用，回退为内存模式（服务重启后状态丢失）")
+                warning(
+                    "langgraph-checkpoint-sqlite 未安装，SQLite 检查点不可用，回退为内存模式（服务重启后状态丢失）"
+                )
                 from langgraph.checkpoint.memory import MemorySaver
+
                 self._saver = MemorySaver()
             else:
                 # 创建数据库连接（SQLite 模式下存储路径已在 _setup_storage 中初始化）
@@ -196,11 +211,7 @@ class WorkflowCheckpointer:
         Returns:
             包含 thread_id 的配置字典
         """
-        return {
-            "configurable": {
-                "thread_id": f"{self.script_id}_{self.task_id}"
-            }
-        }
+        return {"configurable": {"thread_id": f"{self.script_id}_{self.task_id}"}}
 
     def get_thread_id(self) -> str:
         """获取线程ID"""
@@ -256,7 +267,11 @@ class WorkflowCheckpointer:
         """获取统计信息"""
         self.stats.last_accessed = datetime.now()
 
-        if self.mode == CheckpointMode.SQLITE and self.db_path and os.path.exists(self.db_path):
+        if (
+            self.mode == CheckpointMode.SQLITE
+            and self.db_path
+            and os.path.exists(self.db_path)
+        ):
             try:
                 self.stats.file_size_bytes = os.path.getsize(self.db_path)
             except Exception:
@@ -290,6 +305,7 @@ class WorkflowCheckpointer:
 # 工厂类
 # ============================================================================
 
+
 class CheckpointerFactory:
     """
     检查点工厂类
@@ -300,7 +316,9 @@ class CheckpointerFactory:
     _lock = threading.RLock()
 
     @classmethod
-    def get_or_create(cls, script_id: str, task_id: str, config: ShotConfig) -> WorkflowCheckpointer:
+    def get_or_create(
+        cls, script_id: str, task_id: str, config: ShotConfig
+    ) -> WorkflowCheckpointer:
         """获取或创建检查点实例"""
         key = f"{script_id}_{task_id}"
 
@@ -350,9 +368,8 @@ class CheckpointerFactory:
             return {
                 "total_instances": len(cls._instances),
                 "instances": {
-                    key: cp.get_stats().__dict__
-                    for key, cp in cls._instances.items()
-                }
+                    key: cp.get_stats().__dict__ for key, cp in cls._instances.items()
+                },
             }
 
 
@@ -360,7 +377,10 @@ class CheckpointerFactory:
 # 便捷函数
 # ============================================================================
 
-def create_checkpointer(script_id: str, task_id: str, config: ShotConfig) -> WorkflowCheckpointer:
+
+def create_checkpointer(
+    script_id: str, task_id: str, config: ShotConfig
+) -> WorkflowCheckpointer:
     """创建检查点实例（便捷函数）"""
     return CheckpointerFactory.get_or_create(script_id, task_id, config)
 

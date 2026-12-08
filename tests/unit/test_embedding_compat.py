@@ -8,6 +8,7 @@ See the LICENSE and NOTICE files for details.
 @Description: 嵌入模型 dimensions 参数降级逻辑测试
 @Author: neopen
 """
+
 import pytest
 from langchain_core.embeddings import Embeddings
 from langchain_openai import OpenAIEmbeddings
@@ -83,7 +84,9 @@ def test_fallback_retries_without_dimensions_and_caches():
     """服务端拒绝 dimensions 时自动降级，且后续调用直接走降级模型"""
     primary = _StubEmbeddings(
         dimension=1536,
-        error=Exception("Error code: 400 - Unrecognized request argument supplied: dimensions"),
+        error=Exception(
+            "Error code: 400 - Unrecognized request argument supplied: dimensions"
+        ),
     )
     created = []
 
@@ -106,7 +109,9 @@ def test_fallback_retries_without_dimensions_and_caches():
 
 def test_non_dimensions_error_is_raised():
     """非 dimensions 相关错误不应被吞掉"""
-    primary = _StubEmbeddings(dimension=1536, error=Exception("Error code: 401 - Invalid API-key"))
+    primary = _StubEmbeddings(
+        dimension=1536, error=Exception("Error code: 401 - Invalid API-key")
+    )
     embeddings = DimensionFallbackEmbeddings(primary, lambda: _StubEmbeddings(1024))
 
     with pytest.raises(Exception, match="Invalid API-key"):

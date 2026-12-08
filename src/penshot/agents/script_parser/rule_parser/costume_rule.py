@@ -11,7 +11,6 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/9/17
 """
 
-
 from penshot.agents.script_parser.rule_parser.rule_contracts import EntityRule
 from penshot.agents.script_parser.rule_parser.rule_models import (
     OutfitCandidate,

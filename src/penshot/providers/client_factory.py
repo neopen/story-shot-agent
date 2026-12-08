@@ -5,11 +5,12 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: client_factory.py
-@Description: 
+@Description:
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/10 23:13
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -50,6 +51,7 @@ def _client_registry() -> dict[ClientType, type[BaseClient]]:
         ClientType.QWEN: QwenClient,
     }
 
+
 # 进程级嵌入模型缓存：同一配置只初始化一次，避免重建 pipeline 时重复创建客户端
 _EMBEDDING_CACHE: dict[tuple[Any, ...], Embeddings] = {}
 _EMBEDDING_CACHE_LOCK = threading.Lock()
@@ -64,16 +66,19 @@ def _resolve_provider_name(base_url: str) -> str:
 
 
 def _embedding_cache_key(
-        ai_config: EmbeddingBaseConfig,
-        overrides: dict[str, Any] | None = None
+    ai_config: EmbeddingBaseConfig, overrides: dict[str, Any] | None = None
 ) -> tuple[Any, ...]:
     """生成嵌入模型缓存键（provider、端点、模型、维度、密钥指纹与覆盖参数）。"""
     api_key = getattr(ai_config, "api_key", "") or ""
     if hasattr(api_key, "get_secret_value"):
         api_key = api_key.get_secret_value()
-    api_key_fingerprint = hashlib.sha256(str(api_key).encode("utf-8")).hexdigest()[:16] if api_key else ""
+    api_key_fingerprint = (
+        hashlib.sha256(str(api_key).encode("utf-8")).hexdigest()[:16] if api_key else ""
+    )
 
-    overrides_key = tuple(sorted((str(k), str(v)) for k, v in (overrides or {}).items()))
+    overrides_key = tuple(
+        sorted((str(k), str(v)) for k, v in (overrides or {}).items())
+    )
     return (
         _resolve_provider_name(ai_config.base_url),
         ai_config.base_url or "",
@@ -87,8 +92,7 @@ def _embedding_cache_key(
 
 
 def _get_cached_embedding(
-        key: tuple[Any, ...],
-        factory: Callable[[], Embeddings | None]
+    key: tuple[Any, ...], factory: Callable[[], Embeddings | None]
 ) -> Embeddings | None:
     """按缓存键复用嵌入模型实例（线程安全；初始化失败不写入缓存）。"""
     cached = _EMBEDDING_CACHE.get(key)
@@ -137,17 +141,23 @@ def get_client(provider: ClientType, config: AIConfig) -> BaseClient:
     """
     registry = _client_registry()
     if provider not in registry:
-        raise ValueError(f"Unsupported provider: {provider}. Choose from {list(registry.keys())}")
+        raise ValueError(
+            f"Unsupported provider: {provider}. Choose from {list(registry.keys())}"
+        )
 
     client_class = registry[provider]
     return client_class(config)
 
 
 def get_llm_client(config: AIConfig, **kwargs) -> BaseLanguageModel:
-    return get_llm_client_by_provider(detect_ai_provider_by_url(config.llm.base_url), config, **kwargs)
+    return get_llm_client_by_provider(
+        detect_ai_provider_by_url(config.llm.base_url), config, **kwargs
+    )
 
 
-def get_llm_client_by_provider(provider: ClientType, config: AIConfig = None, **kwargs) -> BaseLanguageModel:
+def get_llm_client_by_provider(
+    provider: ClientType, config: AIConfig = None, **kwargs
+) -> BaseLanguageModel:
     """
     获取指定 LLM 客户端的语言模型实例
 
@@ -172,7 +182,9 @@ def get_default_llm(**kwargs) -> BaseLanguageModel | None:
             return _get_default_llm(settings.get_llm_config("fallback"), **kwargs)
         except Exception as e:
             # print_log_exception()
-            error(f"LLM模型初始化失败（错误: {e!s}），系统将自动使用规则引擎模式继续工作")
+            error(
+                f"LLM模型初始化失败（错误: {e!s}），系统将自动使用规则引擎模式继续工作"
+            )
             raise ValueError("LLM 不可用，请检查配置及依赖")
 
 
@@ -196,8 +208,12 @@ def _get_default_llm(ai_config: LLMBaseConfig, **kwargs) -> BaseLanguageModel:
     client = get_client(provider, fin_config)
 
     if not client:
-        warning(f"AI模型初始化失败（未能获取 {provider} 的LLM实例），系统将自动使用规则引擎模式继续工作")
-        raise ConnectionError(f"LLM client initialization failed for provider: {provider}")
+        warning(
+            f"AI模型初始化失败（未能获取 {provider} 的LLM实例），系统将自动使用规则引擎模式继续工作"
+        )
+        raise ConnectionError(
+            f"LLM client initialization failed for provider: {provider}"
+        )
 
     return client.llm_model()
 
@@ -208,16 +224,16 @@ def _fill_default_config(config: AIConfig, **kwargs) -> AIConfig:
         return config
 
     llm_config = config.llm or LLMBaseConfig()
-    llm_config.model_name= kwargs.get('model_name', llm_config.model_name)
-    llm_config.base_url=kwargs.get('base_url', llm_config.base_url)
-    llm_config.api_key=kwargs.get("api_key", llm_config.api_key)
-    llm_config.temperature=kwargs.get("temperature", llm_config.temperature)
-    llm_config.max_tokens=kwargs.get("max_tokens", llm_config.max_tokens)
+    llm_config.model_name = kwargs.get("model_name", llm_config.model_name)
+    llm_config.base_url = kwargs.get("base_url", llm_config.base_url)
+    llm_config.api_key = kwargs.get("api_key", llm_config.api_key)
+    llm_config.temperature = kwargs.get("temperature", llm_config.temperature)
+    llm_config.max_tokens = kwargs.get("max_tokens", llm_config.max_tokens)
 
     embed_config = config.embed or EmbeddingBaseConfig()
-    embed_config.model_name=kwargs.get('embed_model_name', embed_config.model_name)
-    embed_config.base_url=kwargs.get('embed_base_url', embed_config.base_url)
-    embed_config.api_key=kwargs.get("embed_api_key", embed_config.api_key)
+    embed_config.model_name = kwargs.get("embed_model_name", embed_config.model_name)
+    embed_config.base_url = kwargs.get("embed_base_url", embed_config.base_url)
+    embed_config.api_key = kwargs.get("embed_api_key", embed_config.api_key)
 
     config.llm = llm_config
     config.embed = embed_config
@@ -252,25 +268,27 @@ def _compute_llm_cache_key(
 ) -> str:
     """基于模型、消息和覆盖参数生成确定性 MD5 缓存键。"""
     model_name = getattr(llm, "model_name", None) or getattr(llm, "model", "unknown")
-    messages_json = json.dumps(messages, ensure_ascii=False, sort_keys=True, default=str)
+    messages_json = json.dumps(
+        messages, ensure_ascii=False, sort_keys=True, default=str
+    )
     kwargs_json = json.dumps(
         {k: str(v) for k, v in sorted(kwargs.items())}, ensure_ascii=False
     )
     return make_cache_key(str(model_name), messages_json, kwargs_json)
 
 
-def llm_chat_complete(llm: BaseLanguageModel, messages: list[dict[str, str]], **kwargs) -> str:
-    """ LLM 聊天接口封装 """
+def llm_chat_complete(
+    llm: BaseLanguageModel, messages: list[dict[str, str]], **kwargs
+) -> str:
+    """LLM 聊天接口封装"""
     content, _ = llm_chat_complete_with_metadata(llm, messages, **kwargs)
     return content
 
 
 def llm_chat_complete_with_metadata(
-    llm: BaseLanguageModel,
-    messages: list[dict[str, str]],
-    **kwargs
+    llm: BaseLanguageModel, messages: list[dict[str, str]], **kwargs
 ) -> tuple[str, dict[str, Any]]:
-    """ LLM 聊天接口封装，同时返回响应元数据（含 finish_reason / token 用量）
+    """LLM 聊天接口封装，同时返回响应元数据（含 finish_reason / token 用量）
 
     若已通过 ``set_llm_cache`` 注册 CachePort，先查缓存。命中直接返回，
     未命中时调 LLM.invoke，成功后写入缓存（TTL 来自 kwargs.cache_ttl_seconds）。
@@ -293,7 +311,11 @@ def llm_chat_complete_with_metadata(
         )
 
     # 写入缓存（仅当缓存可用且非流式 / 非截断响应时）
-    if port is not None and cache_key is not None and metadata.get("finish_reason") != "length":
+    if (
+        port is not None
+        and cache_key is not None
+        and metadata.get("finish_reason") != "length"
+    ):
         ttl = kwargs.pop("cache_ttl_seconds", None)
         try:
             port.set(
@@ -362,17 +384,20 @@ def get_default_embedding(**kwargs) -> Embeddings | None:
             return _get_cached_default_embedding(ai_config, kwargs)
         except Exception as e:
             print_log_exception()
-            error(f"AI嵌入模型初始化失败（错误: {e!s}），系统将自动使用规则引擎模式继续工作")
+            error(
+                f"AI嵌入模型初始化失败（错误: {e!s}），系统将自动使用规则引擎模式继续工作"
+            )
             return None
 
 
 def _get_cached_default_embedding(
-        ai_config: EmbeddingBaseConfig,
-        kwargs: dict[str, Any]
+    ai_config: EmbeddingBaseConfig, kwargs: dict[str, Any]
 ) -> Embeddings | None:
     """按配置与覆盖参数缓存默认嵌入模型，避免重复初始化。"""
     key = _embedding_cache_key(ai_config, kwargs)
-    return _get_cached_embedding(key, lambda: _get_default_embedding_client(ai_config, **kwargs))
+    return _get_cached_embedding(
+        key, lambda: _get_default_embedding_client(ai_config, **kwargs)
+    )
 
 
 def _get_default_embedding_client(ai_config: EmbeddingBaseConfig, **kwargs):
@@ -393,8 +418,12 @@ def _get_default_embedding_client(ai_config: EmbeddingBaseConfig, **kwargs):
     client = get_client(provider, fin_config)
 
     if not client:
-        warning(f"AI嵌入模型初始化失败（未能获取 {provider} 的嵌入实例），系统将自动使用规则引擎模式继续工作")
-        raise ConnectionError(f"LLM Embedding client initialization failed for provider: {provider}")
+        warning(
+            f"AI嵌入模型初始化失败（未能获取 {provider} 的嵌入实例），系统将自动使用规则引擎模式继续工作"
+        )
+        raise ConnectionError(
+            f"LLM Embedding client initialization failed for provider: {provider}"
+        )
 
     return client.llm_embed()
 
@@ -415,7 +444,7 @@ def embed_client_query(text: str, config: AIConfig, **kwargs) -> list[float]:
     return client.embed_query(text)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     # 创建 OpenAI 客户端
     # llm = get_llm_client(ClientType.OPENAI, model="gpt-4o", api_key=os.getenv("OPENAI_API_KEY"))
     # response = llm.invoke("Hello, how are you?")
@@ -423,12 +452,19 @@ if __name__ == '__main__':
 
     ###############################################
     # 创建 Ollama 客户端（假设本地运行 llama3.1）
-    llm2 = get_llm_client_by_provider(ClientType.OLLAMA, model="qwen3:4b", temperature=0.2)
+    llm2 = get_llm_client_by_provider(
+        ClientType.OLLAMA, model="qwen3:4b", temperature=0.2
+    )
 
     messages = [
-        {"role": "system", "content": "你是一个专业的影视剧本解析分镜师，精通标准剧本格式，输出严格的JSON格式。"},
-        {"role": "user",
-         "content": "深夜11点，城市公寓客厅，窗外大雨滂沱。林然裹着旧羊毛毯蜷在沙发里，电视静音播放着黑白老电影。茶几上半杯凉茶已凝出水雾，旁边摊开一本旧相册。手机突然震动，屏幕亮起“未知号码”。她盯着看了三秒，指尖悬停在接听键上方，喉头轻轻滚动。终于，她按下接听，将手机贴到耳边。电话那头沉默两秒，传来一个沙哑的男声：“是我。”  林然的手指瞬间收紧，指节泛白，呼吸停滞了一瞬。  她声音微颤：“……陈默？你还好吗？”  对方停顿片刻，低声说：“我回来了。” 林然猛地坐直，瞳孔收缩，泪水在眼眶中打转。她张了张嘴，却发不出声音，只有毛毯从肩头滑落。”"}
+        {
+            "role": "system",
+            "content": "你是一个专业的影视剧本解析分镜师，精通标准剧本格式，输出严格的JSON格式。",
+        },
+        {
+            "role": "user",
+            "content": "深夜11点，城市公寓客厅，窗外大雨滂沱。林然裹着旧羊毛毯蜷在沙发里，电视静音播放着黑白老电影。茶几上半杯凉茶已凝出水雾，旁边摊开一本旧相册。手机突然震动，屏幕亮起“未知号码”。她盯着看了三秒，指尖悬停在接听键上方，喉头轻轻滚动。终于，她按下接听，将手机贴到耳边。电话那头沉默两秒，传来一个沙哑的男声：“是我。”  林然的手指瞬间收紧，指节泛白，呼吸停滞了一瞬。  她声音微颤：“……陈默？你还好吗？”  对方停顿片刻，低声说：“我回来了。” 林然猛地坐直，瞳孔收缩，泪水在眼眶中打转。她张了张嘴，却发不出声音，只有毛毯从肩头滑落。”",
+        },
     ]
 
     print(llm_chat_complete(llm2, messages))

@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/10/23 21:54
 """
+
 from pathlib import Path
 from typing import Any
 
@@ -106,13 +107,13 @@ class PromptManager:
 
     def get_prompt(self, name: str, file_name: str | None = None) -> str:
         """获取指定名称的提示词模板
-        
+
         Args:
             name: 提示词名称或标识符
-            
+
         Returns:
             提示词模板字符串
-        
+
         匹配策略（按优先级）：
         1. 首先检查缓存
         2. 对于嵌套格式，优先通过键名(prompt_key)匹配
@@ -129,7 +130,7 @@ class PromptManager:
             # 原始名称匹配
             name,
             # 尝试移除_prompt后缀匹配（兼容文件重命名）
-            name.replace("_prompt", "") if name.endswith("_prompt") else None
+            name.replace("_prompt", "") if name.endswith("_prompt") else None,
         ]
 
         # 移除None值

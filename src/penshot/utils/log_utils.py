@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/08 - 2025/11
 """
+
 import sys
 import traceback
 from datetime import datetime
@@ -55,7 +56,9 @@ def print_log_exception():
     print("🟢" * 50 + "\n")
 
 
-def _generate_dated_filename(base_name: str = "penshot", log_dir: Path = "logs") -> Path:
+def _generate_dated_filename(
+    base_name: str = "penshot", log_dir: Path = "logs"
+) -> Path:
     """
     生成带日期的文件名
 
@@ -66,5 +69,5 @@ def _generate_dated_filename(base_name: str = "penshot", log_dir: Path = "logs")
     Returns:
         带完整路径的日期文件名
     """
-    date_str = datetime.now().strftime('%Y-%m-%d')
+    date_str = datetime.now().strftime("%Y-%m-%d")
     return log_dir / f"{base_name}_{date_str}.log"

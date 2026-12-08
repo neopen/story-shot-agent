@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @GitHub: https://github.com/neopen/story-shot-agent
 @Time: 2026/5/20 18:14
 """
+
 import hashlib
 from datetime import datetime
 
@@ -22,9 +23,13 @@ class LLMCache:
         self.ttl = ttl_seconds
         self.max_size = max_size
 
-    def _make_key(self, prompt: str, system_prompt: str = "",
-                  temperature: float = 0.1,
-                  quality_threshold: float = 0.7) -> str:
+    def _make_key(
+        self,
+        prompt: str,
+        system_prompt: str = "",
+        temperature: float = 0.1,
+        quality_threshold: float = 0.7,
+    ) -> str:
         """缓存键包含质量要求"""
         content = f"{prompt}|{system_prompt}|{temperature}|{quality_threshold}"
         return hashlib.md5(content.encode()).hexdigest()

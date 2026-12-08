@@ -77,8 +77,9 @@ class WorkflowOrchestrator:
         self.edges.append((source, target))
         debug(f"添加边: {source} -> {target}")
 
-    def add_conditional_edge(self, source: str, condition: Callable, 
-                              mapping: dict[Any, str]) -> None:
+    def add_conditional_edge(
+        self, source: str, condition: Callable, mapping: dict[Any, str]
+    ) -> None:
         """
         添加条件边
 
@@ -124,7 +125,9 @@ class WorkflowOrchestrator:
             warning("没有找到任何节点，无法设置入口点")
 
         self._compiled_graph = self.graph.compile()
-        info(f"工作流图构建完成，节点数: {len(self.nodes)}，边数: {len(self.edges) + len(self.conditional_edges)}")
+        info(
+            f"工作流图构建完成，节点数: {len(self.nodes)}，边数: {len(self.edges) + len(self.conditional_edges)}"
+        )
 
     def run(self, input_data: dict[str, Any]) -> dict[str, Any]:
         """
@@ -145,7 +148,11 @@ class WorkflowOrchestrator:
             if isinstance(result, dict):
                 self._extract_and_fix_stats(result)
 
-            status = result.get('status', 'unknown') if isinstance(result, dict) else getattr(result, 'status', 'unknown')
+            status = (
+                result.get("status", "unknown")
+                if isinstance(result, dict)
+                else getattr(result, "status", "unknown")
+            )
             info(f"工作流执行完成，状态: {status}")
             return result
         except Exception as e:
@@ -186,24 +193,34 @@ class WorkflowOrchestrator:
                         if key in (splitter.get("stats") or {})
                     }
                     if isinstance(fragment_sequence, dict):
-                        fragment_sequence.setdefault("stats", {}).update(corrected_stats)
+                        fragment_sequence.setdefault("stats", {}).update(
+                            corrected_stats
+                        )
                     elif hasattr(fragment_sequence, "stats"):
                         fragment_sequence.stats.update(corrected_stats)
                 if hasattr(output_source, "final_output"):
                     output_source.final_output = final_output
                 return
 
-            fragment_sequence = domain.get("fragment_sequence") or state_dict.get("fragment_sequence")
+            fragment_sequence = domain.get("fragment_sequence") or state_dict.get(
+                "fragment_sequence"
+            )
 
             if fragment_sequence and isinstance(fragment_sequence, dict):
-                shot_count = fragment_sequence.get("source_info", {}).get("shot_count", 0)
+                shot_count = fragment_sequence.get("source_info", {}).get(
+                    "shot_count", 0
+                )
                 fragments = fragment_sequence.get("fragments", [])
                 stats = fragment_sequence.get("stats", {})
 
                 # 计算实际分割数（兼容字典与对象两种片段形态）
                 split_shots = set()
                 for f in fragments:
-                    metadata = f.get("metadata") if isinstance(f, dict) else getattr(f, "metadata", None)
+                    metadata = (
+                        f.get("metadata")
+                        if isinstance(f, dict)
+                        else getattr(f, "metadata", None)
+                    )
                     if isinstance(metadata, dict) and metadata.get("is_split", False):
                         original_shot = metadata.get("original_shot")
                         if original_shot:
@@ -214,13 +231,16 @@ class WorkflowOrchestrator:
                 # 修复错误的统计
                 if actual_split > 0 and stats.get("fragments_split", 0) != actual_split:
                     stats["fragments_split"] = actual_split
-                    stats["split_ratio"] = round(actual_split / shot_count, 2) if shot_count > 0 else 0
+                    stats["split_ratio"] = (
+                        round(actual_split / shot_count, 2) if shot_count > 0 else 0
+                    )
                     fragment_sequence["stats"] = stats
-                    debug(f"修复统计: fragments_split={actual_split}, split_ratio={stats['split_ratio']}")
+                    debug(
+                        f"修复统计: fragments_split={actual_split}, split_ratio={stats['split_ratio']}"
+                    )
 
         except Exception as e:
             debug(f"提取统计信息时出错: {e}")
-
 
     async def arun(self, input_data: dict[str, Any]) -> dict[str, Any]:
         """
@@ -240,7 +260,11 @@ class WorkflowOrchestrator:
             if isinstance(result, dict):
                 self._extract_and_fix_stats(result)
 
-            status = result.get('status', 'unknown') if isinstance(result, dict) else getattr(result, 'status', 'unknown')
+            status = (
+                result.get("status", "unknown")
+                if isinstance(result, dict)
+                else getattr(result, "status", "unknown")
+            )
             info(f"异步工作流执行完成，状态: {status}")
             return result
         except Exception as e:
@@ -285,7 +309,9 @@ class WorkflowOrchestrator:
             del self.nodes[name]
             # 移除相关的边
             self.edges = [(s, t) for s, t in self.edges if s != name and t != name]
-            self.conditional_edges = [(s, c, m) for s, c, m in self.conditional_edges if s != name]
+            self.conditional_edges = [
+                (s, c, m) for s, c, m in self.conditional_edges if s != name
+            ]
             info(f"移除节点: {name}")
             return True
         return False
@@ -309,7 +335,7 @@ class WorkflowOrchestrator:
             "nodes": list(self.nodes.keys()),
             "edges": self.edges,
             "conditional_edges_count": len(self.conditional_edges),
-            "is_built": self.graph is not None
+            "is_built": self.graph is not None,
         }
 
     @staticmethod

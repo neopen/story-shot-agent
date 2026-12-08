@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/3/28
 """
+
 import json
 import time
 from abc import abstractmethod
@@ -185,10 +186,7 @@ class BaseRepairableAgent(BaseAgent, Generic[T, K]):
             debug(f"历史常见问题统计: {issue_type_counts}")
 
             # 提取高频问题（出现次数 > 3）
-            high_freq_issues = {
-                t: c for t, c in issue_type_counts.items()
-                if c > 3
-            }
+            high_freq_issues = {t: c for t, c in issue_type_counts.items() if c > 3}
             if high_freq_issues:
                 warning(f"检测到高频问题: {high_freq_issues}")
                 self._historical_insights["high_freq_issues"] = high_freq_issues
@@ -221,7 +219,9 @@ class BaseRepairableAgent(BaseAgent, Generic[T, K]):
         parsing_confidence = self._safe_get_dict(parsing_confidence, {})
         avg_confidence = parsing_confidence.get("overall", 0)
 
-        debug(f"历史质量指标: 平均完整度={avg_completeness:.0%}, 平均置信度={avg_confidence:.0%}")
+        debug(
+            f"历史质量指标: 平均完整度={avg_completeness:.0%}, 平均置信度={avg_confidence:.0%}"
+        )
 
         # 质量评估
         if avg_completeness < 0.6:
@@ -280,7 +280,9 @@ class BaseRepairableAgent(BaseAgent, Generic[T, K]):
         # 质量提示
         quality_level = self.get_quality_level()
         if quality_level == "poor":
-            hints.append("历史解析质量较低，请提高解析质量，确保输出结构的完整性和准确性。")
+            hints.append(
+                "历史解析质量较低，请提高解析质量，确保输出结构的完整性和准确性。"
+            )
         elif quality_level == "medium":
             hints.append("历史解析质量中等，请重点关注关键字段的准确识别。")
 
@@ -295,7 +297,9 @@ class BaseRepairableAgent(BaseAgent, Generic[T, K]):
                     pass
 
             if isinstance(recent_strategy, dict):
-                strategy_hint = recent_strategy.get("suggestion") or recent_strategy.get("strategy")
+                strategy_hint = recent_strategy.get(
+                    "suggestion"
+                ) or recent_strategy.get("strategy")
             else:
                 strategy_hint = recent_strategy
 
@@ -305,12 +309,9 @@ class BaseRepairableAgent(BaseAgent, Generic[T, K]):
         if not hints:
             return ""
 
-        return "\n".join([
-            "",
-            "【历史参考信息】",
-            *[f"  - {hint}" for hint in hints],
-            ""
-        ])
+        return "\n".join(
+            ["", "【历史参考信息】", *[f"  - {hint}" for hint in hints], ""]
+        )
 
     def clear_historical_context(self) -> None:
         """清空历史上下文（节点成功完成后调用）"""
@@ -321,7 +322,9 @@ class BaseRepairableAgent(BaseAgent, Generic[T, K]):
 
     # ===================== 修复参数应用方法 =====================
 
-    def apply_repair_params(self, node: PipelineNode, repair_params: QualityRepairParams) -> None:
+    def apply_repair_params(
+        self, node: PipelineNode, repair_params: QualityRepairParams
+    ) -> None:
         """
         应用修复参数（在下次执行时生效）
 
@@ -338,14 +341,16 @@ class BaseRepairableAgent(BaseAgent, Generic[T, K]):
             info(f"修复建议: {repair_params.suggestions}")
 
         # 记录修复历史
-        self.repair_history.append({
-            "timestamp": time.time(),
-            "repair_params": {
-                "issue_types": repair_params.issue_types,
-                "issue_codes": repair_params.issue_codes,
-                "suggestions": repair_params.suggestions
+        self.repair_history.append(
+            {
+                "timestamp": time.time(),
+                "repair_params": {
+                    "issue_types": repair_params.issue_types,
+                    "issue_codes": repair_params.issue_codes,
+                    "suggestions": repair_params.suggestions,
+                },
             }
-        })
+        )
 
         # 子类可以重写此方法，根据修复参数调整内部状态
         self._on_repair_params_applied()
@@ -358,7 +363,9 @@ class BaseRepairableAgent(BaseAgent, Generic[T, K]):
         例如：增加镜头数量、缩短时长阈值等
         """
 
-    def repair_result(self, result: T, issues: list[BasicViolation], node_params: K) -> T:
+    def repair_result(
+        self, result: T, issues: list[BasicViolation], node_params: K
+    ) -> T:
         """
         修复已有结果（后处理修复）
 
@@ -366,11 +373,13 @@ class BaseRepairableAgent(BaseAgent, Generic[T, K]):
         作用：直接修正已经生成的结果
         """
         # 记录修复历史
-        self.repair_history.append({
-            "timestamp": time.time(),
-            "issues_count": len(issues),
-            "repair_type": "post_process"
-        })
+        self.repair_history.append(
+            {
+                "timestamp": time.time(),
+                "issues_count": len(issues),
+                "repair_type": "post_process",
+            }
+        )
 
         return result
 

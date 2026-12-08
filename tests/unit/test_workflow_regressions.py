@@ -35,7 +35,10 @@ from penshot.engine.community.workflow.workflow_memory import (
     stage_issues_key,
     unwrap_stage_stats,
 )
-from penshot.engine.community.workflow.workflow_models import PipelineNode, PipelineState
+from penshot.engine.community.workflow.workflow_models import (
+    PipelineNode,
+    PipelineState,
+)
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 from penshot.engine.community.retrieval.memory.memory_models import MemoryLevel

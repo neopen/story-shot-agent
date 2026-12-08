@@ -280,9 +280,7 @@ class CameraControl(BaseModel):
         default="", description="来源镜头景别（归一化，用于溯源）"
     )
     shot_type_raw: str = Field(default="", description="来源镜头景别原始值")
-    motion: CameraMotion = Field(
-        default=CameraMotion.STATIC, description="运镜方式"
-    )
+    motion: CameraMotion = Field(default=CameraMotion.STATIC, description="运镜方式")
     intensity: float = Field(default=0.3, ge=0.0, le=1.0, description="运镜强度")
     rack_focus: bool = Field(default=False, description="是否使用移焦")
     fps: int = Field(default=24, ge=1, le=120, description="帧率")
@@ -337,9 +335,7 @@ class AIVideoPrompt(BaseModel):
     )
 
     # 结构化相机控制（M0.4.3）：由分镜景别与动作描述提取，供支持运镜的模型消费
-    camera: CameraControl | None = Field(
-        default=None, description="结构化相机控制参数"
-    )
+    camera: CameraControl | None = Field(default=None, description="结构化相机控制参数")
 
     def to_dict(self) -> dict:
         """转换为字典表示"""

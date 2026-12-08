@@ -1,4 +1,3 @@
-
 """
 Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
@@ -11,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/10/6
 """
+
 import os
 
 import httpx
@@ -35,27 +35,32 @@ def reverse_proxy_maker(url_type: str, full_path: bool = False):
     else:
         raise ValueError(f"Unknown url_type: {url_type}")
 
-    client = httpx.AsyncClient(base_url=f"http://{host}:{port}/", trust_env=False, timeout=360)
+    client = httpx.AsyncClient(
+        base_url=f"http://{host}:{port}/", trust_env=False, timeout=360
+    )
 
     async def _reverse_proxy(request: Request):
         if full_path:
-            url = httpx.URL(path=request.url.path, query=request.url.query.encode("utf-8"))
+            url = httpx.URL(
+                path=request.url.path, query=request.url.query.encode("utf-8")
+            )
         else:
             url = httpx.URL(
                 path=request.path_params.get("path", ""),
-                query=request.url.query.encode("utf-8")
+                query=request.url.query.encode("utf-8"),
             )
         rp_req = client.build_request(
-            request.method, url,
+            request.method,
+            url,
             headers=request.headers.raw,
-            content=request.stream() if request.method != "GET" else None
+            content=request.stream() if request.method != "GET" else None,
         )
         try:
             rp_resp = await client.send(rp_req, stream=True)
         except ConnectError:
             return PlainTextResponse(
                 content="The requested service not started yet or service started fail. This may cost a while when you first time startup\n请求的服务尚未启动或启动失败。若是第一次启动，可能需要等待一段时间后再刷新网页。",
-                status_code=502
+                status_code=502,
             )
         return StreamingResponse(
             rp_resp.aiter_raw(),

@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/19
 """
+
 from dataclasses import dataclass
 from enum import Enum
 
@@ -31,6 +32,7 @@ class CorrectionReason(str, Enum):
 @dataclass
 class CorrectionRecord:
     """修正记录"""
+
     shot_id: str
     original_duration: float
     corrected_duration: float
@@ -43,15 +45,21 @@ class CorrectionRecord:
             "shot_id": self.shot_id,
             "original_duration": self.original_duration,
             "corrected_duration": self.corrected_duration,
-            "change_percent": round((self.corrected_duration - self.original_duration) / self.original_duration * 100, 2),
+            "change_percent": round(
+                (self.corrected_duration - self.original_duration)
+                / self.original_duration
+                * 100,
+                2,
+            ),
             "correction_level": self.correction_level,
             "reasons": self.reasons,
-            "rules_applied": self.rules_applied
+            "rules_applied": self.rules_applied,
         }
 
 
 class IntensityLevel(str, Enum):
     """强度级别枚举"""
+
     VERY_LOW = "very_low"
     LOW = "low"
     NORMAL = "normal"

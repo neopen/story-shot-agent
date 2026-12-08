@@ -8,6 +8,7 @@ See the LICENSE and NOTICE files for details.
 @Description: Qwen 客户端连接方式分流与参数传递回归测试
 @Author: neopen
 """
+
 from langchain_community.chat_models import ChatTongyi
 from langchain_community.embeddings import DashScopeEmbeddings
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
@@ -22,7 +23,9 @@ MAAS_COMPAT_URL = "https://llm-demo.cn-beijing.maas.aliyuncs.com/compatible-mode
 PUBLIC_NATIVE_URL = "https://dashscope.aliyuncs.com/api/v1"
 
 
-def _build_client(llm_base_url: str, embed_base_url: str = "", **llm_overrides) -> QwenClient:
+def _build_client(
+    llm_base_url: str, embed_base_url: str = "", **llm_overrides
+) -> QwenClient:
     """构造使用假密钥的 QwenClient，仅用于分支选择校验（不发起网络请求）"""
     config = AIConfig(
         llm=LLMBaseConfig(

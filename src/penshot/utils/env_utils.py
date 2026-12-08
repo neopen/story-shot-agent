@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/08 - 2025/11
 """
+
 import os
 
 from penshot.logger import error
@@ -94,6 +95,7 @@ PENSHOT_ASCII_ART2 = r"""
 
                     ✦ AI Visual Storytelling ✦
 """
+
 
 def print_large_ascii():
     """

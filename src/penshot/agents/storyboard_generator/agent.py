@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/22 22:00
 """
+
 import time
 
 from penshot.agents.base.base_models import AgentMode
@@ -51,9 +52,13 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
         self.llm = llm
         self.config = config or {}
         if self.config.enable_llm:
-            self.splitter = VideoSplitterFactory.create_splitter(AgentMode.LLM, self.config, self.llm)
+            self.splitter = VideoSplitterFactory.create_splitter(
+                AgentMode.LLM, self.config, self.llm
+            )
         else:
-            self.splitter = VideoSplitterFactory.create_splitter(AgentMode.RULE, self.config)
+            self.splitter = VideoSplitterFactory.create_splitter(
+                AgentMode.RULE, self.config
+            )
 
         # 历史记录
         self.split_history = []
@@ -66,7 +71,9 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
         self._focus_on_description_quality: bool = False
         self._need_extra_validation: bool = False
 
-    def process(self, shot_sequence: ShotSequence, parsed_script: ParsedScript) -> FragmentSequence | None:
+    def process(
+        self, shot_sequence: ShotSequence, parsed_script: ParsedScript
+    ) -> FragmentSequence | None:
         """
         处理视频分割
 
@@ -86,13 +93,18 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
 
         return self.video_process(shot_sequence, parsed_script)
 
-    def repair_result(self, fragment_sequence: FragmentSequence, issues: list[BasicViolation],
-                      shot_sequence: ShotSequence) -> FragmentSequence:
+    def repair_result(
+        self,
+        fragment_sequence: FragmentSequence,
+        issues: list[BasicViolation],
+        shot_sequence: ShotSequence,
+    ) -> FragmentSequence:
         """实现基类的修复方法"""
         return self.repair_fragments(fragment_sequence, issues, shot_sequence)
 
-    def detect_issues(self, fragment_sequence: FragmentSequence,
-                      shot_sequence: ShotSequence) -> list[BasicViolation]:
+    def detect_issues(
+        self, fragment_sequence: FragmentSequence, shot_sequence: ShotSequence
+    ) -> list[BasicViolation]:
         return self.detect_video_issues(fragment_sequence, shot_sequence)
 
     def _on_historical_context_applied(self) -> None:
@@ -113,7 +125,10 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
             info("根据历史经验，片段时长过短问题频繁，将调整分割策略")
             self._focus_on_duration_control = True
 
-        if "fragment_time_gap" in high_freq_issues or "fragment_overlap" in high_freq_issues:
+        if (
+            "fragment_time_gap" in high_freq_issues
+            or "fragment_overlap" in high_freq_issues
+        ):
             info("根据历史经验，时间连续性问题频繁，将加强连续性检查")
             self._focus_on_continuity = True
 
@@ -136,12 +151,16 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
             avg_fragment_count = historical_stats.get("fragment_count", 0)
             avg_duration = historical_stats.get("avg_duration", 0)
             if avg_fragment_count > 0:
-                split_ratio = historical_stats.get("ai_split_count", 0) / max(avg_fragment_count, 1)
+                split_ratio = historical_stats.get("ai_split_count", 0) / max(
+                    avg_fragment_count, 1
+                )
             else:
                 split_ratio = 0
 
             if avg_fragment_count:
-                debug(f"历史分割统计: 平均片段数={avg_fragment_count}, 平均时长={avg_duration:.1f}s, AI分割比例={split_ratio:.0%}")
+                debug(
+                    f"历史分割统计: 平均片段数={avg_fragment_count}, 平均时长={avg_duration:.1f}s, AI分割比例={split_ratio:.0%}"
+                )
 
             if avg_duration and avg_duration > 4.0:
                 self._focus_on_duration_control = True
@@ -152,13 +171,17 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
         if historical_issues:
             debug(f"历史问题数量: {len(historical_issues)}条，将参考避免这些问题")
 
-    def video_process(self, shot_sequence: ShotSequence, parsed_script: ParsedScript) -> FragmentSequence | None:
+    def video_process(
+        self, shot_sequence: ShotSequence, parsed_script: ParsedScript
+    ) -> FragmentSequence | None:
         """视频片段分割"""
         debug("开始切割视频片段")
 
         # 记录历史上下文信息
         if self.current_historical_context:
-            debug(f"历史上下文已加载: 常见问题模式={len(self.get_historical_insights().get('common_issues', {}))}种")
+            debug(
+                f"历史上下文已加载: 常见问题模式={len(self.get_historical_insights().get('common_issues', {}))}种"
+            )
 
         repair_params = self.current_repair_params
 
@@ -172,7 +195,7 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
                 shot_sequence,
                 parsed_script,
                 repair_params,
-                self.current_historical_context  # 传递历史上下文
+                self.current_historical_context,  # 传递历史上下文
             )
 
             if not fragment_sequence:
@@ -181,24 +204,30 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
 
             total_duration = sum(f.duration for f in fragment_sequence.fragments)
             debug(f"总时长: {total_duration:.1f}秒")
-            debug(f"平均时长: {total_duration / len(fragment_sequence.fragments):.1f}秒")
+            debug(
+                f"平均时长: {total_duration / len(fragment_sequence.fragments):.1f}秒"
+            )
 
             # 记录分割统计
-            metadata = getattr(fragment_sequence, 'metadata', {})
-            debug(f"分割统计: AI分割={metadata.get('ai_split_count', 0)}, "
-                  f"规则分割={metadata.get('rule_split_count', 0)}")
+            metadata = getattr(fragment_sequence, "metadata", {})
+            debug(
+                f"分割统计: AI分割={metadata.get('ai_split_count', 0)}, "
+                f"规则分割={metadata.get('rule_split_count', 0)}"
+            )
 
             # 记录修复历史
             if repair_params and repair_params.fix_needed:
                 if "repair_history" not in fragment_sequence.metadata:
                     fragment_sequence.metadata["repair_history"] = []
-                fragment_sequence.metadata["repair_history"].append({
-                    "timestamp": time.time(),
-                    "repair_params": {
-                        "issue_types": repair_params.issue_types,
-                        "suggestions": repair_params.suggestions
+                fragment_sequence.metadata["repair_history"].append(
+                    {
+                        "timestamp": time.time(),
+                        "repair_params": {
+                            "issue_types": repair_params.issue_types,
+                            "suggestions": repair_params.suggestions,
+                        },
                     }
-                })
+                )
 
             self.last_fragment_sequence = fragment_sequence
             return fragment_sequence
@@ -208,8 +237,9 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
             error(f"视频片段切割异常: {e}")
             return None
 
-    def detect_video_issues(self, fragment_sequence: FragmentSequence,
-                            shot_sequence: ShotSequence) -> list[BasicViolation]:
+    def detect_video_issues(
+        self, fragment_sequence: FragmentSequence, shot_sequence: ShotSequence
+    ) -> list[BasicViolation]:
         """
         检测视频分割中的问题 - 供质量审查节点调用
 
@@ -223,12 +253,14 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
         issues = []
 
         if not fragment_sequence or not fragment_sequence.fragments:
-            issues.append(BasicViolation.create_violation(
-                rule_type=RuleType.FRAGMENT_MISSING,
-                severity=SeverityLevel.ERROR,
-                source_node=PipelineNode.SPLIT_VIDEO,
-                suggestion="请检查镜头分割结果是否正确"
-            ))
+            issues.append(
+                BasicViolation.create_violation(
+                    rule_type=RuleType.FRAGMENT_MISSING,
+                    severity=SeverityLevel.ERROR,
+                    source_node=PipelineNode.SPLIT_VIDEO,
+                    suggestion="请检查镜头分割结果是否正确",
+                )
+            )
             return issues
 
         fragments = fragment_sequence.fragments
@@ -236,53 +268,63 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
         # 1. 检查片段数量合理性
         expected_min_fragments = max(1, len(shot_sequence.shots))
         if len(fragments) < expected_min_fragments * 0.5:
-            issues.append(BasicViolation.create_violation(
-                rule_type=RuleType.FRAGMENT_INSUFFICIENT,
-                issue_value=len(fragments),
-                standard_value=expected_min_fragments,
-                severity=SeverityLevel.MODERATE,
-                source_node=PipelineNode.SPLIT_VIDEO,
-                suggestion="每个镜头应至少生成1个片段"
-            ))
+            issues.append(
+                BasicViolation.create_violation(
+                    rule_type=RuleType.FRAGMENT_INSUFFICIENT,
+                    issue_value=len(fragments),
+                    standard_value=expected_min_fragments,
+                    severity=SeverityLevel.MODERATE,
+                    source_node=PipelineNode.SPLIT_VIDEO,
+                    suggestion="每个镜头应至少生成1个片段",
+                )
+            )
 
         # 2. 检查片段时长
         for fragment in fragments:
             # 时长过短
             if fragment.duration < self.config.min_fragment_duration:
-                issues.append(BasicViolation.create_violation(
-                    rule_type=RuleType.FRAGMENT_DURATION_TOO_SHORT,
-                    issue_value=fragment.duration,
-                    standard_value=self.config.min_fragment_duration,
-                    severity=SeverityLevel.MAJOR,
-                    fragment_id=fragment.id,
-                    source_node=PipelineNode.SPLIT_VIDEO,
-                    suggestion=f"片段时长应至少{self.config.min_fragment_duration}秒"
-                ))
+                issues.append(
+                    BasicViolation.create_violation(
+                        rule_type=RuleType.FRAGMENT_DURATION_TOO_SHORT,
+                        issue_value=fragment.duration,
+                        standard_value=self.config.min_fragment_duration,
+                        severity=SeverityLevel.MAJOR,
+                        fragment_id=fragment.id,
+                        source_node=PipelineNode.SPLIT_VIDEO,
+                        suggestion=f"片段时长应至少{self.config.min_fragment_duration}秒",
+                    )
+                )
             # 时长过长
             elif fragment.duration > self.config.duration_split_threshold:
-                issues.append(BasicViolation.create_violation(
-                    rule_type=RuleType.FRAGMENT_DURATION_TOO_LONG,
-                    issue_value=fragment.duration,
-                    standard_value=self.config.duration_split_threshold,
-                    severity=SeverityLevel.WARNING,
-                    fragment_id=fragment.id,
-                    source_node=PipelineNode.SPLIT_VIDEO,
-                    suggestion=f"片段时长应控制在{self.config.duration_split_threshold}秒以内"
-                ))
+                issues.append(
+                    BasicViolation.create_violation(
+                        rule_type=RuleType.FRAGMENT_DURATION_TOO_LONG,
+                        issue_value=fragment.duration,
+                        standard_value=self.config.duration_split_threshold,
+                        severity=SeverityLevel.WARNING,
+                        fragment_id=fragment.id,
+                        source_node=PipelineNode.SPLIT_VIDEO,
+                        suggestion=f"片段时长应控制在{self.config.duration_split_threshold}秒以内",
+                    )
+                )
 
         # 3. 检查片段描述
         for fragment in fragments:
             if not fragment.description or len(fragment.description.strip()) < 5:
-                desc_len = len(fragment.description.strip()) if fragment.description else 0
-                issues.append(BasicViolation.create_violation(
-                    rule_type=RuleType.FRAGMENT_DESCRIPTION_MISSING,
-                    issue_value=desc_len,
-                    standard_value=5,
-                    severity=SeverityLevel.MODERATE,
-                    fragment_id=fragment.id,
-                    source_node=PipelineNode.SPLIT_VIDEO,
-                    suggestion="为片段添加描述性内容"
-                ))
+                desc_len = (
+                    len(fragment.description.strip()) if fragment.description else 0
+                )
+                issues.append(
+                    BasicViolation.create_violation(
+                        rule_type=RuleType.FRAGMENT_DESCRIPTION_MISSING,
+                        issue_value=desc_len,
+                        standard_value=5,
+                        severity=SeverityLevel.MODERATE,
+                        fragment_id=fragment.id,
+                        source_node=PipelineNode.SPLIT_VIDEO,
+                        suggestion="为片段添加描述性内容",
+                    )
+                )
 
         # 4. 检查连续性
         for i in range(len(fragments) - 1):
@@ -293,15 +335,17 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
             expected_next_start = curr.start_time + curr.duration
             time_gap = abs(next_frag.start_time - expected_next_start)
             if time_gap > 0.1:
-                issues.append(BasicViolation.create_violation(
-                    rule_type=RuleType.FRAGMENT_TIME_GAP,
-                    issue_value=next_frag.start_time,
-                    standard_value=expected_next_start,
-                    severity=SeverityLevel.MAJOR,
-                    fragment_id=curr.id,
-                    source_node=PipelineNode.SPLIT_VIDEO,
-                    suggestion="修复时间连续性，确保片段首尾相接"
-                ))
+                issues.append(
+                    BasicViolation.create_violation(
+                        rule_type=RuleType.FRAGMENT_TIME_GAP,
+                        issue_value=next_frag.start_time,
+                        standard_value=expected_next_start,
+                        severity=SeverityLevel.MAJOR,
+                        fragment_id=curr.id,
+                        source_node=PipelineNode.SPLIT_VIDEO,
+                        suggestion="修复时间连续性，确保片段首尾相接",
+                    )
+                )
 
         # 5. 检查片段重叠
         for i in range(len(fragments) - 1):
@@ -311,44 +355,53 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
             curr_end = curr.start_time + curr.duration
             if next_frag.start_time < curr_end - 0.1:  # 允许微小误差
                 overlap = curr_end - next_frag.start_time
-                issues.append(BasicViolation.create_violation(
-                    rule_type=RuleType.FRAGMENT_OVERLAP,
-                    issue_value=round(overlap, 2),
-                    standard_value=0,
-                    severity=SeverityLevel.ERROR,
-                    fragment_id=curr.id,
-                    source_node=PipelineNode.SPLIT_VIDEO,
-                    suggestion="调整片段时间，避免重叠"
-                ))
+                issues.append(
+                    BasicViolation.create_violation(
+                        rule_type=RuleType.FRAGMENT_OVERLAP,
+                        issue_value=round(overlap, 2),
+                        standard_value=0,
+                        severity=SeverityLevel.ERROR,
+                        fragment_id=curr.id,
+                        source_node=PipelineNode.SPLIT_VIDEO,
+                        suggestion="调整片段时间，避免重叠",
+                    )
+                )
 
         # 6. 检查元素引用
         for fragment in fragments:
             if not fragment.element_ids:
-                issues.append(BasicViolation.create_violation(
-                    rule_type=RuleType.FRAGMENT_NO_ELEMENTS,
-                    severity=SeverityLevel.WARNING,
-                    fragment_id=fragment.id,
-                    source_node=PipelineNode.SPLIT_VIDEO,
-                    suggestion="为片段关联对应的剧本元素"
-                ))
+                issues.append(
+                    BasicViolation.create_violation(
+                        rule_type=RuleType.FRAGMENT_NO_ELEMENTS,
+                        severity=SeverityLevel.WARNING,
+                        fragment_id=fragment.id,
+                        source_node=PipelineNode.SPLIT_VIDEO,
+                        suggestion="为片段关联对应的剧本元素",
+                    )
+                )
 
         # 7. 检查连续性注释
         for fragment in fragments:
-            continuity_notes = getattr(fragment, 'continuity_notes', {})
+            continuity_notes = getattr(fragment, "continuity_notes", {})
             if not continuity_notes:
-                issues.append(BasicViolation.create_violation(
-                    rule_type=RuleType.FRAGMENT_NO_CONTINUITY,
-                    severity=SeverityLevel.WARNING,
-                    fragment_id=fragment.id,
-                    source_node=PipelineNode.SPLIT_VIDEO,
-                    suggestion="添加连续性注释，包括角色、场景等信息"
-                ))
+                issues.append(
+                    BasicViolation.create_violation(
+                        rule_type=RuleType.FRAGMENT_NO_CONTINUITY,
+                        severity=SeverityLevel.WARNING,
+                        fragment_id=fragment.id,
+                        source_node=PipelineNode.SPLIT_VIDEO,
+                        suggestion="添加连续性注释，包括角色、场景等信息",
+                    )
+                )
 
         return issues
 
-    def repair_fragments(self, fragment_sequence: FragmentSequence,
-                         issues: list[BasicViolation],
-                         shot_sequence: ShotSequence) -> FragmentSequence:
+    def repair_fragments(
+        self,
+        fragment_sequence: FragmentSequence,
+        issues: list[BasicViolation],
+        shot_sequence: ShotSequence,
+    ) -> FragmentSequence:
         """
         根据问题列表修复片段 - 供质量审查节点调用
 
@@ -366,20 +419,41 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
         original_stats = {
             "fragment_count": len(fragment_sequence.fragments),
             "total_duration": sum(f.duration for f in fragment_sequence.fragments),
-            "avg_duration": sum(f.duration for f in fragment_sequence.fragments) / len(fragment_sequence.fragments) if fragment_sequence.fragments else 0
+            "avg_duration": sum(f.duration for f in fragment_sequence.fragments)
+            / len(fragment_sequence.fragments)
+            if fragment_sequence.fragments
+            else 0,
         }
 
         repair_actions = []
 
         # 问题分类 - 使用 issue_type 进行主分类，更精确和类型安全
         duration_issues = [i for i in issues if i.issue_type == IssueType.DURATION]
-        description_issues = [i for i in issues if i.issue_type == IssueType.PROMPT and
-                             ('description' in (i.issue_code or '') or 'desc' in (i.issue_code or ''))]
-        time_gap_issues = [i for i in issues if i.issue_code in ['fragment_time_gap', 'time_gap']]
-        overlap_issues = [i for i in issues if i.issue_code in ['fragment_overlap', 'time_overlap']]
-        element_issues = [i for i in issues if i.issue_code in ['fragment_no_elements', 'fragment_element_mismatch']]
-        continuity_issues = [i for i in issues if i.issue_type == IssueType.CONTINUITY and
-                            i.issue_code in ['fragment_no_continuity', 'fragment_continuity_broken']]
+        description_issues = [
+            i
+            for i in issues
+            if i.issue_type == IssueType.PROMPT
+            and (
+                "description" in (i.issue_code or "") or "desc" in (i.issue_code or "")
+            )
+        ]
+        time_gap_issues = [
+            i for i in issues if i.issue_code in ["fragment_time_gap", "time_gap"]
+        ]
+        overlap_issues = [
+            i for i in issues if i.issue_code in ["fragment_overlap", "time_overlap"]
+        ]
+        element_issues = [
+            i
+            for i in issues
+            if i.issue_code in ["fragment_no_elements", "fragment_element_mismatch"]
+        ]
+        continuity_issues = [
+            i
+            for i in issues
+            if i.issue_type == IssueType.CONTINUITY
+            and i.issue_code in ["fragment_no_continuity", "fragment_continuity_broken"]
+        ]
 
         fragments = list(fragment_sequence.fragments)
 
@@ -394,14 +468,18 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
                 if not fragment:
                     continue
 
-                if '过短' in issue.issue_desc:
+                if "过短" in issue.issue_desc:
                     old_duration = fragment.duration
                     fragment.duration = self.config.min_fragment_duration
-                    repair_actions.append(f"调整过短时长: {fragment_id} {old_duration}s -> {self.config.min_fragment_duration}s")
-                elif '过长' in issue.issue_desc:
+                    repair_actions.append(
+                        f"调整过短时长: {fragment_id} {old_duration}s -> {self.config.min_fragment_duration}s"
+                    )
+                elif "过长" in issue.issue_desc:
                     old_duration = fragment.duration
                     fragment.duration = self.config.duration_split_threshold
-                    repair_actions.append(f"调整过长时长: {fragment_id} {old_duration}s -> {self.config.duration_split_threshold}s")
+                    repair_actions.append(
+                        f"调整过长时长: {fragment_id} {old_duration}s -> {self.config.duration_split_threshold}s"
+                    )
 
         # ========== 2. 修复描述问题 ==========
         if description_issues:
@@ -419,7 +497,9 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
                     for shot in shot_sequence.shots:
                         if shot.id == fragment.shot_id:
                             fragment.description = shot.description
-                            repair_actions.append(f"从镜头补充描述: {fragment_id} -> {shot.description[:50]}...")
+                            repair_actions.append(
+                                f"从镜头补充描述: {fragment_id} -> {shot.description[:50]}..."
+                            )
                             break
 
                 # 如果仍然没有描述，生成默认描述
@@ -435,7 +515,9 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
                 old_start = fragment.start_time
                 fragment.start_time = current_time
                 if abs(old_start - current_time) > 0.01:
-                    repair_actions.append(f"修复片段时间: {fragment.id} {old_start}s -> {current_time}s")
+                    repair_actions.append(
+                        f"修复片段时间: {fragment.id} {old_start}s -> {current_time}s"
+                    )
                 current_time += fragment.duration
 
             # ========== 4. 修复重叠问题 ==========
@@ -445,7 +527,6 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
                 repair_actions.append("重新调整片段时间，消除时间间隔")
             elif overlap_issues:
                 repair_actions.append("重新调整片段时间，消除重叠")
-
 
         # ========== 5. 修复元素引用 ==========
         if element_issues:
@@ -463,13 +544,18 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
                     for shot in shot_sequence.shots:
                         if shot.id == fragment.shot_id:
                             fragment.element_ids = shot.element_ids or []
-                            repair_actions.append(f"关联元素: {fragment_id} -> {fragment.element_ids}")
+                            repair_actions.append(
+                                f"关联元素: {fragment_id} -> {fragment.element_ids}"
+                            )
                             break
 
         # ========== 6. 修复连续性注释 ==========
         if continuity_issues:
             for fragment in fragments:
-                if not hasattr(fragment, 'continuity_notes') or not fragment.continuity_notes:
+                if (
+                    not hasattr(fragment, "continuity_notes")
+                    or not fragment.continuity_notes
+                ):
                     fragment.continuity_notes = {}
 
                 # 添加默认连续性注释
@@ -487,21 +573,25 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
         new_stats = {
             "fragment_count": len(fragments),
             "total_duration": sum(f.duration for f in fragments),
-            "avg_duration": sum(f.duration for f in fragments) / len(fragments) if fragments else 0
+            "avg_duration": sum(f.duration for f in fragments) / len(fragments)
+            if fragments
+            else 0,
         }
 
         # 更新metadata
         if "repair_history" not in fragment_sequence.metadata:
             fragment_sequence.metadata["repair_history"] = []
 
-        fragment_sequence.metadata["repair_history"].append({
-            "timestamp": time.time(),
-            "actions": repair_actions,
-            "issue_count": len(issues),
-            "original_stats": original_stats,
-            "new_stats": new_stats,
-            "fixed_issues": len(repair_actions)
-        })
+        fragment_sequence.metadata["repair_history"].append(
+            {
+                "timestamp": time.time(),
+                "actions": repair_actions,
+                "issue_count": len(issues),
+                "original_stats": original_stats,
+                "new_stats": new_stats,
+                "fixed_issues": len(repair_actions),
+            }
+        )
 
         info(f"视频片段修复完成，执行了{len(repair_actions)}个修复操作")
         if repair_actions:
@@ -526,20 +616,24 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
 
         return fragment_sequence
 
-    def _find_fragment(self, fragments: list[VideoFragment], fragment_id: str) -> VideoFragment | None:
+    def _find_fragment(
+        self, fragments: list[VideoFragment], fragment_id: str
+    ) -> VideoFragment | None:
         """根据ID查找片段"""
         for fragment in fragments:
             if fragment.id == fragment_id:
                 return fragment
         return None
 
-    def _renormalize_fragments(self, fragments: list[VideoFragment]) -> list[VideoFragment]:
+    def _renormalize_fragments(
+        self, fragments: list[VideoFragment]
+    ) -> list[VideoFragment]:
         """重新规范化片段ID"""
         for i, fragment in enumerate(fragments, 1):
             old_id = fragment.id
             new_id = f"frag_{i:03d}"
             if old_id != new_id:
                 fragment.id = new_id
-                if hasattr(fragment, 'metadata') and fragment.metadata:
-                    fragment.metadata['original_id'] = old_id
+                if hasattr(fragment, "metadata") and fragment.metadata:
+                    fragment.metadata["original_id"] = old_id
         return fragments

@@ -70,9 +70,7 @@ def _scene_props_index(global_metadata: object) -> dict[str, dict[str, str]]:
         if not name:
             continue
         state = str(
-            getattr(prop, "description", "")
-            or getattr(prop, "color", "")
-            or "present"
+            getattr(prop, "description", "") or getattr(prop, "color", "") or "present"
         ).strip()
         for scene_id in getattr(prop, "appears_in", None) or []:
             index.setdefault(str(scene_id), {})[name] = state

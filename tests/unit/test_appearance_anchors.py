@@ -199,9 +199,7 @@ def test_hair_clause_not_folded_into_clothing():
 
 def test_outfit_hair_clause_not_folded_into_clothing():
     """结构化服装描述里的头发子句同样不得残留进 clothing"""
-    anchors = extract_appearance_anchors(
-        "", {"description": "素色外套，头发微湿"}
-    )
+    anchors = extract_appearance_anchors("", {"description": "素色外套，头发微湿"})
 
     assert anchors["clothing"] == "素色外套"
 

@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/12/18
 """
+
 import json
 import re
 from typing import Any
@@ -29,18 +30,18 @@ class JsonResponseParser:
         """
         从LLM响应中提取JSON数据
         支持直接JSON响应和Markdown代码块中的JSON
-        
+
         Args:
             response: LLM响应，可以是字符串或带有content属性的对象
-            
+
         Returns:
             解析后的JSON字典
-            
+
         Raises:
             json.JSONDecodeError: 当无法解析JSON时抛出
         """
         # 处理可能的响应对象
-        if hasattr(response, 'content'):
+        if hasattr(response, "content"):
             response_text = response.content
         else:
             response_text = str(response)
@@ -60,7 +61,9 @@ class JsonResponseParser:
             info("直接解析失败，尝试从Markdown代码块中提取JSON")
             # 尝试从Markdown代码块中提取JSON
             try:
-                result = JsonResponseParser._extract_from_markdown_codeblock(response_text)
+                result = JsonResponseParser._extract_from_markdown_codeblock(
+                    response_text
+                )
                 debug("成功从Markdown代码块中提取JSON")
                 return result
             except json.JSONDecodeError:
@@ -74,12 +77,14 @@ class JsonResponseParser:
                 except json.JSONDecodeError as exc:
                     error(f"所有Json解析尝试都失败: {cleaned_text}")
                     # 尝试从文本中提取JSON
-                    json_match = re.search(r'\{.*\}', response_text, re.DOTALL)
+                    json_match = re.search(r"\{.*\}", response_text, re.DOTALL)
                     if json_match:
                         try:
                             return json.loads(json_match.group())
                         except json.JSONDecodeError as inner:
-                            raise JsonResponseParser._describe_error(inner, cleaned_text) from inner
+                            raise JsonResponseParser._describe_error(
+                                inner, cleaned_text
+                            ) from inner
                     raise JsonResponseParser._describe_error(exc, cleaned_text) from exc
 
     @staticmethod
@@ -146,18 +151,18 @@ class JsonResponseParser:
     def _extract_from_markdown_codeblock(text: str) -> dict[str, Any]:
         """
         从Markdown代码块中提取JSON数据
-        
+
         Args:
             text: 包含Markdown代码块的文本
-            
+
         Returns:
             解析后的JSON字典
-            
+
         Raises:
             json.JSONDecodeError: 当无法解析提取的内容为JSON时抛出
         """
         # 匹配可能的Markdown代码块，支持json标记和无标记
-        json_match = re.search(r'```(?:json)?\s*(.*?)\s*```', text, re.DOTALL)
+        json_match = re.search(r"```(?:json)?\s*(.*?)\s*```", text, re.DOTALL)
         if json_match:
             json_content = json_match.group(1)
             # 尝试清理和解析提取的内容
@@ -165,9 +170,9 @@ class JsonResponseParser:
             return json.loads(json_content)
         else:
             # 如果没有找到代码块，尝试提取第一个{到最后一个}之间的内容
-            if '{' in text and '}' in text:
-                start_idx = text.find('{')
-                end_idx = text.rfind('}') + 1
+            if "{" in text and "}" in text:
+                start_idx = text.find("{")
+                end_idx = text.rfind("}") + 1
                 potential_json = text[start_idx:end_idx]
                 return json.loads(potential_json)
             raise json.JSONDecodeError("未找到Markdown代码块或JSON内容", text, 0)
@@ -176,19 +181,19 @@ class JsonResponseParser:
     def _clean_response_text(text: str) -> str:
         """
         清理响应文本，移除可能干扰JSON解析的内容
-        
+
         Args:
             text: 需要清理的文本
-            
+
         Returns:
             清理后的文本
         """
         # 移除可能的前缀
         if text.startswith(("response:", "输出:", "result:", "答案:", "回复:")):
-            text = ':'.join(text.split(':', 1)[1]).strip()
+            text = ":".join(text.split(":", 1)[1]).strip()
 
         # 移除可能的注释前缀
-        lines = text.split('\n')
+        lines = text.split("\n")
         cleaned_lines = []
         for line in lines:
             # 跳过空行
@@ -199,25 +204,27 @@ class JsonResponseParser:
             if not (stripped.startswith(("//", "#", "/*"))):
                 cleaned_lines.append(line)
 
-        cleaned_text = '\n'.join(cleaned_lines)
+        cleaned_text = "\n".join(cleaned_lines)
 
         # 尝试提取第一个{到最后一个}之间的内容
-        if '{' in cleaned_text and '}' in cleaned_text:
-            start_idx = cleaned_text.find('{')
-            end_idx = cleaned_text.rfind('}') + 1
+        if "{" in cleaned_text and "}" in cleaned_text:
+            start_idx = cleaned_text.find("{")
+            end_idx = cleaned_text.rfind("}") + 1
             cleaned_text = cleaned_text[start_idx:end_idx]
 
         return cleaned_text
 
     @classmethod
-    def parse_with_fallback(cls, response: str | Any, fallback_value: Any = None) -> dict[str, Any]:
+    def parse_with_fallback(
+        cls, response: str | Any, fallback_value: Any = None
+    ) -> dict[str, Any]:
         """
         解析JSON响应，失败时返回fallback值而不是抛出异常
-        
+
         Args:
             response: LLM响应
             fallback_value: 解析失败时返回的值，默认为空字典
-            
+
         Returns:
             解析后的JSON字典或fallback值
         """
@@ -231,14 +238,16 @@ class JsonResponseParser:
             return fallback_value if fallback_value is not None else {}
 
     @classmethod
-    def validate_json_structure(cls, json_data: dict[str, Any], required_fields: list | None = None) -> bool:
+    def validate_json_structure(
+        cls, json_data: dict[str, Any], required_fields: list | None = None
+    ) -> bool:
         """
         验证解析后的JSON数据是否包含必要的字段
-        
+
         Args:
             json_data: 解析后的JSON数据
             required_fields: 需要验证的字段列表
-            
+
         Returns:
             如果包含所有必要字段则返回True，否则返回False
         """
@@ -258,14 +267,16 @@ json_parser = JsonResponseParser()
 
 
 # 便捷函数，便于直接调用
-def parse_json_response(response: str | Any, fallback_value: Any = None) -> dict[str, Any]:
+def parse_json_response(
+    response: str | Any, fallback_value: Any = None
+) -> dict[str, Any]:
     """
     便捷函数：从LLM响应中解析JSON
-    
+
     Args:
         response: LLM响应
         fallback_value: 解析失败时返回的值
-        
+
     Returns:
         解析后的JSON字典或fallback值
     """
@@ -275,10 +286,10 @@ def parse_json_response(response: str | Any, fallback_value: Any = None) -> dict
 def extract_json_from_markdown(text: str) -> dict[str, Any] | None:
     """
     便捷函数：从Markdown文本中提取JSON
-    
+
     Args:
         text: 包含可能JSON的Markdown文本
-        
+
     Returns:
         解析后的JSON字典或None
     """

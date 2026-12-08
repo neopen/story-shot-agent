@@ -5,11 +5,12 @@ Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: base_quality_auditor.py
-@Description: 
+@Description:
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/27 0:00
 """
+
 from abc import ABC, abstractmethod
 from datetime import datetime
 from typing import Any
@@ -53,11 +54,15 @@ class BaseQualityAuditor(ABC):
             SeverityLevel.MODERATE: 0.15,  # 中度扣15%
             SeverityLevel.MAJOR: 0.30,  # 主要扣30%
             SeverityLevel.CRITICAL: 0.50,  # 严重扣50%
-            SeverityLevel.ERROR: 1.00  # 错误扣100%
+            SeverityLevel.ERROR: 1.00,  # 错误扣100%
         }
 
     @abstractmethod
-    def audit(self, instructions: AIVideoInstructions, historical_context: dict[str, Any] | None = None) -> QualityAuditReport:
+    def audit(
+        self,
+        instructions: AIVideoInstructions,
+        historical_context: dict[str, Any] | None = None,
+    ) -> QualityAuditReport:
         """审查AI视频指令（抽象方法）"""
 
     def post_process(self, report: QualityAuditReport) -> QualityAuditReport:
@@ -76,14 +81,17 @@ class BaseQualityAuditor(ABC):
         quality_score = self._calculate_quality_score(violation_counts, check_stats)
 
         # 5. 更新报告
-        report.stats.update({
-            **violation_counts,
-            **check_stats,
-            "quality_score": quality_score,
-            "total_violations": len(report.violations),
-            "has_issues": len(report.violations) > 0,
-            "needs_human_review": violation_counts[SeverityLevel.CRITICAL] > 0 or violation_counts[SeverityLevel.MAJOR] > 2
-        })
+        report.stats.update(
+            {
+                **violation_counts,
+                **check_stats,
+                "quality_score": quality_score,
+                "total_violations": len(report.violations),
+                "has_issues": len(report.violations) > 0,
+                "needs_human_review": violation_counts[SeverityLevel.CRITICAL] > 0
+                or violation_counts[SeverityLevel.MAJOR] > 2,
+            }
+        )
 
         report.status = status
         # 报告分数与“检查通过=N/M”同口径，避免报告体仍保留默认 100 分
@@ -111,7 +119,9 @@ class BaseQualityAuditor(ABC):
 
         return report
 
-    def _count_violations_by_severity(self, violations: list[BasicViolation]) -> dict[SeverityLevel, int]:
+    def _count_violations_by_severity(
+        self, violations: list[BasicViolation]
+    ) -> dict[SeverityLevel, int]:
         """按严重程度统计违规数量"""
         counts = {
             SeverityLevel.INFO: 0,  # 信息级别
@@ -119,7 +129,7 @@ class BaseQualityAuditor(ABC):
             SeverityLevel.MODERATE: 0,  # 中度
             SeverityLevel.MAJOR: 0,  # 主要
             SeverityLevel.CRITICAL: 0,  # 严重
-            SeverityLevel.ERROR: 0  # 错误
+            SeverityLevel.ERROR: 0,  # 错误
         }
 
         for violation in violations:
@@ -132,7 +142,9 @@ class BaseQualityAuditor(ABC):
     def _calculate_check_stats(self, checks: list[dict[str, Any]]) -> dict[str, Any]:
         """计算检查项统计（含未通过检查名，保证失败项可追溯）"""
         total_checks = len(checks)
-        passed_checks = sum(1 for check in checks if check.get("status") == AuditStatus.PASSED)
+        passed_checks = sum(
+            1 for check in checks if check.get("status") == AuditStatus.PASSED
+        )
         failed_checks = total_checks - passed_checks
         failed_check_names = [
             str(check.get("name") or "").strip()
@@ -145,12 +157,14 @@ class BaseQualityAuditor(ABC):
             "passed_checks": passed_checks,
             "failed_checks": failed_checks,
             "failed_check_names": [name for name in failed_check_names if name],
-            "pass_rate": round(passed_checks / total_checks, 2) if total_checks > 0 else 1.0
+            "pass_rate": round(passed_checks / total_checks, 2)
+            if total_checks > 0
+            else 1.0,
         }
 
-    def _determine_audit_status(self,
-                                violation_counts: dict[SeverityLevel, int],
-                                check_stats: dict[str, Any]) -> AuditStatus:
+    def _determine_audit_status(
+        self, violation_counts: dict[SeverityLevel, int], check_stats: dict[str, Any]
+    ) -> AuditStatus:
         """
         基于违规严重程度确定审计状态
 
@@ -174,8 +188,10 @@ class BaseQualityAuditor(ABC):
             return AuditStatus.CRITICAL_ISSUES
 
         # 3. 检查主要问题级别（需要重新处理）
-        if (violation_counts[SeverityLevel.MAJOR] >= 2 or
-                (violation_counts[SeverityLevel.MAJOR] >= 1 and violation_counts[SeverityLevel.MODERATE] >= 2)):
+        if violation_counts[SeverityLevel.MAJOR] >= 2 or (
+            violation_counts[SeverityLevel.MAJOR] >= 1
+            and violation_counts[SeverityLevel.MODERATE] >= 2
+        ):
             return AuditStatus.MAJOR_ISSUES
 
         # 4. 检查中度问题（需要调整）
@@ -191,19 +207,21 @@ class BaseQualityAuditor(ABC):
             return AuditStatus.MINOR_ISSUES
 
         # 7. 完美通过
-        if (violation_counts[SeverityLevel.INFO] == 0 and
-                violation_counts[SeverityLevel.WARNING] == 0 and
-                violation_counts[SeverityLevel.MODERATE] == 0 and
-                violation_counts[SeverityLevel.MAJOR] == 0 and
-                violation_counts[SeverityLevel.CRITICAL] == 0):
+        if (
+            violation_counts[SeverityLevel.INFO] == 0
+            and violation_counts[SeverityLevel.WARNING] == 0
+            and violation_counts[SeverityLevel.MODERATE] == 0
+            and violation_counts[SeverityLevel.MAJOR] == 0
+            and violation_counts[SeverityLevel.CRITICAL] == 0
+        ):
             return AuditStatus.PASSED
 
         # 8. 默认情况（需要人工检查）
         return AuditStatus.NEEDS_HUMAN
 
-    def _calculate_quality_score(self,
-                                 violation_counts: dict[SeverityLevel, int],
-                                 check_stats: dict[str, Any]) -> float:
+    def _calculate_quality_score(
+        self, violation_counts: dict[SeverityLevel, int], check_stats: dict[str, Any]
+    ) -> float:
         """计算质量评分（0-1之间）"""
 
         # 基础分（基于检查通过率）
@@ -214,7 +232,9 @@ class BaseQualityAuditor(ABC):
         for severity, count in violation_counts.items():
             if severity in self.penalty_weights:
                 # 扣分随数量增加而增加，但设置上限
-                max_count = 5 if severity in [SeverityLevel.INFO, SeverityLevel.WARNING] else 3
+                max_count = (
+                    5 if severity in [SeverityLevel.INFO, SeverityLevel.WARNING] else 3
+                )
                 effective_count = min(count, max_count)
                 penalty = self.penalty_weights[severity] * effective_count
                 total_penalty += penalty
@@ -224,10 +244,12 @@ class BaseQualityAuditor(ABC):
 
         return final_score
 
-    def _generate_conclusion(self,
-                             status: AuditStatus,
-                             violation_counts: dict[SeverityLevel, int],
-                             failed_check_names: list[str] | None = None) -> str:
+    def _generate_conclusion(
+        self,
+        status: AuditStatus,
+        violation_counts: dict[SeverityLevel, int],
+        failed_check_names: list[str] | None = None,
+    ) -> str:
         """生成审查结论
 
         ``MINOR_ISSUES`` 可能来自“有警告违规”或“检查通过率不足”，
@@ -251,24 +273,19 @@ class BaseQualityAuditor(ABC):
 
         conclusions = {
             AuditStatus.PASSED: "审查通过，可以开始视频生成",
-
             AuditStatus.MODERATE_ISSUES: (
                 f"发现{violation_counts[SeverityLevel.MODERATE]}个中度问题，需要调整后再继续"
             ),
-
             AuditStatus.MAJOR_ISSUES: (
                 f"发现{violation_counts[SeverityLevel.MAJOR]}个主要问题，建议重新处理相关片段"
             ),
-
             AuditStatus.CRITICAL_ISSUES: (
                 f"发现{violation_counts[SeverityLevel.CRITICAL]}个严重问题，需要人工干预"
             ),
-
             AuditStatus.FAILED: (
                 f"发现{violation_counts[SeverityLevel.ERROR]}个错误，无法继续视频生成"
             ),
-
-            AuditStatus.NEEDS_HUMAN: "发现特殊情况，需要人工决策"
+            AuditStatus.NEEDS_HUMAN: "发现特殊情况，需要人工决策",
         }
 
         return conclusions.get(status, "审查完成，需要进一步分析")
@@ -285,9 +302,10 @@ class BaseQualityAuditor(ABC):
                     "issue_type": v.issue_type,
                     "issue_desc": v.issue_desc,
                     "fragment_id": v.fragment_id,
-                    "suggestion": v.suggestion
+                    "suggestion": v.suggestion,
                 }
-                for v in report.violations if v.severity == severity
+                for v in report.violations
+                if v.severity == severity
             ]
             violations_by_severity[severity.value] = severity_violations
 
@@ -298,17 +316,24 @@ class BaseQualityAuditor(ABC):
                 frag_id = violation.fragment_id
                 if frag_id not in fragment_violations:
                     fragment_violations[frag_id] = []
-                fragment_violations[frag_id].append({
-                    "severity": violation.severity.value,
-                    "issue_type": violation.issue_type,
-                    "issue_code": violation.issue_code,
-                    "issue_desc": violation.issue_desc
-                })
+                fragment_violations[frag_id].append(
+                    {
+                        "severity": violation.severity.value,
+                        "issue_type": violation.issue_type,
+                        "issue_code": violation.issue_code,
+                        "issue_desc": violation.issue_desc,
+                    }
+                )
 
         # 识别高风险片段（有严重或主要问题的片段）
         high_risk_fragments = [
-            frag_id for frag_id, violations in fragment_violations.items()
-            if any(v["severity"] in [SeverityLevel.CRITICAL, SeverityLevel.MAJOR, SeverityLevel.ERROR] for v in violations)
+            frag_id
+            for frag_id, violations in fragment_violations.items()
+            if any(
+                v["severity"]
+                in [SeverityLevel.CRITICAL, SeverityLevel.MAJOR, SeverityLevel.ERROR]
+                for v in violations
+            )
         ]
 
         return {
@@ -316,10 +341,10 @@ class BaseQualityAuditor(ABC):
             "fragment_violation_summary": {
                 "total_fragments_with_issues": len(fragment_violations),
                 "high_risk_fragments": high_risk_fragments,
-                "fragment_details": fragment_violations
+                "fragment_details": fragment_violations,
             },
             "recommended_actions": self._generate_recommended_actions(report),
-            "timeline_impact": self._assess_timeline_impact(report.status)
+            "timeline_impact": self._assess_timeline_impact(report.status),
         }
 
     def _generate_recommended_actions(self, report: QualityAuditReport) -> list[str]:
@@ -357,7 +382,7 @@ class BaseQualityAuditor(ABC):
                 SeverityLevel.MODERATE,
                 SeverityLevel.MAJOR,
                 SeverityLevel.CRITICAL,
-                SeverityLevel.ERROR
+                SeverityLevel.ERROR,
             ]:
                 actions.append(f"修复: {violation.issue_code} - {violation.issue_desc}")
 
@@ -370,65 +395,79 @@ class BaseQualityAuditor(ABC):
                 "impact": "无影响",
                 "estimated_delay": "0分钟",
                 "priority": "低",
-                "can_proceed": True
+                "can_proceed": True,
             },
             AuditStatus.MINOR_ISSUES: {
                 "impact": "轻微影响",
                 "estimated_delay": "5-10分钟",
                 "priority": "中低",
-                "can_proceed": True
+                "can_proceed": True,
             },
             AuditStatus.MODERATE_ISSUES: {
                 "impact": "中度影响",
                 "estimated_delay": "15-30分钟",
                 "priority": "中",
-                "can_proceed": True
+                "can_proceed": True,
             },
             AuditStatus.MAJOR_ISSUES: {
                 "impact": "较大影响",
                 "estimated_delay": "30-60分钟",
                 "priority": "高",
-                "can_proceed": False
+                "can_proceed": False,
             },
             AuditStatus.CRITICAL_ISSUES: {
                 "impact": "严重影响",
                 "estimated_delay": "1-2小时",
                 "priority": "紧急",
-                "can_proceed": False
+                "can_proceed": False,
             },
             AuditStatus.FAILED: {
                 "impact": "完全阻塞",
                 "estimated_delay": "未知",
                 "priority": "最高",
-                "can_proceed": False
+                "can_proceed": False,
             },
             AuditStatus.NEEDS_HUMAN: {
                 "impact": "依赖人工",
                 "estimated_delay": "取决于响应时间",
                 "priority": "高",
-                "can_proceed": False
-            }
+                "can_proceed": False,
+            },
         }
 
         return impact_levels.get(status, impact_levels[AuditStatus.NEEDS_HUMAN])
 
-    def _add_check(self, report: QualityAuditReport, check_name: str, status: str, details: str = "") -> None:
+    def _add_check(
+        self,
+        report: QualityAuditReport,
+        check_name: str,
+        status: str,
+        details: str = "",
+    ) -> None:
         """添加检查记录"""
-        report.checks.append({
-            "name": check_name,
-            "status": status,
-            "details": details,
-            "checked_at": datetime.now().isoformat()
-        })
+        report.checks.append(
+            {
+                "name": check_name,
+                "status": status,
+                "details": details,
+                "checked_at": datetime.now().isoformat(),
+            }
+        )
 
-    def _add_base_violation(self, report: QualityAuditReport,
-                            issue_code: str, issue_type: IssueType, issue_desc: str,
-                            issue_value: Any | None = None, standard_value: Any | None = None,
-                            severity: SeverityLevel = SeverityLevel.WARNING,
-                            fragment_id: str | None = None,
-                            asset_id: str | None = None,
-                            suggestion: str | None = None,
-                            source_node: PipelineNode = PipelineNode.AUDIT_QUALITY) -> None:
+    def _add_base_violation(
+        self,
+        report: QualityAuditReport,
+        issue_code: str,
+        issue_type: IssueType,
+        issue_desc: str,
+        issue_value: Any | None = None,
+        standard_value: Any | None = None,
+        severity: SeverityLevel = SeverityLevel.WARNING,
+        fragment_id: str | None = None,
+        asset_id: str | None = None,
+        suggestion: str | None = None,
+        source_node: PipelineNode = PipelineNode.AUDIT_QUALITY,
+    ) -> None:
         """添加违规记录"""
         violation = BasicViolation.create(
             issue_type=issue_type,
@@ -440,19 +479,33 @@ class BaseQualityAuditor(ABC):
             severity=severity,
             fragment_id=fragment_id,
             asset_id=asset_id,
-            suggestion=suggestion
+            suggestion=suggestion,
         )
         report.violations.append(violation)
 
-    def _add_violation(self, report: QualityAuditReport,
-                       rule_type: RuleType,
-                       issue_value: Any | None = None, standard_value: Any | None = None,
-                       severity: SeverityLevel = SeverityLevel.WARNING,
-                       fragment_id: str | None = None, asset_id: str | None = None,
-                       suggestion: str | None = None,
-                       source_node: PipelineNode = PipelineNode.AUDIT_QUALITY) -> None:
+    def _add_violation(
+        self,
+        report: QualityAuditReport,
+        rule_type: RuleType,
+        issue_value: Any | None = None,
+        standard_value: Any | None = None,
+        severity: SeverityLevel = SeverityLevel.WARNING,
+        fragment_id: str | None = None,
+        asset_id: str | None = None,
+        suggestion: str | None = None,
+        source_node: PipelineNode = PipelineNode.AUDIT_QUALITY,
+    ) -> None:
         """添加违规记录"""
-        self._add_base_violation(report, issue_code=rule_type.code, issue_type=rule_type.issue_type, issue_desc=rule_type.description,
-                                 issue_value=issue_value, standard_value=standard_value,
-                                 severity=severity, fragment_id=fragment_id, asset_id=asset_id,
-                                 suggestion=suggestion, source_node=source_node)
+        self._add_base_violation(
+            report,
+            issue_code=rule_type.code,
+            issue_type=rule_type.issue_type,
+            issue_desc=rule_type.description,
+            issue_value=issue_value,
+            standard_value=standard_value,
+            severity=severity,
+            fragment_id=fragment_id,
+            asset_id=asset_id,
+            suggestion=suggestion,
+            source_node=source_node,
+        )

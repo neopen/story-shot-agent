@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/19
 """
+
 import re
 from abc import abstractmethod
 
@@ -59,7 +60,7 @@ class EstimationContext:
             "scene_mood": self.scene_mood,
             "scene_location": self.scene_location,
             "characters": self.characters,
-            "total_shots": self.total_shots
+            "total_shots": self.total_shots,
         }
 
 
@@ -77,7 +78,9 @@ class BaseDurationEstimator:
     def estimate_shot(self, shot: ShotInfo, script: ParsedScript) -> float:
         """估算单个镜头时长（子类必须实现）"""
 
-    def estimate_sequence(self, sequence: ShotSequence, script: ParsedScript) -> ShotSequence:
+    def estimate_sequence(
+        self, sequence: ShotSequence, script: ParsedScript
+    ) -> ShotSequence:
         """估算整个序列"""
         for shot in sequence.shots:
             shot.duration = self.estimate_shot(shot, script)
@@ -94,7 +97,7 @@ class BaseDurationEstimator:
             "avg_shot_duration": 0.0,
             "close_up_count": 0,
             "wide_shot_count": 0,
-            "medium_shot_count": 0
+            "medium_shot_count": 0,
         }
 
         if stats["shot_count"] > 0:
@@ -117,7 +120,9 @@ class BaseDurationEstimator:
                 return scene.location
         return ""
 
-    def _get_character_traits(self, character_name: str, script: ParsedScript) -> (CharacterType, list[str]):
+    def _get_character_traits(
+        self, character_name: str, script: ParsedScript
+    ) -> (CharacterType, list[str]):
         """获取角色特征"""
         for char in script.characters:
             if char.name == character_name:
@@ -125,7 +130,9 @@ class BaseDurationEstimator:
 
         return CharacterType.DEFAULT, []
 
-    def _clamp_duration(self, duration: float, min_val: float = 0.5, max_val: float = 10.0) -> float:
+    def _clamp_duration(
+        self, duration: float, min_val: float = 0.5, max_val: float = 10.0
+    ) -> float:
         """限制时长范围"""
         return round(max(min_val, min(duration, max_val)), 2)
 
@@ -134,19 +141,19 @@ class BaseDurationEstimator:
         pause = 0.0
 
         # 问号
-        pause += text.count('？') * 0.3
-        pause += text.count('?') * 0.3
+        pause += text.count("？") * 0.3
+        pause += text.count("?") * 0.3
 
         # 感叹号
-        pause += text.count('！') * 0.4
-        pause += text.count('!') * 0.4
+        pause += text.count("！") * 0.4
+        pause += text.count("!") * 0.4
 
         # 省略号
-        pause += text.count('……') * 0.8
-        pause += text.count('...') * 0.8
+        pause += text.count("……") * 0.8
+        pause += text.count("...") * 0.8
 
         # 句号
-        sentences = re.split(r'[。！？!?]', text)
+        sentences = re.split(r"[。！？!?]", text)
         pause += (len(sentences) - 1) * 0.2
 
         return pause

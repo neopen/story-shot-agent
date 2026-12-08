@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @GitHub: https://github.com/neopen/story-shot-agent
 @Time: 2026/2/5 16:58
 """
+
 from enum import Enum
 
 
@@ -20,6 +21,7 @@ class HumanDecisionType(str, Enum):
     这个枚举定义了人工可以做出的决策类型，
     用于标准化人工输入，便于系统处理。
     """
+
     CONTINUE = "CONTINUE"  # 继续流程
     APPROVE = "APPROVE"  # 批准通过
     RETRY = "RETRY"  # 重试流程

@@ -468,9 +468,7 @@ class SceneSegmenter:
         return scene
 
     @staticmethod
-    def _join_text(
-        tokens: Sequence[LineToken], spans: set[int] | None = None
-    ) -> str:
+    def _join_text(tokens: Sequence[LineToken], spans: set[int] | None = None) -> str:
         """拼接行文本，可选择排除场记行"""
         return " ".join(
             token.text
