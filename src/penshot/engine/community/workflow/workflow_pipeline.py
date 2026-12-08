@@ -24,6 +24,7 @@ from penshot.agents.script_parser.agent import ScriptParserAgent
 from penshot.agents.shot_planner.agent import ShotSegmenterAgent
 from penshot.agents.storyboard_generator.agent import VideoSplitterAgent
 from penshot.config.shot_config import ShotConfig
+from penshot.engine.ports.human import HumanApprovalRequired
 from penshot.logger import debug, error, info, warning
 from penshot.plugins import PluginRegistry
 from penshot.utils.log_utils import print_log_exception
@@ -82,6 +83,7 @@ class MultiAgentPipeline:
         config: ShotConfig,
         progress_sink: Any,
         plugin_registry: PluginRegistry | None = None,
+        human_decision_port: Any = None,
     ) -> None:
         """
         初始化多智能体流程
@@ -98,6 +100,7 @@ class MultiAgentPipeline:
         self.llm = self.config.get_llm_by_config()
         self.progress_sink = progress_sink
         self.plugin_registry = plugin_registry
+        self.human_decision_port = human_decision_port
         # 统一观测入口：节点耗时、重试、审计指标都写入同一任务日志
         self.workflow_logger = get_workflow_logger(self.task_id, self.script_id)
         self._init_agents()
@@ -124,6 +127,7 @@ class MultiAgentPipeline:
             llm=self.llm,
             progress_sink=self.progress_sink,
             plugin_registry=self.plugin_registry,
+            human_decision_port=self.human_decision_port,
         )
         # 工作流决策函数
         self.decision_funcs = PipelineDecision(self.workflow_logger)
@@ -543,6 +547,9 @@ class MultiAgentPipeline:
 
             return final_result
 
+        except HumanApprovalRequired:
+            # 人工审批暂停：保留当前检查点，交由任务层进入等待状态
+            raise
         except Exception as e:
             error(f"执行工作流时出错: {e!s}")
             self.workflow_logger.log_workflow_end(
@@ -1053,6 +1060,9 @@ class MultiAgentPipeline:
                 "task_id": initial_state.input.task_id,
                 "workflow_status": "timeout",
             }
+        except HumanApprovalRequired:
+            # 人工审批暂停：不能回退到原始同步调用，否则会丢失等待语义
+            raise
         except Exception as e:
             error(f"增强工作流执行失败: {e!s}")
 

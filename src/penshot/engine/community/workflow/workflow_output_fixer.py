@@ -34,6 +34,7 @@ from penshot.engine.community.workflow.workflow_film_plan import (
     shot_sequence_from_film_plan,
 )
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+from penshot.engine.ports.human import HumanApprovalRequired
 from penshot.logger import debug, error, info, warning
 from penshot.utils.log_utils import print_log_exception
 from penshot.utils.obj_utils import convert_data_dict_safe, to_dict
@@ -201,6 +202,9 @@ class WorkflowOutputFixer:
             info(f"workflow输出修复完成，任务ID: {initial_state.input.task_id}")
             return fixed_output
 
+        except HumanApprovalRequired:
+            # 人工审批暂停属于控制流，不能被折算成失败结果
+            raise
         except Exception as e:
             error(f"增强workflow调用失败: {e!s}")
             print_log_exception()

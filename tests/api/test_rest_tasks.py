@@ -111,3 +111,78 @@ def test_batch_submit_preserves_client_batch_id(monkeypatch):
         asset_manifests=None,
         batch_id="client-batch",
     )
+
+
+def test_get_pending_approval_returns_context(monkeypatch):
+    """等待审批的任务返回审批上下文。"""
+    status = ProcessingStatus(task_id="task-1", status=TaskStatus.WAITING)
+    factory = SimpleNamespace(
+        get_status=Mock(return_value=status),
+        get_pending_approval=Mock(
+            return_value={
+                "signal": "human_approval",
+                "context": {"stage": "HUMAN_INTERVENTION"},
+            }
+        ),
+    )
+
+    with _client(factory, monkeypatch) as client:
+        response = client.get("/api/v1/task/task-1/approval")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "waiting"
+    assert body["signal"] == "human_approval"
+    assert body["context"]["stage"] == "HUMAN_INTERVENTION"
+
+
+def test_get_pending_approval_requires_waiting_status(monkeypatch):
+    """非等待状态不返回审批上下文。"""
+    status = ProcessingStatus(task_id="task-1", status=TaskStatus.RUNNING)
+    factory = SimpleNamespace(
+        get_status=Mock(return_value=status),
+        get_pending_approval=Mock(return_value=None),
+    )
+
+    with _client(factory, monkeypatch) as client:
+        response = client.get("/api/v1/task/task-1/approval")
+
+    assert response.status_code == 404
+
+
+def test_approve_task_signals_waiting_task(monkeypatch):
+    """审批请求转换为任务信号。"""
+    status = ProcessingStatus(task_id="task-1", status=TaskStatus.WAITING)
+    factory = SimpleNamespace(
+        get_status=Mock(return_value=status),
+        signal=Mock(return_value=True),
+    )
+
+    with _client(factory, monkeypatch) as client:
+        response = client.post(
+            "/api/v1/task/task-1/approve",
+            json={"decision": "APPROVE", "asset_edits": []},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["accepted"] is True
+    factory.signal.assert_called_once_with(
+        "task-1", {"decision": "APPROVE", "asset_edits": []}
+    )
+
+
+def test_approve_task_rejects_non_waiting_task(monkeypatch):
+    """非等待状态拒绝审批提交。"""
+    status = ProcessingStatus(task_id="task-1", status=TaskStatus.RUNNING)
+    factory = SimpleNamespace(
+        get_status=Mock(return_value=status),
+        signal=Mock(return_value=True),
+    )
+
+    with _client(factory, monkeypatch) as client:
+        response = client.post(
+            "/api/v1/task/task-1/approve", json={"decision": "APPROVE"}
+        )
+
+    assert response.status_code == 400
+    factory.signal.assert_not_called()

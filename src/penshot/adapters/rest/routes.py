@@ -64,6 +64,36 @@ class CancelTaskResponse(BaseModel):
     cancelled_at: datetime
 
 
+class ApprovalRequest(BaseModel):
+    """人工审批请求"""
+
+    decision: str = Field(
+        default="APPROVE",
+        description="审批决策：CONTINUE/APPROVE/RETRY/REPAIR/ESCALATE/ABORT/EDIT_ASSET",
+    )
+    asset_edits: list[dict[str, Any]] = Field(
+        default_factory=list, description="资产提示词编辑记录"
+    )
+    raw_input: str | None = Field(default=None, description="原始输入，仅用于审计")
+
+
+class ApprovalStatusResponse(BaseModel):
+    """人工审批上下文响应"""
+
+    task_id: str
+    status: str
+    signal: str | None = None
+    context: dict[str, Any] = Field(default_factory=dict)
+
+
+class ApprovalSubmitResponse(BaseModel):
+    """人工审批提交响应"""
+
+    task_id: str
+    accepted: bool
+    message: str
+
+
 class SyncProcessRequest(BaseModel):
     """同步处理请求"""
 
@@ -696,6 +726,56 @@ def cancel_task(task_id: str):
     )
 
 
+@router.get("/task/{task_id}/approval", response_model=ApprovalStatusResponse)
+def get_task_approval(task_id: str):
+    """读取任务当前的人工审批上下文。"""
+    factory = get_task_factory()
+    task_status = factory.get_status(task_id)
+    if not task_status:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"任务不存在: {task_id}"
+        )
+    approval = factory.get_pending_approval(task_id)
+    if not approval or task_status.status is not TaskStatus.WAITING:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"任务当前不在等待人工审批: {task_id}",
+        )
+    return ApprovalStatusResponse(
+        task_id=task_id,
+        status=task_status.status.value,
+        signal=approval.get("signal"),
+        context=approval.get("context") or {},
+    )
+
+
+@router.post("/task/{task_id}/approve", response_model=ApprovalSubmitResponse)
+def approve_task(task_id: str, request: ApprovalRequest):
+    """提交人工审批结果并唤醒等待中的任务。"""
+    factory = get_task_factory()
+    task_status = factory.get_status(task_id)
+    if not task_status:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"任务不存在: {task_id}"
+        )
+    if task_status.status is not TaskStatus.WAITING:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"任务不在等待人工审批: {task_status.status.value}",
+        )
+    accepted = factory.signal(task_id, request.model_dump(exclude_none=True))
+    if not accepted:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="审批信号提交失败，任务可能已被唤醒或取消",
+        )
+    return ApprovalSubmitResponse(
+        task_id=task_id,
+        accepted=True,
+        message="审批已提交，任务将重新调度",
+    )
+
+
 @router.get("/tasks", response_model=TaskListResponse)
 def list_tasks(
     limit: int = Query(default=20, ge=1, le=100),
@@ -918,6 +998,8 @@ def health_check():
     return {
         "status": "healthy",
         "service": "penshot",
+        # 社区版不提供本地沙箱执行层；缺少共享契约声明即表示不支持
+        "capabilities": {"sandbox_execution": False},
         "stats": stats,
         "queue": queue_status,
     }

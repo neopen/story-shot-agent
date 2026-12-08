@@ -4,11 +4,18 @@
 默认回到剧本解析导致无限重启的问题。
 """
 
+import pytest
 from langgraph.graph import END
 
 from penshot.engine.community.workflow.workflow_decision import PipelineDecision
-from penshot.engine.community.workflow.workflow_models import PipelineNode, PipelineState
+from penshot.engine.community.workflow.workflow_models import (
+    PipelineNode,
+    PipelineState,
+)
+from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+from penshot.engine.ports.human import HumanApprovalRequired
+from penshot.harness.human.human_decision_intervention import HumanIntervention
 
 
 def _state() -> WorkflowState:
@@ -75,3 +82,63 @@ class TestHumanInterventionDecision:
         result = decision.decide_after_error(state)
 
         assert result == PipelineState.ABORT
+
+
+class _Port:
+    """固定返回或抛出的人工决策端口。"""
+
+    def __init__(self, payload=None, exc=None):
+        self.payload = payload
+        self.exc = exc
+        self.context = None
+
+    def request_decision(self, context):
+        self.context = context
+        if self.exc is not None:
+            raise self.exc
+        return self.payload
+
+
+def _nodes(port) -> WorkflowNodes:
+    """绕过重型初始化，仅装配人工干预所需字段。"""
+    nodes = object.__new__(WorkflowNodes)
+    nodes.human_decision_port = port
+    nodes.human_intervention = HumanIntervention(timeout_seconds=1)
+    return nodes
+
+
+def test_human_node_propagates_approval_required():
+    """端口要求暂停时必须抛出暂停信号，不能被兜底逻辑吞掉。"""
+    state = _state()
+    state.execution.needs_human_review = True
+    port = _Port(exc=HumanApprovalRequired("human_approval"))
+
+    with pytest.raises(HumanApprovalRequired):
+        _nodes(port).human_intervention_node(state)
+
+    assert port.context["task_id"] == state.input.task_id
+
+
+def test_human_node_applies_port_decision():
+    """恢复后端口返回的审批结果写入工作流状态。"""
+    state = _state()
+    state.execution.needs_human_review = True
+    edit = {"asset_id": "char_001", "image_prompt": "new prompt"}
+    port = _Port({"decision": "repair", "asset_edits": [edit]})
+
+    result = _nodes(port).human_intervention_node(state)
+
+    assert result.execution.human_feedback["decision"] == "REPAIR"
+    assert result.execution.asset_prompt_edits == [edit]
+    assert result.execution.needs_human_review is False
+
+
+def test_human_node_edit_asset_without_edits_falls_back_to_continue():
+    """选择编辑资产但没有有效编辑时回退为继续。"""
+    state = _state()
+    state.execution.needs_human_review = True
+    port = _Port({"decision": "EDIT_ASSET", "asset_edits": []})
+
+    result = _nodes(port).human_intervention_node(state)
+
+    assert result.execution.human_feedback["decision"] == "CONTINUE"

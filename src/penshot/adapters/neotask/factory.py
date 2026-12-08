@@ -59,16 +59,22 @@ class TaskFactory:
 
     def _create_workflow(self, script_id: str, task_id: str, config: Any):
         """按任务创建工作流；具体实现延迟导入，避免核心路径依赖可选框架。"""
+        from penshot.adapters.neotask.human import NeoTaskHumanDecisionPort
         from penshot.engine.community.workflow.workflow_pipeline import (
             MultiAgentPipeline,
         )
 
+        timeout = getattr(config, "human_intervention_timeout", None)
+        if timeout is not None and timeout <= 0:
+            timeout = None
         return MultiAgentPipeline(
             script_id,
             task_id,
             config,
             self.processor,
             plugin_registry=self.plugin_registry,
+            # 异步任务统一使用暂停/恢复协议，控制台交互只保留给同步路径
+            human_decision_port=NeoTaskHumanDecisionPort(timeout=timeout),
         )
 
     # ==================== 提交 ====================
@@ -313,6 +319,14 @@ class TaskFactory:
     def cancel(self, task_id: str) -> bool:
         """取消任务。"""
         return self.processor.cancel_task(task_id)
+
+    def signal(self, task_id: str, payload: dict[str, Any] | None = None) -> bool:
+        """向等待人工审批的任务提交审批结果。"""
+        return self.processor.signal_task(task_id, payload)
+
+    def get_pending_approval(self, task_id: str) -> dict[str, Any] | None:
+        """读取任务当前的审批上下文。"""
+        return self.processor.get_pending_approval(task_id)
 
     def get_queue_status(self) -> dict[str, Any]:
         """获取队列状态。"""

@@ -25,6 +25,7 @@ from neotask import (
 from neotask import TaskPriority as NeoTaskPriority
 from neotask import TaskStatus as NeoTaskStatus
 from neotask import TimeoutError as NeoTaskTimeoutError
+from neotask.core.signal import TaskSuspended
 
 from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.plan_stages import PlanStage
@@ -34,6 +35,7 @@ from penshot.core.domain.tasks import (
     TaskResponse,
     TaskStatus,
 )
+from penshot.engine.ports.human import HumanApprovalRequired
 from penshot.engine.ports.task import WorkflowFactoryPort
 from penshot.harness.security.ssrf import validate_callback_url
 from penshot.logger import debug, error, info
@@ -114,9 +116,14 @@ class NeoTaskAdapter:
             redis_url=redis_url,
             worker_concurrency=max_concurrent,
             queue_max_size=queue_size,
-            max_retries=0,
-            enable_checkpoint=False,
-            enable_heartbeat=False,
+            # 任务级兜底重试：单次规划内部的重试由 PenShot 自行完成，
+            # 这里只处理执行器异常与进程级中断后的整任务重跑。
+            max_retries=1,
+            retry_delay=2.0,
+            # 人工审批等待上下文需要写入 checkpoint，供外部查询
+            enable_checkpoint=True,
+            enable_heartbeat=True,
+            # 回收器的默认 task_timeout=300s 会误伤长工作流，社区版保持关闭
             enable_reclaimer=False,
             running_persist_delay=0,
             progress_flush_interval=0,
@@ -263,6 +270,11 @@ class NeoTaskAdapter:
                 ),
             )
             raise
+        except HumanApprovalRequired as exc:
+            # 工作流需要人工审批：把任务置为 WAITING 并释放 worker 槽位，
+            # 外部 signal 到达后由 NeoTask 重新入队并重放执行。
+            info(f"任务等待人工审批: {task_id}, signal={exc.signal}")
+            raise TaskSuspended(exc.signal) from None
         except Exception as exc:
             error(f"任务处理失败: {task_id}, 错误: {exc}")
             print_log_exception()
@@ -648,6 +660,40 @@ class NeoTaskAdapter:
     def cancel_task(self, task_id: str) -> bool:
         """取消排队或执行中的任务。"""
         return self.pool.cancel(task_id)
+
+    def signal_task(self, task_id: str, payload: dict[str, Any] | None = None) -> bool:
+        """向等待人工审批的任务发送恢复信号。
+
+        Args:
+            task_id: 任务 ID
+            payload: 审批结果，至少包含 ``decision``
+
+        Returns:
+            信号是否被接受（任务不在 waiting 状态或已结束时返回 False）
+        """
+        return self.pool.signal(task_id, payload or {})
+
+    def get_pending_approval(self, task_id: str) -> dict[str, Any] | None:
+        """读取等待人工审批的上下文。
+
+        Returns:
+            ``{"signal": ..., "context": {...}}``；任务不在等待审批时返回 None
+        """
+        native = self.pool.get_task(task_id)
+        if (
+            not native
+            or map_task_status(native.get("status")) is not TaskStatus.WAITING
+        ):
+            return None
+        checkpoint = self.pool.load_checkpoint(task_id)
+        if not isinstance(checkpoint, dict):
+            return None
+        if checkpoint.get("type") != "human_approval":
+            return None
+        return {
+            "signal": checkpoint.get("signal"),
+            "context": checkpoint.get("context") or {},
+        }
 
     def delete_task(self, task_id: str, cleanup_workflow: bool = True) -> bool:
         """删除任务。"""

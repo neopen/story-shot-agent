@@ -96,6 +96,7 @@ from penshot.engine.community.workflow.workflow_models import AgentStage, Pipeli
 from penshot.engine.community.workflow.workflow_output import WorkflowOutputWriter
 from penshot.engine.community.workflow.workflow_plugin_host import apply_after_workflow
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+from penshot.engine.ports.human import HumanDecisionPort
 from penshot.harness.human.human_decision_intervention import (
     HumanIntervention,
 )
@@ -159,6 +160,7 @@ class WorkflowNodes:
         progress_sink,
         plugin_registry: PluginRegistry | None = None,
         memory_port: Any = None,
+        human_decision_port: HumanDecisionPort | None = None,
     ):
         """
         初始化工作流节点集合
@@ -207,6 +209,8 @@ class WorkflowNodes:
         self.quality_auditor = quality_auditor
 
         # 初始化人工干预节点
+        # 显式注入的端口用于暂停/恢复协议；未注入时保持控制台同步交互
+        self.human_decision_port = human_decision_port
         self.human_intervention = HumanIntervention(timeout_seconds=180)
         self.storage = create_result_storage()
 
@@ -2336,8 +2340,15 @@ class WorkflowNodes:
                     "timestamp": time.time(),
                     "raw_input": "AUTO_CONTINUE",
                 }
+            elif self.human_decision_port is not None:
+                # 暂停/恢复协议：端口无法立即决策时抛出 HumanApprovalRequired，
+                # 由任务层把任务置为 waiting；恢复后节点重新执行并返回审批结果。
+                payload = self.human_decision_port.request_decision(
+                    self._build_human_approval_context(state)
+                )
+                state = self._apply_human_decision(state, payload)
             else:
-                # 执行人工干预，使用已有的 HumanIntervention 类
+                # 同步社区路径：使用控制台交互
                 try:
                     # 调用 HumanIntervention 实例，它会显示控制台提示并等待输入
                     state = self.human_intervention(state)
@@ -2366,6 +2377,53 @@ class WorkflowNodes:
                 "raw_input": "AUTO_CONTINUE",
             }
 
+        return state
+
+    def _build_human_approval_context(self, state: WorkflowState) -> dict[str, Any]:
+        """构造可供外部审批的上下文摘要。"""
+        audit = state.domain.audit_report
+        audit_status = getattr(audit, "status", None)
+        stage = state.execution.current_stage
+        asset_plan = state.domain.asset_plan or {}
+        return {
+            "task_id": state.input.task_id,
+            "script_id": state.input.script_id,
+            "stage": getattr(stage, "name", str(stage) if stage else None),
+            "error_messages": list(state.errors.error_messages[-3:]),
+            "audit_status": getattr(audit_status, "value", audit_status),
+            "continuity_issues": len(state.domain.continuity_issues or []),
+            "assets": asset_plan.get("assets", []),
+        }
+
+    def _apply_human_decision(
+        self, state: WorkflowState, payload: Any
+    ) -> WorkflowState:
+        """把外部审批结果标准化后写入工作流状态。"""
+        if not isinstance(payload, dict):
+            payload = {"decision": payload}
+
+        decision = self.human_intervention.converter.normalize_input(
+            payload.get("decision", "CONTINUE")
+        )
+        asset_edits = payload.get("asset_edits") or []
+        if not isinstance(asset_edits, list):
+            warning("人工审批返回的 asset_edits 不是列表，已忽略")
+            asset_edits = []
+        edits = [edit for edit in asset_edits if isinstance(edit, dict)]
+        if decision == "EDIT_ASSET" and not edits:
+            warning("人工选择编辑资产但未提供有效编辑，回退为继续流程")
+            decision = "CONTINUE"
+
+        state.execution.human_feedback = {
+            "decision": decision,
+            "timeout": False,
+            "auto_decision": bool(payload.get("auto_decision", False)),
+            "timestamp": time.time(),
+            "raw_input": payload.get("raw_input") or decision,
+            "asset_edits": edits,
+        }
+        if edits:
+            state.execution.asset_prompt_edits.extend(edits)
         return state
 
     # ======================== 循环检查节点 ========================

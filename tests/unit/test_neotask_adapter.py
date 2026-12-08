@@ -17,6 +17,7 @@ from penshot.adapters.neotask.adapter import (
     map_task_status,
 )
 from penshot.adapters.neotask.factory import TaskFactory
+from penshot.adapters.neotask.human import NeoTaskHumanDecisionPort
 from penshot.core.domain.plan_stages import PlanStage
 from penshot.core.domain.tasks import TaskPriority, TaskStatus
 
@@ -54,6 +55,21 @@ class _Workflow:
         if "error" in behavior:
             raise behavior["error"]
         return behavior.get("result", {"success": True, "data": {"script": script}})
+
+
+class _ApprovalWorkflow:
+    """通过 NeoTask 信号端口等待人工审批的工作流。"""
+
+    def __init__(self, task_id):
+        self.task_id = task_id
+
+    async def run_process(self, script, config, asset_manifest=None):
+        port = NeoTaskHumanDecisionPort(timeout=5)
+        payload = await asyncio.to_thread(
+            port.request_decision,
+            {"task_id": self.task_id, "script": script},
+        )
+        return {"success": True, "data": {"decision": payload.get("decision")}}
 
 
 @pytest.fixture
@@ -470,3 +486,67 @@ def test_response_from_native_rounds_fractional_duration():
 
     assert response.processing_time_ms == 355658
     assert isinstance(response.processing_time_ms, int)
+
+
+def _wait_status(instance, task_id, expected, timeout=5):
+    """轮询等待任务进入指定状态。"""
+    import time
+
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        status = instance.get_status(task_id)
+        if status is not None and status.status is expected:
+            return status
+        time.sleep(0.02)
+    return instance.get_status(task_id)
+
+
+async def test_human_approval_pauses_and_resumes(factory):
+    """工作流请求审批时任务进入 WAITING，signal 后重放并完成。"""
+    instance, _ = factory
+    instance.processor._workflow_factory = lambda script_id, task_id, config: (
+        _ApprovalWorkflow(task_id)
+    )
+
+    _, task_id = instance.submit("approval")
+    status = await asyncio.to_thread(
+        _wait_status, instance, task_id, TaskStatus.WAITING
+    )
+    assert status.status is TaskStatus.WAITING
+
+    approval = instance.get_pending_approval(task_id)
+    assert approval is not None
+    assert approval["signal"] == "human_approval"
+    assert approval["context"]["task_id"] == task_id
+
+    assert instance.processor.signal_task(task_id, {"decision": "APPROVE"}) is True
+
+    result = await instance.wait_for_result_async(task_id, timeout=5)
+    assert result.success is True
+    assert result.data == {"decision": "APPROVE"}
+    assert instance.get_pending_approval(task_id) is None
+
+    # 已结束任务不能再被唤醒
+    assert instance.processor.signal_task(task_id, {"decision": "ABORT"}) is False
+
+
+async def test_human_approval_signal_rejected_outside_waiting(factory):
+    """未进入等待状态的任务拒绝审批信号。"""
+    instance, behaviors = factory
+    behaviors["plain"] = {"result": {"success": True, "data": {"script": "plain"}}}
+    _, task_id = instance.submit("plain")
+
+    assert instance.processor.signal_task(task_id, {"decision": "APPROVE"}) is False
+    assert instance.get_pending_approval(task_id) is None
+    result = await instance.wait_for_result_async(task_id, timeout=5)
+    assert result.success is True
+
+
+async def test_pool_config_enables_task_level_resilience(factory):
+    """任务级重试、检查点与心跳按社区版约定启用。"""
+    instance, _ = factory
+    config = instance.processor.pool._config
+    assert config.max_retries == 1
+    assert config.enable_checkpoint is True
+    assert config.enable_heartbeat is True
+    assert config.enable_reclaimer is False
