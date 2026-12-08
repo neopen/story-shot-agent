@@ -1,0 +1,72 @@
+name: 功能请求
+description: 建议 PenShot 增加或改进的能力
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先描述真实使用场景，再说明期望能力。涉及契约或插件 SPI 变更时，请注明兼容性影响。
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: 功能类别
+      options:
+        - 剧本解析能力（格式/语言/长文本）
+        - 分镜质量与一致性
+        - 提示词生成（双语/负面词/音频）
+        - 多模型适配（LLM / 视频模型）
+        - 集成方式（SDK / REST / MCP / CLI）
+        - 资产计划与下游交接
+        - 任务与工作流（重试/检查点/取消/人工审批）
+        - 插件与扩展机制
+        - 性能与并发
+        - 其他
+    validations:
+      required: true
+
+  - type: textarea
+    id: background
+    attributes:
+      label: 背景
+      description: 你遇到了什么场景，为什么现有能力不够用？
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 提案
+      description: 你希望 PenShot 怎么做？如果涉及输出结构或共享契约变更，请说明兼容性影响。
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 期望效果 / 验收标准
+      description: 用什么可观察的结果判断这个需求已完成？
+      placeholder: |
+        - 给定输入 ... 时，输出 ...
+        - 新增配置项 ... 后，行为 ...
+    validations:
+      required: false
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 替代方案
+      description: 你考虑过其他做法吗？或者现有哪个工具能部分解决？
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 已搜索现有 Issue 和讨论，未找到重复需求
+          required: true
+        - label: 愿意在方案确认后提交 PR
+          required: false

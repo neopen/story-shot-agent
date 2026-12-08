@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 使用问题 / 效果调优求助
+    url: https://github.com/neopen/story-shot-agent/discussions/categories/q-a
+    about: 请勿用 Issue 提问使用问题，去 Discussions 的 Q&A 分类
+  - name: 功能想法讨论
+    url: https://github.com/neopen/story-shot-agent/discussions/categories/ideas
+    about: 还不确定是否要开 Issue？先在 Ideas 里聊
+  - name: 文档与快速开始
+    url: https://github.com/neopen/story-shot-agent#readme
+    about: 安装、配置、接口与能力边界说明
+  - name: 安全漏洞报告
+    url: https://github.com/neopen/story-shot-agent/security/advisories/new
+    about: 请勿公开披露安全漏洞，使用 GitHub 私有安全公告
