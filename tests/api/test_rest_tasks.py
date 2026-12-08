@@ -151,10 +151,16 @@ def test_get_pending_approval_requires_waiting_status(monkeypatch):
 
 
 def test_approve_task_signals_waiting_task(monkeypatch):
-    """审批请求转换为任务信号。"""
+    """审批请求转换为任务信号，并补全干预标识。"""
     status = ProcessingStatus(task_id="task-1", status=TaskStatus.WAITING)
     factory = SimpleNamespace(
         get_status=Mock(return_value=status),
+        get_pending_approval=Mock(
+            return_value={
+                "signal": "human_approval",
+                "context": {"intervention_id": "task-1:HUMAN_INTERVENTION"},
+            }
+        ),
         signal=Mock(return_value=True),
     )
 
@@ -167,8 +173,68 @@ def test_approve_task_signals_waiting_task(monkeypatch):
     assert response.status_code == 200
     assert response.json()["accepted"] is True
     factory.signal.assert_called_once_with(
-        "task-1", {"decision": "APPROVE", "asset_edits": []}
+        "task-1",
+        {
+            "decision": "APPROVE",
+            "asset_edits": [],
+            "intervention_id": "task-1:HUMAN_INTERVENTION",
+        },
     )
+
+
+def test_approve_task_accepts_canonical_response(monkeypatch):
+    """简化协议字段可直接提交。"""
+    status = ProcessingStatus(task_id="task-1", status=TaskStatus.WAITING)
+    factory = SimpleNamespace(
+        get_status=Mock(return_value=status),
+        get_pending_approval=Mock(
+            return_value={
+                "signal": "human_approval",
+                "context": {"intervention_id": "task-1:HUMAN_INTERVENTION"},
+            }
+        ),
+        signal=Mock(return_value=True),
+    )
+
+    with _client(factory, monkeypatch) as client:
+        response = client.post(
+            "/api/v1/task/task-1/approve",
+            json={
+                "intervention_id": "task-1:HUMAN_INTERVENTION",
+                "response_type": "RETRY",
+                "response_payload": {"raw_input": "retry"},
+            },
+        )
+
+    assert response.status_code == 200
+    payload = factory.signal.call_args.args[1]
+    assert payload["response_type"] == "RETRY"
+    assert payload["response_payload"] == {"raw_input": "retry"}
+    assert "decision" not in payload
+
+
+def test_approve_task_rejects_stale_intervention(monkeypatch):
+    """旧干预的响应不得唤醒新的审批。"""
+    status = ProcessingStatus(task_id="task-1", status=TaskStatus.WAITING)
+    factory = SimpleNamespace(
+        get_status=Mock(return_value=status),
+        get_pending_approval=Mock(
+            return_value={
+                "signal": "human_approval",
+                "context": {"intervention_id": "task-1:HUMAN_INTERVENTION"},
+            }
+        ),
+        signal=Mock(return_value=True),
+    )
+
+    with _client(factory, monkeypatch) as client:
+        response = client.post(
+            "/api/v1/task/task-1/approve",
+            json={"intervention_id": "task-1:OLD", "decision": "APPROVE"},
+        )
+
+    assert response.status_code == 409
+    factory.signal.assert_not_called()
 
 
 def test_approve_task_rejects_non_waiting_task(monkeypatch):

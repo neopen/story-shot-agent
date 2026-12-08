@@ -117,6 +117,35 @@ def test_human_node_propagates_approval_required():
         _nodes(port).human_intervention_node(state)
 
     assert port.context["task_id"] == state.input.task_id
+    assert port.context["execution_id"] == state.input.task_id
+    assert port.context["step_id"] == "HUMAN_INTERVENTION"
+    assert port.context["intervention_id"] == (
+        f"{state.input.task_id}:HUMAN_INTERVENTION"
+    )
+    assert port.context["request_type"] == "APPROVAL"
+
+
+def test_human_node_applies_canonical_response_payload():
+    """简化协议 response_type/response_payload 能直接驱动审批结果。"""
+    state = _state()
+    state.execution.needs_human_review = True
+    edit = {"asset_id": "char_001", "image_prompt": "canonical prompt"}
+    port = _Port(
+        {
+            "intervention_id": f"{state.input.task_id}:HUMAN_INTERVENTION",
+            "response_type": "repair",
+            "response_payload": {"asset_edits": [edit], "raw_input": "canonical"},
+        }
+    )
+
+    result = _nodes(port).human_intervention_node(state)
+
+    feedback = result.execution.human_feedback
+    assert feedback["decision"] == "REPAIR"
+    assert feedback["response_type"] == "repair"
+    assert feedback["intervention_id"].endswith(":HUMAN_INTERVENTION")
+    assert feedback["raw_input"] == "canonical"
+    assert result.execution.asset_prompt_edits == [edit]
 
 
 def test_human_node_applies_port_decision():

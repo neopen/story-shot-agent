@@ -96,7 +96,7 @@ from penshot.engine.community.workflow.workflow_models import AgentStage, Pipeli
 from penshot.engine.community.workflow.workflow_output import WorkflowOutputWriter
 from penshot.engine.community.workflow.workflow_plugin_host import apply_after_workflow
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
-from penshot.engine.ports.human import HumanDecisionPort
+from penshot.engine.ports.human import HumanDecisionPort, normalize_human_response
 from penshot.harness.human.human_decision_intervention import (
     HumanIntervention,
 )
@@ -2384,9 +2384,18 @@ class WorkflowNodes:
         audit = state.domain.audit_report
         audit_status = getattr(audit, "status", None)
         stage = state.execution.current_stage
+        step_id = getattr(state.execution.current_node, "name", None) or str(
+            state.execution.current_node or "HUMAN_INTERVENTION"
+        )
+        task_id = state.input.task_id
         asset_plan = state.domain.asset_plan or {}
         return {
-            "task_id": state.input.task_id,
+            # 简化 HITL 协议：稳定标识用于阻止旧响应覆盖新的干预
+            "intervention_id": f"{task_id}:{step_id}",
+            "execution_id": task_id,
+            "step_id": step_id,
+            "request_type": "APPROVAL",
+            "task_id": task_id,
             "script_id": state.input.script_id,
             "stage": getattr(stage, "name", str(stage) if stage else None),
             "error_messages": list(state.errors.error_messages[-3:]),
@@ -2401,6 +2410,7 @@ class WorkflowNodes:
         """把外部审批结果标准化后写入工作流状态。"""
         if not isinstance(payload, dict):
             payload = {"decision": payload}
+        payload = normalize_human_response(payload)
 
         decision = self.human_intervention.converter.normalize_input(
             payload.get("decision", "CONTINUE")
@@ -2421,6 +2431,8 @@ class WorkflowNodes:
             "timestamp": time.time(),
             "raw_input": payload.get("raw_input") or decision,
             "asset_edits": edits,
+            "intervention_id": payload.get("intervention_id"),
+            "response_type": payload.get("response_type") or decision,
         }
         if edits:
             state.execution.asset_prompt_edits.extend(edits)

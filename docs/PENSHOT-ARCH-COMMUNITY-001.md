@@ -741,7 +741,7 @@ sequenceDiagram
 
 ### 9.3 人工响应要求
 
-人工响应必须包含：
+通用契约要求人工响应包含：
 
 - execution_id
 - step_id
@@ -756,6 +756,13 @@ sequenceDiagram
 必须验证权限和版本。
 
 旧版本的人工响应不能覆盖新状态。
+
+社区版采用简化协议：
+
+- 请求侧通过 `GET /api/v1/task/{task_id}/approval` 获取 `intervention_id`、`execution_id`、`step_id` 与审批上下文。
+- 响应侧至少提交 `intervention_id`、`response_type`、`response_payload`；同时兼容 `decision`、`asset_edits`、`raw_input` 历史别名。
+- `actor`、`timestamp`、`idempotency_key`、`expected_revision` 由宿主生成或暂不启用；多角色、多版本并发审批由专业版扩展。
+- 任务状态中的 `waiting` 即状态机中的 `WAITING_HUMAN`。
 
 ---
 

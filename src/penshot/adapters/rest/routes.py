@@ -65,10 +65,23 @@ class CancelTaskResponse(BaseModel):
 
 
 class ApprovalRequest(BaseModel):
-    """人工审批请求"""
+    """人工审批请求。
 
-    decision: str = Field(
-        default="APPROVE",
+    既支持社区版简化协议（intervention_id/response_type/response_payload），
+    也兼容历史字段（decision/asset_edits/raw_input）。
+    """
+
+    intervention_id: str | None = Field(
+        default=None, description="人工干预标识，用于阻止旧响应覆盖新干预"
+    )
+    response_type: str | None = Field(
+        default=None, description="简化协议响应类型，等价于 decision"
+    )
+    response_payload: dict[str, Any] | None = Field(
+        default=None, description="简化协议响应载荷"
+    )
+    decision: str | None = Field(
+        default=None,
         description="审批决策：CONTINUE/APPROVE/RETRY/REPAIR/ESCALATE/ABORT/EDIT_ASSET",
     )
     asset_edits: list[dict[str, Any]] = Field(
@@ -763,7 +776,29 @@ def approve_task(task_id: str, request: ApprovalRequest):
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"任务不在等待人工审批: {task_status.status.value}",
         )
-    accepted = factory.signal(task_id, request.model_dump(exclude_none=True))
+    approval = factory.get_pending_approval(task_id)
+    if not approval:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="无法读取审批上下文，任务可能已被唤醒",
+        )
+    expected_intervention = (approval.get("context") or {}).get("intervention_id")
+    if (
+        request.intervention_id
+        and expected_intervention
+        and request.intervention_id != expected_intervention
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="审批响应与当前人工干预不匹配",
+        )
+    payload = request.model_dump(exclude_none=True)
+    if not payload.get("decision") and not payload.get("response_type"):
+        # 兼容历史客户端：未提供任何决策字段时默认批准
+        payload["decision"] = "APPROVE"
+    if expected_intervention:
+        payload.setdefault("intervention_id", expected_intervention)
+    accepted = factory.signal(task_id, payload)
     if not accepted:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

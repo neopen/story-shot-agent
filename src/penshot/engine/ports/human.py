@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, Protocol, runtime_checkable
 
 
@@ -23,6 +24,38 @@ class HumanApprovalRequired(Exception):
     def __init__(self, signal: str = "human_approval") -> None:
         super().__init__(f"human approval required: {signal}")
         self.signal = signal
+
+
+def normalize_human_response(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """把外部人工响应统一为工作流使用的决策视图。
+
+    社区版同时接受两种写法：
+
+    - 简化协议：``response_type`` + ``response_payload``
+    - 历史别名：``decision`` + ``asset_edits`` + ``raw_input``
+
+    ``response_type`` 优先于 ``decision``，避免旧客户端默认值覆盖规范字段。
+    """
+    normalized = dict(payload)
+    response_payload = payload.get("response_payload")
+    response_payload = response_payload if isinstance(response_payload, Mapping) else {}
+
+    decision = payload.get("response_type") or payload.get("decision") or "CONTINUE"
+    asset_edits = payload.get("asset_edits")
+    if asset_edits is None:
+        asset_edits = response_payload.get("asset_edits") or []
+    raw_input = (
+        payload.get("raw_input") or response_payload.get("raw_input") or str(decision)
+    )
+
+    normalized.update(
+        {
+            "decision": decision,
+            "asset_edits": asset_edits,
+            "raw_input": raw_input,
+        }
+    )
+    return normalized
 
 
 @runtime_checkable

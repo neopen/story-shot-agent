@@ -551,3 +551,32 @@ def test_entry_point_discovery_does_not_register_or_authorize(monkeypatch):
     assert groups == ["penshot.plugins"]
     assert len(discovered) == 1
     assert isinstance(discovered[0], _Plugin)
+
+
+def test_broken_entry_point_is_skipped(monkeypatch):
+    """单个插件加载失败只跳过自身，不影响其他插件发现。"""
+
+    class BrokenEntryPoint:
+        name = "broken"
+        value = "broken.plugin:Plugin"
+
+        def load(self):
+            raise ImportError("broken plugin")
+
+    class GoodEntryPoint:
+        name = "example"
+        value = "example.plugin:Plugin"
+
+        def load(self):
+            return _Plugin(_manifest())
+
+    monkeypatch.setattr(
+        "penshot.plugins.registry.registry.entry_points",
+        lambda group: [BrokenEntryPoint(), GoodEntryPoint()],
+    )
+
+    discovered = discover_plugins()
+
+    assert [plugin.manifest.plugin.plugin_id for plugin in discovered] == [
+        "example.plugin"
+    ]

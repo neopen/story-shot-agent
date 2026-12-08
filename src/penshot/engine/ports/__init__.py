@@ -7,7 +7,11 @@ Community 端总是提供可运行的默认实现（EmptyKnowledge / InMemoryCac
 from penshot.engine.ports.cache import CachePort, InMemoryCache
 from penshot.engine.ports.embedding import EmbeddingPort, NoOpEmbedding
 from penshot.engine.ports.execution import ExecutionPort
-from penshot.engine.ports.human import HumanApprovalRequired, HumanDecisionPort
+from penshot.engine.ports.human import (
+    HumanApprovalRequired,
+    HumanDecisionPort,
+    normalize_human_response,
+)
 from penshot.engine.ports.knowledge import EmptyKnowledge, KnowledgePort
 from penshot.engine.ports.llm import LLMMessage, LLMPort, LLMRequest, LLMResponse
 from penshot.engine.ports.memory import MemoryPort, NoOpMemory
@@ -37,4 +41,5 @@ __all__ = [
     "NoOpMemory",
     "PlanningEngine",
     "WorkflowFactoryPort",
+    "normalize_human_response",
 ]

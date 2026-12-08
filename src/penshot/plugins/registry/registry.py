@@ -14,6 +14,7 @@ from jsonschema import ValidationError
 
 from penshot.core.contracts import FilmPlan, require_valid_film_plan
 from penshot.core.contracts.shared.registry import validator_for
+from penshot.logger import warning
 from penshot.plugins.api.models import (
     PLUGIN_API_VERSION,
     PLUGIN_NAMESPACE,
@@ -423,20 +424,22 @@ class PluginRegistry:
 
 
 def discover_plugins(group: str = "penshot.plugins") -> list[Plugin]:
-    """发现 Entry Point 指向的插件，不自动注册或授权。"""
+    """发现 Entry Point 指向的插件，不自动注册或授权。
+
+    单个插件加载或校验失败时只记录告警并跳过，避免第三方故障阻断宿主启动。
+    """
     discovered: list[Plugin] = []
     for entry_point in entry_points(group=group):
-        loaded = entry_point.load()
         try:
+            loaded = entry_point.load()
             plugin = (
                 loaded()
                 if inspect.isclass(loaded) or not hasattr(loaded, "manifest")
                 else loaded
             )
             PluginRegistry._validate_plugin_shape(plugin)
-        except (TypeError, AttributeError) as exc:
-            raise PluginConfigurationError(
-                f"Entry Point {entry_point.name} 未返回 Plugin"
-            ) from exc
+        except Exception as exc:
+            warning(f"跳过无法加载的插件 {entry_point.name}: {exc}")
+            continue
         discovered.append(plugin)
     return discovered
