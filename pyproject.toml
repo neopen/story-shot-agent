@@ -51,6 +51,7 @@ dependencies = [
     "python-dotenv>=1.0.0",
     "pyyaml>=6.0",
     "numpy>=1.24.0",
+    "packaging>=23.0",
     "jieba>=0.42.1",
     "colorama>=0.4.6",
     "langgraph>=1.1.4",

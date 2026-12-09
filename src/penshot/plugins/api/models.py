@@ -156,6 +156,15 @@ class Plugin:
 
     manifest: PluginManifest
 
+    def configure(self, config: Mapping[str, Any]) -> None:
+        """在注册期接收合并后的宿主配置。
+
+        注册表会在调用 ``capabilities()``、``enhancers()`` 与 ``ports()``
+        之前，先合并清单默认配置和宿主配置并调用本方法。默认实现忽略配置；
+        需要按宿主配置决定端口实现的插件可覆盖此方法。
+        """
+        del config
+
     def capabilities(self) -> tuple[Capability, ...]:
         """返回插件提供的能力。"""
         return ()

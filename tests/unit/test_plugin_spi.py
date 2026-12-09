@@ -26,6 +26,7 @@ from penshot.plugins import (
     PluginMetadata,
     PluginPermissionError,
     PluginRegistry,
+    PortProvider,
     discover_plugins,
 )
 
@@ -46,6 +47,8 @@ def _manifest(
     permissions: tuple[str, ...] = (),
     *,
     api_version: str | None = "1.0",
+    penshot_version: str | None = None,
+    python_version: str | None = None,
     configuration: dict[str, Any] | None = None,
 ) -> PluginManifest:
     """创建符合公共清单结构的最小插件清单。"""
@@ -64,7 +67,11 @@ def _manifest(
             ],
         ),
         entrypoint="example.plugin:Plugin",
-        compatibility=PluginCompatibility(api_version=api_version),
+        compatibility=PluginCompatibility(
+            api_version=api_version,
+            penshot_version=penshot_version,
+            python_version=python_version,
+        ),
         permissions=list(permissions),
         configuration=configuration or {},
     )
@@ -163,6 +170,99 @@ def test_registry_rejects_incompatible_plugin_api() -> None:
 
     with pytest.raises(PluginCompatibilityError, match="2.0"):
         PluginRegistry().register(plugin)
+
+
+def test_registry_rejects_incompatible_penshot_version(monkeypatch) -> None:
+    """插件声明的宿主发行版范围不匹配时不得激活。"""
+    monkeypatch.setattr("penshot.version.__version__", "0.4.9")
+    plugin = _Plugin(_manifest(penshot_version=">=1.0.0,<2.0.0"))
+
+    with pytest.raises(PluginCompatibilityError, match="penshot"):
+        PluginRegistry().register(plugin)
+
+
+def test_registry_rejects_incompatible_python_version() -> None:
+    """插件声明的 Python 版本范围不匹配时不得激活。"""
+    plugin = _Plugin(_manifest(python_version="<3.0"))
+
+    with pytest.raises(PluginCompatibilityError, match="Python"):
+        PluginRegistry().register(plugin)
+
+
+def test_registry_accepts_compatible_host_versions(monkeypatch) -> None:
+    """匹配的宿主发行版与 Python 范围允许激活。"""
+    monkeypatch.setattr("penshot.version.__version__", "0.4.9")
+    plugin = _Plugin(
+        _manifest(
+            penshot_version=">=0.4.9,<2.0.0",
+            python_version=">=3.8",
+        )
+    )
+
+    assert PluginRegistry().register(plugin) is not None
+
+
+def test_registry_skips_penshot_version_in_source_tree(monkeypatch) -> None:
+    """源码树没有发行元数据时跳过 penshot_version 校验。"""
+    monkeypatch.setattr("penshot.version.__version__", "0.0.0+source")
+    plugin = _Plugin(_manifest(penshot_version=">=99.0"))
+
+    assert PluginRegistry().register(plugin) is not None
+
+
+def test_registry_rejects_invalid_version_declaration() -> None:
+    """无法解析的版本范围视为清单错误。"""
+    plugin = _Plugin(_manifest(penshot_version="not a specifier"))
+
+    with pytest.raises(PluginCompatibilityError, match="兼容声明无效"):
+        PluginRegistry().register(plugin)
+
+
+def test_registry_configures_plugin_before_ports() -> None:
+    """宿主配置必须在 ports() 前合并注入，清单默认值可被覆盖。"""
+
+    class _ConfiguredPlugin(_Plugin):
+        def __init__(self, manifest: PluginManifest) -> None:
+            super().__init__(manifest)
+            self.received: dict[str, Any] | None = None
+            self.ports_called = False
+
+        def configure(self, config) -> None:
+            self.received = dict(config)
+
+        def ports(self) -> tuple[PortProvider, ...]:
+            self.ports_called = True
+            assert self.received is not None
+            value = self.received["value"]
+            return (PortProvider("cache", lambda: value),)
+
+    plugin = _ConfiguredPlugin(
+        _manifest(configuration={"value": "default", "keep": "default"})
+    )
+    registry = PluginRegistry(
+        configuration={"example.plugin": {"value": "host"}}
+    ).register(plugin)
+
+    assert plugin.ports_called is True
+    assert plugin.received == {"value": "host", "keep": "default"}
+    assert registry.resolve_port("cache") == "host"
+
+
+def test_disabled_plugin_is_not_configured() -> None:
+    """停用插件不得触发配置注入或端口构造。"""
+
+    class _ConfiguredPlugin(_Plugin):
+        def configure(self, config) -> None:
+            raise AssertionError("停用插件不应被配置")
+
+        def ports(self) -> tuple[PortProvider, ...]:
+            raise AssertionError("停用插件不应提供端口")
+
+    registry = PluginRegistry(
+        configuration={"example.plugin": {"enabled": False}}
+    ).register(_ConfiguredPlugin(_manifest()))
+
+    assert registry.ports == ()
 
 
 async def test_disabled_plugin_is_not_registered() -> None:

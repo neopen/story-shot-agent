@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import inspect
+import platform
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from importlib.metadata import entry_points
@@ -11,6 +12,7 @@ from types import MappingProxyType
 from typing import Any, get_args
 
 from jsonschema import ValidationError
+from packaging.specifiers import InvalidSpecifier, SpecifierSet
 
 from penshot.core.contracts import FilmPlan, require_valid_film_plan
 from penshot.core.contracts.shared.registry import validator_for
@@ -19,6 +21,8 @@ from penshot.engine.ports.capabilities import (
     CapabilityRequirement,
     CapabilityResolution,
     CapabilitySpec,
+)
+from penshot.engine.ports.capabilities import (
     negotiate_capabilities as negotiate_requirements,
 )
 from penshot.engine.ports.registry import (
@@ -62,6 +66,61 @@ def _warn_deprecation(item: SpiDeprecation) -> None:
         return
     _WARNED_DEPRECATIONS.add(key)
     warning(deprecation_warning(item))
+
+
+def _host_penshot_version() -> str:
+    """读取运行时报告的 PenShot 版本，供插件发行版兼容校验。"""
+    # 延迟导入，确保测试可以替换 penshot.version.__version__
+    from penshot.version import __version__
+
+    return __version__
+
+
+def _require_version_specifier(
+    plugin_id: str, subject: str, spec: str, current: str
+) -> None:
+    """按 PEP 440 范围校验插件声明的宿主版本兼容性。"""
+    try:
+        specifier = SpecifierSet(spec)
+    except InvalidSpecifier as exc:
+        raise PluginCompatibilityError(
+            f"插件 {plugin_id} 的 {subject} 兼容声明无效: {spec}"
+        ) from exc
+    if not specifier.contains(current, prereleases=True):
+        raise PluginCompatibilityError(
+            f"插件 {plugin_id} 需要 {subject} {spec}，当前为 {current}"
+        )
+
+
+def _validate_compatibility(manifest: PluginManifest) -> None:
+    """校验插件声明的 SPI、宿主发行版与 Python 版本范围。"""
+    compatibility = manifest.compatibility
+    if compatibility is None:
+        return
+    plugin_id = manifest.plugin.plugin_id
+    if compatibility.api_version and not is_spi_compatible(
+        compatibility.api_version, SPI_VERSION
+    ):
+        raise PluginCompatibilityError(
+            f"插件 {plugin_id} 需要 SPI "
+            f"{compatibility.api_version}，当前为 {SPI_VERSION}"
+        )
+    if compatibility.penshot_version:
+        host_version = _host_penshot_version()
+        if host_version.endswith("+source"):
+            # 源码树直接导入时没有发行元数据，仅保留 SPI 版本校验
+            warning(f"跳过插件 {plugin_id} 的 penshot_version 校验：宿主为源码树运行")
+        else:
+            _require_version_specifier(
+                plugin_id, "penshot", compatibility.penshot_version, host_version
+            )
+    if compatibility.python_version:
+        _require_version_specifier(
+            plugin_id,
+            "Python",
+            compatibility.python_version,
+            platform.python_version(),
+        )
 
 
 @dataclass(frozen=True)
@@ -110,18 +169,13 @@ class PluginRegistry:
             raise PluginConfigurationError(
                 f"插件清单无效 {location}: {exc.message}"
             ) from exc
-        compatibility = manifest.compatibility
-        if compatibility and compatibility.api_version:
-            if not is_spi_compatible(compatibility.api_version, SPI_VERSION):
-                raise PluginCompatibilityError(
-                    f"插件 {manifest.plugin.plugin_id} 需要 SPI "
-                    f"{compatibility.api_version}，当前为 {SPI_VERSION}"
-                )
+        _validate_compatibility(manifest)
         plugin_id = manifest.plugin.plugin_id
         if plugin_id in self._registrations:
             raise PluginConfigurationError(f"插件重复注册: {plugin_id}")
         if not self._enabled(plugin_id):
             return self
+        self._configure(plugin, manifest, plugin_id)
 
         declared = self._declared_capabilities(manifest, plugin_id)
         capabilities = self._runtime_capabilities(plugin, manifest, declared)
@@ -329,6 +383,23 @@ class PluginRegistry:
         config = self._configuration.get(plugin_id) or {}
         return bool(config.get("enabled", True))
 
+    def _configure(
+        self, plugin: Plugin, manifest: PluginManifest, plugin_id: str
+    ) -> None:
+        """在收集能力与端口前注入合并后的宿主配置。"""
+        configure = getattr(plugin, "configure", None)
+        if not callable(configure):
+            return
+        configure(MappingProxyType(self._merged_configuration(manifest, plugin_id)))
+
+    def _merged_configuration(
+        self, manifest: PluginManifest, plugin_id: str
+    ) -> dict[str, Any]:
+        """合并清单默认配置与宿主配置，宿主配置优先。"""
+        defaults = copy.deepcopy(dict(manifest.configuration))
+        overrides = copy.deepcopy(dict(self._configuration.get(plugin_id, {})))
+        return {**defaults, **overrides}
+
     def _context(
         self,
         plugin_id: str,
@@ -344,11 +415,10 @@ class PluginRegistry:
                 f"插件 {plugin_id} 缺少权限: {', '.join(sorted(missing))}"
             )
         registration = self._registrations[plugin_id]
-        defaults = registration.plugin.manifest.configuration
-        config = {**defaults, **self._configuration.get(plugin_id, {})}
+        config = self._merged_configuration(registration.plugin.manifest, plugin_id)
         return PluginContext(
             plugin_id=plugin_id,
-            config=MappingProxyType(copy.deepcopy(config)),
+            config=MappingProxyType(config),
             permissions=frozenset(required),
             task_id=task_id,
             script_id=script_id,

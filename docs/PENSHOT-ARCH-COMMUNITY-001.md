@@ -982,7 +982,9 @@ Community 对 Pro 的扩展面按冻结端口清单管理，不提供任意名�
 
 装配优先级固定为：显式参数 > 插件提供 > 社区默认实现。
 插件在 `PluginRegistry.register()` 阶段声明端口，未登记端口名会被直接拒绝，
-避免依赖宿主未承诺的内部扩展点。
+避免依赖宿主未承诺的内部扩展点。注册表在调用 `ports()` 前先合并清单默认
+配置与宿主配置，并通过 `Plugin.configure(config)` 注入，插件可据此决定
+提供哪些端口实现。
 `llm`、`execution`、`film_plan_repository` 当前没有插件消费者，因此不登记。
 
 Stage SPI 采用装饰器式契约。宿主先构造社区内置 Stage，再调用
@@ -1076,6 +1078,10 @@ SPI 版本由 `engine/ports/registry.py` 的 `SPI_VERSION` 统一声明，
 - 主版本必须一致，跨主版本直接拒绝。
 - 插件次版本不得高于宿主次版本；宿主升级次版本后旧插件继续可用。
 - 无法解析的版本号视为不兼容，不得静默接受。
+- `compatibility.penshot_version` 与 `compatibility.python_version` 使用
+  PEP 440 范围声明，在注册期校验；不匹配或无法解析时拒绝激活。
+- 运行时版本以安装元数据为准；源码树没有发行元数据时跳过
+  `penshot_version` 校验，SPI 版本校验仍然生效。
 
 弃用规则：
 
