@@ -52,6 +52,7 @@ from penshot.plugins.api.models import (
     PluginManifest,
     PluginPermission,
     PluginPermissionError,
+    PluginServices,
     PortProvider,
 )
 
@@ -143,6 +144,7 @@ class PluginRegistry:
         *,
         configuration: Mapping[str, Mapping[str, Any]] | None = None,
         granted_permissions: Collection[str] = (),
+        services: PluginServices | None = None,
     ) -> None:
         unknown = set(granted_permissions) - _VALID_PERMISSIONS
         if unknown:
@@ -151,6 +153,8 @@ class PluginRegistry:
             )
         self._configuration = copy.deepcopy(dict(configuration or {}))
         self._granted_permissions = frozenset(granted_permissions)
+        # 运行时服务由宿主拥有，注册表只转发，不做深拷贝
+        self._services = services or PluginServices()
         self._registrations: dict[str, _Registration] = {}
         self._capabilities: dict[str, tuple[str, Capability]] = {}
         self._ports: dict[str, tuple[str, PortProvider]] = {}
@@ -177,6 +181,7 @@ class PluginRegistry:
         if not self._enabled(plugin_id):
             return self
         self._configure(plugin, manifest, plugin_id)
+        self._configure_services(plugin)
 
         declared = self._declared_capabilities(manifest, plugin_id)
         capabilities = self._runtime_capabilities(plugin, manifest, declared)
@@ -392,6 +397,12 @@ class PluginRegistry:
         if not callable(configure):
             return
         configure(MappingProxyType(self._merged_configuration(manifest, plugin_id)))
+
+    def _configure_services(self, plugin: Plugin) -> None:
+        """把宿主运行时服务转发给插件，先于能力与端口构造。"""
+        hook = getattr(plugin, "configure_services", None)
+        if callable(hook):
+            hook(self._services)
 
     def _merged_configuration(
         self, manifest: PluginManifest, plugin_id: str

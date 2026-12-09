@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal, TypeAlias
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -113,6 +113,26 @@ FilmPlanEnhancerHandler: TypeAlias = Callable[
 
 
 @dataclass(frozen=True)
+class PluginServices:
+    """宿主向插件注入的运行时服务，不进入清单或序列化配置。
+
+    社区只约定通用服务字段；插件私有服务通过 ``extras`` 传递，
+    避免公共 SPI 绑定具体专业版概念。服务实例由宿主显式提供，
+    注册表不会深拷贝。
+    """
+
+    llm: Any | None = None
+    knowledge: Any | None = None
+    memory: Any | None = None
+    model_adapter: Any | None = None
+    extras: Mapping[str, Any] = field(default_factory=dict)
+
+    def get(self, name: str, default: Any = None) -> Any:
+        """读取插件自定义服务。"""
+        return self.extras.get(name, default)
+
+
+@dataclass(frozen=True)
 class Capability:
     """可注册的稳定能力提供者。"""
 
@@ -172,6 +192,15 @@ class Plugin:
         需要按宿主配置决定端口实现的插件可覆盖此方法。
         """
         del config
+
+    def configure_services(self, services: PluginServices) -> None:
+        """在注册期接收宿主运行时服务。
+
+        注册表在 ``configure()`` 之后、``capabilities()``/``ports()`` 之前
+        调用本方法。服务实例不进入清单配置，也不会被深拷贝；默认实现忽略。
+        插件应按“显式构造参数 > 宿主服务”的优先级合并。
+        """
+        del services
 
     def capabilities(self) -> tuple[Capability, ...]:
         """返回插件提供的能力。"""

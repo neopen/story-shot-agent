@@ -984,6 +984,12 @@ Community 对 Pro 的扩展面按冻结端口清单管理，不提供任意名�
 避免依赖宿主未承诺的内部扩展点。注册表在调用 `ports()` 前先合并清单默认
 配置与宿主配置，并通过 `Plugin.configure(config)` 注入，插件可据此决定
 提供哪些端口实现。
+
+宿主运行时服务（LLM、知识/记忆实例、模型适配器等）通过
+`PluginRegistry(services=PluginServices(...))` 注入。注册顺序固定为
+`configure()` → `configure_services()` → `capabilities()` / `ports()`；
+服务实例不进入清单配置、不做深拷贝。公共字段只覆盖通用服务，插件私有
+服务放在 `PluginServices.extras`，避免公共 SPI 绑定具体版本概念。
 `llm`、`execution`、`film_plan_repository` 当前没有插件消费者，因此不登记。
 Community 不做向量检索，`embedding` 属于 Pro 内部实现，也不登记为公共端口。
 

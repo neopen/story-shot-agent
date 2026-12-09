@@ -26,6 +26,7 @@ from penshot.plugins import (
     PluginMetadata,
     PluginPermissionError,
     PluginRegistry,
+    PluginServices,
     PortProvider,
     discover_plugins,
 )
@@ -246,6 +247,32 @@ def test_registry_configures_plugin_before_ports() -> None:
     assert plugin.ports_called is True
     assert plugin.received == {"value": "host", "keep": "default"}
     assert registry.resolve_port("cache") == "host"
+
+
+def test_registry_injects_services_before_ports() -> None:
+    """宿主服务必须在 ports() 前注入，并保持实例身份不变。"""
+    received: dict[str, Any] = {}
+
+    class _ServicePlugin(_Plugin):
+        def configure_services(self, services: PluginServices) -> None:
+            received["llm"] = services.llm
+            received["planner"] = services.get("window_planner")
+
+        def ports(self) -> tuple[PortProvider, ...]:
+            assert isinstance(received["llm"], object)
+            return (PortProvider("cache", lambda: received["llm"]),)
+
+    llm = object()
+    planner = object()
+    registry = PluginRegistry(
+        services=PluginServices(
+            llm=llm,
+            extras={"window_planner": planner},
+        )
+    ).register(_ServicePlugin(_manifest()))
+
+    assert received == {"llm": llm, "planner": planner}
+    assert registry.resolve_port("cache") is llm
 
 
 def test_disabled_plugin_is_not_configured() -> None:

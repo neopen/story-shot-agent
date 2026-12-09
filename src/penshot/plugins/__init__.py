@@ -22,6 +22,7 @@ from .api.models import (
     PluginMetadata,
     PluginPermission,
     PluginPermissionError,
+    PluginServices,
     PortProvider,
 )
 from .registry import PluginRegistry, discover_plugins
@@ -49,6 +50,7 @@ __all__ = [
     "PluginPermission",
     "PluginPermissionError",
     "PluginRegistry",
+    "PluginServices",
     "PortProvider",
     "discover_plugins",
 ]
