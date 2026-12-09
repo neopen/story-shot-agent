@@ -8,6 +8,7 @@ from penshot.config.shot_config import ShotConfig
 from penshot.engine.community.workflow.workflow_checkpointer import (
     CommunityCheckpointStore,
 )
+from penshot.engine.community.workflow.workflow_logger import WorkflowLogger
 from penshot.engine.community.workflow.workflow_pipeline import MultiAgentPipeline
 from penshot.engine.ports.harness import (
     CheckpointPort,
@@ -22,21 +23,6 @@ from penshot.plugins import (
     PluginRegistry,
     PortProvider,
 )
-
-
-class _RecordingLogger:
-    """只记录调用、不落盘的日志替身。"""
-
-    def log_node_enter(self, node_name: str) -> None:
-        pass
-
-    def log_node_exit(
-        self, node_name: str, success: bool = True, error: str | None = None
-    ) -> None:
-        pass
-
-    def log_performance(self, node_name: str, duration: float) -> None:
-        pass
 
 
 class _RecordingExporter:
@@ -150,21 +136,24 @@ def test_plugin_harness_ports_are_resolved() -> None:
 def test_node_events_are_exported() -> None:
     """节点进入/退出事件携带任务上下文与耗时。"""
     exporter = _RecordingExporter()
+    logger = WorkflowLogger("T1", "S1")
+    logger.set_exporter(exporter)
     pipeline = _pipeline()
-    pipeline._observability_exporter = exporter
-    pipeline.workflow_logger = _RecordingLogger()
+    pipeline.workflow_logger = logger
     wrapped = pipeline._wrap_node("parse_script", lambda state: state)
     state = object()
 
     assert wrapped(state) is state
-    assert [event["event"] for event in exporter.events] == [
-        "node_enter",
-        "node_exit",
+    node_events = [
+        event
+        for event in exporter.events
+        if event["event"] in ("node_enter", "node_exit")
     ]
-    assert exporter.events[0]["node"] == "parse_script"
-    assert exporter.events[0]["task_id"] == "T1"
-    assert exporter.events[1]["success"] is True
-    assert exporter.events[1]["duration_ms"] >= 0
+    assert [event["event"] for event in node_events] == ["node_enter", "node_exit"]
+    assert node_events[0]["node"] == "parse_script"
+    assert node_events[0]["task_id"] == "T1"
+    assert node_events[1]["success"] is True
+    assert node_events[1]["duration"] >= 0
 
 
 def test_exporter_failure_does_not_break_planning() -> None:
@@ -174,10 +163,10 @@ def test_exporter_failure_does_not_break_planning() -> None:
         def emit(self, event: Any) -> None:
             raise RuntimeError("export failed")
 
-    pipeline = _pipeline()
-    pipeline._observability_exporter = _BrokenExporter()
+    logger = WorkflowLogger("T1", "S1")
+    logger.set_exporter(_BrokenExporter())
 
-    pipeline._emit_observability({"event": "metric"})
+    logger.log_node_enter("parse_script")
 
 
 def test_community_store_delegates_to_checkpoint_factory(monkeypatch) -> None:

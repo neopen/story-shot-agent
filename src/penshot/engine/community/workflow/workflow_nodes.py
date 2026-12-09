@@ -161,6 +161,7 @@ class WorkflowNodes:
         plugin_registry: PluginRegistry | None = None,
         memory_port: Any = None,
         human_decision_port: HumanDecisionPort | None = None,
+        workflow_logger: Any = None,
     ):
         """
         初始化工作流节点集合
@@ -179,6 +180,7 @@ class WorkflowNodes:
         self.llm = llm
         self.progress_sink = progress_sink
         self.plugin_registry = plugin_registry
+        self.workflow_logger = workflow_logger
 
         # 初始化记忆实例：显式注入 > 插件 memory 端口 > 社区短期工作记忆
         self._memory = self._resolve_memory(memory_port, plugin_registry)
@@ -2323,6 +2325,12 @@ class WorkflowNodes:
 
         if state.execution.needs_human_review:
             info(f"进入人工干预节点，任务ID: {state.input.task_id}")
+            workflow_logger = getattr(self, "workflow_logger", None)
+            if workflow_logger is not None:
+                workflow_logger.log_human_intervention(
+                    PipelineNode.HUMAN_INTERVENTION.value,
+                    reason="workflow_requires_human_decision",
+                )
 
             # 检查是否设置了自动继续标志（用于自动化测试）
             auto_continue = getattr(

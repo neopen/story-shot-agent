@@ -16,6 +16,7 @@ import time
 from enum import Enum
 from typing import Any
 
+from penshot.engine.ports.harness import ObservabilityExporterPort
 from penshot.logger import error, info, warning
 from penshot.logger import logger as base_logger
 
@@ -60,6 +61,11 @@ class WorkflowLogger:
         self.script_id = script_id
         self._start_time = time.time()
         self._node_start_times = {}
+        self._exporter: ObservabilityExporterPort | None = None
+
+    def set_exporter(self, exporter: ObservabilityExporterPort | None) -> None:
+        """设置可观测性导出器；None 表示关闭导出。"""
+        self._exporter = exporter
 
     def _create_log_entry(
         self, log_type: LogType, level: LogLevel, message: str, **kwargs
@@ -92,7 +98,7 @@ class WorkflowLogger:
         return entry
 
     def _log(self, level: LogLevel, entry: dict[str, Any]):
-        """输出日志"""
+        """输出日志并转发给可观测性导出器。"""
         log_message = json.dumps(entry, ensure_ascii=False)
 
         if level == LogLevel.DEBUG:
@@ -105,6 +111,27 @@ class WorkflowLogger:
             base_logger.error(log_message)
         elif level == LogLevel.CRITICAL:
             base_logger.critical(log_message)
+
+        self._export(entry)
+
+    def _export(self, entry: dict[str, Any]) -> None:
+        """把结构化日志条目导出为可观测性事件；失败不得影响工作流。"""
+        exporter = self._exporter
+        if exporter is None:
+            return
+        event = dict(entry)
+        event["event"] = entry.get("log_type")
+        if "node_name" in entry:
+            event.setdefault("node", entry["node_name"])
+        if entry.get("log_type") == LogType.METRIC.value:
+            event.setdefault("name", entry.get("metric_name"))
+            event.setdefault("value", entry.get("metric_value"))
+            event.setdefault("unit", entry.get("metric_unit"))
+        try:
+            exporter.emit(event)
+        except Exception as e:
+            # 使用基础日志避免再次进入工作流日志链路
+            warning(f"可观测性导出失败: {e}")
 
     def log_workflow_start(self, initial_state: dict | None = None):
         """记录工作流开始"""

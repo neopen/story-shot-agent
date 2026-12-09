@@ -117,6 +117,8 @@ class MultiAgentPipeline:
         self.llm = self.config.get_llm_by_config()
         # 统一观测入口：节点耗时、重试、审计指标都写入同一任务日志
         self.workflow_logger = get_workflow_logger(self.task_id, self.script_id)
+        # 所有结构化日志同时转发给插件可观测性导出器
+        self.workflow_logger.set_exporter(self._observability_exporter)
         self._init_agents()
         self.workflow = self._build_workflow()
 
@@ -148,21 +150,6 @@ class MultiAgentPipeline:
             ),
         )
 
-    def _emit_observability(self, event: dict[str, Any]) -> None:
-        """导出结构化事件；导出失败不得阻断规划。"""
-        exporter = getattr(self, "_observability_exporter", None)
-        if exporter is None:
-            return
-        payload = {
-            "task_id": self.task_id,
-            "script_id": self.script_id,
-            **event,
-        }
-        try:
-            exporter.emit(payload)
-        except Exception as e:
-            warning(f"可观测性导出失败: {e}")
-
     def _init_agents(self) -> None:
         """初始化各个智能体"""
         debug("初始化智能体组件")
@@ -191,6 +178,7 @@ class MultiAgentPipeline:
             progress_sink=self.progress_sink,
             plugin_registry=self.plugin_registry,
             human_decision_port=self.human_decision_port,
+            workflow_logger=self.workflow_logger,
         )
         # 工作流决策函数
         self.decision_funcs = PipelineDecision(self.workflow_logger)
@@ -211,38 +199,33 @@ class MultiAgentPipeline:
         def wrapped(graph_state: WorkflowState) -> WorkflowState:
             started_at = time.time()
             self.workflow_logger.log_node_enter(node_name)
-            self._emit_observability({"event": "node_enter", "node": node_name})
             try:
                 result = node_func(graph_state)
             except Exception as exc:
-                duration = time.time() - started_at
                 self.workflow_logger.log_node_exit(
                     node_name, success=False, error=str(exc)
                 )
-                self._emit_observability(
-                    {
-                        "event": "node_exit",
-                        "node": node_name,
-                        "success": False,
-                        "duration_ms": round(duration * 1000, 3),
-                        "error": str(exc),
-                    }
-                )
                 raise
-            duration = time.time() - started_at
             self.workflow_logger.log_node_exit(node_name, success=True)
-            self.workflow_logger.log_performance(node_name, duration)
-            self._emit_observability(
-                {
-                    "event": "node_exit",
-                    "node": node_name,
-                    "success": True,
-                    "duration_ms": round(duration * 1000, 3),
-                }
-            )
+            self.workflow_logger.log_performance(node_name, time.time() - started_at)
             return result
 
         return wrapped
+
+    def _wrap_decision(
+        self,
+        node_name: str,
+        decision_func: Callable[[WorkflowState], Any],
+    ) -> Callable[[WorkflowState], Any]:
+        """包装条件边决策，统一记录决策结果。"""
+
+        def decide(graph_state: WorkflowState) -> Any:
+            result = decision_func(graph_state)
+            value = getattr(result, "value", result)
+            self.workflow_logger.log_decision(node_name, str(value))
+            return result
+
+        return decide
 
     def _build_workflow(self) -> Any:
         """使用 WorkflowOrchestrator 初始化基于LangGraph的工作流"""
@@ -365,7 +348,10 @@ class MultiAgentPipeline:
         # 剧本解析后的分支
         orchestrator.add_conditional_edge(
             PipelineNode.PARSE_SCRIPT.value,
-            lambda graph_state: self.decision_funcs.decide_after_parsing(graph_state),
+            self._wrap_decision(
+                PipelineNode.PARSE_SCRIPT.value,
+                self.decision_funcs.decide_after_parsing,
+            ),
             {
                 PipelineState.SUCCESS: PipelineNode.GENERATE_ASSETS.value,
                 PipelineState.NEEDS_RETRY: PipelineNode.PARSE_SCRIPT.value,
@@ -377,7 +363,10 @@ class MultiAgentPipeline:
         # 资产锚点生成后的分支（M0.4.2）
         orchestrator.add_conditional_edge(
             PipelineNode.GENERATE_ASSETS.value,
-            lambda graph_state: self.decision_funcs.decide_after_assets(graph_state),
+            self._wrap_decision(
+                PipelineNode.GENERATE_ASSETS.value,
+                self.decision_funcs.decide_after_assets,
+            ),
             {
                 PipelineState.SUCCESS: PipelineNode.SEGMENT_SHOT.value,
                 PipelineState.VALID: PipelineNode.SEGMENT_SHOT.value,
@@ -389,7 +378,10 @@ class MultiAgentPipeline:
         # 镜头拆分后的分支
         orchestrator.add_conditional_edge(
             PipelineNode.SEGMENT_SHOT.value,
-            lambda graph_state: self.decision_funcs.decide_after_splitting(graph_state),
+            self._wrap_decision(
+                PipelineNode.SEGMENT_SHOT.value,
+                self.decision_funcs.decide_after_splitting,
+            ),
             {
                 PipelineState.SUCCESS: PipelineNode.LOOP_CHECK.value,
                 PipelineState.NEEDS_RETRY: PipelineNode.SEGMENT_SHOT.value,
@@ -402,8 +394,9 @@ class MultiAgentPipeline:
         # AI分段后的分支
         orchestrator.add_conditional_edge(
             PipelineNode.SPLIT_VIDEO.value,
-            lambda graph_state: self.decision_funcs.decide_after_fragmenting(
-                graph_state
+            self._wrap_decision(
+                PipelineNode.SPLIT_VIDEO.value,
+                self.decision_funcs.decide_after_fragmenting,
             ),
             {
                 PipelineState.SUCCESS: PipelineNode.LOOP_CHECK.value,
@@ -417,7 +410,10 @@ class MultiAgentPipeline:
         # Prompt生成后的分支
         orchestrator.add_conditional_edge(
             PipelineNode.CONVERT_PROMPT.value,
-            lambda graph_state: self.decision_funcs.decide_after_prompts(graph_state),
+            self._wrap_decision(
+                PipelineNode.CONVERT_PROMPT.value,
+                self.decision_funcs.decide_after_prompts,
+            ),
             {
                 PipelineState.SUCCESS: PipelineNode.ROUTE_MODEL.value,
                 PipelineState.VALID: PipelineNode.ROUTE_MODEL.value,
@@ -431,7 +427,10 @@ class MultiAgentPipeline:
         # 目标模型路由后的分支（M0.4.3）
         orchestrator.add_conditional_edge(
             PipelineNode.ROUTE_MODEL.value,
-            lambda graph_state: self.decision_funcs.decide_after_routing(graph_state),
+            self._wrap_decision(
+                PipelineNode.ROUTE_MODEL.value,
+                self.decision_funcs.decide_after_routing,
+            ),
             {
                 PipelineState.SUCCESS: PipelineNode.LOOP_CHECK.value,
                 PipelineState.VALID: PipelineNode.LOOP_CHECK.value,
@@ -445,8 +444,9 @@ class MultiAgentPipeline:
         # 循环检查节点的分支
         orchestrator.add_conditional_edge(
             PipelineNode.LOOP_CHECK.value,
-            lambda graph_state: self.decision_funcs.decide_after_loop_check(
-                graph_state
+            self._wrap_decision(
+                PipelineNode.LOOP_CHECK.value,
+                self.decision_funcs.decide_after_loop_check,
             ),
             {
                 PipelineNode.SEGMENT_SHOT: PipelineNode.SEGMENT_SHOT.value,
@@ -461,7 +461,10 @@ class MultiAgentPipeline:
         # 质量审查后的分支
         orchestrator.add_conditional_edge(
             PipelineNode.AUDIT_QUALITY.value,
-            lambda graph_state: self.decision_funcs.decide_after_audit(graph_state),
+            self._wrap_decision(
+                PipelineNode.AUDIT_QUALITY.value,
+                self.decision_funcs.decide_after_audit,
+            ),
             {
                 PipelineState.SUCCESS: PipelineNode.CONTINUITY_CHECK.value,
                 PipelineState.VALID: PipelineNode.CONTINUITY_CHECK.value,
@@ -476,8 +479,9 @@ class MultiAgentPipeline:
         # 连续性检查后的分支
         orchestrator.add_conditional_edge(
             PipelineNode.CONTINUITY_CHECK.value,
-            lambda graph_state: self.decision_funcs.decide_after_continuity(
-                graph_state
+            self._wrap_decision(
+                PipelineNode.CONTINUITY_CHECK.value,
+                self.decision_funcs.decide_after_continuity,
             ),
             {
                 PipelineState.SUCCESS: PipelineNode.GENERATE_OUTPUT.value,
@@ -496,8 +500,9 @@ class MultiAgentPipeline:
         # 错误处理后的分支（直接返回节点名称）
         orchestrator.add_conditional_edge(
             PipelineNode.ERROR_HANDLER.value,
-            lambda graph_state: self.decision_funcs.decide_next_after_error(
-                graph_state
+            self._wrap_decision(
+                PipelineNode.ERROR_HANDLER.value,
+                self.decision_funcs.decide_next_after_error,
             ),
             {},
         )
@@ -505,7 +510,10 @@ class MultiAgentPipeline:
         # 人工干预后的分支
         orchestrator.add_conditional_edge(
             PipelineNode.HUMAN_INTERVENTION.value,
-            lambda graph_state: self.decision_funcs.decide_after_human(graph_state),
+            self._wrap_decision(
+                PipelineNode.HUMAN_INTERVENTION.value,
+                self.decision_funcs.decide_after_human,
+            ),
             {
                 PipelineState.SUCCESS: PipelineNode.GENERATE_OUTPUT.value,
                 PipelineState.VALID: PipelineNode.GENERATE_OUTPUT.value,
@@ -939,15 +947,6 @@ class MultiAgentPipeline:
             value,
             unit="score",
             labels=labels,
-        )
-        self._emit_observability(
-            {
-                "event": "metric",
-                "name": "audit_score",
-                "value": value,
-                "unit": "score",
-                "labels": dict(labels),
-            }
         )
 
     def _convert_raw_state_to_result(

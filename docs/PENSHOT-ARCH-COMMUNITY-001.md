@@ -932,6 +932,10 @@ Community 必须向 Pro 提供稳定的扩展接口。
 | HumanInteractionProvider | 人工交互 |
 | ObservabilityExporter | Trace / Metrics 导出 |
 
+本节描述能力族；当前已实现并冻结的端口名、装配优先级与 Stage 契约
+以 12.4 与 `engine/ports/registry.py` 为准。`AgentProvider` 等尚未作为
+独立端口接线。
+
 ### 12.2 扩展原则
 
 - 使用稳定接口。
@@ -1156,9 +1160,9 @@ Community Harness 暴露两个可替换端口，Pro 无需修改工作流实现�
 后端与 LangGraph 具体 saver 解耦。`ObservabilityExporterPort.emit()`
 接收带 `task_id`、`script_id` 的结构化事件，导出器异常不得阻断规划。
 
-装配优先级同样是显式参数 > 插件端口 > 社区默认。工作流在每个节点
-进入/退出时导出事件，并在结束时导出审计指标；Pro 可以据此接入
-Trace、Metrics 或外部审计系统。
+装配优先级同样是显式参数 > 插件端口 > 社区默认。工作流通过统一日志
+通道导出 workflow start/end、节点进入/退出、性能、重试、决策、人工
+干预与审计指标事件；Pro 可以据此接入 Trace、Metrics 或外部审计系统。
 
 ---
 

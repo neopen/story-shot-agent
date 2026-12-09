@@ -132,6 +132,7 @@ def test_registry_warns_on_deprecated_port(monkeypatch) -> None:
         replacement="cache_v2",
     )
     monkeypatch.setattr(ports_registry_module, "SPI_DEPRECATIONS", (item,))
+    monkeypatch.setattr(plugin_registry_module, "_WARNED_DEPRECATIONS", set())
     messages: list[str] = []
     monkeypatch.setattr(plugin_registry_module, "warning", messages.append)
 
@@ -139,6 +140,7 @@ def test_registry_warns_on_deprecated_port(monkeypatch) -> None:
         _VersionPlugin("1.0", ports=(PortProvider("cache", lambda: object()),))
     )
     registry.resolve_port("cache")
+    registry.resolve_port("cache")
 
-    assert len(messages) == 2
-    assert all("cache" in message for message in messages)
+    assert len(messages) == 1
+    assert "cache" in messages[0]

@@ -23,6 +23,7 @@ from penshot.engine.ports.capabilities import (
 )
 from penshot.engine.ports.registry import (
     SPI_VERSION,
+    SpiDeprecation,
     coerce_port_name,
     deprecation_warning,
     find_deprecation,
@@ -50,6 +51,17 @@ from penshot.plugins.api.models import (
 )
 
 _VALID_PERMISSIONS = frozenset(get_args(PluginPermission))
+# 进程内已告警的弃用项，避免每次解析端口都重复刷屏
+_WARNED_DEPRECATIONS: set[tuple[str, str]] = set()
+
+
+def _warn_deprecation(item: SpiDeprecation) -> None:
+    """同一弃用项在一个进程内只告警一次。"""
+    key = (item.kind, item.name)
+    if key in _WARNED_DEPRECATIONS:
+        return
+    _WARNED_DEPRECATIONS.add(key)
+    warning(deprecation_warning(item))
 
 
 @dataclass(frozen=True)
@@ -275,7 +287,7 @@ class PluginRegistry:
             return None
         deprecation = find_deprecation("port", normalized)
         if deprecation is not None:
-            warning(deprecation_warning(deprecation))
+            _warn_deprecation(deprecation)
         entry = self._ports.get(normalized)
         if entry is None:
             return None
@@ -290,11 +302,11 @@ class PluginRegistry:
         for capability_id in capabilities:
             deprecation = find_deprecation("capability", capability_id)
             if deprecation is not None:
-                warning(deprecation_warning(deprecation))
+                _warn_deprecation(deprecation)
         for port_name in ports:
             deprecation = find_deprecation("port", port_name)
             if deprecation is not None:
-                warning(deprecation_warning(deprecation))
+                _warn_deprecation(deprecation)
 
     def has_enhancers(self, phase: FilmPlanPhase) -> bool:
         """判断指定阶段是否存在已激活增强钩子。"""

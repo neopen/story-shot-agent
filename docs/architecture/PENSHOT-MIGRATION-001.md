@@ -327,22 +327,28 @@ providers/
 
 ### 6.1 端口协议（`engine/ports`）
 
-保留并补充：
+保留并补充。冻结端口清单以 `engine/ports/registry.py` 的 `PortName`
+为准，本表只描述协议族：
 
 | 协议 | 用途 | 现状 |
 |---|---|---|
-| `LLMPort` | 模型调用 | 已有 |
-| `PlanningEngine` | 规划引擎 | 已有 |
-| `ExecutionPort` | 媒体/执行适配 | 已有 |
-| `FilmPlanRepository` | FilmPlan 存储 | 已有 |
-| `MemoryProvider` | 记忆扩展 | 预留 |
-| `RetrievalProvider` | 检索扩展 | 预留 |
-| `EmbeddingProvider` | 向量嵌入接口 | 预留（`providers/embedding/{base,models,exceptions}.py`，无内置实现） |
-| `SummaryProvider` | 摘要扩展 | 预留 |
-| `EvaluationProvider` | 评估扩展 | 预留 |
-| `CheckpointStore` | 检查点 | 预留 |
-| `HumanInteractionProvider` | 人工介入 | 预留 |
-| `ObservabilityExporter` | 观测导出 | 预留 |
+| `LLMPort` | 模型调用 | 已有（内部端口，无插件注入点） |
+| `PlanningEngine` | 规划引擎 | 已有（插件端口 `planning_engine`） |
+| `ExecutionPort` | 媒体/执行适配 | 已有（内部端口，无插件注入点） |
+| `FilmPlanRepository` | FilmPlan 存储 | 已有（内部端口，无插件注入点） |
+| `MemoryPort` | 记忆扩展 | 已有（插件端口 `memory`） |
+| `KnowledgePort` | 知识与检索扩展 | 已有（插件端口 `knowledge`） |
+| `CachePort` | LLM 缓存 | 已有（插件端口 `cache`） |
+| `ModelAdapterPort` | 模型兼容性描述 | 已有（插件端口 `model_adapter`） |
+| `EmbeddingPort` | 向量嵌入接口 | 已有（插件端口 `embedding`；无内置实现） |
+| `WorkflowFactoryPort` | 按任务创建工作流 | 已有（插件端口 `workflow_factory`） |
+| `HumanDecisionPort` | 人工介入 | 已有（插件端口 `human_decision`） |
+| `CheckpointStorePort` | 检查点 | 已有（插件端口 `checkpoint_store`） |
+| `ObservabilityExporterPort` | 观测导出 | 已有（插件端口 `observability_exporter`） |
+| `StageFactoryPort` | Stage 装饰 | 已有（插件端口 `stage_factory`） |
+| `RetrievalProvider` | 检索扩展 | 预留（Pro） |
+| `SummaryProvider` | 摘要扩展 | 预留（Pro） |
+| `EvaluationProvider` | 评估扩展 | 预留（Pro） |
 
 ### 6.2 插件 SPI（`plugins/api`）
 
