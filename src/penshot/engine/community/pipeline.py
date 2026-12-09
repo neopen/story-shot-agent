@@ -25,6 +25,7 @@ from penshot.engine.community.workflow.workflow_film_plan import (
     upsert_quality_report,
     upsert_shot_sequence,
 )
+from penshot.engine.ports.knowledge import script_namespace
 from penshot.engine.ports.memory import NoOpMemory
 from penshot.logger import warning
 
@@ -315,7 +316,7 @@ class NativeCommunityPipeline:
                 }
                 for i, c in enumerate(getattr(parsed, "characters", []))
             ],
-            namespace="characters",
+            namespace=script_namespace(self.script_id, "characters"),
         )
 
         shots = self.shot_segmenter.process(parsed)
@@ -356,7 +357,7 @@ class NativeCommunityPipeline:
                 for i, f in enumerate(getattr(instructions, "fragments", []))
                 if getattr(f, "prompt", None)
             ],
-            namespace="prompt_fragments",
+            namespace=script_namespace(self.script_id, "prompt_fragments"),
         )
 
         report = self.quality_auditor.qa_process(instructions)
@@ -428,7 +429,7 @@ class NativeCommunityPipeline:
                     },
                 }
             ],
-            namespace="plan_summaries",
+            namespace=script_namespace(self.script_id, "plan_summaries"),
         )
 
         if window is not None:

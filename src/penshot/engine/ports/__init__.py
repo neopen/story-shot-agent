@@ -34,7 +34,11 @@ from penshot.engine.ports.human import (
     HumanDecisionPort,
     normalize_human_response,
 )
-from penshot.engine.ports.knowledge import EmptyKnowledge, KnowledgePort
+from penshot.engine.ports.knowledge import (
+    EmptyKnowledge,
+    KnowledgePort,
+    script_namespace,
+)
 from penshot.engine.ports.llm import LLMMessage, LLMPort, LLMRequest, LLMResponse
 from penshot.engine.ports.memory import MemoryPort, NoOpMemory
 from penshot.engine.ports.model_adapter import DefaultModelAdapter, ModelAdapterPort
@@ -130,4 +134,5 @@ __all__ = [
     "parse_requirements",
     "requirement_labels",
     "resolve_port",
+    "script_namespace",
 ]

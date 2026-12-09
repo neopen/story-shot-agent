@@ -9,7 +9,8 @@ from penshot.core.domain.planning import PlanningPolicy, PlanningRequest
 from penshot.engine.community import runtime as runtime_module
 from penshot.engine.community.runtime import CommunityRuntime
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
-from penshot.engine.ports.knowledge import EmptyKnowledge
+from penshot.engine.ports.knowledge import EmptyKnowledge, script_namespace
+from penshot.engine.ports.model_adapter import DefaultModelAdapter
 
 
 class _FakePipeline:
@@ -57,6 +58,7 @@ def _bare_runtime() -> CommunityRuntime:
     instance._plugin_registry = None
     instance._knowledge = "knowledge-port"
     instance._memory = "memory-port"
+    instance._model_adapter = "model-adapter-port"
     instance._knowledge_explicit = "knowledge-port"
     instance._memory_explicit = "memory-port"
     instance._pipeline = "auto"
@@ -84,6 +86,7 @@ def test_langgraph_engine_receives_explicit_ports(monkeypatch) -> None:
 
     assert captured["knowledge_port"] == "knowledge-port"
     assert captured["memory_port"] == "memory-port"
+    assert captured["model_adapter_port"] == "model-adapter-port"
 
 
 def test_native_engine_receives_explicit_ports(monkeypatch) -> None:
@@ -165,7 +168,7 @@ def test_langgraph_stores_characters_and_prompts() -> None:
     nodes._store_characters(parsed)
     nodes._store_prompt_fragments(instructions)
 
-    assert nodes.knowledge.stored[0][0] == "characters"
+    assert nodes.knowledge.stored[0][0] == script_namespace("S1", "characters")
     assert nodes.knowledge.stored[0][1] == [
         {
             "document_id": "S1_char_C1",
@@ -178,6 +181,56 @@ def test_langgraph_stores_characters_and_prompts() -> None:
             },
         }
     ]
-    assert nodes.knowledge.stored[1][0] == "prompt_fragments"
+    assert nodes.knowledge.stored[1][0] == script_namespace("S1", "prompt_fragments")
     assert nodes.knowledge.stored[1][1][0]["document_id"] == "S1_prompt_F1"
     assert nodes.knowledge.stored[1][1][0]["text"] == "a rainy street"
+
+
+class _FakeModelAdapter:
+    """记录提示词适配调用。"""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[Any, str, str | None]] = []
+
+    def adapt_prompt(self, prompt: Any, *, model_name: str, shot_type=None) -> Any:
+        self.calls.append((prompt, model_name, shot_type))
+        return {"model": model_name, "prompt": prompt}
+
+    def supports(self, model_name: str) -> bool:
+        return True
+
+    def available_models(self) -> tuple[str, ...]:
+        return ("fake",)
+
+
+def test_model_adapter_resolution_priority() -> None:
+    """模型适配器遵循显式 > 插件 > 默认。"""
+    nodes = _bare_nodes()
+    explicit = _FakeModelAdapter()
+    plugin_port = _FakeModelAdapter()
+
+    assert nodes._resolve_model_adapter(explicit, None) is explicit
+    assert nodes._resolve_model_adapter(None, _FakeRegistry(plugin_port)) is plugin_port
+    assert isinstance(nodes._resolve_model_adapter(None, None), DefaultModelAdapter)
+
+
+def test_adapt_instructions_uses_model_adapter_port() -> None:
+    """提示词路由必须经过模型适配器端口，而不是内部工厂。"""
+    nodes = _bare_nodes()
+    adapter = _FakeModelAdapter()
+    nodes.model_adapter = adapter
+    instructions = SimpleNamespace(
+        fragments=[
+            SimpleNamespace(fragment_id="F1", shot_type="wide"),
+            SimpleNamespace(fragment_id="F2", shot_type="close"),
+        ]
+    )
+
+    packages = nodes._adapt_instructions(instructions, "runway")
+
+    assert packages == [
+        {"model": "runway_gen4", "prompt": instructions.fragments[0]},
+        {"model": "runway_gen4", "prompt": instructions.fragments[1]},
+    ]
+    assert [call[1] for call in adapter.calls] == ["runway_gen4", "runway_gen4"]
+    assert [call[2] for call in adapter.calls] == ["wide", "close"]

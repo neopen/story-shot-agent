@@ -138,11 +138,13 @@ class _LangGraphPlanningEngine:
         plugin_registry: PluginRegistry | None = None,
         knowledge_port: KnowledgePort | None = None,
         memory_port: MemoryPort | None = None,
+        model_adapter_port: ModelAdapterPort | None = None,
     ) -> None:
         self._policy = policy
         self._plugin_registry = plugin_registry
         self._knowledge = knowledge_port
         self._memory = memory_port
+        self._model_adapter = model_adapter_port
 
     def plan(self, request: PlanningRequest) -> FilmPlan:
         from penshot.core.contracts import FilmPlan
@@ -168,6 +170,7 @@ class _LangGraphPlanningEngine:
             plugin_registry=self._plugin_registry,
             knowledge_port=self._knowledge,
             memory_port=self._memory,
+            model_adapter_port=self._model_adapter,
         )
         try:
             result = _run_sync(
@@ -224,6 +227,7 @@ class CommunityRuntime:
     # 允许测试或部分初始化场景在未调用 __init__ 时仍能安全读取
     _knowledge_explicit: KnowledgePort | None = None
     _memory_explicit: MemoryPort | None = None
+    _model_adapter: ModelAdapterPort | None = None
 
     def __init__(
         self,
@@ -381,6 +385,7 @@ class CommunityRuntime:
                 self._plugin_registry,
                 knowledge_port=self._knowledge_explicit,
                 memory_port=self._memory_explicit,
+                model_adapter_port=self._model_adapter,
             )
         elif requested == "auto":
             if request.scene_range is not None or request.continuity_context:
@@ -396,6 +401,7 @@ class CommunityRuntime:
                     self._plugin_registry,
                     knowledge_port=self._knowledge_explicit,
                     memory_port=self._memory_explicit,
+                    model_adapter_port=self._model_adapter,
                 )
         else:
             raise ValueError(f"未知编排方式: {requested}")

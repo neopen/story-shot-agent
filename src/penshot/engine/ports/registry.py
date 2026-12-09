@@ -75,7 +75,9 @@ PORT_SPECS: Mapping[PortName, PortSpec] = {
     ),
     PortName.CACHE: PortSpec(PortName.CACHE, CachePort, "CommunityRuntime / LLM cache"),
     PortName.MODEL_ADAPTER: PortSpec(
-        PortName.MODEL_ADAPTER, ModelAdapterPort, "CommunityRuntime"
+        PortName.MODEL_ADAPTER,
+        ModelAdapterPort,
+        "CommunityRuntime / LangGraph WorkflowNodes",
     ),
     PortName.EMBEDDING: PortSpec(PortName.EMBEDDING, EmbeddingPort, "CommunityRuntime"),
     PortName.PLANNING_ENGINE: PortSpec(

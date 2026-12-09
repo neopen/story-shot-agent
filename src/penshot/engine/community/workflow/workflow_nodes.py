@@ -97,7 +97,12 @@ from penshot.engine.community.workflow.workflow_output import WorkflowOutputWrit
 from penshot.engine.community.workflow.workflow_plugin_host import apply_after_workflow
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 from penshot.engine.ports.human import HumanDecisionPort, normalize_human_response
-from penshot.engine.ports.knowledge import EmptyKnowledge, KnowledgePort
+from penshot.engine.ports.knowledge import (
+    EmptyKnowledge,
+    KnowledgePort,
+    script_namespace,
+)
+from penshot.engine.ports.model_adapter import DefaultModelAdapter
 from penshot.harness.human.human_decision_intervention import (
     HumanIntervention,
 )
@@ -109,7 +114,6 @@ from penshot.providers.assets import (
     backfill_usage,
 )
 from penshot.providers.model_adapter import (
-    adapt_instructions,
     apply_image_to_video_routing,
     collect_plan_scene_violations,
     resolve_model_name,
@@ -139,6 +143,9 @@ class WorkflowNodes:
     - 循环检查节点：检查节点循环次数并记录状态
     """
 
+    # 允许部分初始化场景（测试/恢复）在未调用 __init__ 时安全读取
+    model_adapter: Any = None
+
     # 可由审计修复回路重算问题的产物阶段
     _STAGE_REPAIR_NODES = frozenset(
         {
@@ -162,6 +169,7 @@ class WorkflowNodes:
         plugin_registry: PluginRegistry | None = None,
         memory_port: Any = None,
         knowledge_port: KnowledgePort | None = None,
+        model_adapter_port: Any = None,
         human_decision_port: HumanDecisionPort | None = None,
         workflow_logger: Any = None,
         community_engine: Any = None,
@@ -192,6 +200,11 @@ class WorkflowNodes:
 
         # 初始化知识实例：显式注入 > 插件 knowledge 端口 > 空实现
         self.knowledge = self._resolve_knowledge(knowledge_port, plugin_registry)
+
+        # 初始化模型适配器：显式注入 > 插件 model_adapter 端口 > 社区默认
+        self.model_adapter = self._resolve_model_adapter(
+            model_adapter_port, plugin_registry
+        )
 
         # 初始化提示词模板管理器（召回参数统一取自配置，0.4.4 实测校准）
         prompt_template_config = settings.prompt_templates
@@ -285,6 +298,36 @@ class WorkflowNodes:
                 warning(f"解析 knowledge 端口失败，回退空知识实现: {e}")
         return EmptyKnowledge()
 
+    def _resolve_model_adapter(
+        self, model_adapter_port: Any, plugin_registry: PluginRegistry | None
+    ) -> Any:
+        """解析模型适配器：显式注入 > 插件 model_adapter 端口 > 默认实现。"""
+        if model_adapter_port is not None:
+            return model_adapter_port
+        if plugin_registry is not None:
+            try:
+                port = plugin_registry.resolve_port("model_adapter")
+                if port is not None:
+                    return port
+            except Exception as e:
+                warning(f"解析 model_adapter 端口失败，回退社区默认适配器: {e}")
+        return DefaultModelAdapter()
+
+    def _adapt_instructions(
+        self, instructions: Any, target_model: str | None
+    ) -> list[Any]:
+        """通过模型适配器端口把全部 Prompt 片段转换为目标模型提示词包。"""
+        model_name = resolve_model_name(target_model)
+        adapter = self.model_adapter or DefaultModelAdapter()
+        return [
+            adapter.adapt_prompt(
+                fragment,
+                model_name=model_name,
+                shot_type=str(getattr(fragment, "shot_type", "")),
+            )
+            for fragment in instructions.fragments
+        ]
+
     def _store_knowledge(
         self, items: list[dict[str, object]], *, namespace: str
     ) -> None:
@@ -314,7 +357,7 @@ class WorkflowNodes:
                 }
                 for i, c in enumerate(getattr(parsed_script, "characters", []) or [])
             ],
-            namespace="characters",
+            namespace=script_namespace(self.script_id, "characters"),
         )
 
     def _store_prompt_fragments(self, instructions: Any) -> None:
@@ -336,7 +379,7 @@ class WorkflowNodes:
                 for i, f in enumerate(getattr(instructions, "fragments", []) or [])
                 if getattr(f, "prompt", None)
             ],
-            namespace="prompt_fragments",
+            namespace=script_namespace(self.script_id, "prompt_fragments"),
         )
 
     # ======================== 剧本解析节点 ========================
@@ -1192,7 +1235,7 @@ class WorkflowNodes:
                 raise ValueError("提示词指令为空，无法执行目标模型路由")
 
             target_model = instructions.metadata.get("video_model")
-            adapted_packages = adapt_instructions(instructions, target_model)
+            adapted_packages = self._adapt_instructions(instructions, target_model)
 
             fragments = getattr(state.domain.fragment_sequence, "fragments", None)
             shots = getattr(state.domain.shot_sequence, "shots", None)

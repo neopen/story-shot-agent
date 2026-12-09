@@ -10,6 +10,19 @@ from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
 
 
+def script_namespace(script_id: str, kind: str) -> str:
+    """返回社区与专业版共用的脚本知识命名空间。
+
+    约定为 ``script:<script_id>:<kind>``；Community 写入与 Pro 召回必须
+    使用同一函数，避免跨项目命名空间漂移导致知识不可见。
+    """
+    if not script_id:
+        raise ValueError("script_id 不得为空")
+    if not kind:
+        raise ValueError("kind 不得为空")
+    return f"script:{script_id}:{kind}"
+
+
 class KnowledgePort(Protocol):
     """知识检索的最小契约。
 
@@ -75,4 +88,4 @@ class EmptyKnowledge:
         return False
 
 
-__all__ = ["EmptyKnowledge", "KnowledgePort"]
+__all__ = ["EmptyKnowledge", "KnowledgePort", "script_namespace"]

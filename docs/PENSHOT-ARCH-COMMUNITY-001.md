@@ -971,7 +971,7 @@ Community 对 Pro 的扩展面按冻结端口清单管理，不提供任意名�
 | `knowledge` | `KnowledgePort` | `CommunityRuntime` / `NativeCommunityPipeline` / LangGraph `WorkflowNodes` |
 | `memory` | `MemoryPort` | `CommunityRuntime` / `WorkflowNodes` |
 | `cache` | `CachePort` | `CommunityRuntime` / LLM cache |
-| `model_adapter` | `ModelAdapterPort` | `CommunityRuntime` |
+| `model_adapter` | `ModelAdapterPort` | `CommunityRuntime` / LangGraph `WorkflowNodes` |
 | `embedding` | `EmbeddingPort` | `CommunityRuntime` |
 | `planning_engine` | `PlanningEngine` | `sdk.facade.plan` |
 | `workflow_factory` | `WorkflowFactoryPort` | `adapters.neotask.TaskFactory` |
@@ -1010,6 +1010,10 @@ Stage SPI 采用装饰器式契约。宿主先构造社区内置 Stage，再调�
 Native 快速路径与 LangGraph 路径都经 `CommunityEngine` 构造 Stage，
 因此 `stage_factory` 端口在两条路径上行为一致。插件只依赖
 `penshot.engine.ports`，不需要 import `penshot.agents.*` 私有实现。
+
+知识命名空间统一由 `script_namespace(script_id, kind)` 生成，格式为
+`script:<script_id>:<kind>`。Community 写入与 Pro 召回必须共用该函数，
+避免跨项目命名空间漂移导致知识不可见。
 
 `PortProvider` 同时声明端口实现版本。注册时按 SPI 兼容规则校验：
 主版本必须一致，插件次版本不得高于宿主次版本，否则拒绝激活。

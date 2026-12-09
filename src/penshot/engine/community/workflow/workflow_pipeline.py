@@ -81,6 +81,7 @@ class MultiAgentPipeline:
     # 允许测试或部分初始化场景在未调用 __init__ 时仍能安全读取
     knowledge_port: Any = None
     memory_port: Any = None
+    model_adapter_port: Any = None
 
     def __init__(
         self,
@@ -94,6 +95,7 @@ class MultiAgentPipeline:
         observability_exporter: ObservabilityExporterPort | None = None,
         knowledge_port: Any = None,
         memory_port: Any = None,
+        model_adapter_port: Any = None,
     ) -> None:
         """
         初始化多智能体流程
@@ -112,6 +114,7 @@ class MultiAgentPipeline:
         self.human_decision_port = human_decision_port
         self.knowledge_port = knowledge_port
         self.memory_port = memory_port
+        self.model_adapter_port = model_adapter_port
 
         # Harness 端口：先解析存储再创建检查点，确保插件实现可接管持久化
         self._checkpoint_store = self._resolve_checkpoint_store(checkpoint_store)
@@ -189,6 +192,7 @@ class MultiAgentPipeline:
             workflow_logger=self.workflow_logger,
             knowledge_port=self.knowledge_port,
             memory_port=self.memory_port,
+            model_adapter_port=self.model_adapter_port,
             community_engine=engine,
         )
         # 工作流决策函数
