@@ -18,12 +18,8 @@ from typing import Any
 
 from langgraph.graph import END
 
-from penshot.agents.prompt_generator.agent import PromptConverterAgent
-from penshot.agents.quality_validator.agent import QualityAuditorAgent
-from penshot.agents.script_parser.agent import ScriptParserAgent
-from penshot.agents.shot_planner.agent import ShotSegmenterAgent
-from penshot.agents.storyboard_generator.agent import VideoSplitterAgent
 from penshot.config.shot_config import ShotConfig
+from penshot.engine.community.engine import CommunityEngine
 from penshot.engine.ports.human import HumanApprovalRequired
 from penshot.logger import debug, error, info, warning
 from penshot.plugins import PluginRegistry
@@ -110,11 +106,17 @@ class MultiAgentPipeline:
         """初始化各个智能体"""
         debug("初始化智能体组件")
 
-        self.script_parser = ScriptParserAgent(llm=self.llm, config=self.config)
-        self.shot_segmenter = ShotSegmenterAgent(llm=self.llm, config=self.config)
-        self.video_splitter = VideoSplitterAgent(llm=self.llm, config=self.config)
-        self.prompt_converter = PromptConverterAgent(llm=self.llm, config=self.config)
-        self.quality_auditor = QualityAuditorAgent(llm=self.llm, config=self.config)
+        # Native 与 LangGraph 共用 CommunityEngine，确保 stage_factory 端口一致生效
+        engine = CommunityEngine(
+            llm=self.llm,
+            config=self.config,
+            plugin_registry=self.plugin_registry,
+        )
+        self.script_parser = engine.create_script_parser()
+        self.shot_segmenter = engine.create_shot_segmenter()
+        self.video_splitter = engine.create_video_splitter()
+        self.prompt_converter = engine.create_prompt_converter()
+        self.quality_auditor = engine.create_quality_auditor()
 
         # 初始化工作流节点集合
         self.workflow_nodes = WorkflowNodes(

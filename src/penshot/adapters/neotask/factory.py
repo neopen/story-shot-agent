@@ -21,6 +21,7 @@ from penshot.core.domain.tasks import (
     TaskResponse,
     TaskStatus,
 )
+from penshot.engine.ports.registry import PortName, resolve_port
 from penshot.logger import debug, info
 from penshot.plugins import PluginRegistry
 
@@ -46,6 +47,13 @@ class TaskFactory:
         self.default_config = default_config or ShotConfig()
         self.default_language = default_language
         self.plugin_registry = plugin_registry
+        # 插件端口：显式默认实现不存在，未提供时走社区装配
+        self._workflow_factory = resolve_port(
+            None, PortName.WORKFLOW_FACTORY, plugin_registry, None
+        )
+        self._human_decision = resolve_port(
+            None, PortName.HUMAN_DECISION, plugin_registry, None
+        )
         self.processor = NeoTaskAdapter(
             workflow_factory=self._create_workflow,
             max_concurrent=max_concurrent,
@@ -59,6 +67,9 @@ class TaskFactory:
 
     def _create_workflow(self, script_id: str, task_id: str, config: Any):
         """按任务创建工作流；具体实现延迟导入，避免核心路径依赖可选框架。"""
+        if self._workflow_factory is not None:
+            return self._workflow_factory(script_id, task_id, config)
+
         from penshot.adapters.neotask.human import NeoTaskHumanDecisionPort
         from penshot.engine.community.workflow.workflow_pipeline import (
             MultiAgentPipeline,
@@ -67,14 +78,17 @@ class TaskFactory:
         timeout = getattr(config, "human_intervention_timeout", None)
         if timeout is not None and timeout <= 0:
             timeout = None
+        human_decision_port = self._human_decision
+        if human_decision_port is None:
+            # 异步任务统一使用暂停/恢复协议，控制台交互只保留给同步路径
+            human_decision_port = NeoTaskHumanDecisionPort(timeout=timeout)
         return MultiAgentPipeline(
             script_id,
             task_id,
             config,
             self.processor,
             plugin_registry=self.plugin_registry,
-            # 异步任务统一使用暂停/恢复协议，控制台交互只保留给同步路径
-            human_decision_port=NeoTaskHumanDecisionPort(timeout=timeout),
+            human_decision_port=human_decision_port,
         )
 
     # ==================== 提交 ====================

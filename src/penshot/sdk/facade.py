@@ -26,11 +26,16 @@ def plan(
     asset_manifest: Mapping[str, object] | None = None,
     pipeline: str | None = None,
 ) -> "FilmPlan":
-    """执行一次社区版同步分镜规划。"""
+    """执行一次社区版同步分镜规划。
+
+    显式 ``engine`` 优先；未提供时尝试插件 ``planning_engine`` 端口，
+    最后由运行时按 ``pipeline`` 选择社区默认引擎。
+    """
     from penshot.engine.community.runtime import CommunityRuntime
+    from penshot.engine.ports.registry import PortName, resolve_port
 
     return CommunityRuntime(
-        engine=engine,
+        engine=resolve_port(engine, PortName.PLANNING_ENGINE, plugin_registry, None),
         executor=executor,
         plugin_registry=plugin_registry,
     ).plan(

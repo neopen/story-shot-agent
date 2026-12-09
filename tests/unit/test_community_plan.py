@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import penshot
+from penshot.core.contracts import FilmPlan
 from penshot.engine.community.pipeline import apply_continuity_result
 from penshot.agents.quality_validator.continuity.continuity_guardian_models import (
     ContinuityCheckResult,
@@ -17,7 +21,10 @@ from penshot.plugins import (
     PluginManifest,
     PluginMetadata,
     PluginRegistry,
+    PortProvider,
 )
+
+ROOT = Path(__file__).resolve().parents[2]
 
 SCRIPT = "早晨，一个女孩在咖啡馆读书，阳光透过窗户。她抬头看向窗外，轻轻合上书。"
 
@@ -86,6 +93,46 @@ def test_plan_applies_registered_plugin_enhancer():
     plan = penshot.plan(SCRIPT, plugin_registry=registry)
 
     assert plan.script.title == "插件增强"
+
+
+def test_planning_engine_port_is_used_unless_engine_is_explicit():
+    """插件 planning_engine 端口优先于默认运行时，显式 engine 最高。"""
+    calls: list[str] = []
+
+    class _Engine:
+        def plan(self, request):
+            calls.append(request.script)
+            data = json.loads(
+                (
+                    ROOT / "tests" / "fixtures" / "contracts" / "film-plan.json"
+                ).read_text(encoding="utf-8")
+            )
+            return FilmPlan.model_validate(data)
+
+    class _EnginePlugin(Plugin):
+        def __init__(self) -> None:
+            self.manifest = PluginManifest(
+                manifest_version="1.0",
+                plugin=PluginMetadata(
+                    plugin_id="engine.port.test",
+                    plugin_version="1.0.0",
+                    edition="professional",
+                    capabilities=[],
+                ),
+                entrypoint="engine.port.test:Plugin",
+                compatibility=PluginCompatibility(api_version="1.0"),
+            )
+
+        def ports(self) -> tuple[PortProvider, ...]:
+            return (PortProvider("planning_engine", _Engine),)
+
+    registry = PluginRegistry().register(_EnginePlugin())
+
+    penshot.plan(SCRIPT, plugin_registry=registry)
+    assert calls == [SCRIPT]
+
+    penshot.plan(SCRIPT, engine=_Engine(), plugin_registry=registry)
+    assert calls == [SCRIPT, SCRIPT]
 
 
 def test_continuity_result_is_written_into_film_plan():

@@ -93,11 +93,10 @@ class _Plugin(Plugin):
 
 
 def test_public_plugin_package_does_not_import_internal_modules() -> None:
-    """公共插件包只允许依赖 core.contracts，不得拉入社区内部实现。"""
+    """公共插件包只允许依赖 core.contracts 与 engine.ports，不得拉入社区内部实现。"""
     package = ROOT / "src" / "penshot" / "plugins"
     internal_prefixes = (
         "penshot.agents",
-        "penshot.engine",
         "penshot.harness",
         "penshot.providers",
         "penshot.adapters",
@@ -117,6 +116,15 @@ def test_public_plugin_package_does_not_import_internal_modules() -> None:
                 assert not any(
                     name == prefix or name.startswith(f"{prefix}.")
                     for prefix in internal_prefixes
+                ), f"{path} imports {name}"
+                # engine 只允许依赖稳定的端口包，禁止拉入社区实现层
+                assert not (
+                    name == "penshot.engine"
+                    or (
+                        name.startswith("penshot.engine.")
+                        and name != "penshot.engine.ports"
+                        and not name.startswith("penshot.engine.ports.")
+                    )
                 ), f"{path} imports {name}"
                 # 公共 SPI 只允许依赖 core.contracts，禁止依赖 core 的其他实现
                 assert not (

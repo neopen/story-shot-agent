@@ -957,6 +957,44 @@ Pro 可以通过这些 SPI 注册：
 
 Community 不需要知道这些 Provider 的内部实现。
 
+### 12.4 端口注册表与 Stage SPI
+
+Community 对 Pro 的扩展面按冻结端口清单管理，不提供任意名字的注入点。
+端口声明集中在 `engine/ports/registry.py`，只登记已有真实消费者的端口：
+
+| 端口 | 公共协议 | 消费者 |
+|---|---|---|
+| `knowledge` | `KnowledgePort` | `CommunityRuntime` / `NativeCommunityPipeline` |
+| `memory` | `MemoryPort` | `CommunityRuntime` / `WorkflowNodes` |
+| `cache` | `CachePort` | `CommunityRuntime` / LLM cache |
+| `model_adapter` | `ModelAdapterPort` | `CommunityRuntime` |
+| `embedding` | `EmbeddingPort` | `CommunityRuntime` |
+| `planning_engine` | `PlanningEngine` | `sdk.facade.plan` |
+| `workflow_factory` | `WorkflowFactoryPort` | `adapters.neotask.TaskFactory` |
+| `human_decision` | `HumanDecisionPort` | `adapters.neotask.TaskFactory` |
+| `stage_factory` | `StageFactoryPort` | `engine.community.CommunityEngine` |
+
+装配优先级固定为：显式参数 > 插件提供 > 社区默认实现。
+插件在 `PluginRegistry.register()` 阶段声明端口，未登记端口名会被直接拒绝，
+避免依赖宿主未承诺的内部扩展点。
+`llm`、`execution`、`film_plan_repository` 当前没有插件消费者，因此不登记。
+
+Stage SPI 采用装饰器式契约。宿主先构造社区内置 Stage，再调用
+`StageFactoryPort.create(stage, default)`；插件可以包装或替换，但必须保持
+同名 Stage 的调用契约：
+
+| StageName | 调用契约 |
+|---|---|
+| `script_parser` | `process(script)` |
+| `shot_segmenter` | `process(parsed)` |
+| `video_splitter` | `process(shots, parsed)` |
+| `prompt_converter` | `process(fragments, parsed)` |
+| `quality_auditor` | `qa_process(instructions)` |
+
+Native 快速路径与 LangGraph 路径都经 `CommunityEngine` 构造 Stage，
+因此 `stage_factory` 端口在两条路径上行为一致。插件只依赖
+`penshot.engine.ports`，不需要 import `penshot.agents.*` 私有实现。
+
 ---
 
 ## 13. Runtime Adapter

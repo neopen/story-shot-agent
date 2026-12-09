@@ -17,7 +17,18 @@ from penshot.engine.ports.llm import LLMMessage, LLMPort, LLMRequest, LLMRespons
 from penshot.engine.ports.memory import MemoryPort, NoOpMemory
 from penshot.engine.ports.model_adapter import DefaultModelAdapter, ModelAdapterPort
 from penshot.engine.ports.planning import PlanningEngine
+from penshot.engine.ports.registry import (
+    KNOWN_PORT_NAMES,
+    PORT_SPECS,
+    PortName,
+    PortResolver,
+    PortSpec,
+    coerce_port_name,
+    is_known_port,
+    resolve_port,
+)
 from penshot.engine.ports.repository import FilmPlanRepository
+from penshot.engine.ports.stage import StageFactoryPort, StageName
 from penshot.engine.ports.task import WorkflowFactoryPort
 
 __all__ = [
@@ -30,6 +41,7 @@ __all__ = [
     "HumanApprovalRequired",
     "HumanDecisionPort",
     "InMemoryCache",
+    "KNOWN_PORT_NAMES",
     "KnowledgePort",
     "LLMMessage",
     "LLMPort",
@@ -39,7 +51,16 @@ __all__ = [
     "ModelAdapterPort",
     "NoOpEmbedding",
     "NoOpMemory",
+    "PORT_SPECS",
     "PlanningEngine",
+    "PortName",
+    "PortResolver",
+    "PortSpec",
+    "StageFactoryPort",
+    "StageName",
     "WorkflowFactoryPort",
+    "coerce_port_name",
+    "is_known_port",
     "normalize_human_response",
+    "resolve_port",
 ]

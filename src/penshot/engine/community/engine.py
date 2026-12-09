@@ -2,6 +2,9 @@
 
 将社区核心 Stage 的构造从 MultiAgentPipeline 收敛到本类。
 Professional 插件通过 plugin_registry 注入，不直接修改本类实现。
+
+装配顺序：先构造社区内置 Stage，再交给 ``stage_factory`` 端口装饰。
+插件可以包装或替换 Stage，但必须保持同名 Stage 的调用契约。
 """
 
 from __future__ import annotations
@@ -14,6 +17,17 @@ from penshot.agents.script_parser.agent import ScriptParserAgent
 from penshot.agents.shot_planner.agent import ShotSegmenterAgent
 from penshot.agents.storyboard_generator.agent import VideoSplitterAgent
 from penshot.config.shot_config import ShotConfig
+from penshot.engine.ports.registry import PortName, resolve_port
+from penshot.engine.ports.stage import StageName
+
+# 每个 Stage 必须保留的调用契约
+_STAGE_METHODS = {
+    StageName.SCRIPT_PARSER: "process",
+    StageName.SHOT_SEGMENTER: "process",
+    StageName.VIDEO_SPLITTER: "process",
+    StageName.PROMPT_CONVERTER: "process",
+    StageName.QUALITY_AUDITOR: "qa_process",
+}
 
 
 class CommunityEngine:
@@ -35,31 +49,63 @@ class CommunityEngine:
         self.llm = llm
         self.config = config or ShotConfig()
         self.plugin_registry = plugin_registry
+        # 插件未提供时为空，内置 Stage 原样返回
+        self._stage_factory = resolve_port(
+            None, PortName.STAGE_FACTORY, plugin_registry, None
+        )
 
     @classmethod
     def default_capabilities(cls) -> tuple[str, ...]:
         """返回社区版默认提供的基础能力。"""
         return cls.DEFAULT_CAPABILITIES
 
-    def create_script_parser(self) -> ScriptParserAgent:
+    def create_script_parser(self) -> Any:
         """构造剧本解析 Stage。"""
-        return ScriptParserAgent(llm=self.llm, config=self.config)
+        return self._apply_stage_factory(
+            StageName.SCRIPT_PARSER,
+            ScriptParserAgent(llm=self.llm, config=self.config),
+        )
 
-    def create_shot_segmenter(self) -> ShotSegmenterAgent:
+    def create_shot_segmenter(self) -> Any:
         """构造分镜生成 Stage。"""
-        return ShotSegmenterAgent(llm=self.llm, config=self.config)
+        return self._apply_stage_factory(
+            StageName.SHOT_SEGMENTER,
+            ShotSegmenterAgent(llm=self.llm, config=self.config),
+        )
 
-    def create_video_splitter(self) -> VideoSplitterAgent:
+    def create_video_splitter(self) -> Any:
         """构造视频片段分割 Stage。"""
-        return VideoSplitterAgent(llm=self.llm, config=self.config)
+        return self._apply_stage_factory(
+            StageName.VIDEO_SPLITTER,
+            VideoSplitterAgent(llm=self.llm, config=self.config),
+        )
 
-    def create_prompt_converter(self) -> PromptConverterAgent:
+    def create_prompt_converter(self) -> Any:
         """构造提示词转换 Stage。"""
-        return PromptConverterAgent(llm=self.llm, config=self.config)
+        return self._apply_stage_factory(
+            StageName.PROMPT_CONVERTER,
+            PromptConverterAgent(llm=self.llm, config=self.config),
+        )
 
-    def create_quality_auditor(self) -> QualityAuditorAgent:
+    def create_quality_auditor(self) -> Any:
         """构造规则质量审查 Stage。"""
-        return QualityAuditorAgent(llm=self.llm, config=self.config)
+        return self._apply_stage_factory(
+            StageName.QUALITY_AUDITOR,
+            QualityAuditorAgent(llm=self.llm, config=self.config),
+        )
+
+    def _apply_stage_factory(self, stage: StageName, default: Any) -> Any:
+        """把内置 Stage 交给插件工厂装饰，并校验最小调用契约。"""
+        factory = self._stage_factory
+        if factory is None:
+            return default
+        produced = factory.create(stage, default)
+        if produced is None:
+            raise TypeError(f"stage_factory 未返回 {stage.value} 实现")
+        method = _STAGE_METHODS[stage]
+        if not callable(getattr(produced, method, None)):
+            raise TypeError(f"{stage.value} 实现缺少 {method}() 调用契约")
+        return produced
 
     def plugin_available(self, capability_id: str) -> bool:
         """判断已激活插件是否提供指定能力。"""

@@ -14,6 +14,7 @@ from jsonschema import ValidationError
 
 from penshot.core.contracts import FilmPlan, require_valid_film_plan
 from penshot.core.contracts.shared.registry import validator_for
+from penshot.engine.ports.registry import coerce_port_name, is_known_port
 from penshot.logger import warning
 from penshot.plugins.api.models import (
     PLUGIN_API_VERSION,
@@ -239,7 +240,12 @@ class PluginRegistry:
 
     def resolve_port(self, port_name: str) -> Any | None:
         """按名字查找端口提供者并实例化。找不到返回 None。"""
-        entry = self._ports.get(port_name)
+        try:
+            normalized = coerce_port_name(port_name).value
+        except ValueError:
+            # 未登记端口名视同未提供，避免调用方依赖非冻结扩展点
+            return None
+        entry = self._ports.get(normalized)
         if entry is None:
             return None
         _plugin_id, provider = entry
@@ -387,6 +393,10 @@ class PluginRegistry:
             if not isinstance(item.port_name, str) or not item.port_name:
                 raise PluginConfigurationError(
                     "PortProvider.port_name 必须为非空字符串"
+                )
+            if not is_known_port(item.port_name):
+                raise PluginConfigurationError(
+                    f"未知端口: {item.port_name}；只允许使用冻结端口清单"
                 )
             if not callable(item.factory):
                 raise PluginConfigurationError("PortProvider.factory 必须可调用")

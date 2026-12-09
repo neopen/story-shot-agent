@@ -93,6 +93,23 @@ def test_submit_uses_default_config() -> None:
     assert kwargs["config"] is factory.default_config
 
 
+def test_create_workflow_prefers_plugin_factory() -> None:
+    """插件 workflow_factory 端口优先于社区默认工作流。"""
+    processor = _FakeProcessor()
+    factory = _factory(processor)
+    factory._workflow_factory = lambda script_id, task_id, config: (
+        "workflow",
+        script_id,
+        task_id,
+    )
+
+    assert factory._create_workflow("S1", "T1", ShotConfig()) == (
+        "workflow",
+        "S1",
+        "T1",
+    )
+
+
 def test_batch_submit_preserves_order_and_batch_id() -> None:
     """批量提交保持输入顺序与客户端批次 ID。"""
     processor = _FakeProcessor()
