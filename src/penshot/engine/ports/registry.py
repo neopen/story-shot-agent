@@ -18,7 +18,6 @@ from enum import Enum
 from typing import Any, Literal, Protocol, runtime_checkable
 
 from penshot.engine.ports.cache import CachePort
-from penshot.engine.ports.embedding import EmbeddingPort
 from penshot.engine.ports.harness import (
     CheckpointStorePort,
     ObservabilityExporterPort,
@@ -45,7 +44,6 @@ class PortName(str, Enum):
     MEMORY = "memory"
     CACHE = "cache"
     MODEL_ADAPTER = "model_adapter"
-    EMBEDDING = "embedding"
     PLANNING_ENGINE = "planning_engine"
     WORKFLOW_FACTORY = "workflow_factory"
     HUMAN_DECISION = "human_decision"
@@ -79,7 +77,6 @@ PORT_SPECS: Mapping[PortName, PortSpec] = {
         ModelAdapterPort,
         "CommunityRuntime / LangGraph WorkflowNodes",
     ),
-    PortName.EMBEDDING: PortSpec(PortName.EMBEDDING, EmbeddingPort, "CommunityRuntime"),
     PortName.PLANNING_ENGINE: PortSpec(
         PortName.PLANNING_ENGINE, PlanningEngine, "sdk.facade.plan"
     ),

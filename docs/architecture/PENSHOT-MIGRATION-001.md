@@ -340,7 +340,7 @@ providers/
 | `KnowledgePort` | 知识与检索扩展 | 已有（插件端口 `knowledge`） |
 | `CachePort` | LLM 缓存 | 已有（插件端口 `cache`） |
 | `ModelAdapterPort` | 模型兼容性描述 | 已有（插件端口 `model_adapter`） |
-| `EmbeddingPort` | 向量嵌入接口 | 已有（插件端口 `embedding`；无内置实现） |
+| ~~`EmbeddingPort`~~ | 向量嵌入接口 | 已移除：Community 不做向量检索，Pro 内部自行适配嵌入模型 |
 | `WorkflowFactoryPort` | 按任务创建工作流 | 已有（插件端口 `workflow_factory`） |
 | `HumanDecisionPort` | 人工介入 | 已有（插件端口 `human_decision`） |
 | `CheckpointStorePort` | 检查点 | 已有（插件端口 `checkpoint_store`） |

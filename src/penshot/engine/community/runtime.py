@@ -19,7 +19,6 @@ from penshot.engine.ports.capabilities import (
     CapabilityResolution,
     negotiate_capabilities,
 )
-from penshot.engine.ports.embedding import EmbeddingPort, NoOpEmbedding
 from penshot.engine.ports.execution import ExecutionPort
 from penshot.engine.ports.knowledge import EmptyKnowledge, KnowledgePort
 from penshot.engine.ports.memory import MemoryPort, NoOpMemory
@@ -238,7 +237,6 @@ class CommunityRuntime:
         memory_port: MemoryPort | None = None,
         cache_port: CachePort | None = None,
         model_adapter_port: ModelAdapterPort | None = None,
-        embedding_port: EmbeddingPort | None = None,
         required_capabilities: Iterable[CapabilityRequirement | str] | None = None,
         pipeline: str = "auto",
     ) -> None:
@@ -292,16 +290,6 @@ class CommunityRuntime:
         else:
             self._model_adapter = DefaultModelAdapter()
 
-        # EmbeddingPort: 显式 > PluginRegistry > NoOpEmbedding
-        if embedding_port is not None:
-            self._embedding = embedding_port
-        elif plugin_registry is not None:
-            self._embedding = (
-                plugin_registry.resolve_port("embedding") or NoOpEmbedding()
-            )
-        else:
-            self._embedding = NoOpEmbedding()
-
         # 将 CachePort 注册到 LLM 客户端全局 hook
         set_llm_cache(self._cache)
 
@@ -328,11 +316,6 @@ class CommunityRuntime:
     def model_adapter(self) -> ModelAdapterPort:
         """当前装配的 ModelAdapterPort 实例。"""
         return self._model_adapter
-
-    @property
-    def embedding(self) -> EmbeddingPort:
-        """当前装配的 EmbeddingPort 实例。"""
-        return self._embedding
 
     @property
     def capability_resolution(self) -> tuple[CapabilityResolution, ...]:

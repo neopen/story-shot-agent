@@ -21,7 +21,6 @@ from penshot.engine.ports.capabilities import (
     parse_requirements,
     requirement_labels,
 )
-from penshot.engine.ports.embedding import EmbeddingPort, NoOpEmbedding
 from penshot.engine.ports.execution import ExecutionPort
 from penshot.engine.ports.harness import (
     CheckpointPort,
@@ -87,7 +86,6 @@ __all__ = [
     "CheckpointStorePort",
     "DEFAULT_TASK_TTL_SECONDS",
     "DefaultModelAdapter",
-    "EmbeddingPort",
     "EmptyKnowledge",
     "ExecutionPort",
     "FilmPlanRepository",
@@ -102,7 +100,6 @@ __all__ = [
     "LLMResponse",
     "MemoryPort",
     "ModelAdapterPort",
-    "NoOpEmbedding",
     "NoOpMemory",
     "NoOpObservabilityExporter",
     "ObservabilityExporterPort",

@@ -35,7 +35,7 @@ def test_frozen_port_names_cover_specs() -> None:
 
 def test_no_unregistered_ports_are_exposed() -> None:
     """没有插件消费者的端口不得登记，避免虚假扩展点。"""
-    for name in ("llm", "execution", "film_plan_repository"):
+    for name in ("llm", "execution", "film_plan_repository", "embedding"):
         assert is_known_port(name) is False
 
 

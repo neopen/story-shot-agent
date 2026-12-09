@@ -972,7 +972,6 @@ Community 对 Pro 的扩展面按冻结端口清单管理，不提供任意名�
 | `memory` | `MemoryPort` | `CommunityRuntime` / `WorkflowNodes` |
 | `cache` | `CachePort` | `CommunityRuntime` / LLM cache |
 | `model_adapter` | `ModelAdapterPort` | `CommunityRuntime` / LangGraph `WorkflowNodes` |
-| `embedding` | `EmbeddingPort` | `CommunityRuntime` |
 | `planning_engine` | `PlanningEngine` | `sdk.facade.plan` |
 | `workflow_factory` | `WorkflowFactoryPort` | `adapters.neotask.TaskFactory` |
 | `human_decision` | `HumanDecisionPort` | `adapters.neotask.TaskFactory` |
@@ -986,6 +985,7 @@ Community 对 Pro 的扩展面按冻结端口清单管理，不提供任意名�
 配置与宿主配置，并通过 `Plugin.configure(config)` 注入，插件可据此决定
 提供哪些端口实现。
 `llm`、`execution`、`film_plan_repository` 当前没有插件消费者，因此不登记。
+Community 不做向量检索，`embedding` 属于 Pro 内部实现，也不登记为公共端口。
 
 Stage SPI 采用装饰器式契约。宿主先构造社区内置 Stage，再调用
 `StageFactoryPort.create(stage, default)`；插件可以包装或替换，但必须保持
