@@ -21,7 +21,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator
 
 from penshot.adapters.neotask.init import get_task_factory
-from penshot.agents.base.base_models import VideoStyle
+from penshot.core.domain.media import VideoStyle
 from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.plan_stages import PlanStage
 from penshot.core.domain.shot_language import ShotLanguage, set_language

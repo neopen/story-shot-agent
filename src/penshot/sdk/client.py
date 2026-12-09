@@ -16,8 +16,8 @@ import threading
 from collections.abc import Callable
 from typing import Any
 
-from penshot.agents.base.base_models import VideoStyle
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.media import VideoStyle
 from penshot.core.domain.shot_language import ShotLanguage, set_language
 from penshot.core.domain.tasks import TaskPriority, TaskResponse
 from penshot.engine.ports.task import DEFAULT_TASK_TTL_SECONDS, TaskRuntimePort

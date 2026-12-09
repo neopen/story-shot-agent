@@ -1,5 +1,6 @@
 """PenShot 领域层公共入口。"""
 
+from penshot.core.domain.media import AudioModelType, VideoModelType, VideoStyle
 from penshot.core.domain.plan_stages import PlanStage, StageInfo
 from penshot.core.domain.planning import PlanningPolicy, PlanningRequest, SceneRange
 from penshot.core.domain.pro_context import (
@@ -18,6 +19,7 @@ from penshot.core.domain.pro_context import (
 __all__ = [
     "PRO_CONTEXT_VERSION",
     "PRO_NAMESPACE",
+    "AudioModelType",
     "ChangeIntent",
     "InputRevisionRef",
     "PlanStage",
@@ -28,6 +30,8 @@ __all__ = [
     "SceneRange",
     "SessionRef",
     "StageInfo",
+    "VideoModelType",
+    "VideoStyle",
     "attach_pro_context",
     "read_pro_context",
     "validate_pro_extension",

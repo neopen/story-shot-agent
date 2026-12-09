@@ -16,7 +16,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, SecretStr, field_validator
 
-from penshot.agents.base.base_models import VideoStyle
+from penshot.core.domain.media import VideoStyle
 from penshot.core.constants.recall import (
     PROMPT_TEMPLATE_MIN_SIMILARITY,
     PROMPT_TEMPLATE_RECALL_MAX_INJECTED,

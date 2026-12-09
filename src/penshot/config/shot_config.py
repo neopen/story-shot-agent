@@ -13,8 +13,8 @@ See the LICENSE and NOTICE files for details.
 
 from dataclasses import dataclass, field
 
-from penshot.agents.base.base_models import AudioModelType, VideoModelType, VideoStyle
 from penshot.config.config import settings
+from penshot.core.domain.media import AudioModelType, VideoModelType, VideoStyle
 from penshot.providers.client_config import AIConfig
 
 

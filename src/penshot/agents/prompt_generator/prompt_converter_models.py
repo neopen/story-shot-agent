@@ -18,7 +18,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 from pydantic.v1 import validator
 
-from penshot.agents.base.base_models import AudioModelType, VideoStyle
+from penshot.core.domain.media import AudioModelType, VideoStyle
 from penshot.core.constants.schema import CONTRACT_SCHEMA_VERSION
 
 

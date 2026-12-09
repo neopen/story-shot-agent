@@ -18,6 +18,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
+from penshot.core.domain.media import VideoModelType
 from penshot.utils.enum_utils import EnumPrefixMatcher
 
 
@@ -91,64 +92,6 @@ class PrefixEnum(Enum):
         return cls.match_by_prefix(text, min_length) is not None
 
 
-class PrefixValueEnum(Enum):
-    """枚举值为前缀，支持匹配完整输入值"""
-
-    @classmethod
-    def match_by_input(cls, input_text: str, min_length: int = 3) -> Optional["Enum"]:
-        """
-        根据完整输入值匹配枚举（枚举值是前缀）
-
-        规则：输入值的前缀与枚举值比较，前三位相同即匹配
-
-        Args:
-            input_text: 完整输入值（如 "runway_gen2"）
-            min_length: 最小匹配长度，默认 3
-
-        Returns:
-            匹配的枚举成员，未匹配返回 None
-        """
-        if not input_text:
-            return None
-
-        input_lower = input_text.lower()
-
-        for member in cls:
-            enum_value = str(member.value).lower()
-
-            # 枚举值长度必须 >= min_length
-            if len(enum_value) < min_length:
-                continue
-
-            # 检查输入值是否以枚举值开头（前缀匹配）
-            if input_lower.startswith(enum_value):
-                return member
-
-        return None
-
-    @classmethod
-    def match_all_by_input(cls, input_text: str, min_length: int = 3) -> list["Enum"]:
-        """返回所有匹配的枚举成员"""
-        if not input_text:
-            return []
-
-        input_lower = input_text.lower()
-        results = []
-
-        for member in cls:
-            enum_value = str(member.value).lower()
-
-            if len(enum_value) >= min_length and input_lower.startswith(enum_value):
-                results.append(member)
-
-        return results
-
-    @classmethod
-    def is_valid_input(cls, input_text: str, min_length: int = 3) -> bool:
-        """检查输入值是否有效"""
-        return cls.match_by_input(input_text, min_length) is not None
-
-
 # ==================== 基础枚举和类型定义 ====================
 class ScriptType(str, Enum):
     """剧本格式类型"""
@@ -175,47 +118,6 @@ class AgentMode(str, Enum):
 
     LLM = "llm"  # 基于 LLM 实现
     RULE = "rule"  # 基于本地规则
-
-
-class VideoStyle(str, Enum):
-    """视频风格/场景枚举（适用于背景声）"""
-
-    # 逼真写实
-    REALISTIC = "realistic"
-    # 动漫
-    ANIME = "anime"
-    # 电影
-    CINEMATIC = "cinematic"
-    # 卡通
-    CARTOON = "cartoon"
-    # 风格化
-    STYLIZED = "stylized"
-    # 氛围/环境
-    AMBIENT = "ambient"
-
-
-class VideoModelType(str, PrefixValueEnum):
-    """AI视频模型类型枚举"""
-
-    RUNWAY_GEN2 = "runway_gen2"  # Runway Gen-2
-    RUNWAY = "runway"
-    SORA = "sora"
-    VEO = "veo"
-    Pika = "pika"
-    MIDJOURNEY = "midjourney"
-    STABLE = "stable"
-    DALLE = "dalle"
-
-
-class AudioModelType(str, Enum):
-    """AI音频模型类型枚举"""
-
-    XTTSv2 = "XTTSv2"  # 台词、旁白、人声
-    AUDIOLDM_3 = "AudioLDM_3"  # 背景声、环境音、音效
-    BARK = "Bark"  # 创造性语音（带语气词）
-    ELEVENLABS = "ElevenLabs"  # 商业API（如果需要）
-    AZURE_TTS = "Azure_TTS"  # 商业TTS
-    OPENAI_TTS = "OpenAI_TTS"  # OpenAI TTS
 
 
 @unique
