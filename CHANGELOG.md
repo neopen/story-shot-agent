@@ -11,15 +11,27 @@
 
 ### Added
 
-- 新增 `penshot.plan()` 社区版同步规划入口和轻量 Application Stage Runner。
-- 新增 `domain`、`ports`、`application`、`engines`、`adapters` 公共分层边界。
-- 新增 Community / Professional 架构规范与最小安装 CI 检查。
+- 新增 `penshot.plan()` 社区版同步规划入口，以及 `core`、`engine`、`harness`、
+  `agents`、`providers`、`plugins`、`adapters`、`sdk` 分层边界。
+- 新增插件生命周期钩子、宿主服务注入、端口权限校验、批量注册故障隔离与
+  一致性测试套件。
+- 新增扩展面单一索引、插件开发入门指南与最小插件模板。
+- 更新 Community 架构冻结基线、迁移清单与 1.0 发布说明。
 
 ### Changed
 
-- LangGraph、LangChain、NeoTask、Redis 和 FastAPI 改为可选依赖。
+- LangChain、NeoTask、Redis 和 FastAPI 改为可选依赖；LangGraph 作为核心依赖
+  与同步默认编排路径。
+- 异步任务统一收敛到 NeoTask，移除第二套任务状态机与仓储。
+- 共享契约快照升级到 `0.2.0`，`FilmPlan` 仍为唯一序列化领域聚合。
 - SDK、CLI、REST、MCP 文档统一到 Community 定位与 `FilmPlan` 输出契约。
 - Docker Compose 默认不再要求 Redis。
+
+### Breaking
+
+- 任务状态 `processing` 改为 `running` / `waiting`，任务优先级数值对齐 NeoTask。
+- 移除 `TaskManager`、`TaskRepository`、`WorkflowRegistry` 与旧任务生命周期服务。
+- 旧 `penshot.domain`、`penshot.ports`、`penshot.contracts` 等导入路径不再保留 shim。
 
 ---
 

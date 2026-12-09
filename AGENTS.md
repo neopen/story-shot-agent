@@ -71,11 +71,11 @@ The current architecture baseline is
 `docs/PENSHOT-ARCH-COMMUNITY-001.md`. Historical documents under `docs/` are
 context only.
 
-The target structure is defined in
-`docs/architecture/PENSHOT-MIGRATION-001.md` (Draft, pending approval). W0–W3
-have been applied; new code should follow the target package boundaries
-described there. The empty `engines/` placeholder has been removed, and
-deterministic processors live in `agents/`.
+The 1.0 frozen structure is defined in
+`docs/architecture/PENSHOT-MIGRATION-001.md` (Approved; W0–W4 applied). New
+code should follow the package boundaries described there. The empty
+`engines/` placeholder has been removed, and deterministic processors live in
+`agents/`.
 
 **Public core**
 

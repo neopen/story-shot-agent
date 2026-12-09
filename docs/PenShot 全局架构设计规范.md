@@ -3,11 +3,15 @@
 > 文档编号：PENSHOT-ARCH-001  
 > 文档名称：PenShot Global Architecture Specification  
 > 文档版本：1.0.0  
-> 文档状态：Draft  
+> 文档状态：Historical（非 1.0 基线）
 > 适用范围：PenShot Community / PenShot Pro  
 > 架构模式：One Core, Multiple Editions  
 > 主要语言：Python  
 > 文档语言：中文
+
+> 说明：本文是拆分前的全局架构草案。Community 1.0 基线以
+> [PENSHOT-ARCH-COMMUNITY-001](PENSHOT-ARCH-COMMUNITY-001.md) 为准，
+> 专业版文档由专业版仓库维护；本文仅作演进背景参考。
 
 ---
 

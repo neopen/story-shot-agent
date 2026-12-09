@@ -1,12 +1,15 @@
 # PenShot 社区版结构迁移清单
 
 > 文档编号：PENSHOT-MIGRATION-001  
-> 文档版本：1.0.0  
-> 文档状态：Draft（W0–W4 已执行，待正式评审批准）  
+> 文档版本：1.4.0
+> 文档状态：Approved（W0–W4 已执行，1.0.0 冻结基线）
 > 依据：`PENSHOT-AUDIT-001` §8.1、`PENSHOT-ARCH-COMMUNITY-001`  
 > 适用仓库：`neopen/story-shot-agent`（Community）  
 > 适用包名：`penshot`  
-> 最后更新：2026-12-02
+> 最后更新：2026-12-09
+
+> 说明：第 3 节是 1.0 实际冻结结构；第 2 节评审记录、第 13 节 W3 映射表
+> 与第 20 节变更记录保留迁移过程，不再代表当前目标目录。
 
 ---
 
@@ -35,14 +38,14 @@
 | D1 | 目标结构依据 | 采用 `PENSHOT-AUDIT-001` §8.1 的 Community 目标树 |
 | D2 | 入口层命名 | 入站接口统一放 `adapters/`，框架装配放 `app/` |
 | D3 | 公开导入路径 | 硬切换，不保留 `penshot.domain` / `penshot.ports` / `penshot.contracts` 旧路径 |
-| D4 | 空 `engines/` 处置 | 删除；确定性处理器由 `agents/` 承载，确定性服务由 `core/services/` 承载 |
+| D4 | 空 `engines/` 处置 | 删除；确定性处理器由 `agents/` 承载，确定性规则由 `core/domain` 与 `core/validation` 承载 |
 | D5 | 遗留 `neopen/` | 逐步迁出到目标包，最终删除，不长期保留 |
 | D6 | 版本分离 | Pro 是独立私有工程，依赖 Community 发布包，不复制源码 |
 | D7 | 空目录 | 不在 Community 预置 Pro 专属空目录，目录按实际实现创建 |
 | D8 | 契约权威 | `helpenx-shared-contracts` 是唯一权威契约源，Community 只做绑定 |
 | D9 | NeoTask 边界 | NeoTask 是外部任务系统；Harness 只管 Agent Run/Step/Checkpoint/HITL，`adapters/neotask` 做映射 |
-| D10 | Agent 定位 | `agents/` 是业务智能体（确定性/LLM 混合）；确定性逻辑下沉 `core/services`/`core/validation` |
-| D11 | Engine/Harness 分工 | `engine/execution` 决定执行什么；`harness/execution` 管理如何安全可靠执行 |
+| D10 | Agent 定位 | `agents/` 是业务智能体（确定性/LLM 混合）；确定性规则下沉 `core/domain` / `core/validation` |
+| D11 | Engine/Harness 分工 | `engine/execution` 决定执行什么；`harness/context`、`harness/human`、`harness/security` 提供上下文、人工介入与安全治理 |
 
 补充约束：
 
@@ -58,7 +61,7 @@
 | 编号 | 评审意见 | 处理结论 |
 |---|---|---|
 | R-1 | `engine/community/` 命名是否排除 SaaS | 冻结稿保留 `engine/community/`：表示 Community 版默认装配；SaaS 使用独立装配包，不复制社区实现 |
-| R-2 | `plugins/builtin/community/` 命名 | 冻结稿保留 `plugins/builtin/community/`：表示社区版内置插件；SaaS 插件放独立包 |
+| R-2 | `plugins/builtin/community/` 命名 | 0.x 评审记录；1.0 未创建 `plugins/builtin`，社区内置能力由核心实现提供 |
 | R-3 | `api/index_api.py` 是否包含 embedding/向量逻辑 | 已核实：只有 `/`、`/health`、`/config/styles` 三个通用路由，无 Chroma/LlamaIndex；移入 `adapters/rest/health.py`。同时发现 `get_supported_styles()` 自递归与 `neopen.app_fast` 失效引用，W2 一并修复 |
 | R-4 | `security/` 是否含 SaaS 专属策略 | 已核实：只有 SSRF 防护、环境变量引用解析、请求配置脱敏，无多租户/计费；保留为 `harness/security/` |
 | R-5 | `app/` 与 `engine/execution/` 职责重叠 | 明确：`engine/execution/` 只做用例编排；`app/` 只做进程入口、依赖注入、配置加载。`app/proxy.py` 实为 TensorBoard/TagEditor 开发反代，移入 `adapters/rest/dev_proxy.py` |
@@ -75,89 +78,71 @@ src/penshot/
 ├── version.py
 │
 ├── core/
-│   ├── domain/                # 领域对象与策略
-│   │   ├── policies/
-│   │   ├── value_objects/
-│   │   └── entities/          # 承载行为的领域实体
-│   ├── models/                # 传输/规划数据（不放业务规则）
-│   ├── contracts/             # 契约绑定与映射
-│   │   ├── shared/            # Shared Contracts 加载/访问/适配
-│   │   ├── schemas/           # PenShot 自有领域 Schema
-│   │   └── mappings/          # 内部模型 ↔ 共享契约映射
-│   ├── validation/            # 契约与领域校验
-│   ├── services/              # 确定性领域服务
-│   ├── exceptions/            # 统一异常
-│   └── events/                # 领域事件（有内容时再创建）
+│   ├── constants/             # 跨层常量
+│   ├── contracts/             # 共享契约绑定
+│   │   └── shared/            # generated 模型、schema registry 与离线快照
+│   ├── domain/                # 领域对象、策略与 PlanStage
+│   └── validation/            # 契约与领域校验
 │
 ├── engine/
-│   ├── ports/                 # 出站端口协议（原 ports/）
-│   ├── execution/             # 执行用例、任务分派、Agent 调用顺序、结果组装
-│   └── community/             # Community 版默认装配
+│   ├── ports/                 # 出站端口协议与冻结端口清单
+│   ├── execution/             # 执行用例与轻量 Stage Runner
+│   └── community/             # Community 默认装配、工作流与本地检索
+│       ├── retrieval/
+│       └── workflow/
 │
 ├── harness/
-│   ├── execution/             # 预算、权限、工具治理、重试与运行控制
 │   ├── context/               # 上下文构建
-│   ├── budget/                # 预算与限额
-│   ├── repair/                # 修复策略
-│   ├── observability/         # Trace / Metrics
-│   ├── lifecycle/             # Agent Run / Step / Checkpoint / 人工介入
-│   └── security/              # 通用安全（原 security/）
+│   ├── human/                 # 人工介入
+│   └── security/              # 通用安全
 │
-├── agents/                    # 业务智能体及其确定性/LLM 混合执行逻辑
-│   ├── script_parser/
-│   ├── character_extractor/
-│   ├── scene_extractor/
-│   ├── storyboard_generator/
-│   ├── shot_planner/
-│   ├── prompt_generator/
-│   ├── quality_validator/
-│   └── collaboration/         # 基础协作（Community）
+├── agents/
+│   ├── base/                  # Agent 基类
+│   ├── common/                # 公共 Prompt 与工具
+│   ├── script_parser/         # 剧本、角色、场景解析
+│   ├── shot_planner/          # 镜头规划
+│   ├── storyboard_generator/  # 片段切分
+│   ├── prompt_generator/      # Prompt 生成
+│   └── quality_validator/     # 质量与基础连续性
 │
 ├── plugins/
 │   ├── api/                   # 插件公共 API
-│   ├── registry/              # 插件注册
-│   ├── lifecycle/             # 加载、授权、钩子
-│   ├── builtin/
-│   │   └── community/         # Community 内置插件
-│   └── manifest.py            # 清单与版本声明
+│   ├── registry/              # 注册、生命周期与故障隔离
+│   └── testing.py             # 一致性测试套件
 │
 ├── providers/
-│   ├── llm/
+│   ├── assets/
+│   ├── cache/
 │   ├── image/
-│   └── embedding/             # 仅接口抽象，无内置实现
-│       ├── base.py
-│       ├── models.py
-│       └── exceptions.py
+│   ├── llm/
+│   └── model_adapter/
 │
 ├── adapters/
-│   ├── neotask/               # NeoTask 生命周期映射（外部任务系统）
-│   ├── python/                # Python 集成适配（非公共 SDK）
-│   ├── rest/
+│   ├── cli/
 │   ├── mcp/
-│   └── cli/
+│   ├── neotask/               # NeoTask 生命周期映射（外部任务系统）
+│   └── rest/
 │
 ├── config/
-│
-├── app/
-│   ├── bootstrap.py           # 进程启动与环境
-│   ├── container.py           # 依赖注入容器
-│   ├── factory.py             # 对象装配工厂
-│   └── application.py         # FastAPI 应用装配
-│
-└── sdk/                       # 公共 Python SDK
-    ├── client.py
-    ├── facade.py
-    └── types.py
+├── app/                       # application / bootstrap
+├── sdk/                       # 公共 Python SDK
+└── utils/
 ```
 
 说明：
 
-- 目录只有在存在实际内容时才创建；禁止提交空目录。
-- 目标树中的 `harness/*` 与 `agents/*` 允许先只迁移已有内容，未实现的子目录不预先创建。
-- 不在 Community 预置 Pro 专属目录：层级记忆、动态摘要、知识库、高级 RAG、层级规划、高级评估、企业插件等能力不进入本树。
-- `providers/embedding/` 只提供 `base.py`、`models.py`、`exceptions.py` 抽象；Community 不默认安装向量数据库或 `sentence-transformers`，Pro 通过 Provider 扩展。
-- `adapters/neotask/` 直接使用 NeoTask 的队列、Worker、调度、存储与恢复能力；PenShot 不维护第二套任务生命周期（原 `harness/lifecycle/` 已于 1.2.0 移除）。
-- `core/contracts/schemas/` 只放 PenShot 自有领域 Schema；共享契约快照仅允许放在 `core/contracts/shared/snapshots/<source_version>/`，用于离线分发或兼容性测试，必须注明来源版本且不得独立修改。
+- 以上是 1.0.0 实际冻结结构；目录只有在存在实际内容时才创建，禁止提交空目录。
+- `core/contracts/` 只放共享契约绑定与快照，不设第二份权威 Schema；
+  快照位于 `core/contracts/shared/snapshots/<source_version>/`，必须注明来源版本。
+- Community 不提供 embedding Provider，也不登记 embedding 端口；嵌入与向量检索
+  属于 Pro 内部实现。
+- `plugins/lifecycle`、`plugins/builtin`、`plugins/manifest.py`、`agents/collaboration`、
+  `adapters/python` 在 1.0 中不存在；插件生命周期由 `plugins/registry` 承担，
+  公共清单模型位于 `plugins/api`。
+- `adapters/neotask/` 直接使用 NeoTask 的队列、Worker、调度、存储与恢复能力；
+  PenShot 不维护第二套任务生命周期。
+- 后续迭代可以在上述包内新增内部模块或文件，但不得改变公共导入面、依赖方向与
+  冻结端口清单；确需改变时必须按 SPI 弃用策略和主版本升级处理。
 
 ---
 
@@ -166,7 +151,7 @@ src/penshot/
 依赖方向必须保持：
 
 ```text
-core.domain / core.models
+core.domain
         ↑
 core.contracts / core.validation
         ↑
@@ -194,42 +179,43 @@ adapters / app
 
 | 目录 | 职责 |
 |---|---|
-| `shared/` | 加载、访问和适配 `helpenx-shared-contracts` |
-| `schemas/` | PenShot 自有业务 Schema（如 FilmPlan） |
-| `mappings/` | PenShot 内部模型与共享契约之间的转换 |
+| `shared/` | 加载、访问和适配 `helpenx-shared-contracts`，包含 generated 模型、schema registry 与离线快照 |
 
 - Shared Contracts 仓库是跨系统协议的唯一权威来源。
 - `core/contracts/shared/` 不复制、不维护另一份共享协议定义。
-- `core/contracts/schemas/` 只维护 PenShot 自己的领域 Schema。
+- 1.0 不设独立的 `core/contracts/schemas/` 与 `mappings/` 子包；PenShot 领域模型
+  由 `shared/generated.py` 绑定并从 `penshot.core.contracts` 导出，校验位于
+  `core/validation/`。
 - 本地 Schema 快照必须注明版本、来源和同步机制，只用于离线分发或兼容性测试。
 
-#### 4.1.2 `engine/execution` 与 `harness/execution` 单向职责
+#### 4.1.2 `engine/execution` 与 `harness/*` 单向职责
 
 | 模块 | 负责 | 不负责 |
 |---|---|---|
-| `engine/execution` | 用例编排、Agent 分派、执行顺序、结果组装 | 预算、权限、重试策略 |
-| `harness/execution` | 执行治理、工具调用控制、超时、取消、重试、Checkpoint 协调 | 业务规划流程 |
+| `engine/execution` | 用例编排、Stage 执行、Agent 分派、结果组装 | 上下文存储、人工介入、安全策略 |
+| `harness/context` | 请求上下文与任务上下文 | 业务规划流程 |
+| `harness/human` | 人工审批、恢复与编辑记录 | 业务规则判断 |
+| `harness/security` | SSRF、环境变量引用解析与请求配置脱敏 | 模型调用与编排 |
 
 ```text
 PlanUseCase
     │
     ▼
-ExecutionEngine
+CommunityEngine / Stage Runner
     │
     ├── ScriptParserAgent
-    ├── SceneExtractorAgent
-    └── ShotPlannerAgent
+    ├── ShotPlannerAgent
+    └── ...
     │
     ▼
 Harness
-    ├── BudgetManager
-    ├── PermissionGuard
-    ├── RetryPolicy
-    ├── CheckpointManager
-    └── Observability
+    ├── context
+    ├── human
+    └── security
 ```
 
-Engine 决定业务上执行什么，Harness 决定执行过程如何受到治理。
+Engine 决定业务上执行什么，Harness 提供上下文、人工介入与安全治理。
+1.0 不设独立的 `harness/execution` 模块。
 
 #### 4.1.3 异步任务由 NeoTask 统一管理
 
@@ -241,35 +227,28 @@ Engine 决定业务上执行什么，Harness 决定执行过程如何受到治�
 #### 4.1.4 `agents/` 只放业务智能体
 
 - Agent 负责业务任务、LLM 推理、工具使用和协作。
-- 确定性领域规则放在 `core/domain`、`core/services`、`core/validation`。
+- 确定性领域规则放在 `core/domain`、`core/validation`；确定性处理器保留在
+  `agents/*` 内部。
 - Agent 不直接依赖 REST、MCP 或 NeoTask 的具体实现。
 - Agent 通过 Ports 与 Harness 使用外部能力。
 - 例如 `quality_validator` 调用领域校验服务，不重复实现 `core/validation` 的规则。
 
-#### 4.1.5 `providers/embedding` 只提供抽象
+#### 4.1.5 Community 不提供 embedding 抽象
 
-```text
-providers/
-├── llm/
-├── image/
-└── embedding/
-    ├── base.py
-    ├── models.py
-    └── exceptions.py
-```
-
-- Community 只定义 Provider 接口，不默认安装向量数据库或 `sentence-transformers`。
-- Pro 通过插件或 Provider 实现扩展：Embedding Providers、Vector Store Providers、Hybrid Retrieval、Reranking。
+- Community 不设 `providers/embedding/`，也不登记 `EmbeddingPort`。
+- 嵌入模型、向量索引与混合检索属于 Pro 内部实现；Pro 通过 `knowledge`
+  端口向社区提供检索结果，不要求 Community 引入向量数据库依赖。
 - Community 不因预留 RAG 能力增加默认依赖或镜像体积。
 
 #### 4.1.6 `sdk/` 与 `adapters/` 的边界
 
 - `sdk/`：面向外部开发者的公共 Python 调用接口，保证 API 稳定性。
-- `adapters/python/`：Python 环境中的集成适配，不是另一个 SDK。
 - `adapters/rest/`：REST API 接入。
 - `adapters/mcp/`：MCP 接入。
 - `adapters/cli/`：命令行接入。
+- `adapters/neotask/`：外部任务系统映射，不是第二套任务生命周期。
 - `penshot.plan()` 仅作为顶层简洁入口，委托给 SDK Facade 或 Application Facade，`__init__.py` 不承载完整业务逻辑。
+- 1.0 不设 `adapters/python/`；非公共 Python 集成不构成稳定 SDK。
 
 ---
 
@@ -277,9 +256,9 @@ providers/
 
 | 能力 | 目标归属 | 版本 |
 |---|---|---|
-| 领域模型、策略、窗口范围 | `core/domain`、`core/models` | Community |
+| 领域模型、策略、窗口范围 | `core/domain` | Community |
 | 契约绑定、校验 | `core/contracts`、`core/validation` | Community |
-| 剧本解析、角色/场景提取 | `agents/script_parser`、`agents/character_extractor`、`agents/scene_extractor` | Community |
+| 剧本解析、角色/场景提取 | `agents/script_parser`（含 `rule_parser`） | Community |
 | 分镜、切片、镜头规划 | `agents/storyboard_generator`、`agents/shot_planner` | Community |
 | Prompt 生成 | `agents/prompt_generator` | Community |
 | 质量门禁、基础连续性 | `agents/quality_validator` | Community |
@@ -289,7 +268,7 @@ providers/
 | CLI / REST / MCP / SDK | `adapters`、`app`、`sdk` | Community |
 | 长剧本分块、RAG、多层记忆 | 专业版 | Professional |
 | 高级连续性、高级评估、批量队列 | 专业版（通过 SPI） | Professional |
-| LangGraph / NeoTask / Redis | `harness`、`adapters`（可选实现） | Community 可选 |
+| LangGraph / NeoTask / Redis | `engine/community/workflow`、`adapters/neotask`、`providers/cache` | Community 可选 |
 
 专业版只允许依赖：
 
@@ -330,54 +309,66 @@ providers/
 保留并补充。冻结端口清单以 `engine/ports/registry.py` 的 `PortName`
 为准，本表只描述协议族：
 
-| 协议 | 用途 | 现状 |
+内部协议（不提供插件注入点）：
+
+| 协议 | 用途 |
+|---|---|
+| `LLMPort` | 模型调用 |
+| `ExecutionPort` | 媒体/执行适配 |
+| `FilmPlanRepository` | FilmPlan 存储 |
+
+插件端口（`PortName` 冻结清单）：
+
+| 端口名 | 协议 | 用途 |
 |---|---|---|
-| `LLMPort` | 模型调用 | 已有（内部端口，无插件注入点） |
-| `PlanningEngine` | 规划引擎 | 已有（插件端口 `planning_engine`） |
-| `ExecutionPort` | 媒体/执行适配 | 已有（内部端口，无插件注入点） |
-| `FilmPlanRepository` | FilmPlan 存储 | 已有（内部端口，无插件注入点） |
-| `MemoryPort` | 记忆扩展 | 已有（插件端口 `memory`） |
-| `KnowledgePort` | 知识与检索扩展 | 已有（插件端口 `knowledge`） |
-| `CachePort` | LLM 缓存 | 已有（插件端口 `cache`） |
-| `ModelAdapterPort` | 模型兼容性描述 | 已有（插件端口 `model_adapter`） |
-| ~~`EmbeddingPort`~~ | 向量嵌入接口 | 已移除：Community 不做向量检索，Pro 内部自行适配嵌入模型 |
-| `WorkflowFactoryPort` | 按任务创建工作流 | 已有（插件端口 `workflow_factory`） |
-| `HumanDecisionPort` | 人工介入 | 已有（插件端口 `human_decision`） |
-| `CheckpointStorePort` | 检查点 | 已有（插件端口 `checkpoint_store`） |
-| `ObservabilityExporterPort` | 观测导出 | 已有（插件端口 `observability_exporter`） |
-| `StageFactoryPort` | Stage 装饰 | 已有（插件端口 `stage_factory`） |
-| `RetrievalProvider` | 检索扩展 | 预留（Pro） |
-| `SummaryProvider` | 摘要扩展 | 预留（Pro） |
-| `EvaluationProvider` | 评估扩展 | 预留（Pro） |
+| `planning_engine` | `PlanningEngine` | 规划引擎 |
+| `workflow_factory` | `WorkflowFactoryPort` | 按任务创建工作流 |
+| `human_decision` | `HumanDecisionPort` | 人工介入 |
+| `stage_factory` | `StageFactoryPort` | Stage 装饰 |
+| `checkpoint_store` | `CheckpointStorePort` | 检查点 |
+| `observability_exporter` | `ObservabilityExporterPort` | 观测导出 |
+| `memory` | `MemoryPort` | 记忆扩展 |
+| `knowledge` | `KnowledgePort` | 知识与检索扩展 |
+| `cache` | `CachePort` | LLM 缓存 |
+| `model_adapter` | `ModelAdapterPort` | 模型兼容性适配 |
 
-### 6.2 插件 SPI（`plugins/api`）
+Community 不提供 `embedding`、`retrieval`、`summary`、`evaluation` 端口；
+这些能力由 Pro 在其内部实现，通过既有能力或 `knowledge`/`memory` 端口消费。
 
-按 `community-professional-separation.md` 对齐：
+### 6.2 插件 SPI（`penshot.plugins`）
 
-- `AgentPlugin`
-- `CapabilityProvider`
-- `ContextEnricher`
-- `ResultPostProcessor`
-- `QualityEvaluator`
-- `ProviderAdapter`
-- `ToolProvider`
-- `WorkflowStrategy`
+1.0 公共插件 SPI：
+
+- `Plugin`：`manifest`、`configure()`、`configure_services()`、
+  `capabilities()`、`enhancers()`、`ports()`、`startup()`、`shutdown()`。
+- `Capability` / `CapabilityRequest` / `CapabilityHandler`。
+- `FilmPlanEnhancer` / `FilmPlanEnhancerHandler` / `FilmPlanPhase`。
+- `PortProvider`。
+- `PluginManifest` / `PluginMetadata` / `PluginCompatibility`。
+- `PluginRegistry` / `PluginServices` / `PluginContext`。
+- `validate_plugin()` / `conformance_errors()` / `discover_plugins()`。
 
 要求：
 
-- 插件通过显式注册或 entry points 发现。
-- 插件只能产生结构化增强，不得直接修改 Engine State。
-- 插件增强必须经过 FilmPlan 契约校验。
+- Entry Point 只用于发现，宿主必须显式注册、配置并授权。
+- 插件只能产生结构化增强，不得直接修改 Engine State；增强在深拷贝上执行，
+  返回后必须通过完整 FilmPlan 契约校验。
+- 插件的端口解析前必须通过清单声明、SPI 版本、权限与重复注册检查。
+- 生命周期顺序固定为：校验 → `configure()` → `configure_services()` →
+  收集能力/增强/端口 → `startup()`；`startup()` 失败必须回滚。
 
 ### 6.3 SPI 稳定性要求
 
 Pro 能独立增强的前提是 Community 提供稳定、可版本化的扩展面：
 
-1. 公开包：`penshot`、`penshot.core.contracts`、`penshot.core.domain`、`penshot.engine.ports`、`penshot.plugins`。
-2. 禁止 Pro 导入：`penshot.agents.*`、`penshot.engine.community.*`、`penshot.adapters.*`、`penshot.harness.*`、`penshot.neopen.*`。
-3. SPI 版本：插件清单声明 `spi_version` 与 `contract_version`，宿主在注册时校验。
-4. 能力协商：`CapabilityProvider` 声明支持/不支持；Community 提供基础实现，Pro 注册增强实现。
-5. 兼容策略：SPI 变更遵循语义化版本；破坏性变更需跨大版本并提供迁移说明。
+1. 公开包：`penshot`、`penshot.sdk`、`penshot.core.contracts`、`penshot.core.domain`、`penshot.engine.ports`、`penshot.plugins`。
+2. 禁止 Pro 导入：`penshot.agents.*`、`penshot.engine.community.*`、`penshot.providers.*`、`penshot.harness.*`、`penshot.adapters.*`、`penshot.app.*`。
+3. SPI 版本：插件清单通过 `compatibility.api_version` 声明；`penshot_version`
+   与 `python_version` 使用 PEP 440 范围，宿主在注册时校验。
+4. 能力协商：插件在清单中声明能力，运行时通过 `capabilities()` 提供；
+   调用方可以通过 `required_capabilities` 做能力协商。
+5. 兼容策略：SPI 变更遵循语义化版本；破坏性变更需跨大版本并提供迁移说明；
+   弃用项至少保留一个次版本迁移窗口。
 6. 禁止源码复制：Pro 通过已发布包与 entry points 接入，不 vendor Community 源码。
 
 ---
@@ -392,10 +383,10 @@ Pro 能独立增强的前提是 Community 提供稳定、可版本化的扩展�
    - 插件：`*Plugin`
    - Provider：`*Provider`
    - 用例：动词短语，如 `create_shot_plan`
-4. 测试目录统一为：`tests/unit`、`tests/integration`、`tests/contracts`、`tests/architecture`、`tests/e2e`。
+4. 测试目录统一为：`tests/api`、`tests/architecture`、`tests/community`、`tests/planner`、`tests/spi`、`tests/task`、`tests/unit`、`tests/workflow`。
 5. 不提交空目录；不使用 `.gitkeep` 长期占位。
 6. 文档文件名使用大写编号或小写 `snake_case`，不使用空格与全角括号。
-7. 社区默认实现使用 `community`（如 `engine/community`、`plugins/builtin/community`）；SaaS/Pro 使用独立装配与插件包，不复制社区实现。
+7. 社区默认实现使用 `community`（如 `engine/community`）；SaaS/Pro 使用独立装配与插件包，不复制社区实现。
 
 ---
 
@@ -410,7 +401,7 @@ Pro 能独立增强的前提是 Community 提供稳定、可版本化的扩展�
 | `penshot.contracts` | `penshot.core.contracts` + `penshot.core.validation` | 专业版必须同步修改 |
 | `penshot.plugins` | `penshot.plugins`（路径不变） | 专业版无需改 |
 
-专业版需要同步修改的文件（当前仅 4 处）：
+迁移期曾需同步修改的 Pro 文件（历史记录）：
 
 - `penshot_pro/evaluation/quality.py`
 - `penshot_pro/contracts.py`
@@ -515,9 +506,10 @@ Pro 能独立增强的前提是 Community 提供稳定、可版本化的扩展�
 
 说明：
 
-- `core/contracts/shared/` 放 Shared Contracts 的加载、访问、适配，以及带来源版本的快照。
-- `core/contracts/schemas/` 只放 PenShot 自有领域 Schema（如 FilmPlan），不复制共享契约。
-- `core/contracts/mappings/` 用于内部模型 ↔ 共享契约映射，迁移时按需创建。
+- `core/contracts/shared/` 放 Shared Contracts 的加载、访问、适配、generated 绑定，
+  以及带来源版本的快照。
+- 1.0 不创建 `core/contracts/schemas/` 与 `core/contracts/mappings/`；领域模型
+  通过 shared 绑定导出，校验位于 `core/validation/`。
 - 共享契约快照只允许放在 `core/contracts/shared/snapshots/<source_version>/`，用于离线分发或兼容性测试，必须注明来源版本、来源仓库与同步机制且不得独立修改。
 
 ### 11.6 `plugins`
@@ -565,7 +557,7 @@ Pro 能独立增强的前提是 Community 提供稳定、可版本化的扩展�
 
 - `index_api.py` 经核实只包含根路由、健康检查与样式列表，不含 embedding/向量逻辑；同时存在 `get_supported_styles()` 自递归调用和 `neopen.app_fast` 失效引用，W2 迁移时一并修复。
 - `app/proxy.py` 是 TensorBoard/TagEditor 的开发环境反向代理，不是模型调用代理，归入 `adapters/rest/dev_proxy.py`；确认无使用方后可直接删除。
-- `sdk/` 是面向外部开发者的公共 Python 接口（稳定）；`adapters/python/` 只放非公共 Python 集成。`penshot.plan()` 仅作顶层入口，委托 SDK Facade / Application Facade，`__init__.py` 不写业务逻辑。
+- `sdk/` 是面向外部开发者的公共 Python 接口（稳定）；1.0 不设 `adapters/python/`。`penshot.plan()` 仅作顶层入口，委托 SDK Facade / Application Facade，`__init__.py` 不写业务逻辑。
 
 同步修改：
 
@@ -589,8 +581,8 @@ Pro 能独立增强的前提是 Community 提供稳定、可版本化的扩展�
 | 现目录 | 目标归属 | 说明 |
 |---|---|---|
 | `neopen/agent/script_parser/` | `agents/script_parser/` | 解析与结构 |
-| `neopen/agent/script_parser/rule_parser/character_rule.py` | `agents/character_extractor/` | 拆分角色提取 |
-| `neopen/agent/script_parser/rule_parser/location_rule.py` | `agents/scene_extractor/` | 拆分场景提取 |
+| `neopen/agent/script_parser/rule_parser/character_rule.py` | `agents/script_parser/rule_parser/` | 角色提取保留在解析器内部 |
+| `neopen/agent/script_parser/rule_parser/location_rule.py` | `agents/script_parser/rule_parser/` | 场景提取保留在解析器内部 |
 | `neopen/agent/shot_segmenter/` | `agents/shot_planner/` | 镜头规划 |
 | `neopen/agent/video_splitter/` | `agents/storyboard_generator/` | 片段切分 |
 | `neopen/agent/prompt_converter/` | `agents/prompt_generator/` | Prompt 生成 |
@@ -606,13 +598,13 @@ Pro 能独立增强的前提是 Community 提供稳定、可版本化的扩展�
 | `neopen/client/llm/` | `providers/llm/` | LLM Provider |
 | `neopen/client/image_generation/` | `providers/image/` | 图像 Provider |
 | `neopen/client/{base_client,client_config,client_factory,embedding_compat}.py` | `providers/` | Provider 基础设施 |
-| `neopen/task/` 的 Agent Run/Step/Checkpoint/人工介入 | `harness/lifecycle/` | 只迁 Agent 运行生命周期 |
+| `neopen/task/` 的 Agent Run/Step/Checkpoint/人工介入 | `adapters/neotask/` + `harness/human/` | 任务生命周期归 NeoTask；人工介入归 Harness |
 | `neopen/task/` 的队列/Worker/客户端/状态映射 | `adapters/neotask/` | 映射到外部 NeoTask，不迁入其调度实现 |
 | `neopen/knowledge/` | `engine/community/retrieval/` | 本地词法检索 |
 | `neopen/prompts/` | `agents/*/prompts/` + `common/prompts/` | `v1` 版本目录随之迁移 |
 | `neopen/config/` | `config/agents/` | 按语言放 `locales/` |
 | `neopen/cache/` | `providers/cache/` | 缓存实现 |
-| `neopen/tools/` | `core/services/` 或 `agents/*/tools/` | 确定性函数优先下沉 |
+| `neopen/tools/` | `agents/*/tools/` 或 `core/validation/` | 确定性函数保留在业务侧或校验层 |
 | `neopen/{shot_config,shot_context,shot_language}.py` | `core/domain/` 或 `config/` | 运行时配置与语言 |
 
 验收：
@@ -721,23 +713,24 @@ Pro 能独立增强的前提是 Community 提供稳定、可版本化的扩展�
 
 ---
 
-## 19. 待确认与已确认事项
+## 19. 1.0 收口结论与已确认事项
 
-### 19.1 待确认
+### 19.1 1.0 收口结论
 
-1. `neopen/agent/asset_generator` 与 `human_decision` 归属：迁入 `providers`/`harness`，还是直接交给专业版。
-2. 文档目录是否同步改为 `docs/architecture/`、`docs/specifications/`、`docs/plugins/`、`docs/development/`。
-3. 是否在 W1 就新增 `tests/contracts/`，还是等 W3 再补。
-4. 专业版与社区版是否在同一仓库分支协同提交，还是各自独立 PR 后同步发布。
-5. `app/proxy.py`（开发反代）确认无调用方后是否直接删除。
+1. `asset_generator` 归 `providers/assets/`；`human_decision` 归 `harness/human/`。
+2. 文档目录采用 `docs/architecture/`、`docs/plans/`、`docs/internal/`、`docs/api/`；
+   专业版文档在专业版仓库维护。
+3. 契约测试分布在 `tests/unit` 与 `tests/workflow`；1.0 不新增独立 `tests/contracts/`。
+4. Community 与 Pro 为独立仓库；Pro 通过已发布 wheel 与公共 SPI 接入。
+5. `app/proxy.py` 已移除；开发反代保留在 `adapters/rest/dev_proxy.py`。
 
 ### 19.2 已确认
 
-- `sdk/` 放公共 Client/Facade/Types；`adapters/python/` 只放非公共 Python 集成；`penshot.plan()` 委托 SDK Facade，不在 `__init__.py` 写业务逻辑。
-- `core/domain/entities` 承载行为；`core/models` 只放传输/规划数据。
-- `providers/embedding/` 只提供 `base.py`/`models.py`/`exceptions.py` 抽象；Community 不默认安装向量数据库或 `sentence-transformers`。
-- `agents/collaboration/` 属于 Community 基础协作；Pro 仅通过 SPI 做动态多 Agent 编排。
-- §4.1 的 6 项最终边界（contracts、engine/harness、NeoTask、agents、embedding、sdk/adapters）已冻结。
+- `sdk/` 放公共 Client/Facade/Types；`penshot.plan()` 委托 SDK Facade，不在 `__init__.py` 写业务逻辑；1.0 不设 `adapters/python/`。
+- `core/domain` 承载领域对象与策略，`core/validation` 承载校验；1.0 不设 `core/models`、`core/services`、`core/exceptions`、`core/events`。
+- Community 不设 `providers/embedding/`；嵌入与向量检索属于 Pro 内部实现。
+- 1.0 不设 `agents/collaboration/`；基础协作由 `engine/community/workflow` 与 Agent 组合承担。
+- §4.1 的最终边界（contracts、engine/harness、NeoTask、agents、embedding、sdk/adapters）已冻结。
 
 ---
 
@@ -758,3 +751,4 @@ Pro 能独立增强的前提是 Community 提供稳定、可版本化的扩展�
 | 1.1.0 | 2026-12-05 | 共享契约快照同步至 `0.2.0`；`core/validation` 增加通用契约与实体校验，`core/contracts` 公开 Schema 入口，可选 workflow 输出补 `require_valid_film_plan`；新增 `WorkflowFactoryPort`，业务阶段 `PlanStage` 下沉 `core/domain` |
 | 1.2.0 | 2026-12-05 | 异步任务收敛到 NeoTask：删除 `harness/lifecycle` 的任务状态机、仓储、工作流缓存与 `TaskManager`；任务模型迁入 `core/domain/tasks.py`，业务阶段统一 `PlanStage`；`adapters/neotask` 直接使用 `TaskPool` 管理状态、队列、存储、批次、恢复与进度；同步入口保持不依赖 NeoTask |
 | 1.3.0 | 2026-12-06 | LangGraph 提升为核心编排依赖：同步入口默认使用 `MultiAgentPipeline`，`NativeCommunityPipeline` 保留为窗口规划与显式快速路径；`penshot.plan()` 新增 `pipeline` 参数；修复 dataclass `ShotConfig` 使用 Pydantic `Field` 默认值导致检查点序列化失败的问题 |
+| 1.4.0 | 2026-12-09 | 对齐 1.0 实际冻结结构：移除 `providers/embedding`、`plugins/lifecycle`/`builtin`、`agents/character_extractor` 等历史目标；冻结端口与插件 SPI 表述；文档状态改为 Approved |

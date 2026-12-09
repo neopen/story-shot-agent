@@ -4,11 +4,10 @@
 
 ## 架构与规范
 
-- [Community 架构规范](PENSHOT-ARCH-COMMUNITY-001.md)
-- [社区版结构迁移清单](architecture/PENSHOT-MIGRATION-001.md)
+- [Community 架构规范（1.0 冻结基线）](PENSHOT-ARCH-COMMUNITY-001.md)
+- [社区版结构迁移清单（1.0 实际结构）](architecture/PENSHOT-MIGRATION-001.md)
 - [扩展面单一索引](PENSHOT-EXTENSION-INDEX-001.md)
 - [插件开发入门指南](PENSHOT-PLUGIN-GUIDE-001.md)
-- [全局架构设计规范](PenShot%20全局架构设计规范.md)
 - [仓库现状审查与架构改造建议（内部）](internal/PenShot%20仓库现状审查与架构改造建议.md)
 
 专业版的架构、环境、配置与模型文档统一在专业版仓库
@@ -24,7 +23,7 @@ src/penshot/
 ├── agents/       # 解析、镜头规划、片段切分、Prompt、质量校验
 ├── app/          # 应用装配与进程引导
 ├── config/       # 运行时配置与 Agent 语言资源
-├── core/         # 领域模型与阶段词表、契约绑定、校验与确定性服务
+├── core/         # 常量、领域模型与阶段词表、契约绑定与校验
 ├── engine/       # ports、execution 与 Community 默认装配
 ├── harness/      # 上下文、人工介入与安全
 ├── plugins/      # 插件 SPI
@@ -100,6 +99,22 @@ result = agent.wait_for_result(task_id, timeout=300)
 - Plugin SPI 单独维护兼容范围。
 - Community 公共 API 的破坏性变更必须有明确版本号和弃用周期。
 
+1.0.0 冻结的公共导入面：
+
+- `penshot` 顶层导出：`plan`、`PenshotFunction`、`HttpServer`、
+  `PenshotMCPServer`、`ShotConfig`、`ShotLanguage`、`__version__`
+- `penshot.sdk`
+- `penshot.core.contracts`
+- `penshot.core.domain`
+- `penshot.engine.ports`
+- `penshot.plugins`
+
+其余 `penshot.agents.*`、`penshot.engine.community.*`、
+`penshot.providers.*`、`penshot.harness.*`、`penshot.adapters.*`、
+`penshot.app.*` 属于实现细节，不属于 1.0 公共契约。
+
 ## 历史资料
 
-`docs/internal/` 中的历史评审报告仅用于说明演进背景，不代表社区版当前能力或测试结果。专业版文档统一维护在专业版仓库。
+`docs/internal/` 中的历史评审报告与
+[全局架构设计规范](PenShot%20全局架构设计规范.md) 仅用于说明演进背景，
+不代表社区版当前能力或测试结果。专业版文档统一维护在专业版仓库。

@@ -3,7 +3,8 @@
 
 > 文档编号：PENSHOT-ARCH-COMMUNITY-001  
 > 文档版本：1.0.0  
-> 文档状态：Architecture Proposal  
+> 文档状态：Approved（1.0.0 冻结基线）
+> 最后更新：2026-12-09
 > 适用版本：PenShot Community  
 > 目标内容规模：单次任务、目标不超过 2 分钟  
 > 核心定位：轻量、可扩展、支持多种协作模式的短剧本智能镜头规划引擎  
@@ -1119,6 +1120,23 @@ SPI 版本由 `engine/ports/registry.py` 的 `SPI_VERSION` 统一声明，
 - 破坏性变更必须提升主版本，并在发布说明中给出迁移指引。
 
 当前 `SPI_DEPRECATIONS` 为空；新增弃用项必须同时补充测试与迁移文档。
+
+#### 12.7.1 1.0 公共 API 冻结面
+
+1.0.0 起，以下导入面视为稳定公共 API。破坏性变更必须提升主版本，
+并按 12.7 的弃用策略提供迁移窗口：
+
+- `penshot`：`plan`、`PenshotFunction`、`HttpServer`、`PenshotMCPServer`、
+  `ShotConfig`、`ShotLanguage`、`__version__`。
+- `penshot.sdk`
+- `penshot.core.contracts`
+- `penshot.core.domain`
+- `penshot.engine.ports`
+- `penshot.plugins`
+
+以下包属于实现细节，不属于 1.0 公共契约：`penshot.agents.*`、
+`penshot.engine.community.*`、`penshot.providers.*`、`penshot.harness.*`、
+`penshot.adapters.*`、`penshot.app.*`。
 
 ### 12.8 插件一致性测试与模板
 
