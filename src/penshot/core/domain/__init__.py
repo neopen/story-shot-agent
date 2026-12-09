@@ -2,11 +2,33 @@
 
 from penshot.core.domain.plan_stages import PlanStage, StageInfo
 from penshot.core.domain.planning import PlanningPolicy, PlanningRequest, SceneRange
+from penshot.core.domain.pro_context import (
+    PRO_CONTEXT_VERSION,
+    PRO_NAMESPACE,
+    ChangeIntent,
+    InputRevisionRef,
+    ProPlanContext,
+    ProjectRef,
+    SessionRef,
+    attach_pro_context,
+    read_pro_context,
+    validate_pro_extension,
+)
 
 __all__ = [
+    "PRO_CONTEXT_VERSION",
+    "PRO_NAMESPACE",
+    "ChangeIntent",
+    "InputRevisionRef",
     "PlanStage",
     "PlanningPolicy",
     "PlanningRequest",
+    "ProPlanContext",
+    "ProjectRef",
     "SceneRange",
+    "SessionRef",
     "StageInfo",
+    "attach_pro_context",
+    "read_pro_context",
+    "validate_pro_extension",
 ]

@@ -1027,6 +1027,34 @@ Native 快速路径与 LangGraph 路径都经 `CommunityEngine` 构造 Stage，
 能力 ID 属于稳定契约。新增能力视为兼容变更；重命名或移除能力必须
 走版本升级与弃用流程。
 
+### 12.6 Pro 核心概念字段契约
+
+Pro 的 Project / Session / InputRevision 只以引用形式进入 `FilmPlan`，
+唯一合法位置是 `extensions["penshot.pro"]`，不得写入 `metadata` 或
+其他社区命名空间。
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `contract_version` | 是 | 固定为 `1.0` |
+| `project.project_id` | 是 | 项目引用 |
+| `session.project_id` | 是 | 必须与项目一致 |
+| `session.session_id` | 是 | 会话引用 |
+| `input_revision` | 否 | 输入版本引用 |
+| `input_revision.revision_id` | 是 | 版本 ID |
+| `input_revision.revision_number` | 是 | 从 1 开始递增 |
+| `input_revision.input_type` | 是 | 输入类型 |
+| `input_revision.change_intent` | 是 | `ADDITION` / `REPLACEMENT` / `CORRECTION` / `SUPPLEMENT` / `DEPRECATION` / `REFERENCE_ONLY` |
+| `input_revision.parent_revision_id` | 否 | 父版本 |
+| `input_revision.metadata` | 否 | 附加追溯信息 |
+
+社区只拥有线缆契约与引用一致性校验，完整 Project / Session /
+InputRevision 状态由 Pro 存储拥有。公共辅助函数
+`attach_pro_context()` / `read_pro_context()` 负责写入与读取。
+
+`require_valid_film_plan()` 会校验该命名空间：缺少必填字段、跨项目
+引用或携带契约外字段都会被拒绝。插件增强返回的 FilmPlan 同样经过
+这一校验，因此 Pro 不能通过增强钩子写入无效字段。
+
 ---
 
 ## 13. Runtime Adapter

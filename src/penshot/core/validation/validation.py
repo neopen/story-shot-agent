@@ -18,6 +18,7 @@ from penshot.core.contracts.shared.registry import (
     STORYBOARD_SCHEMA,
     validator_for,
 )
+from penshot.core.domain.pro_context import validate_pro_extension
 
 
 class ContractValidationError(ValueError):
@@ -106,11 +107,18 @@ def validate_fragment(fragment: Any) -> list[str]:
 
 
 def validate_film_plan(plan: Any) -> list[str]:
-    """校验影片计划结构、聚合引用和时间轴语义。"""
+    """校验影片计划结构、聚合引用、时间轴语义与 Pro 扩展字段。"""
     errors = _schema_errors(plan, FILM_PLAN_SCHEMA)
     if errors:
         return errors
-    return _production_semantics(_as_mapping(plan))
+    value = _as_mapping(plan)
+    errors = _production_semantics(value)
+    if errors:
+        return errors
+    extensions = value.get("extensions")
+    return validate_pro_extension(
+        extensions if isinstance(extensions, Mapping) else None
+    )
 
 
 def require_valid_film_plan(plan: Any) -> None:
