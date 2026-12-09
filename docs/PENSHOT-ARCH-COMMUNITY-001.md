@@ -1129,6 +1129,21 @@ SPI 版本由 `engine/ports/registry.py` 的 `SPI_VERSION` 统一声明，
 受权限约束的端口、`configure` 配置注入与 `configure_services` 宿主服务
 注入，并自带 pytest 一致性用例。
 
+### 12.9 插件生命周期与故障隔离
+
+插件激活顺序为：校验 → 配置注入 → 服务注入 → 能力/端口收集 →
+`startup()`。任一阶段失败时不得留下部分注册状态。
+
+- 显式 `register()` 保持严格模式：失败回滚并抛出异常；`startup()` 失败
+  抛出 `PluginLifecycleError`。
+- `register_all(plugins, continue_on_error=True)` 隔离单个插件失败，
+  返回 `PluginRegistrationFailure`，其他插件继续注册。
+- `unregister(plugin_id)` 移除能力与端口后调用 `shutdown()`；
+  `shutdown()` 失败只告警，不破坏注册表一致性。
+- `close()` 按注册逆序关闭全部插件，注册表支持上下文管理器。
+- 能力、增强钩子与端口工厂的运行期异常仍按契约向上抛出，不静默吞掉；
+  故障隔离只作用于批量注册与关闭阶段。
+
 ---
 
 ## 13. Runtime Adapter

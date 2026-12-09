@@ -17,6 +17,7 @@ from .api.models import (
     PluginConfigurationError,
     PluginContext,
     PluginError,
+    PluginLifecycleError,
     PluginManifest,
     PluginManifestModel,
     PluginMetadata,
@@ -25,7 +26,11 @@ from .api.models import (
     PluginServices,
     PortProvider,
 )
-from .registry import PluginRegistry, discover_plugins
+from .registry import (
+    PluginRegistrationFailure,
+    PluginRegistry,
+    discover_plugins,
+)
 from .testing import (
     PluginConformanceError,
     conformance_errors,
@@ -50,11 +55,13 @@ __all__ = [
     "PluginConformanceError",
     "PluginContext",
     "PluginError",
+    "PluginLifecycleError",
     "PluginManifest",
     "PluginManifestModel",
     "PluginMetadata",
     "PluginPermission",
     "PluginPermissionError",
+    "PluginRegistrationFailure",
     "PluginRegistry",
     "PluginServices",
     "PortProvider",

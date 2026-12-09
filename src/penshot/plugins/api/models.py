@@ -204,6 +204,12 @@ class Plugin:
         """
         del services
 
+    def startup(self) -> None:
+        """插件激活成功后调用，用于建立连接或加载资源。"""
+
+    def shutdown(self) -> None:
+        """插件注销或注册表关闭时调用，用于释放资源。"""
+
     def capabilities(self) -> tuple[Capability, ...]:
         """返回插件提供的能力。"""
         return ()
@@ -227,6 +233,10 @@ class PluginConfigurationError(PluginError):
 
 class PluginCompatibilityError(PluginConfigurationError):
     """插件 API 版本与宿主不兼容。"""
+
+
+class PluginLifecycleError(PluginError):
+    """插件启动或生命周期切换失败。"""
 
 
 class PluginPermissionError(PluginError):

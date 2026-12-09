@@ -8,7 +8,7 @@ import platform
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from importlib.metadata import entry_points
-from types import MappingProxyType
+from types import MappingProxyType, TracebackType
 from typing import Any, get_args
 
 from jsonschema import ValidationError
@@ -49,6 +49,7 @@ from penshot.plugins.api.models import (
     PluginCompatibilityError,
     PluginConfigurationError,
     PluginContext,
+    PluginLifecycleError,
     PluginManifest,
     PluginPermission,
     PluginPermissionError,
@@ -123,6 +124,14 @@ def _validate_compatibility(manifest: PluginManifest) -> None:
             compatibility.python_version,
             platform.python_version(),
         )
+
+
+@dataclass(frozen=True)
+class PluginRegistrationFailure:
+    """批量注册时被故障隔离的单个插件。"""
+
+    plugin_id: str | None
+    error: BaseException
 
 
 @dataclass(frozen=True)
@@ -210,7 +219,89 @@ class PluginRegistry:
         self._ports.update(
             (port_name, (plugin_id, provider)) for port_name, provider in ports.items()
         )
+        try:
+            self._call_lifecycle(plugin, "startup")
+        except Exception as exc:
+            self._rollback_registration(plugin_id, capabilities, ports)
+            warning(f"插件 {plugin_id} 启动失败，已回滚: {exc}")
+            raise PluginLifecycleError(f"插件 {plugin_id} 启动失败: {exc}") from exc
         return self
+
+    def register_all(
+        self,
+        plugins: Iterable[Plugin],
+        *,
+        continue_on_error: bool = True,
+    ) -> tuple[PluginRegistrationFailure, ...]:
+        """批量注册插件，默认隔离单个插件的失败。"""
+        failures: list[PluginRegistrationFailure] = []
+        for plugin in plugins:
+            manifest = getattr(plugin, "manifest", None)
+            plugin_id = getattr(getattr(manifest, "plugin", None), "plugin_id", None)
+            try:
+                self.register(plugin)
+            except Exception as exc:
+                if not continue_on_error:
+                    raise
+                failures.append(PluginRegistrationFailure(plugin_id, exc))
+                warning(f"跳过无法注册的插件 {plugin_id or '<unknown>'}: {exc}")
+        return tuple(failures)
+
+    def unregister(self, plugin_id: str) -> bool:
+        """注销插件，释放其能力、端口与生命周期资源。"""
+        registration = self._registrations.pop(plugin_id, None)
+        if registration is None:
+            return False
+        self._remove_registration_entries(registration)
+        try:
+            self._call_lifecycle(registration.plugin, "shutdown")
+        except Exception as exc:
+            # 关闭失败不得破坏注册表一致性
+            warning(f"插件 {plugin_id} 关闭失败: {exc}")
+        return True
+
+    def close(self) -> None:
+        """按注册逆序关闭全部插件。"""
+        for plugin_id in reversed(tuple(self._registrations)):
+            self.unregister(plugin_id)
+
+    def __enter__(self) -> PluginRegistry:  # noqa: PYI034 - Python 3.10 无 typing.Self
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    def _rollback_registration(
+        self,
+        plugin_id: str,
+        capabilities: Mapping[str, Capability],
+        ports: Mapping[str, PortProvider],
+    ) -> None:
+        """启动失败时回滚已写入的注册状态。"""
+        self._registrations.pop(plugin_id, None)
+        for capability_id in capabilities:
+            self._capabilities.pop(capability_id, None)
+        for port_name in ports:
+            self._ports.pop(port_name, None)
+
+    def _remove_registration_entries(self, registration: _Registration) -> None:
+        """移除插件贡献的能力与端口索引。"""
+        for capability_id in registration.capabilities:
+            self._capabilities.pop(capability_id, None)
+        for port_name in registration.ports:
+            self._ports.pop(port_name, None)
+
+    @staticmethod
+    def _call_lifecycle(plugin: Plugin, name: str) -> None:
+        """调用可选生命周期钩子。"""
+        hook = getattr(plugin, name, None)
+        if callable(hook):
+            hook()
 
     async def invoke(
         self,
