@@ -109,24 +109,10 @@ def test_engine_ports_do_not_import_runtime_implementations():
             assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
 
 
-def test_harness_lifecycle_only_depends_on_core_ports_and_harness():
-    """Harness 生命周期不得反向依赖引擎、智能体、提供者或可选适配器。"""
-    forbidden = {
-        "penshot.engine.community",
-        "penshot.agents",
-        "penshot.providers",
-        "penshot.adapters",
-        "penshot.app",
-        "penshot.sdk",
-        "fastapi",
-        "langchain",
-        "langchain_community",
-        "langchain_core",
-        "langgraph",
-        "neotask",
-        "redis",
-    }
-    for path in (SOURCE_ROOT / "harness" / "lifecycle").rglob("*.py"):
+def test_harness_does_not_import_task_runtime():
+    """任务生命周期归 NeoTask；harness 不得重新引入任务运行时依赖。"""
+    forbidden = {"neotask", "penshot.adapters.neotask"}
+    for path in (SOURCE_ROOT / "harness").rglob("*.py"):
         for imported in _import_roots(path):
             assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
 
