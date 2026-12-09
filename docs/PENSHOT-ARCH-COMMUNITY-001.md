@@ -973,6 +973,8 @@ Community 对 Pro 的扩展面按冻结端口清单管理，不提供任意名�
 | `workflow_factory` | `WorkflowFactoryPort` | `adapters.neotask.TaskFactory` |
 | `human_decision` | `HumanDecisionPort` | `adapters.neotask.TaskFactory` |
 | `stage_factory` | `StageFactoryPort` | `engine.community.CommunityEngine` |
+| `checkpoint_store` | `CheckpointStorePort` | `engine.community.workflow.MultiAgentPipeline` |
+| `observability_exporter` | `ObservabilityExporterPort` | `engine.community.workflow.MultiAgentPipeline` |
 
 装配优先级固定为：显式参数 > 插件提供 > 社区默认实现。
 插件在 `PluginRegistry.register()` 阶段声明端口，未登记端口名会被直接拒绝，
@@ -1053,6 +1055,24 @@ Adapter 至少需要映射：
 因此 `import penshot.sdk` 不要求安装 NeoTask，同步 `penshot.plan()` 路径也
 不依赖任务运行时。任务状态由运行时拥有，FilmPlan 由规划用例拥有，
 两者不得互相写入对方的权威状态。
+
+### 13.4 Harness 扩展点
+
+Community Harness 暴露两个可替换端口，Pro 无需修改工作流实现：
+
+| 端口 | 默认实现 | 职责 |
+|---|---|---|
+| `checkpoint_store` | `CommunityCheckpointStore` | 创建/释放任务检查点，默认使用内存或 SQLite |
+| `observability_exporter` | `NoOpObservabilityExporter` | 导出节点进入/退出与审计指标事件 |
+
+`CheckpointStorePort.create()` 返回满足 `CheckpointPort` 的对象，提供
+`get_saver()`、`get_config()` 与 `cleanup_old_checkpoints()`；这样检查点
+后端与 LangGraph 具体 saver 解耦。`ObservabilityExporterPort.emit()`
+接收带 `task_id`、`script_id` 的结构化事件，导出器异常不得阻断规划。
+
+装配优先级同样是显式参数 > 插件端口 > 社区默认。工作流在每个节点
+进入/退出时导出事件，并在结束时导出审计指标；Pro 可以据此接入
+Trace、Metrics 或外部审计系统。
 
 ---
 

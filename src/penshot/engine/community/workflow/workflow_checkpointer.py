@@ -29,6 +29,7 @@ except ImportError:
 from typing_extensions import Self
 
 from penshot.config.shot_config import ShotConfig
+from penshot.engine.ports.harness import CheckpointPort
 from penshot.logger import debug, info, warning
 
 
@@ -393,3 +394,15 @@ def release_checkpointer(script_id: str, task_id: str) -> None:
 def close_all_checkpointers() -> None:
     """关闭所有检查点"""
     CheckpointerFactory.close_all()
+
+
+class CommunityCheckpointStore:
+    """社区默认检查点存储，委托内存/SQLite 检查点工厂。"""
+
+    def create(self, script_id: str, task_id: str, config: Any) -> CheckpointPort:
+        """创建或复用任务检查点。"""
+        return create_checkpointer(script_id, task_id, config)
+
+    def release(self, script_id: str, task_id: str) -> None:
+        """释放任务检查点。"""
+        release_checkpointer(script_id, task_id)

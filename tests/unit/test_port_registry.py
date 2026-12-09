@@ -21,6 +21,16 @@ def test_frozen_port_names_cover_specs() -> None:
     assert set(PORT_SPECS) == set(PortName)
     assert PORT_SPECS[PortName.STAGE_FACTORY].protocol is StageFactoryPort
     assert PORT_SPECS[PortName.PLANNING_ENGINE].consumer == "sdk.facade.plan"
+    assert (
+        PORT_SPECS[PortName.CHECKPOINT_STORE].consumer
+        == "engine.community.workflow.MultiAgentPipeline"
+    )
+    assert (
+        PORT_SPECS[PortName.OBSERVABILITY_EXPORTER].consumer
+        == "engine.community.workflow.MultiAgentPipeline"
+    )
+    assert is_known_port("checkpoint_store") is True
+    assert is_known_port("observability_exporter") is True
 
 
 def test_no_unregistered_ports_are_exposed() -> None:

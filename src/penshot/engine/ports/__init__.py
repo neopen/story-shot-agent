@@ -7,6 +7,12 @@ Community 端总是提供可运行的默认实现（EmptyKnowledge / InMemoryCac
 from penshot.engine.ports.cache import CachePort, InMemoryCache
 from penshot.engine.ports.embedding import EmbeddingPort, NoOpEmbedding
 from penshot.engine.ports.execution import ExecutionPort
+from penshot.engine.ports.harness import (
+    CheckpointPort,
+    CheckpointStorePort,
+    NoOpObservabilityExporter,
+    ObservabilityExporterPort,
+)
 from penshot.engine.ports.human import (
     HumanApprovalRequired,
     HumanDecisionPort,
@@ -37,6 +43,8 @@ from penshot.engine.ports.task import (
 
 __all__ = [
     "CachePort",
+    "CheckpointPort",
+    "CheckpointStorePort",
     "DEFAULT_TASK_TTL_SECONDS",
     "DefaultModelAdapter",
     "EmbeddingPort",
@@ -56,6 +64,8 @@ __all__ = [
     "ModelAdapterPort",
     "NoOpEmbedding",
     "NoOpMemory",
+    "NoOpObservabilityExporter",
+    "ObservabilityExporterPort",
     "PORT_SPECS",
     "PlanningEngine",
     "PortName",

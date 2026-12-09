@@ -14,19 +14,25 @@ See the LICENSE and NOTICE files for details.
 import asyncio
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 from langgraph.graph import END
 
 from penshot.config.shot_config import ShotConfig
 from penshot.engine.community.engine import CommunityEngine
+from penshot.engine.ports.harness import (
+    CheckpointStorePort,
+    NoOpObservabilityExporter,
+    ObservabilityExporterPort,
+)
 from penshot.engine.ports.human import HumanApprovalRequired
+from penshot.engine.ports.registry import PortName, resolve_port
 from penshot.logger import debug, error, info, warning
 from penshot.plugins import PluginRegistry
 from penshot.utils.log_utils import print_log_exception
 from penshot.utils.obj_utils import to_dict
 
-from .workflow_checkpointer import create_checkpointer, release_checkpointer
+from .workflow_checkpointer import CommunityCheckpointStore
 from .workflow_decision import PipelineDecision
 from .workflow_film_plan import (
     PARSER_NAMESPACE,
@@ -80,6 +86,8 @@ class MultiAgentPipeline:
         progress_sink: Any,
         plugin_registry: PluginRegistry | None = None,
         human_decision_port: Any = None,
+        checkpoint_store: CheckpointStorePort | None = None,
+        observability_exporter: ObservabilityExporterPort | None = None,
     ) -> None:
         """
         初始化多智能体流程
@@ -87,20 +95,73 @@ class MultiAgentPipeline:
         Args:
             script_id: 剧本ID
             config: 用户配置（LLM）
+            checkpoint_store: 检查点存储；显式 > 插件 > 社区默认
+            observability_exporter: 可观测性导出；显式 > 插件 > 空实现
         """
         self.script_id = script_id
         self.task_id = task_id
-        # 状态记忆器: 使用 SQLite 持久化 checkpoint（支持断点续传）
-        self.checkpointer = create_checkpointer(self.script_id, self.task_id, config)
         self.config = config or ShotConfig()
-        self.llm = self.config.get_llm_by_config()
         self.progress_sink = progress_sink
         self.plugin_registry = plugin_registry
         self.human_decision_port = human_decision_port
+
+        # Harness 端口：先解析存储再创建检查点，确保插件实现可接管持久化
+        self._checkpoint_store = self._resolve_checkpoint_store(checkpoint_store)
+        self.checkpointer = self._checkpoint_store.create(
+            self.script_id, self.task_id, self.config
+        )
+        self._observability_exporter = self._resolve_observability_exporter(
+            observability_exporter
+        )
+
+        self.llm = self.config.get_llm_by_config()
         # 统一观测入口：节点耗时、重试、审计指标都写入同一任务日志
         self.workflow_logger = get_workflow_logger(self.task_id, self.script_id)
         self._init_agents()
         self.workflow = self._build_workflow()
+
+    def _resolve_checkpoint_store(
+        self, explicit: CheckpointStorePort | None
+    ) -> CheckpointStorePort:
+        """按“显式 > 插件 > 社区默认”解析检查点存储。"""
+        return cast(
+            CheckpointStorePort,
+            resolve_port(
+                explicit,
+                PortName.CHECKPOINT_STORE,
+                self.plugin_registry,
+                CommunityCheckpointStore,
+            ),
+        )
+
+    def _resolve_observability_exporter(
+        self, explicit: ObservabilityExporterPort | None
+    ) -> ObservabilityExporterPort:
+        """按“显式 > 插件 > 空实现”解析可观测性导出器。"""
+        return cast(
+            ObservabilityExporterPort,
+            resolve_port(
+                explicit,
+                PortName.OBSERVABILITY_EXPORTER,
+                self.plugin_registry,
+                NoOpObservabilityExporter,
+            ),
+        )
+
+    def _emit_observability(self, event: dict[str, Any]) -> None:
+        """导出结构化事件；导出失败不得阻断规划。"""
+        exporter = getattr(self, "_observability_exporter", None)
+        if exporter is None:
+            return
+        payload = {
+            "task_id": self.task_id,
+            "script_id": self.script_id,
+            **event,
+        }
+        try:
+            exporter.emit(payload)
+        except Exception as e:
+            warning(f"可观测性导出失败: {e}")
 
     def _init_agents(self) -> None:
         """初始化各个智能体"""
@@ -150,15 +211,35 @@ class MultiAgentPipeline:
         def wrapped(graph_state: WorkflowState) -> WorkflowState:
             started_at = time.time()
             self.workflow_logger.log_node_enter(node_name)
+            self._emit_observability({"event": "node_enter", "node": node_name})
             try:
                 result = node_func(graph_state)
             except Exception as exc:
+                duration = time.time() - started_at
                 self.workflow_logger.log_node_exit(
                     node_name, success=False, error=str(exc)
                 )
+                self._emit_observability(
+                    {
+                        "event": "node_exit",
+                        "node": node_name,
+                        "success": False,
+                        "duration_ms": round(duration * 1000, 3),
+                        "error": str(exc),
+                    }
+                )
                 raise
+            duration = time.time() - started_at
             self.workflow_logger.log_node_exit(node_name, success=True)
-            self.workflow_logger.log_performance(node_name, time.time() - started_at)
+            self.workflow_logger.log_performance(node_name, duration)
+            self._emit_observability(
+                {
+                    "event": "node_exit",
+                    "node": node_name,
+                    "success": True,
+                    "duration_ms": round(duration * 1000, 3),
+                }
+            )
             return result
 
         return wrapped
@@ -602,7 +683,7 @@ class MultiAgentPipeline:
     def close(self) -> None:
         """释放管线持有的检查点连接（缓存淘汰或服务关闭时调用）"""
         try:
-            release_checkpointer(self.script_id, self.task_id)
+            self._checkpoint_store.release(self.script_id, self.task_id)
         except Exception as e:
             warning(f"关闭检查点失败: {e}")
 
@@ -851,11 +932,22 @@ class MultiAgentPipeline:
             return
 
         score = audit.get("score")
+        value = float(score) if isinstance(score, (int, float)) else 0.0
+        labels = {"status": str(audit.get("status") or "")}
         self.workflow_logger.log_metric(
             "audit_score",
-            float(score) if isinstance(score, (int, float)) else 0.0,
+            value,
             unit="score",
-            labels={"status": str(audit.get("status") or "")},
+            labels=labels,
+        )
+        self._emit_observability(
+            {
+                "event": "metric",
+                "name": "audit_score",
+                "value": value,
+                "unit": "score",
+                "labels": dict(labels),
+            }
         )
 
     def _convert_raw_state_to_result(

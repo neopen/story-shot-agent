@@ -19,6 +19,10 @@ from typing import Any, Protocol, runtime_checkable
 
 from penshot.engine.ports.cache import CachePort
 from penshot.engine.ports.embedding import EmbeddingPort
+from penshot.engine.ports.harness import (
+    CheckpointStorePort,
+    ObservabilityExporterPort,
+)
 from penshot.engine.ports.human import HumanDecisionPort
 from penshot.engine.ports.knowledge import KnowledgePort
 from penshot.engine.ports.memory import MemoryPort
@@ -43,6 +47,8 @@ class PortName(str, Enum):
     WORKFLOW_FACTORY = "workflow_factory"
     HUMAN_DECISION = "human_decision"
     STAGE_FACTORY = "stage_factory"
+    CHECKPOINT_STORE = "checkpoint_store"
+    OBSERVABILITY_EXPORTER = "observability_exporter"
 
 
 @dataclass(frozen=True)
@@ -77,6 +83,16 @@ PORT_SPECS: Mapping[PortName, PortSpec] = {
     ),
     PortName.STAGE_FACTORY: PortSpec(
         PortName.STAGE_FACTORY, StageFactoryPort, "engine.community.CommunityEngine"
+    ),
+    PortName.CHECKPOINT_STORE: PortSpec(
+        PortName.CHECKPOINT_STORE,
+        CheckpointStorePort,
+        "engine.community.workflow.MultiAgentPipeline",
+    ),
+    PortName.OBSERVABILITY_EXPORTER: PortSpec(
+        PortName.OBSERVABILITY_EXPORTER,
+        ObservabilityExporterPort,
+        "engine.community.workflow.MultiAgentPipeline",
     ),
 }
 
