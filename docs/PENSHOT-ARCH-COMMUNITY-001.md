@@ -968,7 +968,7 @@ Community 对 Pro 的扩展面按冻结端口清单管理，不提供任意名�
 
 | 端口 | 公共协议 | 消费者 |
 |---|---|---|
-| `knowledge` | `KnowledgePort` | `CommunityRuntime` / `NativeCommunityPipeline` |
+| `knowledge` | `KnowledgePort` | `CommunityRuntime` / `NativeCommunityPipeline` / LangGraph `WorkflowNodes` |
 | `memory` | `MemoryPort` | `CommunityRuntime` / `WorkflowNodes` |
 | `cache` | `CachePort` | `CommunityRuntime` / LLM cache |
 | `model_adapter` | `ModelAdapterPort` | `CommunityRuntime` |

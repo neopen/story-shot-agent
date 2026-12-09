@@ -78,6 +78,10 @@ def resolve_workflow_timeout(state: WorkflowState) -> int:
 class MultiAgentPipeline:
     """多智能体协作流程"""
 
+    # 允许测试或部分初始化场景在未调用 __init__ 时仍能安全读取
+    knowledge_port: Any = None
+    memory_port: Any = None
+
     def __init__(
         self,
         script_id: str,
@@ -88,6 +92,8 @@ class MultiAgentPipeline:
         human_decision_port: Any = None,
         checkpoint_store: CheckpointStorePort | None = None,
         observability_exporter: ObservabilityExporterPort | None = None,
+        knowledge_port: Any = None,
+        memory_port: Any = None,
     ) -> None:
         """
         初始化多智能体流程
@@ -104,6 +110,8 @@ class MultiAgentPipeline:
         self.progress_sink = progress_sink
         self.plugin_registry = plugin_registry
         self.human_decision_port = human_decision_port
+        self.knowledge_port = knowledge_port
+        self.memory_port = memory_port
 
         # Harness 端口：先解析存储再创建检查点，确保插件实现可接管持久化
         self._checkpoint_store = self._resolve_checkpoint_store(checkpoint_store)
@@ -179,6 +187,8 @@ class MultiAgentPipeline:
             plugin_registry=self.plugin_registry,
             human_decision_port=self.human_decision_port,
             workflow_logger=self.workflow_logger,
+            knowledge_port=self.knowledge_port,
+            memory_port=self.memory_port,
         )
         # 工作流决策函数
         self.decision_funcs = PipelineDecision(self.workflow_logger)

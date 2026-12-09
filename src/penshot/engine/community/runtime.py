@@ -94,7 +94,10 @@ class _NativePlanningEngine:
         if self._policy.language:
             # 语言在遗留 Stage 内通过全局状态读取，规划入口统一设置一次
             set_language(ShotLanguage.from_string(self._policy.language))
-        engine = CommunityEngine(config=_shot_config(self._policy))
+        engine = CommunityEngine(
+            config=_shot_config(self._policy),
+            plugin_registry=self._plugin_registry,
+        )
         pipeline = NativeCommunityPipeline(
             script_id=script_id,
             task_id=str(task_id) if task_id is not None else None,
@@ -133,9 +136,13 @@ class _LangGraphPlanningEngine:
         self,
         policy: PlanningPolicy,
         plugin_registry: PluginRegistry | None = None,
+        knowledge_port: KnowledgePort | None = None,
+        memory_port: MemoryPort | None = None,
     ) -> None:
         self._policy = policy
         self._plugin_registry = plugin_registry
+        self._knowledge = knowledge_port
+        self._memory = memory_port
 
     def plan(self, request: PlanningRequest) -> FilmPlan:
         from penshot.core.contracts import FilmPlan
@@ -159,6 +166,8 @@ class _LangGraphPlanningEngine:
             config,
             None,
             plugin_registry=self._plugin_registry,
+            knowledge_port=self._knowledge,
+            memory_port=self._memory,
         )
         try:
             result = _run_sync(
@@ -212,6 +221,10 @@ class CommunityRuntime:
     实际使用的端口实例，便于日志和调试。
     """
 
+    # 允许测试或部分初始化场景在未调用 __init__ 时仍能安全读取
+    _knowledge_explicit: KnowledgePort | None = None
+    _memory_explicit: MemoryPort | None = None
+
     def __init__(
         self,
         engine: PlanningEngine | None = None,
@@ -229,6 +242,9 @@ class CommunityRuntime:
         self._pipeline = pipeline
         self._executor = executor or InlineExecutionAdapter()
         self._plugin_registry = plugin_registry
+        # 保留调用方显式注入，LangGraph 路径交由 WorkflowNodes 选择社区默认
+        self._knowledge_explicit = knowledge_port
+        self._memory_explicit = memory_port
         # 能力协商：启动时失败优于执行中失败
         self._capability_resolution: tuple[CapabilityResolution, ...] = (
             negotiate_capabilities(required_capabilities, plugin_registry)
@@ -360,7 +376,12 @@ class CommunityRuntime:
                 memory_port=self._memory,
             )
         elif requested == "langgraph":
-            engine = _LangGraphPlanningEngine(resolved, self._plugin_registry)
+            engine = _LangGraphPlanningEngine(
+                resolved,
+                self._plugin_registry,
+                knowledge_port=self._knowledge_explicit,
+                memory_port=self._memory_explicit,
+            )
         elif requested == "auto":
             if request.scene_range is not None or request.continuity_context:
                 engine = _NativePlanningEngine(
@@ -370,7 +391,12 @@ class CommunityRuntime:
                     memory_port=self._memory,
                 )
             else:
-                engine = _LangGraphPlanningEngine(resolved, self._plugin_registry)
+                engine = _LangGraphPlanningEngine(
+                    resolved,
+                    self._plugin_registry,
+                    knowledge_port=self._knowledge_explicit,
+                    memory_port=self._memory_explicit,
+                )
         else:
             raise ValueError(f"未知编排方式: {requested}")
         return CreateShotPlan(engine, self._executor).execute(request)

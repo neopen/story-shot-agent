@@ -66,7 +66,9 @@ class PortSpec:
 
 PORT_SPECS: Mapping[PortName, PortSpec] = {
     PortName.KNOWLEDGE: PortSpec(
-        PortName.KNOWLEDGE, KnowledgePort, "CommunityRuntime / NativeCommunityPipeline"
+        PortName.KNOWLEDGE,
+        KnowledgePort,
+        "CommunityRuntime / NativeCommunityPipeline / WorkflowNodes",
     ),
     PortName.MEMORY: PortSpec(
         PortName.MEMORY, MemoryPort, "CommunityRuntime / WorkflowNodes"

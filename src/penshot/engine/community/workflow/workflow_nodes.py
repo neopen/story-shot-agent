@@ -97,6 +97,7 @@ from penshot.engine.community.workflow.workflow_output import WorkflowOutputWrit
 from penshot.engine.community.workflow.workflow_plugin_host import apply_after_workflow
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 from penshot.engine.ports.human import HumanDecisionPort, normalize_human_response
+from penshot.engine.ports.knowledge import EmptyKnowledge, KnowledgePort
 from penshot.harness.human.human_decision_intervention import (
     HumanIntervention,
 )
@@ -160,6 +161,7 @@ class WorkflowNodes:
         progress_sink,
         plugin_registry: PluginRegistry | None = None,
         memory_port: Any = None,
+        knowledge_port: KnowledgePort | None = None,
         human_decision_port: HumanDecisionPort | None = None,
         workflow_logger: Any = None,
     ):
@@ -186,6 +188,9 @@ class WorkflowNodes:
         self._memory = self._resolve_memory(memory_port, plugin_registry)
         if hasattr(self._memory, "set_script"):
             self._memory.set_script(self.script_id)
+
+        # 初始化知识实例：显式注入 > 插件 knowledge 端口 > 空实现
+        self.knowledge = self._resolve_knowledge(knowledge_port, plugin_registry)
 
         # 初始化提示词模板管理器（召回参数统一取自配置，0.4.4 实测校准）
         prompt_template_config = settings.prompt_templates
@@ -253,6 +258,77 @@ class WorkflowNodes:
             llm=self.llm,
             script_id=self.script_id,
             config=MemoryConfig(short_term_size=20, short_term_ttl=3600),
+        )
+
+    def _resolve_knowledge(
+        self,
+        knowledge_port: KnowledgePort | None,
+        plugin_registry: PluginRegistry | None,
+    ) -> KnowledgePort:
+        """解析知识实例：显式注入 > 插件 knowledge 端口 > 空实现。"""
+        if knowledge_port is not None:
+            return knowledge_port
+        if plugin_registry is not None:
+            try:
+                port = plugin_registry.resolve_port("knowledge")
+                if port is not None:
+                    return port
+            except Exception as e:
+                warning(f"解析 knowledge 端口失败，回退空知识实现: {e}")
+        return EmptyKnowledge()
+
+    def _store_knowledge(
+        self, items: list[dict[str, object]], *, namespace: str
+    ) -> None:
+        """安全写入 KnowledgePort；失败不阻断主流程。"""
+        if not items:
+            return
+        try:
+            self.knowledge.store(items, namespace=namespace)
+        except Exception as e:
+            warning(f"知识写入失败（{namespace}）: {e}")
+
+    def _store_characters(self, parsed_script: Any) -> None:
+        """把角色档案写入知识端口，与 Native 路径保持一致。"""
+        self._store_knowledge(
+            [
+                {
+                    "document_id": (
+                        f"{self.script_id}_char_{getattr(c, 'character_id', i)}"
+                    ),
+                    "text": str(getattr(c, "name", "")),
+                    "metadata": {
+                        "kind": "character",
+                        "script_id": self.script_id,
+                        "role": str(getattr(c, "role_type", "")),
+                        "desc": str(getattr(c, "description", ""))[:500],
+                    },
+                }
+                for i, c in enumerate(getattr(parsed_script, "characters", []) or [])
+            ],
+            namespace="characters",
+        )
+
+    def _store_prompt_fragments(self, instructions: Any) -> None:
+        """把生成的高质量 Prompt 片段写入知识端口。"""
+        self._store_knowledge(
+            [
+                {
+                    "document_id": (
+                        f"{self.script_id}_prompt_{getattr(f, 'fragment_id', i)}"
+                    ),
+                    "text": str(getattr(f, "prompt", ""))[:2000],
+                    "metadata": {
+                        "kind": "prompt_fragment",
+                        "script_id": self.script_id,
+                        "shot_type": str(getattr(f, "shot_type", "")),
+                        "duration": getattr(f, "duration", 0),
+                    },
+                }
+                for i, f in enumerate(getattr(instructions, "fragments", []) or [])
+                if getattr(f, "prompt", None)
+            ],
+            namespace="prompt_fragments",
         )
 
     # ======================== 剧本解析节点 ========================
@@ -382,6 +458,9 @@ class WorkflowNodes:
             state.domain.parsed_script = parsed_script
             state.execution.current_stage = AgentStage.PARSER
             state.execution.current_node = PipelineNode.PARSE_SCRIPT
+
+            # 与 Native 路径一致：角色档案写入 KnowledgePort
+            self._store_characters(parsed_script)
 
             # 8. 清理临时状态
             self.script_parser.clear_repair_params()
@@ -1008,6 +1087,9 @@ class WorkflowNodes:
             state.domain.instructions = instructions
             state.execution.current_stage = AgentStage.CONVERTER
             state.execution.current_node = PipelineNode.CONVERT_PROMPT
+
+            # 与 Native 路径一致：Prompt 片段写入 KnowledgePort
+            self._store_prompt_fragments(instructions)
 
             # 9. 清理临时状态
             self.prompt_converter.clear_repair_params()
