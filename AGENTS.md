@@ -165,6 +165,10 @@ discovery does not register or authorize a plugin. Enhancement runs on deep
 copies; the host validates identity, revision, and the complete `FilmPlan`
 contract.
 
+The single navigation index for ports, stages, capabilities, permissions,
+host services, lifecycle and conformance testing is
+`docs/PENSHOT-EXTENSION-INDEX-001.md`.
+
 Professional may import `penshot`, `penshot.core.contracts`,
 `penshot.core.domain`, `penshot.engine.ports`, and `penshot.plugins`, but must
 not import `penshot.app.*`, `penshot.engine.community.*`, `penshot.agents.*`,
