@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "penshot-example-plugin"
+version = "0.1.0"
+description = "Minimal PenShot plugin template"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["penshot>=0.4.9,<2.0.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.24"]
+
+[project.entry-points."penshot.plugins"]
+example = "example_plugin.plugin:ExamplePlugin"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["example_plugin*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = ["-q"]

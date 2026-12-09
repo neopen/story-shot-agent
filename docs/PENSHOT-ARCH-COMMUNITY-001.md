@@ -1117,6 +1117,18 @@ SPI 版本由 `engine/ports/registry.py` 的 `SPI_VERSION` 统一声明，
 
 当前 `SPI_DEPRECATIONS` 为空；新增弃用项必须同时补充测试与迁移文档。
 
+### 12.8 插件一致性测试与模板
+
+第三方插件使用 `penshot.plugins.testing` 做自检，不依赖 pytest：
+
+- `validate_plugin(plugin, ...)`：失败时抛出 `PluginConformanceError`；
+- `conformance_errors(plugin, ...)`：返回全部错误文本；
+- `resolve_ports=True` 时额外解析端口，验证工厂与宿主授权。
+
+可运行模板位于 `examples/plugins/minimal_plugin/`，包含最小清单、能力、
+受权限约束的端口、`configure` 配置注入与 `configure_services` 宿主服务
+注入，并自带 pytest 一致性用例。
+
 ---
 
 ## 13. Runtime Adapter

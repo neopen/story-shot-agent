@@ -26,6 +26,11 @@ from .api.models import (
     PortProvider,
 )
 from .registry import PluginRegistry, discover_plugins
+from .testing import (
+    PluginConformanceError,
+    conformance_errors,
+    validate_plugin,
+)
 
 __all__ = [
     "PLUGIN_API_VERSION",
@@ -42,6 +47,7 @@ __all__ = [
     "PluginCompatibility",
     "PluginCompatibilityError",
     "PluginConfigurationError",
+    "PluginConformanceError",
     "PluginContext",
     "PluginError",
     "PluginManifest",
@@ -52,5 +58,7 @@ __all__ = [
     "PluginRegistry",
     "PluginServices",
     "PortProvider",
+    "conformance_errors",
     "discover_plugins",
+    "validate_plugin",
 ]
