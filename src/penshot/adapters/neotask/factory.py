@@ -22,11 +22,9 @@ from penshot.core.domain.tasks import (
     TaskStatus,
 )
 from penshot.engine.ports.registry import PortName, resolve_port
+from penshot.engine.ports.task import DEFAULT_TASK_TTL_SECONDS
 from penshot.logger import debug, info
 from penshot.plugins import PluginRegistry
-
-# 任务记录默认 TTL：30 天。各入口（SDK/REST）统一引用该常量，避免多处硬编码漂移
-DEFAULT_TASK_TTL_SECONDS = 30 * 86400
 
 
 class TaskFactory:

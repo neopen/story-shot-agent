@@ -230,7 +230,9 @@ def test_public_sdk_forwards_registry_to_task_factory(monkeypatch) -> None:
         captured.update(kwargs)
         return FakeFactory()
 
-    monkeypatch.setattr("penshot.sdk.client.create_task_factory", create_factory)
+    monkeypatch.setattr(
+        "penshot.adapters.neotask.factory.create_task_factory", create_factory
+    )
     monkeypatch.setattr(
         "penshot.sdk.client.PenshotFunction._start_background_loop",
         lambda self: None,

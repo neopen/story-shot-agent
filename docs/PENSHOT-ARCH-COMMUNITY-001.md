@@ -1036,6 +1036,24 @@ Adapter 至少需要映射：
 
 不得让 Domain 层依赖任何具体框架。
 
+### 13.3 任务运行时契约
+
+任务运行时与执行运行时分离：
+
+- Task Runtime 负责排队、并发、取消、状态、重试、通知与关闭。
+- Execution Runtime 负责执行一次规划（`ExecutionPort`）。
+- Workflow 负责业务阶段与修复循环。
+- FilmPlan 是唯一领域结果，任务状态与领域状态不得混用。
+
+公共 SDK 只依赖 `engine/ports/task.py` 中的 `TaskRuntimePort`，覆盖提交、
+状态、结果、等待、取消、批量、队列统计、并发调整与关闭。NeoTask 适配器
+是社区默认实现，由 SDK 在未注入运行时时才延迟导入；调用方可以通过
+`PenshotFunction(task_runtime=...)` 替换为其他实现。
+
+因此 `import penshot.sdk` 不要求安装 NeoTask，同步 `penshot.plan()` 路径也
+不依赖任务运行时。任务状态由运行时拥有，FilmPlan 由规划用例拥有，
+两者不得互相写入对方的权威状态。
+
 ---
 
 ## 14. Model Gateway

@@ -16,16 +16,11 @@ import threading
 from collections.abc import Callable
 from typing import Any
 
-from penshot.adapters.neotask.factory import (
-    DEFAULT_TASK_TTL_SECONDS,
-    TaskFactory,
-    TaskPriority,
-    TaskResponse,
-    create_task_factory,
-)
 from penshot.agents.base.base_models import VideoStyle
 from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.shot_language import ShotLanguage, set_language
+from penshot.core.domain.tasks import TaskPriority, TaskResponse
+from penshot.engine.ports.task import DEFAULT_TASK_TTL_SECONDS, TaskRuntimePort
 from penshot.logger import error, info
 from penshot.plugins import PluginRegistry
 from penshot.sdk.types import PenshotResult
@@ -36,7 +31,8 @@ class PenshotFunction:
     """
     Penshot 智能体功能调用接口
 
-    使用 TaskFactory 统一管理任务队列、并发控制和任务生命周期
+    通过 TaskRuntimePort 统一管理任务队列、并发控制和任务生命周期；
+    默认运行时为 NeoTask 适配器，可按需注入其他实现。
     """
 
     def __init__(
@@ -46,6 +42,7 @@ class PenshotFunction:
         max_concurrent: int = 10,
         queue_size: int = 1000,
         plugin_registry: PluginRegistry | None = None,
+        task_runtime: TaskRuntimePort | None = None,
     ):
         """
         初始化 Penshot 功能接口
@@ -55,20 +52,26 @@ class PenshotFunction:
             language: 输出语言
             max_concurrent: 最大并发数（默认10）
             queue_size: 队列大小（默认1000）
+            plugin_registry: 宿主插件注册器
+            task_runtime: 任务运行时；未提供时装配默认 NeoTask 适配器
         """
         self.config = config or ShotConfig()
         self.language = language
         self.plugin_registry = plugin_registry
 
-        # 使用 TaskFactory 替代原始的 TaskManager + TaskProcessor
-        self.task_factory: TaskFactory = create_task_factory(
-            max_concurrent=max_concurrent,
-            queue_size=queue_size,
-            default_config=config,
-            default_language=language,
-            task_ttl_seconds=DEFAULT_TASK_TTL_SECONDS,
-            plugin_registry=plugin_registry,
-        )
+        # 仅在需要默认实现时导入适配器，避免公共 SDK 硬依赖 NeoTask
+        if task_runtime is None:
+            from penshot.adapters.neotask.factory import create_task_factory
+
+            task_runtime = create_task_factory(
+                max_concurrent=max_concurrent,
+                queue_size=queue_size,
+                default_config=config,
+                default_language=language,
+                task_ttl_seconds=DEFAULT_TASK_TTL_SECONDS,
+                plugin_registry=plugin_registry,
+            )
+        self.task_factory: TaskRuntimePort = task_runtime
 
         # 回调存储
         self._callbacks: dict[str, Callable] = {}
@@ -170,7 +173,7 @@ class PenshotFunction:
         # 设置语言
         set_language(lang)
 
-        # 内部回调：TaskFactory 会在任务完成时把 TaskResponse 传入
+        # 内部回调：任务运行时会在完成时把 TaskResponse 传入
         def _internal_callback(task_response: TaskResponse):
             try:
                 # 先让 PenshotFunction 自身处理完成事件（日志/内部清理/兼容行为）
@@ -198,11 +201,11 @@ class PenshotFunction:
                         print_log_exception()
 
             except Exception as e:
-                # 最外层保护，确保任何异常不会破坏 TaskFactory 的流程
+                # 最外层保护，确保任何异常不会破坏任务运行时的流程
                 error(f"任务回调处理异常: {e!s}")
                 print_log_exception()
 
-        # 使用 TaskFactory 提交任务，TaskFactory 会在任务完成时调用上面的 _internal_callback
+        # 使用任务运行时提交，运行时会在任务完成时调用上面的 _internal_callback
         _script_id2, task_id = self.task_factory.submit(
             script_id=script_id,
             script=script_text,
@@ -507,6 +510,7 @@ def create_penshot_agent(
     max_concurrent: int = 10,
     queue_size: int = 1000,
     plugin_registry: PluginRegistry | None = None,
+    task_runtime: TaskRuntimePort | None = None,
 ) -> PenshotFunction:
     """
     创建 Penshot 智能体实例
@@ -516,6 +520,8 @@ def create_penshot_agent(
         language: 输出语言
         max_concurrent: 最大并发数
         queue_size: 队列大小
+        plugin_registry: 宿主插件注册器
+        task_runtime: 任务运行时；未提供时装配默认 NeoTask 适配器
 
     Returns:
         PenshotFunction: 智能体实例
@@ -526,4 +532,5 @@ def create_penshot_agent(
         max_concurrent=max_concurrent,
         queue_size=queue_size,
         plugin_registry=plugin_registry,
+        task_runtime=task_runtime,
     )

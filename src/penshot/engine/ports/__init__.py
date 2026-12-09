@@ -29,10 +29,15 @@ from penshot.engine.ports.registry import (
 )
 from penshot.engine.ports.repository import FilmPlanRepository
 from penshot.engine.ports.stage import StageFactoryPort, StageName
-from penshot.engine.ports.task import WorkflowFactoryPort
+from penshot.engine.ports.task import (
+    DEFAULT_TASK_TTL_SECONDS,
+    TaskRuntimePort,
+    WorkflowFactoryPort,
+)
 
 __all__ = [
     "CachePort",
+    "DEFAULT_TASK_TTL_SECONDS",
     "DefaultModelAdapter",
     "EmbeddingPort",
     "EmptyKnowledge",
@@ -58,6 +63,7 @@ __all__ = [
     "PortSpec",
     "StageFactoryPort",
     "StageName",
+    "TaskRuntimePort",
     "WorkflowFactoryPort",
     "coerce_port_name",
     "is_known_port",
