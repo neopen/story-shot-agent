@@ -21,7 +21,14 @@ from penshot.engine.ports.capabilities import (
     CapabilitySpec,
     negotiate_capabilities as negotiate_requirements,
 )
-from penshot.engine.ports.registry import coerce_port_name, is_known_port
+from penshot.engine.ports.registry import (
+    SPI_VERSION,
+    coerce_port_name,
+    deprecation_warning,
+    find_deprecation,
+    is_known_port,
+    is_spi_compatible,
+)
 from penshot.logger import warning
 from penshot.plugins.api.models import (
     PLUGIN_API_VERSION,
@@ -92,15 +99,12 @@ class PluginRegistry:
                 f"插件清单无效 {location}: {exc.message}"
             ) from exc
         compatibility = manifest.compatibility
-        if (
-            compatibility
-            and compatibility.api_version
-            and compatibility.api_version != PLUGIN_API_VERSION
-        ):
-            raise PluginCompatibilityError(
-                f"插件 {manifest.plugin.plugin_id} 需要 API "
-                f"{compatibility.api_version}，当前为 {PLUGIN_API_VERSION}"
-            )
+        if compatibility and compatibility.api_version:
+            if not is_spi_compatible(compatibility.api_version, SPI_VERSION):
+                raise PluginCompatibilityError(
+                    f"插件 {manifest.plugin.plugin_id} 需要 SPI "
+                    f"{compatibility.api_version}，当前为 {SPI_VERSION}"
+                )
         plugin_id = manifest.plugin.plugin_id
         if plugin_id in self._registrations:
             raise PluginConfigurationError(f"插件重复注册: {plugin_id}")
@@ -124,6 +128,7 @@ class PluginRegistry:
                     f"端口 {port_name} 已由 {existing_port[0]} 提供"
                 )
 
+        self._warn_deprecations(capabilities, ports)
         registration = _Registration(plugin, capabilities, enhancers, ports)
         self._registrations[plugin_id] = registration
         self._capabilities.update(
@@ -268,11 +273,28 @@ class PluginRegistry:
         except ValueError:
             # 未登记端口名视同未提供，避免调用方依赖非冻结扩展点
             return None
+        deprecation = find_deprecation("port", normalized)
+        if deprecation is not None:
+            warning(deprecation_warning(deprecation))
         entry = self._ports.get(normalized)
         if entry is None:
             return None
         _plugin_id, provider = entry
         return provider.factory()
+
+    @staticmethod
+    def _warn_deprecations(
+        capabilities: Collection[str], ports: Collection[str]
+    ) -> None:
+        """注册时对已弃用的能力与端口发出统一告警。"""
+        for capability_id in capabilities:
+            deprecation = find_deprecation("capability", capability_id)
+            if deprecation is not None:
+                warning(deprecation_warning(deprecation))
+        for port_name in ports:
+            deprecation = find_deprecation("port", port_name)
+            if deprecation is not None:
+                warning(deprecation_warning(deprecation))
 
     def has_enhancers(self, phase: FilmPlanPhase) -> bool:
         """判断指定阶段是否存在已激活增强钩子。"""

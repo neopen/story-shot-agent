@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Protocol, runtime_checkable
+from typing import Any, Literal, Protocol, runtime_checkable
 
 from penshot.engine.ports.cache import CachePort
 from penshot.engine.ports.embedding import EmbeddingPort
@@ -30,6 +30,9 @@ from penshot.engine.ports.model_adapter import ModelAdapterPort
 from penshot.engine.ports.planning import PlanningEngine
 from penshot.engine.ports.stage import StageFactoryPort
 from penshot.engine.ports.task import WorkflowFactoryPort
+
+
+SPI_VERSION = "1.0"
 
 
 class PortName(str, Enum):
@@ -53,11 +56,12 @@ class PortName(str, Enum):
 
 @dataclass(frozen=True)
 class PortSpec:
-    """单个端口的协议与消费者声明。"""
+    """单个端口的协议、版本与消费者声明。"""
 
     name: PortName
     protocol: type
     consumer: str
+    version: str = SPI_VERSION
 
 
 PORT_SPECS: Mapping[PortName, PortSpec] = {
@@ -97,6 +101,74 @@ PORT_SPECS: Mapping[PortName, PortSpec] = {
 }
 
 KNOWN_PORT_NAMES: frozenset[str] = frozenset(item.value for item in PortName)
+
+DeprecationKind = Literal["port", "capability", "stage"]
+
+
+@dataclass(frozen=True)
+class SpiDeprecation:
+    """一项已弃用的 SPI 及其替代方案。"""
+
+    kind: DeprecationKind
+    name: str
+    deprecated_since: str
+    removal_version: str
+    replacement: str | None = None
+    message: str = ""
+
+
+# 当前没有已弃用项；移除任何 SPI 前必须先登记在这里至少一个次版本
+SPI_DEPRECATIONS: tuple[SpiDeprecation, ...] = ()
+
+
+def _parse_version(value: str) -> tuple[int, int] | None:
+    """解析 ``major.minor[.patch]``；非法格式返回 None。"""
+    parts = value.strip().split(".")
+    if len(parts) not in (2, 3):
+        return None
+    try:
+        numbers = [int(part) for part in parts]
+    except ValueError:
+        return None
+    return numbers[0], numbers[1]
+
+
+def is_spi_compatible(declared: str | None, current: str = SPI_VERSION) -> bool:
+    """判断插件声明的 SPI 版本是否可被当前宿主接受。
+
+    规则：主版本必须一致；插件次版本不得高于宿主次版本。
+    未声明版本视为不约束。
+    """
+    if declared is None or not declared.strip():
+        return True
+    parsed = _parse_version(declared)
+    current_parsed = _parse_version(current)
+    if parsed is None or current_parsed is None:
+        return False
+    declared_major, declared_minor = parsed
+    current_major, current_minor = current_parsed
+    return declared_major == current_major and declared_minor <= current_minor
+
+
+def find_deprecation(kind: DeprecationKind, name: str) -> SpiDeprecation | None:
+    """查找指定 SPI 的弃用记录。"""
+    for item in SPI_DEPRECATIONS:
+        if item.kind == kind and item.name == name:
+            return item
+    return None
+
+
+def deprecation_warning(item: SpiDeprecation) -> str:
+    """生成统一的弃用告警文本。"""
+    text = (
+        f"{item.kind} {item.name} 自 {item.deprecated_since} 起弃用，"
+        f"将在 {item.removal_version} 移除"
+    )
+    if item.replacement:
+        text += f"，替代: {item.replacement}"
+    if item.message:
+        text += f"；{item.message}"
+    return text
 
 
 @runtime_checkable
@@ -154,10 +226,17 @@ def resolve_port(
 __all__ = [
     "KNOWN_PORT_NAMES",
     "PORT_SPECS",
+    "SPI_DEPRECATIONS",
+    "SPI_VERSION",
+    "DeprecationKind",
     "PortName",
     "PortResolver",
     "PortSpec",
+    "SpiDeprecation",
     "coerce_port_name",
+    "deprecation_warning",
+    "find_deprecation",
     "is_known_port",
+    "is_spi_compatible",
     "resolve_port",
 ]
