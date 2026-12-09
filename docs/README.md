@@ -5,10 +5,14 @@
 ## 架构与规范
 
 - [Community 架构规范](PENSHOT-ARCH-COMMUNITY-001.md)
-- [Professional 架构规范（内部）](internal/PENSHOT-ARCH-PRO-001.md)
 - [社区版结构迁移清单](architecture/PENSHOT-MIGRATION-001.md)
+- [扩展面单一索引](PENSHOT-EXTENSION-INDEX-001.md)
+- [插件开发入门指南](PENSHOT-PLUGIN-GUIDE-001.md)
 - [全局架构设计规范](PenShot%20全局架构设计规范.md)
 - [仓库现状审查与架构改造建议（内部）](internal/PenShot%20仓库现状审查与架构改造建议.md)
+
+专业版的架构、环境、配置与模型文档统一在专业版仓库
+`helpenx-agents/agents/penshot/docs/` 维护，不在本文档站重复。
 
 ## 目录结构现状
 
@@ -98,4 +102,4 @@ result = agent.wait_for_result(task_id, timeout=300)
 
 ## 历史资料
 
-`docs/internal/` 中的历史评审报告与专业版架构文档仅用于说明演进背景，不代表社区版当前能力或测试结果。
+`docs/internal/` 中的历史评审报告仅用于说明演进背景，不代表社区版当前能力或测试结果。专业版文档统一维护在专业版仓库。

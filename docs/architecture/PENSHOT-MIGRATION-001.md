@@ -631,7 +631,7 @@ Pro 能独立增强的前提是 Community 提供稳定、可版本化的扩展�
 | W4-3 | 更新 `pyproject.toml` 的 `package-data` 与入口点 |
 | W4-4 | 检查 `MANIFEST.in` 中的路径 |
 | W4-5 | 更新 `AGENTS.md`、`docs/README.md` 索引 |
-| W4-6 | 更新 `PENSHOT-ARCH-COMMUNITY-001.md`、`PENSHOT-ARCH-PRO-001.md` 的状态与路径 |
+| W4-6 | 更新 `PENSHOT-ARCH-COMMUNITY-001.md` 的状态与路径；专业版架构规范由专业版仓库维护 |
 | W4-7 | 更新 `helpenx-docs` 中 `repository-audit-migration-spec.md` 状态与映射 |
 | W4-8 | 全量测试 + 干净环境 `pip install -e ".[dev]"` 验证 |
 
@@ -667,7 +667,7 @@ Pro 能独立增强的前提是 Community 提供稳定、可版本化的扩展�
 
 - `AGENTS.md`（结构基线）
 - `docs/PENSHOT-ARCH-COMMUNITY-001.md`
-- `docs/internal/PENSHOT-ARCH-PRO-001.md`
+- 专业版仓库 `agents/penshot/docs/PENSHOT-ARCH-PRO-001.md`
 - `docs/README.md`
 - `docs/architecture/PENSHOT-MIGRATION-001.md`（本文）
 - `helpenx-docs/docs/projects/penshot/repository-audit-migration-spec.md`
