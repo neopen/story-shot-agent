@@ -352,6 +352,11 @@ class PluginRegistry:
         if entry is None:
             return None
         _plugin_id, provider = entry
+        missing = set(provider.permissions) - self._granted_permissions
+        if missing:
+            raise PluginPermissionError(
+                f"端口 {normalized} 缺少宿主授权: {', '.join(sorted(missing))}"
+            )
         return provider.factory()
 
     @staticmethod
@@ -545,6 +550,16 @@ class PluginRegistry:
                 )
             if not callable(item.factory):
                 raise PluginConfigurationError("PortProvider.factory 必须可调用")
+            unknown = set(item.permissions) - _VALID_PERMISSIONS
+            if unknown:
+                raise PluginConfigurationError(
+                    f"端口 {item.port_name} 使用未知权限: {', '.join(sorted(unknown))}"
+                )
+            undeclared = set(item.permissions) - set(manifest.permissions)
+            if undeclared:
+                raise PluginConfigurationError(
+                    f"端口权限未在清单声明: {', '.join(sorted(undeclared))}"
+                )
             if item.port_name in ports:
                 raise PluginConfigurationError(f"插件重复提供端口: {item.port_name}")
             ports[item.port_name] = item

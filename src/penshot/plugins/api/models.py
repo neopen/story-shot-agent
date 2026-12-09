@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal, TypeAlias
 
@@ -162,21 +162,23 @@ class PortProvider:
     """一个端口提供者记录。
 
     Plugin 可选地通过 ``ports()`` 返回 ``PortProvider`` 元组，
-    每个 ``PortProvider`` 声明端口名、实现版本和工厂函数，由宿主在
-    注册期校验版本并在装配期调用工厂。
+    每个 ``PortProvider`` 声明端口名、实现版本、所需宿主权限和工厂函数。
+    注册期校验版本与权限声明，装配期校验宿主授权后调用工厂。
     """
 
-    __slots__ = ("factory", "port_name", "version")
+    __slots__ = ("factory", "permissions", "port_name", "version")
 
     def __init__(
         self,
         port_name: str,
         factory: Callable[[], Any],
         version: str = SPI_VERSION,
+        permissions: Collection[str] = (),
     ) -> None:
         self.port_name = port_name
         self.factory = factory
         self.version = version
+        self.permissions = frozenset(permissions)
 
 
 class Plugin:

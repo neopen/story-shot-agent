@@ -1021,8 +1021,10 @@ Native 快速路径与 LangGraph 路径都经 `CommunityEngine` 构造 Stage，
 `script:<script_id>:<kind>`。Community 写入与 Pro 召回必须共用该函数，
 避免跨项目命名空间漂移导致知识不可见。
 
-`PortProvider` 同时声明端口实现版本。注册时按 SPI 兼容规则校验：
-主版本必须一致，插件次版本不得高于宿主次版本，否则拒绝激活。
+`PortProvider` 同时声明端口实现版本与所需宿主权限。注册时校验版本兼容性，
+并检查权限是否已在清单声明；解析端口前校验宿主是否已授权，未授权时抛出
+`PluginPermissionError`。版本规则为主版本必须一致、插件次版本不得高于
+宿主次版本，否则拒绝激活。
 
 ### 12.5 能力声明与协商
 

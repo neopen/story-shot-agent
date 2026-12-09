@@ -219,6 +219,50 @@ def test_registry_rejects_invalid_version_declaration() -> None:
         PluginRegistry().register(plugin)
 
 
+def test_registry_rejects_port_permission_not_in_manifest() -> None:
+    """端口所需权限必须先在清单中声明。"""
+
+    class _PortPlugin(_Plugin):
+        def ports(self) -> tuple[PortProvider, ...]:
+            return (
+                PortProvider(
+                    "cache",
+                    lambda: object(),
+                    permissions=frozenset({"network.connect"}),
+                ),
+            )
+
+    with pytest.raises(PluginConfigurationError, match="端口权限未在清单声明"):
+        PluginRegistry().register(_PortPlugin(_manifest()))
+
+
+def test_port_resolution_requires_host_grant() -> None:
+    """端口解析前必须校验宿主授权。"""
+
+    class _PortPlugin(_Plugin):
+        def ports(self) -> tuple[PortProvider, ...]:
+            return (
+                PortProvider(
+                    "cache",
+                    lambda: "cache-instance",
+                    permissions=frozenset({"storage.read"}),
+                ),
+            )
+
+    denied = PluginRegistry().register(
+        _PortPlugin(_manifest(permissions=("storage.read",)))
+    )
+
+    with pytest.raises(PluginPermissionError, match="storage.read"):
+        denied.resolve_port("cache")
+
+    allowed = PluginRegistry(granted_permissions={"storage.read"}).register(
+        _PortPlugin(_manifest(permissions=("storage.read",)))
+    )
+
+    assert allowed.resolve_port("cache") == "cache-instance"
+
+
 def test_registry_configures_plugin_before_ports() -> None:
     """宿主配置必须在 ports() 前合并注入，清单默认值可被覆盖。"""
 
