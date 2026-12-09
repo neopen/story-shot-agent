@@ -45,7 +45,12 @@ COMMUNITY_CAPABILITIES: tuple[CapabilitySpec, ...] = (
     CapabilitySpec(
         "quality.audit.basic", "1.0", "规则质量审查基础能力", StageName.QUALITY_AUDITOR
     ),
-    CapabilitySpec("continuity.check.basic", "1.0", "连续性与一致性检查基础能力"),
+    CapabilitySpec(
+        "continuity.check.basic",
+        "1.0",
+        "连续性与一致性检查基础能力",
+        StageName.CONTINUITY_CHECKER,
+    ),
 )
 
 COMMUNITY_CAPABILITY_IDS: frozenset[str] = frozenset(

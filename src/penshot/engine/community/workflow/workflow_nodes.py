@@ -164,6 +164,7 @@ class WorkflowNodes:
         knowledge_port: KnowledgePort | None = None,
         human_decision_port: HumanDecisionPort | None = None,
         workflow_logger: Any = None,
+        community_engine: Any = None,
     ):
         """
         初始化工作流节点集合
@@ -221,14 +222,21 @@ class WorkflowNodes:
         self.human_intervention = HumanIntervention(timeout_seconds=180)
         self.storage = create_result_storage()
 
-        # 初始化连续性守护组件
-        self.generator = ContinuityRepairGenerator()
-        self.checker = ContinuityGuardianChecker()
-        # 风格守护：知识库缺少风格召回能力时自动回退到契约锚点/默认风格
-        self.style_guardian = PromptStyleGuardian(self.knowledge_manager)
-
-        # 初始化资产锚点生成智能体（M0.4.2：默认只产出声明式计划，不调用生图接口）
-        self.asset_generator = AssetGeneratorAgent()
+        # 初始化连续性、风格与资产组件：优先经 CommunityEngine 应用 stage_factory
+        if community_engine is None:
+            self.generator = ContinuityRepairGenerator()
+            self.checker = ContinuityGuardianChecker()
+            # 风格守护：知识库缺少风格召回能力时自动回退到契约锚点/默认风格
+            self.style_guardian = PromptStyleGuardian(self.knowledge_manager)
+            # M0.4.2：默认只产出声明式计划，不调用生图接口
+            self.asset_generator = AssetGeneratorAgent()
+        else:
+            self.generator = community_engine.create_continuity_repair_generator()
+            self.checker = community_engine.create_continuity_checker()
+            self.style_guardian = community_engine.create_style_guardian(
+                self.knowledge_manager
+            )
+            self.asset_generator = community_engine.create_asset_generator()
 
         # 初始化输出写入器
         self.output_writer = WorkflowOutputWriter(self.storage, self._memory)

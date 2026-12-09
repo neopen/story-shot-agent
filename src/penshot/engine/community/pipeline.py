@@ -11,9 +11,6 @@ from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
-from penshot.agents.quality_validator.continuity.continuity_guardian_checker import (
-    ContinuityGuardianChecker,
-)
 from penshot.agents.quality_validator.continuity.continuity_guardian_models import (
     ContinuityCheckResult,
     ContinuitySeverity,
@@ -250,7 +247,7 @@ class NativeCommunityPipeline:
     ) -> None:
         self.script_id = script_id
         self.task_id = task_id
-        self.engine = engine or CommunityEngine()
+        self.engine = engine or CommunityEngine(plugin_registry=plugin_registry)
         self.plugin_registry = plugin_registry
         self.knowledge = knowledge_port
         self.memory = memory_port or NoOpMemory()
@@ -259,7 +256,7 @@ class NativeCommunityPipeline:
         self.video_splitter = self.engine.create_video_splitter()
         self.prompt_converter = self.engine.create_prompt_converter()
         self.quality_auditor = self.engine.create_quality_auditor()
-        self.continuity_checker = ContinuityGuardianChecker()
+        self.continuity_checker = self.engine.create_continuity_checker()
 
     def run(
         self,

@@ -9,6 +9,7 @@ from typing import Any, Literal, TypeAlias
 from pydantic import BaseModel, ConfigDict, Field
 
 from penshot.core.contracts import FilmPlan
+from penshot.engine.ports.registry import SPI_VERSION
 
 PLUGIN_API_VERSION = "1.0"
 PLUGIN_NAMESPACE = "penshot.plugins"
@@ -141,14 +142,21 @@ class PortProvider:
     """一个端口提供者记录。
 
     Plugin 可选地通过 ``ports()`` 返回 ``PortProvider`` 元组，
-    每个 ``PortProvider`` 声明一个端口名和工厂函数，由宿主在装配期调用。
+    每个 ``PortProvider`` 声明端口名、实现版本和工厂函数，由宿主在
+    注册期校验版本并在装配期调用工厂。
     """
 
-    __slots__ = ("port_name", "factory")
+    __slots__ = ("factory", "port_name", "version")
 
-    def __init__(self, port_name: str, factory: Callable[[], Any]) -> None:
+    def __init__(
+        self,
+        port_name: str,
+        factory: Callable[[], Any],
+        version: str = SPI_VERSION,
+    ) -> None:
         self.port_name = port_name
         self.factory = factory
+        self.version = version
 
 
 class Plugin:

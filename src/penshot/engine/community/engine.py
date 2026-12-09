@@ -4,7 +4,7 @@
 Professional 插件通过 plugin_registry 注入，不直接修改本类实现。
 
 装配顺序：先构造社区内置 Stage，再交给 ``stage_factory`` 端口装饰。
-插件可以包装或替换 Stage，但必须保持同名 Stage 的调用契约。
+插件可以包装或替换 Stage，但必须保持 ``STAGE_SPECS`` 声明的调用契约。
 """
 
 from __future__ import annotations
@@ -13,22 +13,23 @@ from typing import Any
 
 from penshot.agents.prompt_generator.agent import PromptConverterAgent
 from penshot.agents.quality_validator.agent import QualityAuditorAgent
+from penshot.agents.quality_validator.continuity.continuity_guardian_checker import (
+    ContinuityGuardianChecker,
+)
+from penshot.agents.quality_validator.continuity.continuity_repair_generator import (
+    ContinuityRepairGenerator,
+)
+from penshot.agents.quality_validator.continuity.prompt_style_guardian import (
+    PromptStyleGuardian,
+)
 from penshot.agents.script_parser.agent import ScriptParserAgent
 from penshot.agents.shot_planner.agent import ShotSegmenterAgent
 from penshot.agents.storyboard_generator.agent import VideoSplitterAgent
 from penshot.config.shot_config import ShotConfig
 from penshot.engine.ports.capabilities import COMMUNITY_CAPABILITIES, CapabilitySpec
 from penshot.engine.ports.registry import PortName, resolve_port
-from penshot.engine.ports.stage import StageName
-
-# 每个 Stage 必须保留的调用契约
-_STAGE_METHODS = {
-    StageName.SCRIPT_PARSER: "process",
-    StageName.SHOT_SEGMENTER: "process",
-    StageName.VIDEO_SPLITTER: "process",
-    StageName.PROMPT_CONVERTER: "process",
-    StageName.QUALITY_AUDITOR: "qa_process",
-}
+from penshot.engine.ports.stage import STAGE_SPECS, StageName
+from penshot.providers.assets import AssetGeneratorAgent
 
 
 class CommunityEngine:
@@ -95,17 +96,49 @@ class CommunityEngine:
             QualityAuditorAgent(llm=self.llm, config=self.config),
         )
 
+    def create_continuity_checker(self) -> Any:
+        """构造连续性检查 Stage。"""
+        return self._apply_stage_factory(
+            StageName.CONTINUITY_CHECKER,
+            ContinuityGuardianChecker(),
+        )
+
+    def create_continuity_repair_generator(self) -> Any:
+        """构造连续性修复参数生成 Stage。"""
+        return self._apply_stage_factory(
+            StageName.CONTINUITY_REPAIR_GENERATOR,
+            ContinuityRepairGenerator(),
+        )
+
+    def create_style_guardian(self, knowledge_manager: Any) -> Any:
+        """构造风格一致性守护 Stage。"""
+        return self._apply_stage_factory(
+            StageName.STYLE_GUARDIAN,
+            PromptStyleGuardian(knowledge_manager),
+        )
+
+    def create_asset_generator(self) -> Any:
+        """构造资产锚点 Stage。"""
+        return self._apply_stage_factory(
+            StageName.ASSET_GENERATOR,
+            AssetGeneratorAgent(),
+        )
+
     def _apply_stage_factory(self, stage: StageName, default: Any) -> Any:
-        """把内置 Stage 交给插件工厂装饰，并校验最小调用契约。"""
+        """把内置 Stage 交给插件工厂装饰，并校验声明的调用契约。"""
         factory = self._stage_factory
         if factory is None:
             return default
         produced = factory.create(stage, default)
         if produced is None:
             raise TypeError(f"stage_factory 未返回 {stage.value} 实现")
-        method = _STAGE_METHODS[stage]
-        if not callable(getattr(produced, method, None)):
-            raise TypeError(f"{stage.value} 实现缺少 {method}() 调用契约")
+        missing = [
+            method
+            for method in STAGE_SPECS[stage].required_methods
+            if not callable(getattr(produced, method, None))
+        ]
+        if missing:
+            raise TypeError(f"{stage.value} 实现缺少 {', '.join(missing)}() 调用契约")
         return produced
 
     def plugin_available(self, capability_id: str) -> bool:

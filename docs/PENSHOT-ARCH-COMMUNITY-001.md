@@ -998,10 +998,21 @@ Stage SPI 采用装饰器式契约。宿主先构造社区内置 Stage，再调�
 | `video_splitter` | `process(shots, parsed)` |
 | `prompt_converter` | `process(fragments, parsed)` |
 | `quality_auditor` | `qa_process(instructions)` |
+| `continuity_checker` | `check_with_contract` / `check_all_continuity` / `take_snapshot` / `check_style_drift_with_guardian` |
+| `continuity_repair_generator` | `generate_repair_params` |
+| `style_guardian` | `initialize_style` |
+| `asset_generator` | `plan_assets` / `generate_assets` |
+
+调用契约集中声明在 `STAGE_SPECS`，装配时逐项校验。连续性、风格与资产
+组件不再由工作流直接硬编码构造，而是和五个核心 Agent 一样经
+`CommunityEngine` 交给 `stage_factory` 装饰。
 
 Native 快速路径与 LangGraph 路径都经 `CommunityEngine` 构造 Stage，
 因此 `stage_factory` 端口在两条路径上行为一致。插件只依赖
 `penshot.engine.ports`，不需要 import `penshot.agents.*` 私有实现。
+
+`PortProvider` 同时声明端口实现版本。注册时按 SPI 兼容规则校验：
+主版本必须一致，插件次版本不得高于宿主次版本，否则拒绝激活。
 
 ### 12.5 能力声明与协商
 
@@ -1014,7 +1025,7 @@ Native 快速路径与 LangGraph 路径都经 `CommunityEngine` 构造 Stage，
 | `storyboard.generate.basic` | 1.0 | `video_splitter` |
 | `prompt.optimize.basic` | 1.0 | `prompt_converter` |
 | `quality.audit.basic` | 1.0 | `quality_auditor` |
-| `continuity.check.basic` | 1.0 | 无（跨 Stage 检查） |
+| `continuity.check.basic` | 1.0 | `continuity_checker` |
 
 插件在清单中声明能力与版本。调用方可以通过 `required_capabilities`
 提出必需能力，协商规则固定为：

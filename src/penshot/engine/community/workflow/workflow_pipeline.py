@@ -189,6 +189,7 @@ class MultiAgentPipeline:
             workflow_logger=self.workflow_logger,
             knowledge_port=self.knowledge_port,
             memory_port=self.memory_port,
+            community_engine=engine,
         )
         # 工作流决策函数
         self.decision_funcs = PipelineDecision(self.workflow_logger)

@@ -26,6 +26,7 @@ from penshot.engine.ports.capabilities import (
     negotiate_capabilities as negotiate_requirements,
 )
 from penshot.engine.ports.registry import (
+    PORT_SPECS,
     SPI_VERSION,
     SpiDeprecation,
     coerce_port_name,
@@ -524,6 +525,12 @@ class PluginRegistry:
             if not is_known_port(item.port_name):
                 raise PluginConfigurationError(
                     f"未知端口: {item.port_name}；只允许使用冻结端口清单"
+                )
+            spec = PORT_SPECS[coerce_port_name(item.port_name)]
+            if not is_spi_compatible(item.version, spec.version):
+                raise PluginCompatibilityError(
+                    f"端口 {item.port_name} 版本 {item.version} "
+                    f"与宿主 {spec.version} 不兼容"
                 )
             if not callable(item.factory):
                 raise PluginConfigurationError("PortProvider.factory 必须可调用")

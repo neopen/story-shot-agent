@@ -57,7 +57,12 @@ from penshot.engine.ports.registry import (
     resolve_port,
 )
 from penshot.engine.ports.repository import FilmPlanRepository
-from penshot.engine.ports.stage import StageFactoryPort, StageName
+from penshot.engine.ports.stage import (
+    STAGE_SPECS,
+    StageFactoryPort,
+    StageName,
+    StageSpec,
+)
 from penshot.engine.ports.task import (
     DEFAULT_TASK_TTL_SECONDS,
     TaskRuntimePort,
@@ -105,9 +110,11 @@ __all__ = [
     "PortName",
     "PortResolver",
     "PortSpec",
+    "STAGE_SPECS",
     "SpiDeprecation",
     "StageFactoryPort",
     "StageName",
+    "StageSpec",
     "TaskRuntimePort",
     "WorkflowFactoryPort",
     "coerce_port_name",
