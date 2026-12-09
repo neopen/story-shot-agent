@@ -5,6 +5,18 @@ Community 端总是提供可运行的默认实现（EmptyKnowledge / InMemoryCac
 """
 
 from penshot.engine.ports.cache import CachePort, InMemoryCache
+from penshot.engine.ports.capabilities import (
+    COMMUNITY_CAPABILITIES,
+    COMMUNITY_CAPABILITY_IDS,
+    CapabilityNegotiationError,
+    CapabilityRequirement,
+    CapabilityResolution,
+    CapabilityResolver,
+    CapabilitySource,
+    CapabilitySpec,
+    coerce_requirement,
+    negotiate_capabilities,
+)
 from penshot.engine.ports.embedding import EmbeddingPort, NoOpEmbedding
 from penshot.engine.ports.execution import ExecutionPort
 from penshot.engine.ports.harness import (
@@ -42,7 +54,15 @@ from penshot.engine.ports.task import (
 )
 
 __all__ = [
+    "COMMUNITY_CAPABILITIES",
+    "COMMUNITY_CAPABILITY_IDS",
     "CachePort",
+    "CapabilityNegotiationError",
+    "CapabilityRequirement",
+    "CapabilityResolution",
+    "CapabilityResolver",
+    "CapabilitySource",
+    "CapabilitySpec",
     "CheckpointPort",
     "CheckpointStorePort",
     "DEFAULT_TASK_TTL_SECONDS",
@@ -76,7 +96,9 @@ __all__ = [
     "TaskRuntimePort",
     "WorkflowFactoryPort",
     "coerce_port_name",
+    "coerce_requirement",
     "is_known_port",
+    "negotiate_capabilities",
     "normalize_human_response",
     "resolve_port",
 ]

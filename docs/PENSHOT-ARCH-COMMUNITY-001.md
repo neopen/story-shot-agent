@@ -997,6 +997,36 @@ Native 快速路径与 LangGraph 路径都经 `CommunityEngine` 构造 Stage，
 因此 `stage_factory` 端口在两条路径上行为一致。插件只依赖
 `penshot.engine.ports`，不需要 import `penshot.agents.*` 私有实现。
 
+### 12.5 能力声明与协商
+
+社区基础能力以能力矩阵声明，包含稳定 ID、版本、说明与对应 Stage：
+
+| 能力 ID | 版本 | Stage |
+|---|---|---|
+| `script.parse.basic` | 1.0 | `script_parser` |
+| `story.analyze.basic` | 1.0 | `shot_segmenter` |
+| `storyboard.generate.basic` | 1.0 | `video_splitter` |
+| `prompt.optimize.basic` | 1.0 | `prompt_converter` |
+| `quality.audit.basic` | 1.0 | `quality_auditor` |
+| `continuity.check.basic` | 1.0 | 无（跨 Stage 检查） |
+
+插件在清单中声明能力与版本。调用方可以通过 `required_capabilities`
+提出必需能力，协商规则固定为：
+
+- 插件提供优先于社区基础实现。
+- 未指定版本时匹配任意版本；指定版本时按精确版本匹配。
+- 插件版本不匹配时回退社区基础实现。
+- 仍无法满足时抛出 `CapabilityNegotiationError`，不得静默降级。
+
+协商入口：
+
+- `PluginRegistry.negotiate_capabilities(...)`：面向插件与宿主装配。
+- `CommunityRuntime(required_capabilities=...)`：运行时启动时校验。
+- `penshot.plan(..., required_capabilities=[...])`：公开同步入口。
+
+能力 ID 属于稳定契约。新增能力视为兼容变更；重命名或移除能力必须
+走版本升级与弃用流程。
+
 ---
 
 ## 13. Runtime Adapter

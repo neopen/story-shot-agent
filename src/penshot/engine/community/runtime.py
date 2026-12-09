@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 from uuid import uuid4
@@ -14,6 +14,11 @@ from penshot.core.domain.planning import PlanningPolicy, PlanningRequest, SceneR
 from penshot.core.domain.shot_language import ShotLanguage, set_language
 from penshot.engine.execution import CreateShotPlan, InlineExecutionAdapter
 from penshot.engine.ports.cache import CachePort, InMemoryCache
+from penshot.engine.ports.capabilities import (
+    CapabilityRequirement,
+    CapabilityResolution,
+    negotiate_capabilities,
+)
 from penshot.engine.ports.embedding import EmbeddingPort, NoOpEmbedding
 from penshot.engine.ports.execution import ExecutionPort
 from penshot.engine.ports.knowledge import EmptyKnowledge, KnowledgePort
@@ -217,12 +222,19 @@ class CommunityRuntime:
         cache_port: CachePort | None = None,
         model_adapter_port: ModelAdapterPort | None = None,
         embedding_port: EmbeddingPort | None = None,
+        required_capabilities: Iterable[CapabilityRequirement | str] | None = None,
         pipeline: str = "auto",
     ) -> None:
         self._engine = engine
         self._pipeline = pipeline
         self._executor = executor or InlineExecutionAdapter()
         self._plugin_registry = plugin_registry
+        # 能力协商：启动时失败优于执行中失败
+        self._capability_resolution: tuple[CapabilityResolution, ...] = (
+            negotiate_capabilities(required_capabilities, plugin_registry)
+            if required_capabilities is not None
+            else ()
+        )
 
         # KnowledgePort: 显式 > PluginRegistry > EmptyKnowledge
         if knowledge_port is not None:
@@ -301,6 +313,11 @@ class CommunityRuntime:
     def embedding(self) -> EmbeddingPort:
         """当前装配的 EmbeddingPort 实例。"""
         return self._embedding
+
+    @property
+    def capability_resolution(self) -> tuple[CapabilityResolution, ...]:
+        """本次运行时协商出的能力提供者。"""
+        return self._capability_resolution
 
     # ------------------------------------------------------------------
     # 公共 API

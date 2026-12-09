@@ -1,6 +1,6 @@
 """PenShot Community 公共入口。"""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from penshot.version import __version__
@@ -8,6 +8,7 @@ from penshot.version import __version__
 if TYPE_CHECKING:
     from penshot.core.contracts.shared.generated import FilmPlan
     from penshot.core.domain.planning import PlanningPolicy, SceneRange
+    from penshot.engine.ports.capabilities import CapabilityRequirement
     from penshot.engine.ports.execution import ExecutionPort
     from penshot.engine.ports.planning import PlanningEngine
     from penshot.plugins import PluginRegistry
@@ -44,6 +45,7 @@ def plan(
     scene_range: "SceneRange | Mapping[str, object] | None" = None,
     continuity_context: "Mapping[str, object] | None" = None,
     asset_manifest: "Mapping[str, object] | None" = None,
+    required_capabilities: "Iterable[CapabilityRequirement | str] | None" = None,
     pipeline: str | None = None,
 ) -> "FilmPlan":
     """执行一次社区版同步分镜规划。"""
@@ -59,6 +61,7 @@ def plan(
         scene_range=scene_range,
         continuity_context=continuity_context,
         asset_manifest=asset_manifest,
+        required_capabilities=required_capabilities,
         pipeline=pipeline,
     )
 

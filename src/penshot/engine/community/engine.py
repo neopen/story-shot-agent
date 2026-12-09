@@ -17,6 +17,7 @@ from penshot.agents.script_parser.agent import ScriptParserAgent
 from penshot.agents.shot_planner.agent import ShotSegmenterAgent
 from penshot.agents.storyboard_generator.agent import VideoSplitterAgent
 from penshot.config.shot_config import ShotConfig
+from penshot.engine.ports.capabilities import COMMUNITY_CAPABILITIES, CapabilitySpec
 from penshot.engine.ports.registry import PortName, resolve_port
 from penshot.engine.ports.stage import StageName
 
@@ -33,12 +34,7 @@ _STAGE_METHODS = {
 class CommunityEngine:
     """社区版核心 Stage 工厂。"""
 
-    DEFAULT_CAPABILITIES = (
-        "script.parse.basic",
-        "story.analyze.basic",
-        "storyboard.generate.basic",
-        "prompt.optimize.basic",
-    )
+    DEFAULT_CAPABILITIES = tuple(spec.capability_id for spec in COMMUNITY_CAPABILITIES)
 
     def __init__(
         self,
@@ -55,8 +51,13 @@ class CommunityEngine:
         )
 
     @classmethod
+    def capabilities(cls) -> tuple[CapabilitySpec, ...]:
+        """返回社区版能力矩阵（含版本与对应 Stage）。"""
+        return COMMUNITY_CAPABILITIES
+
+    @classmethod
     def default_capabilities(cls) -> tuple[str, ...]:
-        """返回社区版默认提供的基础能力。"""
+        """返回社区版默认提供的基础能力 ID。"""
         return cls.DEFAULT_CAPABILITIES
 
     def create_script_parser(self) -> Any:

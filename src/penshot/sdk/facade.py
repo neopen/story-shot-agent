@@ -1,6 +1,6 @@
 """SDK 门面：对外统一入口。"""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING
 
 from .client import create_penshot_agent
@@ -8,6 +8,7 @@ from .client import create_penshot_agent
 if TYPE_CHECKING:
     from penshot.core.contracts.shared.generated import FilmPlan
     from penshot.core.domain.planning import PlanningPolicy, SceneRange
+    from penshot.engine.ports.capabilities import CapabilityRequirement
     from penshot.engine.ports.execution import ExecutionPort
     from penshot.engine.ports.planning import PlanningEngine
     from penshot.plugins import PluginRegistry
@@ -24,6 +25,7 @@ def plan(
     scene_range: "SceneRange | Mapping[str, object] | None" = None,
     continuity_context: Mapping[str, object] | None = None,
     asset_manifest: Mapping[str, object] | None = None,
+    required_capabilities: "Iterable[CapabilityRequirement | str] | None" = None,
     pipeline: str | None = None,
 ) -> "FilmPlan":
     """执行一次社区版同步分镜规划。
@@ -38,6 +40,7 @@ def plan(
         engine=resolve_port(engine, PortName.PLANNING_ENGINE, plugin_registry, None),
         executor=executor,
         plugin_registry=plugin_registry,
+        required_capabilities=required_capabilities,
     ).plan(
         script,
         policy=policy,

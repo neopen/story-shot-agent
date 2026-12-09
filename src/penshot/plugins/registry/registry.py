@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 import inspect
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from importlib.metadata import entry_points
 from types import MappingProxyType
@@ -14,6 +14,13 @@ from jsonschema import ValidationError
 
 from penshot.core.contracts import FilmPlan, require_valid_film_plan
 from penshot.core.contracts.shared.registry import validator_for
+from penshot.engine.ports.capabilities import (
+    COMMUNITY_CAPABILITIES,
+    CapabilityRequirement,
+    CapabilityResolution,
+    CapabilitySpec,
+    negotiate_capabilities as negotiate_requirements,
+)
 from penshot.engine.ports.registry import coerce_port_name, is_known_port
 from penshot.logger import warning
 from penshot.plugins.api.models import (
@@ -237,6 +244,22 @@ class PluginRegistry:
     def ports(self) -> tuple[str, ...]:
         """已激活插件提供的全部端口名。"""
         return tuple(self._ports)
+
+    def capability_provider(self, capability_id: str) -> tuple[str, str] | None:
+        """返回能力的 ``(plugin_id, version)``；未注册时返回 None。"""
+        entry = self._capabilities.get(capability_id)
+        if entry is None:
+            return None
+        plugin_id, capability = entry
+        return plugin_id, capability.capability_version
+
+    def negotiate_capabilities(
+        self,
+        required: Iterable[CapabilityRequirement | str],
+        community: Iterable[CapabilitySpec] = COMMUNITY_CAPABILITIES,
+    ) -> tuple[CapabilityResolution, ...]:
+        """按“插件优先、社区兜底”协商必需能力。"""
+        return negotiate_requirements(required, self, community)
 
     def resolve_port(self, port_name: str) -> Any | None:
         """按名字查找端口提供者并实例化。找不到返回 None。"""
