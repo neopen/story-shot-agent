@@ -11,7 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/1/28 12:25
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from penshot.agents.base.base_models import AudioModelType, VideoModelType, VideoStyle
 from penshot.config.config import settings
@@ -73,6 +73,10 @@ class ShotConfig(AIConfig):
     # ======================其他
     # enable_caching: bool = True  # 是否启用缓存机制，避免重复计算
     # cache_expiry_seconds: int = 3600  # 缓存过期时间
+
+    # ======================扩展能力
+    # 任务级能力要求，元素为 "capability_id" 或 "capability_id@version"
+    required_capabilities: list[str] = field(default_factory=list)
 
     # ======================人工干预配置
     auto_continue_on_human_intervention: bool = (

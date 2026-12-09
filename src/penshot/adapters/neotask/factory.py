@@ -7,7 +7,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any
 
@@ -20,6 +21,12 @@ from penshot.core.domain.tasks import (
     TaskPriority,
     TaskResponse,
     TaskStatus,
+)
+from penshot.engine.ports.capabilities import (
+    CapabilityRequirement,
+    negotiate_capabilities,
+    parse_requirements,
+    requirement_labels,
 )
 from penshot.engine.ports.registry import PortName, resolve_port
 from penshot.engine.ports.task import DEFAULT_TASK_TTL_SECONDS
@@ -63,8 +70,31 @@ class TaskFactory:
         )
         info(f"任务工厂初始化完成，最大并发: {max_concurrent}")
 
+    def _task_config(
+        self,
+        config: ShotConfig | None,
+        required_capabilities: Iterable[CapabilityRequirement | str] | None,
+    ) -> ShotConfig:
+        """解析任务配置；显式能力要求写入配置副本，不污染调用方对象。"""
+        task_config = config or self.default_config
+        if required_capabilities is not None:
+            task_config = replace(
+                task_config,
+                required_capabilities=list(requirement_labels(required_capabilities)),
+            )
+        return task_config
+
+    def _negotiate_required_capabilities(self, config: Any) -> None:
+        """协商任务配置中的必需能力；缺失时在提交或恢复阶段失败。"""
+        labels = getattr(config, "required_capabilities", None) or []
+        if not labels:
+            return
+        negotiate_capabilities(parse_requirements(labels), self.plugin_registry)
+
     def _create_workflow(self, script_id: str, task_id: str, config: Any):
         """按任务创建工作流；具体实现延迟导入，避免核心路径依赖可选框架。"""
+        # 恢复或重建工作流时重新协商，避免插件能力在进程重启后缺失
+        self._negotiate_required_capabilities(config)
         if self._workflow_factory is not None:
             return self._workflow_factory(script_id, task_id, config)
 
@@ -104,13 +134,20 @@ class TaskFactory:
         asset_manifest: dict[str, Any] | None = None,
         batch_id: str | None = None,
         batch_index: int | None = None,
+        required_capabilities: Iterable[CapabilityRequirement | str] | None = None,
     ) -> tuple[str, str]:
-        """提交任务，立即返回 (script_id, task_id)。"""
+        """提交任务，立即返回 (script_id, task_id)。
+
+        ``required_capabilities`` 为空时使用配置中已有的能力要求；
+        提交前完成协商，缺失能力直接失败，不进入任务队列。
+        """
+        task_config = self._task_config(config, required_capabilities)
+        self._negotiate_required_capabilities(task_config)
         script_id, task_id = self.processor.submit(
             script=script,
             script_id=script_id,
             style=style,
-            config=config or self.default_config,
+            config=task_config,
             asset_manifest=asset_manifest,
             callback_url=callback_url,
             priority=priority,
@@ -131,6 +168,7 @@ class TaskFactory:
         timeout: float = 300,
         callback_url: str | None = None,
         asset_manifest: dict[str, Any] | None = None,
+        required_capabilities: Iterable[CapabilityRequirement | str] | None = None,
     ) -> TaskResponse:
         """提交任务并同步等待完成。"""
         _, task_id = self.submit(
@@ -141,6 +179,7 @@ class TaskFactory:
             priority=priority,
             callback_url=callback_url,
             asset_manifest=asset_manifest,
+            required_capabilities=required_capabilities,
         )
         return self.wait_for_result(task_id, timeout)
 
@@ -154,6 +193,7 @@ class TaskFactory:
         timeout: float = 300,
         callback_url: str | None = None,
         asset_manifest: dict[str, Any] | None = None,
+        required_capabilities: Iterable[CapabilityRequirement | str] | None = None,
     ) -> TaskResponse:
         """提交任务并异步等待完成。"""
         _, task_id = self.submit(
@@ -164,6 +204,7 @@ class TaskFactory:
             priority=priority,
             callback_url=callback_url,
             asset_manifest=asset_manifest,
+            required_capabilities=required_capabilities,
         )
         return await self.wait_for_result_async(task_id, timeout)
 
@@ -220,8 +261,14 @@ class TaskFactory:
         timeout: float = 600,
         callback_url: str | None = None,
         asset_manifests: list[dict[str, Any] | None] | None = None,
+        required_capabilities: Iterable[CapabilityRequirement | str] | None = None,
     ) -> list[TaskResponse]:
         """批量提交并同步等待全部完成。"""
+        requirements = (
+            requirement_labels(required_capabilities)
+            if required_capabilities is not None
+            else None
+        )
         task_ids = []
         for index, script in enumerate(scripts):
             _, task_id = self.submit(
@@ -231,6 +278,7 @@ class TaskFactory:
                 priority=priority,
                 callback_url=callback_url,
                 asset_manifest=self._manifest_at(asset_manifests, index),
+                required_capabilities=requirements,
             )
             task_ids.append(task_id)
         return [self.wait_for_result(task_id, timeout) for task_id in task_ids]
@@ -245,8 +293,14 @@ class TaskFactory:
         callback_url: str | None = None,
         max_concurrent: int = 5,
         asset_manifests: list[dict[str, Any] | None] | None = None,
+        required_capabilities: Iterable[CapabilityRequirement | str] | None = None,
     ) -> list[TaskResponse]:
         """批量提交并异步等待全部完成。"""
+        requirements = (
+            requirement_labels(required_capabilities)
+            if required_capabilities is not None
+            else None
+        )
         semaphore = asyncio.Semaphore(max_concurrent)
 
         async def process_one(
@@ -261,6 +315,7 @@ class TaskFactory:
                     timeout=timeout,
                     callback_url=callback_url,
                     asset_manifest=manifest,
+                    required_capabilities=requirements,
                 )
 
         tasks = [
@@ -278,9 +333,15 @@ class TaskFactory:
         callback_url: str | None = None,
         asset_manifests: list[dict[str, Any] | None] | None = None,
         batch_id: str | None = None,
+        required_capabilities: Iterable[CapabilityRequirement | str] | None = None,
     ) -> BatchTaskResponse:
         """批量提交，不等待完成。"""
         batch_id = batch_id or self._generate_batch_id()
+        requirements = (
+            requirement_labels(required_capabilities)
+            if required_capabilities is not None
+            else None
+        )
         task_ids = []
         for index, script in enumerate(scripts):
             _, task_id = self.submit(
@@ -292,6 +353,7 @@ class TaskFactory:
                 asset_manifest=self._manifest_at(asset_manifests, index),
                 batch_id=batch_id,
                 batch_index=index,
+                required_capabilities=requirements,
             )
             task_ids.append(task_id)
         return BatchTaskResponse(

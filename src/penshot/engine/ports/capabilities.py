@@ -116,6 +116,38 @@ def coerce_requirement(item: CapabilityRequirement | str) -> CapabilityRequireme
     )
 
 
+def normalize_requirement_label(item: CapabilityRequirement | str) -> str:
+    """把要求规范化为可持久化标签：``id`` 或 ``id@version``。"""
+    if isinstance(item, CapabilityRequirement):
+        return item.label()
+    return item.strip()
+
+
+def requirement_labels(
+    required: Iterable[CapabilityRequirement | str],
+) -> tuple[str, ...]:
+    """批量规范化能力要求标签，供任务配置持久化。"""
+    return tuple(normalize_requirement_label(item) for item in required)
+
+
+def parse_requirement_label(label: str) -> CapabilityRequirement:
+    """解析 ``id`` 或 ``id@version`` 标签。"""
+    text = label.strip()
+    if not text:
+        raise ValueError("能力要求不能为空")
+    if "@" in text:
+        capability_id, version = text.rsplit("@", 1)
+        if not capability_id or not version:
+            raise ValueError(f"非法能力要求: {label}")
+        return CapabilityRequirement(capability_id, version)
+    return CapabilityRequirement(text)
+
+
+def parse_requirements(labels: Iterable[str]) -> tuple[CapabilityRequirement, ...]:
+    """批量解析持久化的能力要求标签。"""
+    return tuple(parse_requirement_label(label) for label in labels)
+
+
 def negotiate_capabilities(
     required: Iterable[CapabilityRequirement | str],
     resolver: CapabilityResolver | None = None,
@@ -192,4 +224,8 @@ __all__ = [
     "CapabilitySpec",
     "coerce_requirement",
     "negotiate_capabilities",
+    "normalize_requirement_label",
+    "parse_requirement_label",
+    "parse_requirements",
+    "requirement_labels",
 ]

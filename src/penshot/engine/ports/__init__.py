@@ -16,6 +16,10 @@ from penshot.engine.ports.capabilities import (
     CapabilitySpec,
     coerce_requirement,
     negotiate_capabilities,
+    normalize_requirement_label,
+    parse_requirement_label,
+    parse_requirements,
+    requirement_labels,
 )
 from penshot.engine.ports.embedding import EmbeddingPort, NoOpEmbedding
 from penshot.engine.ports.execution import ExecutionPort
@@ -114,5 +118,9 @@ __all__ = [
     "is_spi_compatible",
     "negotiate_capabilities",
     "normalize_human_response",
+    "normalize_requirement_label",
+    "parse_requirement_label",
+    "parse_requirements",
+    "requirement_labels",
     "resolve_port",
 ]

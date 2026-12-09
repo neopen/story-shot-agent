@@ -1023,6 +1023,10 @@ Native 快速路径与 LangGraph 路径都经 `CommunityEngine` 构造 Stage，
 - `PluginRegistry.negotiate_capabilities(...)`：面向插件与宿主装配。
 - `CommunityRuntime(required_capabilities=...)`：运行时启动时校验。
 - `penshot.plan(..., required_capabilities=[...])`：公开同步入口。
+- `TaskFactory.submit(required_capabilities=...)` 或
+  `ShotConfig.required_capabilities`：异步任务入口，元素为 `id` 或
+  `id@version`。提交时立即协商，任务恢复重建工作流时再次协商，
+  避免插件能力缺失后静默执行。
 
 能力 ID 属于稳定契约。新增能力视为兼容变更；重命名或移除能力必须
 走版本升级与弃用流程。
