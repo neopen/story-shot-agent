@@ -5,6 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
+from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.planning import PlanningPolicy, PlanningRequest
 from penshot.engine.community import runtime as runtime_module
 from penshot.engine.community.runtime import CommunityRuntime
@@ -97,6 +98,47 @@ def test_native_engine_receives_explicit_ports(monkeypatch) -> None:
 
     assert captured["knowledge_port"] == "knowledge-port"
     assert captured["memory_port"] == "memory-port"
+
+
+def test_langgraph_pipeline_applies_plugin_cache(monkeypatch) -> None:
+    """异步任务路径必须把插件 cache 端口接入 LLM 缓存。"""
+    from penshot.engine.community.workflow import workflow_pipeline as pipeline_module
+
+    cache = object()
+    captured: list[object] = []
+
+    class _CacheRegistry:
+        def resolve_port(self, name: str) -> Any:
+            return cache if name == "cache" else None
+
+    class _CheckpointStore:
+        def create(self, *args: Any, **kwargs: Any) -> None:
+            return None
+
+    monkeypatch.setattr(
+        pipeline_module, "set_llm_cache", lambda value: captured.append(value)
+    )
+    monkeypatch.setattr(
+        pipeline_module.MultiAgentPipeline,
+        "_resolve_checkpoint_store",
+        lambda self, explicit: _CheckpointStore(),
+    )
+    monkeypatch.setattr(
+        pipeline_module.MultiAgentPipeline, "_init_agents", lambda self: None
+    )
+    monkeypatch.setattr(
+        pipeline_module.MultiAgentPipeline, "_build_workflow", lambda self: None
+    )
+
+    pipeline_module.MultiAgentPipeline(
+        "S1",
+        "T1",
+        ShotConfig(enable_llm=False),
+        None,
+        plugin_registry=_CacheRegistry(),
+    )
+
+    assert captured == [cache]
 
 
 class _FakeKnowledge:

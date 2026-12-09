@@ -71,7 +71,11 @@ PORT_SPECS: Mapping[PortName, PortSpec] = {
     PortName.MEMORY: PortSpec(
         PortName.MEMORY, MemoryPort, "CommunityRuntime / WorkflowNodes"
     ),
-    PortName.CACHE: PortSpec(PortName.CACHE, CachePort, "CommunityRuntime / LLM cache"),
+    PortName.CACHE: PortSpec(
+        PortName.CACHE,
+        CachePort,
+        "CommunityRuntime / MultiAgentPipeline / LLM cache",
+    ),
     PortName.MODEL_ADAPTER: PortSpec(
         PortName.MODEL_ADAPTER,
         ModelAdapterPort,

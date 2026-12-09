@@ -138,12 +138,14 @@ class _LangGraphPlanningEngine:
         knowledge_port: KnowledgePort | None = None,
         memory_port: MemoryPort | None = None,
         model_adapter_port: ModelAdapterPort | None = None,
+        cache_port: CachePort | None = None,
     ) -> None:
         self._policy = policy
         self._plugin_registry = plugin_registry
         self._knowledge = knowledge_port
         self._memory = memory_port
         self._model_adapter = model_adapter_port
+        self._cache = cache_port
 
     def plan(self, request: PlanningRequest) -> FilmPlan:
         from penshot.core.contracts import FilmPlan
@@ -227,6 +229,7 @@ class CommunityRuntime:
     _knowledge_explicit: KnowledgePort | None = None
     _memory_explicit: MemoryPort | None = None
     _model_adapter: ModelAdapterPort | None = None
+    _cache: CachePort | None = None
 
     def __init__(
         self,
@@ -369,6 +372,7 @@ class CommunityRuntime:
                 knowledge_port=self._knowledge_explicit,
                 memory_port=self._memory_explicit,
                 model_adapter_port=self._model_adapter,
+                cache_port=self._cache,
             )
         elif requested == "auto":
             if request.scene_range is not None or request.continuity_context:
@@ -385,6 +389,7 @@ class CommunityRuntime:
                     knowledge_port=self._knowledge_explicit,
                     memory_port=self._memory_explicit,
                     model_adapter_port=self._model_adapter,
+                    cache_port=self._cache,
                 )
         else:
             raise ValueError(f"未知编排方式: {requested}")

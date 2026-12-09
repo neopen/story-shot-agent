@@ -20,6 +20,7 @@ from langgraph.graph import END
 
 from penshot.config.shot_config import ShotConfig
 from penshot.engine.community.engine import CommunityEngine
+from penshot.engine.ports.cache import CachePort, InMemoryCache
 from penshot.engine.ports.harness import (
     CheckpointStorePort,
     NoOpObservabilityExporter,
@@ -29,6 +30,7 @@ from penshot.engine.ports.human import HumanApprovalRequired
 from penshot.engine.ports.registry import PortName, resolve_port
 from penshot.logger import debug, error, info, warning
 from penshot.plugins import PluginRegistry
+from penshot.providers.client_factory import set_llm_cache
 from penshot.utils.log_utils import print_log_exception
 from penshot.utils.obj_utils import to_dict
 
@@ -96,6 +98,7 @@ class MultiAgentPipeline:
         knowledge_port: Any = None,
         memory_port: Any = None,
         model_adapter_port: Any = None,
+        cache_port: CachePort | None = None,
     ) -> None:
         """
         初始化多智能体流程
@@ -115,6 +118,7 @@ class MultiAgentPipeline:
         self.knowledge_port = knowledge_port
         self.memory_port = memory_port
         self.model_adapter_port = model_adapter_port
+        self.cache_port = cache_port
 
         # Harness 端口：先解析存储再创建检查点，确保插件实现可接管持久化
         self._checkpoint_store = self._resolve_checkpoint_store(checkpoint_store)
@@ -124,6 +128,18 @@ class MultiAgentPipeline:
         self._observability_exporter = self._resolve_observability_exporter(
             observability_exporter
         )
+
+        # CachePort：显式 > 插件 > 内存缓存；异步任务路径也统一接入 LLM 缓存
+        self._cache = cast(
+            CachePort,
+            resolve_port(
+                cache_port,
+                PortName.CACHE,
+                self.plugin_registry,
+                InMemoryCache,
+            ),
+        )
+        set_llm_cache(self._cache)
 
         self.llm = self.config.get_llm_by_config()
         # 统一观测入口：节点耗时、重试、审计指标都写入同一任务日志

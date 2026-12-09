@@ -970,7 +970,7 @@ Community 对 Pro 的扩展面按冻结端口清单管理，不提供任意名�
 |---|---|---|
 | `knowledge` | `KnowledgePort` | `CommunityRuntime` / `NativeCommunityPipeline` / LangGraph `WorkflowNodes` |
 | `memory` | `MemoryPort` | `CommunityRuntime` / `WorkflowNodes` |
-| `cache` | `CachePort` | `CommunityRuntime` / LLM cache |
+| `cache` | `CachePort` | `CommunityRuntime` / `MultiAgentPipeline` / LLM cache |
 | `model_adapter` | `ModelAdapterPort` | `CommunityRuntime` / LangGraph `WorkflowNodes` |
 | `planning_engine` | `PlanningEngine` | `sdk.facade.plan` |
 | `workflow_factory` | `WorkflowFactoryPort` | `adapters.neotask.TaskFactory` |
