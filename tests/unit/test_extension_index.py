@@ -32,6 +32,13 @@ def _first_column(section: str) -> set[str]:
     return names
 
 
+def test_plugin_guide_is_linked_from_index() -> None:
+    """索引必须链接到插件开发入门指南。"""
+    text = DOC.read_text(encoding="utf-8")
+    assert "PENSHOT-PLUGIN-GUIDE-001.md" in text
+    assert (ROOT / "docs" / "PENSHOT-PLUGIN-GUIDE-001.md").is_file()
+
+
 def test_index_lists_all_frozen_ports() -> None:
     """端口表必须与冻结端口清单完全一致。"""
     assert _first_column(_section("## 3. 端口清单")) == set(KNOWN_PORT_NAMES)
