@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from penshot.adapters.rest import routes as rest_api
+from penshot.adapters.rest.application import create_app
 from penshot.core.domain.tasks import (
     BatchTaskResponse,
     ProcessingStatus,
@@ -19,6 +20,31 @@ def _client(factory, monkeypatch):
     app = FastAPI()
     app.include_router(rest_api.router)
     return TestClient(app)
+
+
+def test_router_prefers_app_state_task_factory() -> None:
+    """路由优先使用组合根注入的任务工厂。"""
+    factory = SimpleNamespace(
+        list_task_details=Mock(return_value=[]),
+        get_stats=Mock(return_value={"total_submitted": 0}),
+    )
+    app = FastAPI()
+    app.state.task_factory = factory
+    app.include_router(rest_api.router)
+
+    with TestClient(app) as client:
+        response = client.get("/api/v1/tasks")
+
+    assert response.status_code == 200
+    factory.list_task_details.assert_called_once_with(limit=20, offset=0)
+
+
+def test_create_app_stores_injected_task_factory() -> None:
+    """create_app 接受组合根注入并写入 app.state。"""
+    factory = object()
+    app = create_app(task_factory=factory)
+
+    assert app.state.task_factory is factory
 
 
 def test_list_tasks_returns_native_page_and_total(monkeypatch):

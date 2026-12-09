@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from penshot.adapters.neotask import startup_with_recovery
+from penshot.adapters.neotask import TaskFactory, startup_with_recovery
 from penshot.adapters.rest.dev_proxy import router as proxy_router
 from penshot.adapters.rest.health import router as index_router
 from penshot.adapters.rest.routes import router as rest_router
@@ -62,7 +62,7 @@ async def app_startup():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await app_startup()
-    await startup_with_recovery()
+    await startup_with_recovery(app.state.task_factory)
     try:
         yield
     finally:
@@ -76,8 +76,12 @@ async def lifespan(app: FastAPI):
         close_all_checkpointers()
 
 
-def create_app() -> FastAPI:
-    """创建并配置 PenShot REST 应用。"""
+def create_app(task_factory: TaskFactory | None = None) -> FastAPI:
+    """创建并配置 PenShot REST 应用。
+
+    ``task_factory`` 允许组合根注入自定义任务运行时；路由通过
+    ``app.state.task_factory`` 解析，未注入时回退进程级默认工厂。
+    """
     application = FastAPI(
         title="剧本分镜智能体服务",
         description="一个能够将剧本智能拆分为短视频脚本单元的API服务",
@@ -86,6 +90,7 @@ def create_app() -> FastAPI:
         redoc_url="/redoc",
         lifespan=lifespan,
     )
+    application.state.task_factory = task_factory
 
     # 生产环境应限制为特定域名
     cors_config = os.environ.get("APP_CORS", "")

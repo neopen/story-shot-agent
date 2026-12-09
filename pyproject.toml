@@ -199,6 +199,8 @@ ignore = [
 "penshot/adapters/cli/*.py" = ["BLE001"]
 # Workflow 节点的容错需要 catch 最宽异常
 "penshot/engine/community/workflow/*.py" = ["BLE001"]
+# FastAPI 依赖注入的标准写法是 Depends(...) 作为参数默认值
+"src/penshot/adapters/rest/routes.py" = ["B008"]
 
 [tool.black]
 line-length = 88

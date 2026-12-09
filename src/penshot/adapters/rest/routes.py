@@ -17,12 +17,12 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, field_validator
 
 from penshot.adapters.neotask.init import get_task_factory
-from penshot.core.domain.media import VideoStyle
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.media import VideoStyle
 from penshot.core.domain.plan_stages import PlanStage
 from penshot.core.domain.shot_language import ShotLanguage, set_language
 from penshot.core.domain.tasks import (
@@ -251,13 +251,27 @@ class BatchProcessRequest(BaseModel):
 router = APIRouter(prefix="/api/v1", tags=["Penshot"])
 
 
+def resolve_task_factory(request: Request) -> Any:
+    """从应用组合根解析任务工厂。
+
+    ``create_app(task_factory=...)`` 注入的实例存放在 ``app.state``；
+    未注入时回退进程级默认工厂，保持模块级启动入口的兼容行为。
+    """
+    factory = getattr(request.app.state, "task_factory", None)
+    if factory is not None:
+        return factory
+    return get_task_factory()
+
+
 # ============================================================================
 # 分镜生成接口
 # ============================================================================
 
 
 @router.post("/storyboard", response_model=ProcessResult)
-def generate_storyboard(request: ProcessRequest) -> ProcessResult:
+def generate_storyboard(
+    request: ProcessRequest, factory: Any = Depends(resolve_task_factory)
+) -> ProcessResult:
     """
     分镜生成接口（异步）
 
@@ -286,8 +300,6 @@ def generate_storyboard(request: ProcessRequest) -> ProcessResult:
 
         # 设置语言
         set_language(request.language)
-
-        factory = get_task_factory()
 
         # 提交任务到工厂
         script_id, task_id = factory.submit(
@@ -375,7 +387,9 @@ async def generate_storyboard_sync(request: SyncProcessRequest):
 
 
 @router.post("/storyboard/batch", response_model=BatchProcessResult)
-def batch_process_scripts(request: BatchProcessRequest) -> BatchProcessResult:
+def batch_process_scripts(
+    request: BatchProcessRequest, factory: Any = Depends(resolve_task_factory)
+) -> BatchProcessResult:
     """
     批量处理多个剧本（异步）
     """
@@ -394,8 +408,6 @@ def batch_process_scripts(request: BatchProcessRequest) -> BatchProcessResult:
         max_batch_size = 50
         if len(request.scripts) > max_batch_size:
             raise ValueError(f"批量处理最多支持 {max_batch_size} 个剧本")
-
-        factory = get_task_factory()
 
         # 使用工厂的批量提交方法
         batch_response = factory.batch_submit(
@@ -440,7 +452,9 @@ def batch_process_scripts(request: BatchProcessRequest) -> BatchProcessResult:
 
 
 @router.post("/storyboard/batch/sync", response_model=list[ProcessResult])
-async def batch_process_scripts_sync(request: BatchProcessRequest):
+async def batch_process_scripts_sync(
+    request: BatchProcessRequest, factory: Any = Depends(resolve_task_factory)
+):
     """
     批量处理多个剧本（同步，等待全部完成）
     """
@@ -455,8 +469,6 @@ async def batch_process_scripts_sync(request: BatchProcessRequest):
         max_batch_size = 20
         if len(request.scripts) > max_batch_size:
             raise ValueError(f"同步批量处理最多支持 {max_batch_size} 个剧本")
-
-        factory = get_task_factory()
 
         # 使用 functools.partial 绑定参数
         func = functools.partial(
@@ -499,14 +511,12 @@ async def batch_process_scripts_sync(request: BatchProcessRequest):
 
 
 @router.get("/batch/status/{batch_id}", response_model=BatchProcessResult)
-def get_batch_status(batch_id: str):
+def get_batch_status(batch_id: str, factory: Any = Depends(resolve_task_factory)):
     """
     获取批量任务状态
 
     - **batch_id**: 批量任务ID
     """
-    factory = get_task_factory()
-
     # 获取批次下所有任务的状态
     batch_statuses = factory.batch_get_status(batch_id)
 
@@ -557,14 +567,12 @@ def get_batch_status(batch_id: str):
 
 
 @router.get("/batch/result/{batch_id}")
-def get_batch_result(batch_id: str):
+def get_batch_result(batch_id: str, factory: Any = Depends(resolve_task_factory)):
     """
     获取批量任务结果
 
     - **batch_id**: 批量任务ID
     """
-    factory = get_task_factory()
-
     results = factory.batch_get_results(batch_id)
 
     if not results:
@@ -612,14 +620,12 @@ def get_batch_result(batch_id: str):
 
 
 @router.get("/status/{task_id}", response_model=ProcessingStatus)
-def get_task_status(task_id: str):
+def get_task_status(task_id: str, factory: Any = Depends(resolve_task_factory)):
     """
     获取任务状态（增强版）
 
     - **task_id**: 任务ID
     """
-    factory = get_task_factory()
-
     task_status = factory.get_status(task_id)
 
     if not task_status:
@@ -664,14 +670,12 @@ def get_task_status(task_id: str):
 
 
 @router.get("/result/{task_id}", response_model=ProcessResult)
-def get_task_result(task_id: str):
+def get_task_result(task_id: str, factory: Any = Depends(resolve_task_factory)):
     """
     获取任务结果
 
     - **task_id**: 任务ID
     """
-    factory = get_task_factory()
-
     result = factory.get_result(task_id)
 
     if not result:
@@ -707,14 +711,12 @@ def get_task_result(task_id: str):
 
 
 @router.delete("/task/{task_id}", response_model=CancelTaskResponse)
-def cancel_task(task_id: str):
+def cancel_task(task_id: str, factory: Any = Depends(resolve_task_factory)):
     """
     取消任务
 
     - **task_id**: 任务ID
     """
-    factory = get_task_factory()
-
     # 先检查任务是否存在
     task_status = factory.get_status(task_id)
     if not task_status:
@@ -740,9 +742,8 @@ def cancel_task(task_id: str):
 
 
 @router.get("/task/{task_id}/approval", response_model=ApprovalStatusResponse)
-def get_task_approval(task_id: str):
+def get_task_approval(task_id: str, factory: Any = Depends(resolve_task_factory)):
     """读取任务当前的人工审批上下文。"""
-    factory = get_task_factory()
     task_status = factory.get_status(task_id)
     if not task_status:
         raise HTTPException(
@@ -763,9 +764,12 @@ def get_task_approval(task_id: str):
 
 
 @router.post("/task/{task_id}/approve", response_model=ApprovalSubmitResponse)
-def approve_task(task_id: str, request: ApprovalRequest):
+def approve_task(
+    task_id: str,
+    request: ApprovalRequest,
+    factory: Any = Depends(resolve_task_factory),
+):
     """提交人工审批结果并唤醒等待中的任务。"""
-    factory = get_task_factory()
     task_status = factory.get_status(task_id)
     if not task_status:
         raise HTTPException(
@@ -815,6 +819,7 @@ def approve_task(task_id: str, request: ApprovalRequest):
 def list_tasks(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
+    factory: Any = Depends(resolve_task_factory),
 ):
     """
     列出任务列表
@@ -822,7 +827,6 @@ def list_tasks(
     - **limit**: 返回数量限制（1-100）
     - **offset**: 分页偏移量
     """
-    factory = get_task_factory()
     tasks = factory.list_task_details(limit=limit, offset=offset)
     stats = factory.get_stats()
 
@@ -835,37 +839,37 @@ def list_tasks(
 
 
 @router.get("/queue/status")
-def get_queue_status():
+def get_queue_status(factory: Any = Depends(resolve_task_factory)):
     """
     获取队列状态
 
     返回当前任务队列的详细信息
     """
-    factory = get_task_factory()
     return factory.get_queue_status()
 
 
 @router.get("/stats")
-def get_stats():
+def get_stats(factory: Any = Depends(resolve_task_factory)):
     """
     获取处理器统计信息
 
     返回任务处理的统计信息
     """
-    factory = get_task_factory()
     return factory.get_stats()
 
 
 @router.get("/pending-tasks")
-def get_pending_tasks(max_age_hours: int = 2, include_older: bool = False):
+def get_pending_tasks(
+    max_age_hours: int = 2,
+    include_older: bool = False,
+    factory: Any = Depends(resolve_task_factory),
+):
     """
     获取所有未完成的任务
 
     - **max_age_hours**: 最大任务年龄（小时），默认2小时
     - **include_older**: 是否包含超过时间范围的任务，默认False
     """
-    factory = get_task_factory()
-
     if include_older:
         # 获取所有未完成任务（不限时间）
         all_pending = factory.get_pending_tasks(max_age_hours=999)
@@ -932,13 +936,14 @@ def get_pending_tasks(max_age_hours: int = 2, include_older: bool = False):
 
 
 @router.post("/recover-tasks")
-async def recover_tasks(max_age_hours: int = 2):
+async def recover_tasks(
+    max_age_hours: int = 2, factory: Any = Depends(resolve_task_factory)
+):
     """
     手动触发任务恢复
 
     - **max_age_hours**: 恢复多少小时内的任务，默认2小时
     """
-    factory = get_task_factory()
     recovered_count = factory.recover_pending_tasks(max_age_hours=max_age_hours)
 
     return {
@@ -1024,9 +1029,8 @@ def get_supported_languages():
 
 
 @router.get("/health")
-def health_check():
+def health_check(factory: Any = Depends(resolve_task_factory)):
     """健康检查"""
-    factory = get_task_factory()
     stats = factory.get_stats()
     queue_status = factory.get_queue_status()
 

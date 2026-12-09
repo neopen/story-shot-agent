@@ -19,23 +19,33 @@ from penshot.adapters.neotask.factory import (
 from penshot.logger import info
 
 # TaskFactory 负责装配 NeoTask 适配器与 PenShot 业务投影
-task_factory: TaskFactory = None
+task_factory: TaskFactory | None = None
 
 
-def init_task_factory(max_concurrent: int = 10, queue_size: int = 1000):
-    """初始化任务工厂（在应用启动时调用）"""
+def init_task_factory(
+    max_concurrent: int = 10,
+    queue_size: int = 1000,
+    *,
+    factory: TaskFactory | None = None,
+) -> TaskFactory:
+    """初始化任务工厂（在应用启动时调用）。
+
+    ``factory`` 用于组合根注入自定义任务运行时；未提供时创建默认实例。
+    """
     global task_factory
-    task_factory = create_task_factory(
+    task_factory = factory or create_task_factory(
         max_concurrent=max_concurrent,
         queue_size=queue_size,
         task_ttl_seconds=DEFAULT_TASK_TTL_SECONDS,
     )
+    return task_factory
 
 
 def get_task_factory() -> TaskFactory:
     """获取任务工厂实例"""
     if task_factory is None:
         init_task_factory()
+    assert task_factory is not None
     return task_factory
 
 
@@ -44,11 +54,16 @@ def get_task_factory() -> TaskFactory:
 # ============================================================================
 
 
-async def startup_with_recovery():
-    """带任务恢复的启动流程"""
+async def startup_with_recovery(factory: TaskFactory | None = None) -> None:
+    """带任务恢复的启动流程。
 
-    # 1. 初始化任务工厂
-    init_task_factory(max_concurrent=10, queue_size=1000)
+    ``factory`` 为组合根注入的自定义任务工厂；未提供时初始化默认实例。
+    """
+    # 1. 初始化任务工厂（显式注入优先）
+    if factory is not None:
+        init_task_factory(factory=factory)
+    else:
+        init_task_factory(max_concurrent=10, queue_size=1000)
     factory = get_task_factory()
 
     # 2. 获取未完成的任务
@@ -71,7 +86,7 @@ async def startup_with_recovery():
     info(f"  活跃任务: {factory.get_queue_status()['active_tasks']}")
 
 
-async def shutdown_event():
+async def shutdown_event() -> None:
     """应用关闭时执行"""
     factory = get_task_factory()
     await factory.shutdown(wait_for_completion=True, timeout=30)

@@ -24,6 +24,7 @@ from penshot.config.shot_config import ShotConfig
 from penshot.engine.community.engine import CommunityEngine
 from penshot.engine.community.pipeline import NativeCommunityPipeline
 from penshot.engine.community.workflow.workflow_pipeline import MultiAgentPipeline
+from penshot.engine.ports import SpiDeprecation
 from penshot.engine.ports.stage import STAGE_SPECS, StageName
 from penshot.plugins import (
     Plugin,
@@ -254,6 +255,33 @@ def test_stage_specs_cover_all_stage_names() -> None:
     assert set(STAGE_SPECS) == set(StageName)
     assert all(spec.name is stage for stage, spec in STAGE_SPECS.items())
     assert all(spec.required_methods for spec in STAGE_SPECS.values())
+
+
+def test_deprecated_stage_warns_once_per_process(monkeypatch) -> None:
+    """Stage 弃用项在构造时告警，同一进程只告警一次。"""
+    item = SpiDeprecation(
+        kind="stage",
+        name=StageName.ASSET_GENERATOR.value,
+        deprecated_since="0.4.9",
+        removal_version="1.0.0",
+        replacement="asset_generator_v2",
+    )
+    messages: list[str] = []
+    monkeypatch.setattr("penshot.engine.ports.registry.SPI_DEPRECATIONS", (item,))
+    monkeypatch.setattr(
+        "penshot.engine.community.engine._WARNED_STAGE_DEPRECATIONS", set()
+    )
+    monkeypatch.setattr(
+        "penshot.engine.community.engine.warning",
+        lambda message: messages.append(message),
+    )
+
+    engine = CommunityEngine(config=ShotConfig(enable_llm=False))
+    engine.create_asset_generator()
+    engine.create_asset_generator()
+
+    assert len(messages) == 1
+    assert StageName.ASSET_GENERATOR.value in messages[0]
 
 
 def test_plugin_registry_rejects_incompatible_port_version() -> None:

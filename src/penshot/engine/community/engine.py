@@ -27,9 +27,29 @@ from penshot.agents.shot_planner.agent import ShotSegmenterAgent
 from penshot.agents.storyboard_generator.agent import VideoSplitterAgent
 from penshot.config.shot_config import ShotConfig
 from penshot.engine.ports.capabilities import COMMUNITY_CAPABILITIES, CapabilitySpec
-from penshot.engine.ports.registry import PortName, resolve_port
+from penshot.engine.ports.registry import (
+    PortName,
+    deprecation_warning,
+    find_deprecation,
+    resolve_port,
+)
 from penshot.engine.ports.stage import STAGE_SPECS, StageName
+from penshot.logger import warning
 from penshot.providers.assets import AssetGeneratorAgent
+
+# 进程内已告警的 Stage 弃用项，避免每次构造都重复刷屏
+_WARNED_STAGE_DEPRECATIONS: set[str] = set()
+
+
+def _warn_stage_deprecation(stage: StageName) -> None:
+    """同一 Stage 弃用项在一个进程内只告警一次。"""
+    if stage.value in _WARNED_STAGE_DEPRECATIONS:
+        return
+    item = find_deprecation("stage", stage.value)
+    if item is None:
+        return
+    _WARNED_STAGE_DEPRECATIONS.add(stage.value)
+    warning(deprecation_warning(item))
 
 
 class CommunityEngine:
@@ -126,6 +146,7 @@ class CommunityEngine:
 
     def _apply_stage_factory(self, stage: StageName, default: Any) -> Any:
         """把内置 Stage 交给插件工厂装饰，并校验声明的调用契约。"""
+        _warn_stage_deprecation(stage)
         factory = self._stage_factory
         if factory is None:
             return default

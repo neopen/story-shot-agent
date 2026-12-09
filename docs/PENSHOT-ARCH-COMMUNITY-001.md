@@ -1099,7 +1099,8 @@ SPI 版本由 `engine/ports/registry.py` 的 `SPI_VERSION` 统一声明，
 - 任何端口、能力或 Stage 在移除前必须先登记 `SpiDeprecation`，
   包含弃用起始版本、计划移除版本与替代项。
 - 弃用项至少保留一个次版本的迁移窗口，只在下一个主版本移除。
-- 插件注册或解析已弃用端口时，宿主输出统一告警，不阻断执行。
+- 插件注册或解析已弃用端口、或 `CommunityEngine` 构造已弃用 Stage 时，
+  宿主输出统一告警（同一进程内只告警一次），不阻断执行。
 - 破坏性变更必须提升主版本，并在发布说明中给出迁移指引。
 
 当前 `SPI_DEPRECATIONS` 为空；新增弃用项必须同时补充测试与迁移文档。
@@ -1180,6 +1181,16 @@ Community Harness 暴露两个可替换端口，Pro 无需修改工作流实现�
 装配优先级同样是显式参数 > 插件端口 > 社区默认。工作流通过统一日志
 通道导出 workflow start/end、节点进入/退出、性能、重试、决策、人工
 干预与审计指标事件；Pro 可以据此接入 Trace、Metrics 或外部审计系统。
+
+### 13.5 REST 组合根
+
+REST 应用支持在组合根注入任务运行时：
+
+- `create_app(task_factory=...)` 把实例写入 `app.state.task_factory`；
+- 路由通过 `resolve_task_factory` 依赖解析，优先使用注入实例；
+- 未注入时回退 `get_task_factory()` 的进程级默认工厂，保持模块级启动入口兼容；
+- `init_task_factory(factory=...)` 与 `startup_with_recovery(factory=...)`
+  同样接受显式实例，便于测试或嵌入其他宿主。
 
 ---
 
