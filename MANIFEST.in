@@ -14,6 +14,9 @@ include CONTRIBUTING.md
 include SECURITY.md
 include CODE_OF_CONDUCT.md
 
+# PEP 561 类型标记
+include src/penshot/py.typed
+
 # 配置文件
 include src/penshot/*.yaml
 include src/penshot/*.yml

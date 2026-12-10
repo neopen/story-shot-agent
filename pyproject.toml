@@ -168,6 +168,7 @@ exclude = ["tests*", "tests.*"]
 # 包含包内数据文件
 [tool.setuptools.package-data]
 penshot = [
+    "py.typed",
     "*.yaml",
     "*.yml",
     "*.json",

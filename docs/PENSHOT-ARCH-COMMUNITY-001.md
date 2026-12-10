@@ -3,12 +3,11 @@
 
 > 文档编号：PENSHOT-ARCH-COMMUNITY-001  
 > 文档版本：1.0.0  
-> 文档状态：Approved（1.0.0 冻结基线）
-> 最后更新：2026-12-09
+> 文档状态：Approved（1.0.0 冻结基线） · 最后更新：2026-12-10
 > 适用版本：PenShot Community  
 > 目标内容规模：单次任务、目标不超过 2 分钟  
-> 核心定位：轻量、可扩展、支持多种协作模式的短剧本智能镜头规划引擎  
-> 实现状态：Community 1.0.0 已按本文实现；异步任务由 NeoTask 统一管理，契约基线为 `0.2.0`，目录映射见 [PENSHOT-MIGRATION-001](architecture/PENSHOT-MIGRATION-001.md)
+> 核心定位：轻量、可扩展、以 Sequential Pipeline 为基础的短剧本智能镜头规划引擎
+> 实现状态：Community 1.0.0 已按本文实现，实际范围为 Sequential Pipeline；`Supervisor / Workers`、并行专家评审、`Debate / Consensus` 属于 1.x 演进方向，不在 1.0 范围。异步任务由 NeoTask 统一管理，契约基线为 `0.2.0`，目录映射见 [PENSHOT-MIGRATION-001](architecture/PENSHOT-MIGRATION-001.md)
 
 ---
 
@@ -24,18 +23,18 @@ Community 必须提供以下基础能力：
 
 1. 剧本结构化解析。
 2. Scene / Beat / Shot 分层规划。
-3. 多 Agent 协作。
-4. Supervisor / Workers 协作模式。
-5. Sequential Pipeline 顺序执行模式。
-6. Parallel Agents 并行执行模式。
-7. Generator / Critic / Revision 自检自纠模式。
-8. Reflection Loop 有界反思循环。
-9. Human-in-the-loop 人工介入。
-10. 基础角色、场景、道具和视觉设定管理。
-11. 基础连续性检查。
-12. 结构化输出和质量门禁。
-13. 执行状态管理、暂停、恢复、取消和检查点。
-14. 可替换 LLM Provider、Agent Runtime 和 Workflow Runtime。
+3. 多 Agent 顺序协作（Sequential Pipeline）。
+4. Generator / Critic / Revision 自检自纠模式。
+5. Reflection Loop 有界反思循环。
+6. Human-in-the-loop 人工介入。
+7. 基础角色、场景、道具和视觉设定管理。
+8. 基础连续性检查。
+9. 结构化输出和质量门禁。
+10. 执行状态管理、暂停、恢复、取消和检查点。
+11. 可替换 LLM Provider、Agent Runtime 和 Workflow Runtime。
+
+`Supervisor / Workers`、`Parallel Agents`、`Debate / Consensus` 属于 1.x
+演进方向，不在 1.0 基础能力清单。
 
 Community 的核心目标是让一个短剧本任务能够在有限上下文、有限预算和有限执行时间内可靠完成。
 
@@ -139,10 +138,10 @@ LLM Agent 负责：
 | Scene / Beat 分解 | 支持 |
 | Shot Planning | 支持 |
 | Prompt 编译 | 支持 |
-| 多 Agent 协作 | 支持 |
-| Supervisor / Workers | 支持 |
-| 并行专家评审 | 支持 |
-| Generator / Critic | 支持 |
+| 多 Agent 协作 | 基础顺序协作（Sequential Pipeline） |
+| Supervisor / Workers | 1.x 演进方向，不在 1.0 范围 |
+| 并行专家评审 | 1.x 演进方向，不在 1.0 范围 |
+| Generator / Critic | 支持（质量审查与修复循环） |
 | Reflection Loop | 支持 |
 | 自动自纠 | 支持 |
 | 人工介入 | 支持 |
@@ -164,8 +163,10 @@ Community 不负责：
 - 跨项目长期知识管理。
 - 大规模知识库索引。
 - 多小时长篇内容的长期上下文管理。
+- `Supervisor / Workers`、并行专家评审、`Debate / Consensus` 等高级协作模式
+  （列入 1.x 演进方向，1.0 不承诺）。
 
-这些能力应由下游 PenGen、PenDub、PenClip 或 PenShot Pro 负责。
+这些能力应由下游 PenGen、PenDub、PenClip、PenShot Pro 或后续版本负责。
 
 ---
 
@@ -234,6 +235,9 @@ flowchart TB
     CORE --> VALIDATOR
     VALIDATOR --> CONTRACT
 ```
+
+> 说明：上图为长期目标架构。1.0 实际实现为 Sequential Pipeline（7.2）；
+> 图中的 `Supervisor Agent`、并行专家评审与 Debate/Consensus 不在 1.0 范围。
 
 ### 4.1 分层职责
 
@@ -435,6 +439,11 @@ Agent Manifest 至少声明：
 
 ### 6.2 基础 Agent
 
+> 1.0 实际 Agent 为 `script_parser`、`shot_planner`、`storyboard_generator`、
+> `prompt_generator`、`quality_validator`（含 `continuity`）。本节其余名称
+> （`VisualAgent`、`NarrativeCriticAgent`、`SupervisorAgent` 等）为概念角色，
+> 其职责由上述 Agent 共同承担；`SupervisorAgent` 不在 1.0 实现。
+
 #### ScriptParserAgent
 
 负责：
@@ -525,6 +534,10 @@ Supervisor 不得绕过 Validator 直接提交最终 FilmPlan。
 Community 不应该只提供一种 Workflow。
 
 应建立统一 Agent Collaboration Protocol，并通过 Workflow Profile 实现不同协作模式。
+
+> 1.0 范围：只实现 7.2 Sequential Pipeline。7.1 Single Agent、7.3
+> Supervisor / Workers、7.4 Parallel Specialists 与 7.6 Debate / Consensus
+> 属于 1.x 演进设计，不作为 1.0 验收项。
 
 ### 7.1 Single Agent
 
@@ -1416,24 +1429,30 @@ Agent 不得通过 Prompt 或工具返回值修改自身权限。
 
 ## 18. Community MVP 验收标准
 
+1.0 验收标准：
+
 1. 可完成目标不超过 2 分钟剧本的端到端镜头规划。
 2. 支持 Sequential Pipeline。
-3. 支持至少一种 Supervisor / Workers 协作模式。
-4. 支持并行专业 Agent 评审。
-5. 支持 Generator / Critic / Revision。
-6. 支持有界 Reflection Loop。
-7. 支持任意可中断节点的人工介入。
-8. 支持人工响应后恢复原执行实例。
-9. 支持 Execution / Step 状态管理。
-10. 支持 Checkpoint / Resume / Cancel。
-11. 支持统一 Schema / Domain Validator。
-12. 支持基础连续性检查。
-13. 支持 Model Gateway。
-14. 支持 Native Runtime。
-15. 支持至少一种外部 Runtime Adapter。
-16. 不安装 Pro 时 Community 可以独立运行。
-17. Community 不得导入 `penshot_pro`。
-18. 所有输出符合 Shared Contracts。
+3. 支持 Generator / Critic / Revision。
+4. 支持有界 Reflection Loop。
+5. 支持可中断节点的人工介入。
+6. 支持人工响应后恢复原执行实例。
+7. 支持 Execution / Step 状态管理。
+8. 支持 Checkpoint / Resume / Cancel。
+9. 支持统一 Schema / Domain Validator。
+10. 支持基础连续性检查。
+11. 支持 Model Gateway。
+12. 支持 Native Runtime。
+13. 支持至少一种外部 Runtime Adapter。
+14. 不安装 Pro 时 Community 可以独立运行。
+15. Community 不得导入 `penshot_pro`。
+16. 所有输出符合 Shared Contracts。
+
+1.x 演进目标，不作为 1.0 验收项：
+
+- Supervisor / Workers。
+- Parallel Specialists / 并行专业 Agent 评审。
+- Debate / Consensus。
 
 ---
 
@@ -1446,7 +1465,7 @@ Agent 不得通过 Prompt 或工具返回值修改自身权限。
 | C2 | Native Runtime、Engine、State Manager |
 | C3 | Parser、Segmenter、Shot Planner |
 | C4 | Agent SPI 和 Workflow Runtime |
-| C5 | Supervisor / Workers、Parallel Agents |
+| C5 | Supervisor / Workers、Parallel Agents（1.x 演进） |
 | C6 | Reflection、Self-Correction |
 | C7 | Human Intervention、Checkpoint |
 | C8 | Continuity Core、Quality Gate |

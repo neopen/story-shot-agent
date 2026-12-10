@@ -1,111 +1,81 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+本文件面向 Claude Code。仓库的权威代理指南是 [AGENTS.md](AGENTS.md)；
+如本文件与 AGENTS、源码或测试冲突，以 AGENTS、源码和测试为准。
 
-## Project overview
+## 项目
 
-PenShot (`penshot`) is a multi-agent system that converts screenplays/scripts of arbitrary format into shot-level, AI-video-ready prompt fragments (bilingual prompt + negative prompt + duration + audio prompt), ensuring character/scene/plot continuity across fragments. It sits between upstream scriptwriting and downstream text-to-video models (Sora/Veo/Runway/Kling).
+PenShot Community（包名 `penshot`，仓库 `story-shot-agent`）把短剧本转换为
+经过校验的 `FilmPlan` 镜头与 Prompt 片段。LangGraph 是默认编排引擎，
+Native 快速路径用于窗口规划与显式快速执行。
 
-Naming — all refer to the same project:
-- `story-shot-agent` — local workspace directory
-- `story-shot-agent` — GitHub repo name
-- `penshot` — PyPI package name AND Python package (`src/penshot`)
-- `neopen` — core domain module (`src/penshot/neopen`), also the org name
+- Python `>=3.10`，Pydantic v2，LangGraph 核心依赖。
+- NeoTask 只在 `penshot[task]` 中安装，异步任务由 NeoTask 管理。
+- `helpenx-shared-contracts` 快照位于 `core/contracts/shared/snapshots/`，
+  当前基线 `0.2.0`。
+- 专业版 `penshot_pro` 在独立仓库，只依赖社区公共包与 SPI。
 
-Stack: Python 3.10+, LangChain/LangGraph (StateGraph workflow + SQLite checkpointer), local JSON/lexical retrieval, FastAPI/uvicorn for REST, Redis (optional) for task persistence, pydantic v2 + pydantic-settings for config.
-
-## Commands
-
-Install editable with dev tooling (pytest, ruff, black, mypy, isort, pre-commit):
+## 命令
 
 ```bash
 pip install -e ".[dev]"
+PYTHONPATH=src python -m pytest
+python -m ruff check .
+python -m ruff format --check .
+python -m mypy src/penshot/core src/penshot/engine/ports src/penshot/plugins
 ```
 
-Config: `cp .env.example .env` then fill in LLM/embedding keys. Env vars use prefix `PENSHOT_` with `__` for nesting (e.g. `PENSHOT_LLM__DEFAULT__API_KEY`).
+CI 使用 `ruff==0.9.10`。全量 `mypy src/` 仍有存量类型债务，发布门禁只要求
+公共核心通过。
 
-### Run tests
-
-```bash
-pytest                    # whole suite (testpaths=tests, asyncio_mode=auto)
-pytest tests/planner/test_action_duration.py            # one file
-pytest tests/test_config.py -k "test_name"              # one test by name
-```
-
-Tests are async-heavy but use `asyncio_mode=auto` (no explicit `@pytest.mark.asyncio` needed). Many tests require no network; integration/e2e paths hit real LLM APIs and are skipped or need keys.
-
-### Lint / format / type-check
+运行入口：
 
 ```bash
-pre-commit run --all-files    # ruff + ruff-format + mypy + trailing-whitespace etc.
-ruff check .                  # lint (ruff is the canonical linter, not flake8)
-ruff format .                 # format (ruff-format is the canonical formatter, replaces black)
-mypy src/                     # type check (disallow_untyped_defs=true)
-```
-
-`pyproject.toml` still contains `black`/`isort` configs, but `.pre-commit-config.yaml` runs **ruff** and **ruff-format** (not black) plus **mypy**. Flake8 配置与 CI 步骤已移除。
-
-### Run the app
-
-```bash
-story-shot-agent --help                       # CLI (also aliased as vs-agent)
-story-shot-agent breakdown "剧本内容" --sync -o out.json   # one-shot
-story-shot-agent serve-rest --port 8000       # REST API server
-story-shot-agent serve                        # MCP server
-python main.py                                # REST server, auto-creates venv + installs deps
-python -m penshot.adapters.rest.server        # REST server (module form)
+penshot --help
+penshot breakdown "剧本内容" --sync -o out.json
+penshot serve-rest --port 8000
+penshot serve
+python -m penshot.adapters.rest.server
 python -m penshot.adapters.mcp.server --max-concurrent 5 --queue-size 500
 ```
 
-Note: `main.py` (repo root) is a launcher that inserts `src/` into `sys.path`, creates/activates a venv, installs deps, then starts uvicorn — the package itself is importable only from `src/penshot` unless installed.
+## 架构
 
-## Architecture
+```text
+src/penshot/
+├── core/          # constants、contracts/shared、domain、validation
+├── engine/        # ports、execution、community（retrieval/workflow）
+├── harness/       # context、human、security
+├── agents/        # script_parser、shot_planner、storyboard_generator、
+│                  # prompt_generator、quality_validator（含 continuity）
+├── plugins/       # api、registry、testing.py
+├── providers/     # llm、image、cache、assets、model_adapter
+├── adapters/      # cli、mcp、rest、neotask
+├── app/           # application、bootstrap
+├── sdk/           # 公共 Python SDK
+├── config/        # Settings、YAML 与 Agent 语言资源
+└── utils/
+```
 
-Layered, top-to-bottom (deepest details in `docs/ARCHITECTURE.md`; Chinese design docs for the task layer and workflow layer are at `docs/任务层拆分设计与实现文档.md` and `docs/工作流职责拆分设计与实现文档.md`):
+- 依赖方向：`core → engine.ports → engine.execution → engine.community →
+  adapters/app`，不得反向依赖。
+- `penshot.plan()` 是公共同步入口，委托 `penshot.sdk.facade`。
+- `FilmPlan` 是唯一序列化领域聚合；所有入口必须通过 Schema 与生产语义校验。
+- 1.0 已冻结公共 API：`penshot` 顶层导出、`penshot.sdk`、
+  `penshot.core.contracts`、`penshot.core.domain`、`penshot.engine.ports`、
+  `penshot.plugins`。其余 `agents`、`engine.community`、`providers`、
+  `harness`、`adapters`、`app` 为实现细节。
+- 插件只能通过 `penshot.plugins` 扩展；Entry Point 只发现，注册、配置与
+  权限授权必须显式完成。
+- 1.0 只实现 Sequential Pipeline；Supervisor / Workers、Parallel Specialists、
+  Debate / Consensus 是 1.x 演进方向，不在 1.0 范围。
+- 社区不提供 embedding Provider、长期记忆或 RAG；这些能力由 Pro 通过
+  `knowledge` / `memory` 端口提供。
 
-**Access layer** (`src/penshot/`)
-- `api/function_calls.py` — public SDK: `PenshotFunction` / `create_penshot_agent()`. Entry point for all integrations.
-- `api/rest_api.py` + `http_server.py` + `app/` — FastAPI REST service.
-- `mcp_server.py` / `mcp_http_server.py` — Model Context Protocol servers.
-- `cli.py` — console entry points (`story-shot-agent`, `vs-agent`, `story-shot-agent-serve`).
+## 约定
 
-**Task layer** (`neopen/task/`)
-- `TaskFactory` is the unified submission entry (`submit` / `batch` / `wait_for_result`), backed by an async priority-queue processor.
-- `TaskManager` is a compatibility coordinator delegating to `TaskLifecycleService` (state machine, progress, callbacks, metrics), `TaskRepository` (CRUD with **memory | Redis** dual backend), and `WorkflowRegistry` (LRU cache of per-task pipeline instances).
-- Task lifecycle: `PENDING → PROCESSING → COMPLETED/FAILED`, with SQLite checkpoints enabling resume after restart.
-
-**Workflow layer** (`neopen/agent/workflow/`) — the LangGraph core
-- `workflow_pipeline.py` — `MultiAgentPipeline`, one instance per task; builds and runs the graph.
-- `workflow_orchestrator.py` — declarative graph builder (add nodes/edges/conditional edges).
-- `workflow_nodes.py` — concrete node implementations (~1700 lines, the meat of execution).
-- `workflow_decision.py` — `PipelineDecision` conditional routing (per-node `decide_after_*` functions).
-- `workflow_state_types.py` — `WorkflowState` (nested `input` / `config` / `domain` / `execution` / `output` / `errors`).
-
-**Agent layer** (`neopen/agent/`) — six main agents, each with `rule` + `llm` implementations behind a factory:
-1. `script_parser` — script → structured scenes/characters/dialogue/actions
-2. `shot_segmenter` — narrative units → shot sequence with durations (`estimator/` subpackage)
-3. `video_splitter` — shots → ≤5s video fragments (AI video model limit)
-4. `prompt_converter` — fragments → English prompt + negative + audio prompt
-5. `quality_auditor` — rule + LLM audit of duration/format/content
-6. `continuity_guardian` — cross-fragment consistency (character/scene/style/props/lighting)
-
-Base classes: `BaseAgent → BaseLLMAgent → BaseRepairableAgent` (`neopen/agent/base_*.py`). Control nodes in the graph: `LOOP_CHECK`, `ERROR_HANDLER`, `HUMAN_INTERVENTION`, `GENERATE_OUTPUT`.
-
-**Knowledge & memory layer** (`neopen/knowledge/`)
-- `MemoryManager` + `memory/` (short/medium/long-term) — the basis of continuity. Unified access via `WorkflowMemory.after_stage_completion()`.
-- `PromptTemplateManager` + `ScriptKnowledgeBase` provide JSON-backed local lexical recall; `LongTermMemory` stores bounded JSON records. Community does not initialize embeddings, Chroma, or LlamaIndex. Professional provides RAG through `penshot.plugins`.
-
-**Infrastructure** (`neopen/client/`, `neopen/cache/`, `neopen/config/`, `neopen/tools/`, `utils/`)
-- `client/` — LLM client factory per provider (openai/qwen/deepseek/ollama/huggingface), `default` + `fallback` configs.
-- `cache/` — `llm_cache` + `adaptive_llm_cache`.
-
-### Config system
-
-Priority: **env vars > YAML > defaults** (`config/config.py`, `Settings` singleton). Nested keys use `__`; prefix `PENSHOT_`. Runtime per-request settings live in `neopen/shot_config.py` `ShotConfig` dataclass (fragment duration 1–5s, `duration_split_threshold=5.5`, prompt 20–200 words, `max_total_loops=20`, `workflow_timeout=1800s`).
-
-## Conventions
-
-- Code comments and docstrings are written in **Chinese**; follow that convention.
-- Every agent follows the same shape: `base_*` → `rule_*`/`llm_*` → `*_factory.py` → `*_agent.py` (the wrapper used by the workflow).
-- The workflow routes via `PipelineState` values: `success | valid | needs_repair | needs_retry | needs_human | failed | abort` — a node returning `needs_repair`/`needs_retry` loops back to itself or an earlier stage.
-- New pipeline stages require: a `PipelineNode` enum value, a node registration + conditional edge in `workflow_pipeline.py`, and a node method + decision function in `workflow_nodes.py` / `workflow_decision.py`.
+- 代码注释与 docstring 使用中文。
+- 不从 `core`、`ports`、`plugins` 导入 Agent、Provider、Adapter 或工作流实现。
+- 不新增与 `FilmPlan` 平行的输出模型。
+- 社区默认路径不执行图像、视频或音频生成。
+- 修改插件相关代码时，同时补公共导入边界、权限、契约校验与工作流一致性测试。

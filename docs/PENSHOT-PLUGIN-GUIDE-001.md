@@ -66,7 +66,7 @@ class HelloPlugin(Plugin):
         entrypoint="my_plugin.plugin:HelloPlugin",
         compatibility=PluginCompatibility(
             api_version="1.0",
-            penshot_version=">=0.4.9,<2.0.0",
+            penshot_version=">=1.0.0,<2.0.0",
             python_version=">=3.10",
         ),
         permissions=[],

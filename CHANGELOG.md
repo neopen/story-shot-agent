@@ -24,6 +24,8 @@
   与同步默认编排路径。
 - 异步任务统一收敛到 NeoTask，移除第二套任务状态机与仓储。
 - 共享契约快照升级到 `0.2.0`，`FilmPlan` 仍为唯一序列化领域聚合。
+- 架构范围收敛到 1.0 实际能力：仅承诺 Sequential Pipeline，
+  `Supervisor / Workers`、并行专家评审与 `Debate / Consensus` 列为 1.x 方向。
 - SDK、CLI、REST、MCP 文档统一到 Community 定位与 `FilmPlan` 输出契约。
 - Docker Compose 默认不再要求 Redis。
 

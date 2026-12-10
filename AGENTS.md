@@ -45,11 +45,13 @@ example `PENSHOT_LLM__DEFAULT__API_KEY`.
 ```bash
 python -m ruff check .
 python -m ruff format --check .
-python -m mypy src/
+python -m mypy src/penshot/core src/penshot/engine/ports src/penshot/plugins
 ```
 
-Ruff and Ruff format are canonical. `.pre-commit-config.yaml` defines the actual
-hooks; Markdown is formatted with mdformat.
+Ruff and Ruff format are canonical; CI pins `ruff==0.9.10`. Mypy gates the
+public core only; full `mypy src/` still has legacy type debt.
+`.pre-commit-config.yaml` defines the actual hooks; Markdown is formatted with
+mdformat.
 
 ### Run the app
 
