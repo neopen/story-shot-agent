@@ -29,6 +29,7 @@ from penshot.agents.shot_planner.shot_segmenter_models import (
     ShotSequence,
     ShotType,
 )
+from penshot.agents.storyboard_generator.agent import VideoSplitterAgent
 from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
@@ -379,3 +380,24 @@ def test_workflow_timeout_explicit_input_wins():
     state.input.timeout = 300
 
     assert resolve_workflow_timeout(state) == 300
+
+
+def test_video_splitter_rejects_empty_fragment_sequence(monkeypatch):
+    """空片段序列应按失败返回 None，而不是在统计平均时长时除零。"""
+    from penshot.agents.storyboard_generator import agent as splitter_agent
+
+    messages: list[str] = []
+    monkeypatch.setattr(
+        splitter_agent,
+        "error",
+        lambda message, *args, **kwargs: messages.append(str(message)),
+    )
+
+    agent = VideoSplitterAgent(llm=None, config=ShotConfig(enable_llm=False))
+    agent.splitter = SimpleNamespace(cut=lambda *args, **kwargs: FragmentSequence())
+
+    result = agent.video_process(ShotSequence(), ParsedScript())
+
+    assert result is None
+    assert any("片段序列为空" in message for message in messages)
+    assert not any("division by zero" in message for message in messages)

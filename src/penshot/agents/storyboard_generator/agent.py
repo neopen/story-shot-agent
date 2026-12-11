@@ -202,6 +202,12 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
                 error("视频片段分割失败")
                 return None
 
+            # 空片段序列按失败处理：零片段无法生成有效 FilmPlan，
+            # 交由下游统一按「未返回片段序列」报错，避免统计环节除零
+            if not fragment_sequence.fragments:
+                error("视频片段分割失败：片段序列为空")
+                return None
+
             total_duration = sum(f.duration for f in fragment_sequence.fragments)
             debug(f"总时长: {total_duration:.1f}秒")
             debug(
