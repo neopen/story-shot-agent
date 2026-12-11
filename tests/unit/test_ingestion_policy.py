@@ -32,7 +32,7 @@ from penshot.agents.quality_validator.quality_auditor_models import (
 from penshot.engine.community.workflow.workflow_memory import WorkflowMemory
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
-from penshot.core.constants.schema import CONTRACT_SCHEMA_VERSION
+from penshot.core.constants.schema import PENSHOT_SCHEMA_VERSION
 from penshot.engine.community.retrieval.ingestion_policy import (
     AUDIT_STATUS_UNKNOWN,
     REASON_BELOW_THRESHOLD,
@@ -195,12 +195,12 @@ def test_add_template_writes_schema_version_and_audit_status(manager):
     )
 
     entry = _cache_entries(manager, "script_a")[0]
-    assert entry["metadata"]["schema_version"] == CONTRACT_SCHEMA_VERSION
+    assert entry["metadata"]["schema_version"] == PENSHOT_SCHEMA_VERSION
     assert entry["metadata"]["audit_status"] == AUDIT_STATUS_UNKNOWN
 
     documents = manager._indices["script_a"]
     assert len(documents) == 1
-    assert documents[0]["metadata"]["schema_version"] == CONTRACT_SCHEMA_VERSION
+    assert documents[0]["metadata"]["schema_version"] == PENSHOT_SCHEMA_VERSION
     assert documents[0]["metadata"]["audit_status"] == AUDIT_STATUS_UNKNOWN
 
 

@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from penshot import __version__
 from penshot.adapters.neotask import TaskFactory, startup_with_recovery
 from penshot.adapters.rest.dev_proxy import router as proxy_router
 from penshot.adapters.rest.health import router as index_router
@@ -85,7 +86,7 @@ def create_app(task_factory: TaskFactory | None = None) -> FastAPI:
     application = FastAPI(
         title="剧本分镜智能体服务",
         description="一个能够将剧本智能拆分为短视频脚本单元的API服务",
-        version="1.0.0",
+        version=__version__,
         docs_url="/docs",
         redoc_url="/redoc",
         lifespan=lifespan,

@@ -17,7 +17,7 @@ from penshot.core.constants.recall import (
     MAX_METADATA_LENGTH,
     PROMPT_TEMPLATE_METADATA_TYPE,
 )
-from penshot.core.constants.schema import CONTRACT_SCHEMA_VERSION
+from penshot.core.constants.schema import PENSHOT_SCHEMA_VERSION
 from penshot.engine.community.retrieval.lexical import rank_documents
 from penshot.engine.community.retrieval.memory.memory_manager import MemoryManager
 from penshot.engine.community.retrieval.memory.memory_models import MemoryLevel
@@ -237,7 +237,7 @@ class PromptTemplateManager:
                 metadata = self._truncate_metadata(
                     self.metadata_policy.sanitize(entry.get("metadata") or {})
                 )
-                metadata.setdefault("schema_version", CONTRACT_SCHEMA_VERSION)
+                metadata.setdefault("schema_version", PENSHOT_SCHEMA_VERSION)
                 metadata.setdefault("audit_status", AUDIT_STATUS_UNKNOWN)
                 metadata["imported_from"] = source_id
                 target_entries.append(
@@ -316,7 +316,7 @@ class PromptTemplateManager:
             clean_metadata = self._truncate_metadata(
                 self.metadata_policy.sanitize(metadata)
             )
-            clean_metadata.setdefault("schema_version", CONTRACT_SCHEMA_VERSION)
+            clean_metadata.setdefault("schema_version", PENSHOT_SCHEMA_VERSION)
             clean_metadata.setdefault("audit_status", AUDIT_STATUS_UNKNOWN)
             entries.append(
                 {

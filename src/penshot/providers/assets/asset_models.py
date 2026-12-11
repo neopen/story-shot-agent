@@ -20,10 +20,10 @@ from pydantic import BaseModel, Field, model_validator
 from penshot.agents.quality_validator.continuity.consistency_contract import (
     AssetContract,
 )
-from penshot.core.constants.schema import CONTRACT_SCHEMA_VERSION
+from penshot.core.constants.schema import PENSHOT_SCHEMA_VERSION
 
 # 资产计划/回填清单的契约版本号；下游升级字段时据此判断兼容性
-ASSET_SCHEMA_VERSION = CONTRACT_SCHEMA_VERSION
+ASSET_SCHEMA_VERSION = PENSHOT_SCHEMA_VERSION
 
 
 class AssetType(str, Enum):

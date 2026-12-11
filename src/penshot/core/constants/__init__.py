@@ -40,7 +40,7 @@ from penshot.core.constants.recall import (
     PROMPT_TEMPLATE_METADATA_KEYS,
     PROMPT_TEMPLATE_METADATA_TYPE,
 )
-from penshot.core.constants.schema import CONTRACT_SCHEMA_VERSION
+from penshot.core.constants.schema import PENSHOT_SCHEMA_VERSION
 
 __all__ = [
     "ACCESSORY_KEYWORDS",
@@ -50,7 +50,7 @@ __all__ = [
     "BODY_KEYWORDS",
     "CONTINUITY_WINDOW_OVERLAP",
     "CONTINUITY_WINDOW_SCENES",
-    "CONTRACT_SCHEMA_VERSION",
+    "PENSHOT_SCHEMA_VERSION",
     "EXCLUDE_KEYWORDS",
     "FACE_KEYWORDS",
     "GARMENT_NOUNS",

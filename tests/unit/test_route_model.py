@@ -48,7 +48,7 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
 from penshot.engine.community.workflow.workflow_models import PipelineNode
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
-from penshot.core.constants.schema import CONTRACT_SCHEMA_VERSION
+from penshot.core.constants.schema import PENSHOT_SCHEMA_VERSION
 
 
 def _prompt(
@@ -437,7 +437,7 @@ def test_route_model_node_does_not_block_on_failure():
 
 
 def test_contract_schema_version_is_0_4_4():
-    assert CONTRACT_SCHEMA_VERSION == "0.4.4"
+    assert PENSHOT_SCHEMA_VERSION == "0.4.4"
 
 
 if __name__ == "__main__":

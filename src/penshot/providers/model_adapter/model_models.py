@@ -18,10 +18,10 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from penshot.agents.prompt_generator.prompt_converter_models import CameraControl
-from penshot.core.constants.schema import CONTRACT_SCHEMA_VERSION
+from penshot.core.constants.schema import PENSHOT_SCHEMA_VERSION
 
 # 提示词适配/路由契约版本号；下游据此判断字段兼容性
-PROMPT_SCHEMA_VERSION = CONTRACT_SCHEMA_VERSION
+PROMPT_SCHEMA_VERSION = PENSHOT_SCHEMA_VERSION
 
 
 class AestheticBias(str, Enum):
