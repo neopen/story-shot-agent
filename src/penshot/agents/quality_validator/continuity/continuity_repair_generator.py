@@ -17,7 +17,7 @@ from penshot.agents.quality_validator.quality_auditor_models import (
     QualityRepairParams,
     SeverityLevel,
 )
-from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.core.domain.workflow_vocabulary import PipelineNode
 
 from .continuity_guardian_models import ContinuityIssue
 from .contract_repair import (

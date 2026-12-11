@@ -15,7 +15,9 @@ from penshot.engine.community.workflow.workflow_models import (
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 from penshot.engine.ports.human import HumanApprovalRequired
-from penshot.harness.human.human_decision_intervention import HumanIntervention
+from penshot.engine.community.workflow.human_decision_intervention import (
+    HumanIntervention,
+)
 
 
 def _state() -> WorkflowState:

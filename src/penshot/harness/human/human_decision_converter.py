@@ -14,7 +14,7 @@ See the LICENSE and NOTICE files for details.
 import time
 from typing import Any, ClassVar
 
-from penshot.engine.community.workflow.workflow_models import PipelineState
+from penshot.core.domain.workflow_vocabulary import PipelineState
 from penshot.logger import info, warning
 
 

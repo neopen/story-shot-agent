@@ -39,7 +39,7 @@ from penshot.agents.shot_planner.shot_segmenter_models import (
 )
 from penshot.agents.shot_planner.transition_shots import insert_transition_shots
 from penshot.config.shot_config import ShotConfig
-from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import debug, error, info
 from penshot.utils.log_utils import print_log_exception
 

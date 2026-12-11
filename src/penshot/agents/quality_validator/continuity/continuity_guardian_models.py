@@ -19,7 +19,7 @@ from typing import Any
 from pydantic import BaseModel, Field, field_validator
 
 from penshot.agents.quality_validator.quality_auditor_models import BasicViolation
-from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.core.domain.workflow_vocabulary import PipelineNode
 
 
 class ContinuityIssueType(str, Enum):

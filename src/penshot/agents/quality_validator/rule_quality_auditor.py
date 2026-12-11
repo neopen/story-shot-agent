@@ -36,7 +36,7 @@ from penshot.agents.quality_validator.quality_auditor_models import (
 )
 from penshot.config.shot_config import ShotConfig
 from penshot.core.constants.appearance import EXCLUDE_KEYWORDS
-from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import info, warning
 from penshot.providers.model_adapter.capability_registry import (
     get_capability,

@@ -29,6 +29,7 @@ from penshot.providers.model_adapter.image_to_video import (
     has_critical_text,
     should_use_image_to_video,
 )
+from penshot.providers.model_adapter.default_adapter import DefaultModelAdapter
 from penshot.providers.model_adapter.model_adapter_factory import (
     adapt_instructions,
     get_adapter,
@@ -52,6 +53,7 @@ __all__ = [
     "PROMPT_SCHEMA_VERSION",
     "AdaptedPromptPackage",
     "AestheticBias",
+    "DefaultModelAdapter",
     "ModelCapability",
     "PromptOverride",
     "PromptReference",

@@ -15,13 +15,21 @@ from penshot.core.domain.pro_context import (
     read_pro_context,
     validate_pro_extension,
 )
+from penshot.core.domain.workflow_vocabulary import (
+    AgentStage,
+    PipelineNode,
+    PipelineState,
+)
 
 __all__ = [
     "PRO_CONTEXT_VERSION",
     "PRO_NAMESPACE",
+    "AgentStage",
     "AudioModelType",
     "ChangeIntent",
     "InputRevisionRef",
+    "PipelineNode",
+    "PipelineState",
     "PlanStage",
     "PlanningPolicy",
     "PlanningRequest",

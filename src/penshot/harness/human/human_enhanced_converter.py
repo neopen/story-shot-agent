@@ -13,7 +13,7 @@ See the LICENSE and NOTICE files for details.
 
 from typing import Any
 
-from penshot.engine.community.workflow.workflow_models import PipelineState
+from penshot.core.domain.workflow_vocabulary import PipelineState
 from penshot.harness.human.human_decision_converter import HumanDecisionConverter
 
 

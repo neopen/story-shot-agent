@@ -27,7 +27,7 @@ from penshot.core.constants.continuity import (
     get_holding_verbs,
     get_prop_object_pattern_template,
 )
-from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import info
 
 from .appearance_anchors import contains_keyword

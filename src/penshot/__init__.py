@@ -22,6 +22,7 @@ __all__ = [
     "ShotConfig",
     "ShotLanguage",
     "__version__",
+    "create_community_model_adapter",
     "plan",
 ]
 
@@ -64,6 +65,17 @@ def plan(
         required_capabilities=required_capabilities,
         pipeline=pipeline,
     )
+
+
+def create_community_model_adapter() -> Any:
+    """返回社区版默认模型适配器实例（实现 ``ModelAdapterPort``）。
+
+    Pro 版等外部调用方通过本公共入口获取社区默认适配器，用于在社区
+    基础模型之上叠加扩展模型，无需直接 import ``penshot.providers``。
+    """
+    from penshot.providers.model_adapter.default_adapter import DefaultModelAdapter
+
+    return DefaultModelAdapter()
 
 
 def __getattr__(name: str) -> Any:

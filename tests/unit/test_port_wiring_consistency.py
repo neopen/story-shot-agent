@@ -11,7 +11,7 @@ from penshot.engine.community import runtime as runtime_module
 from penshot.engine.community.runtime import CommunityRuntime
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.ports.knowledge import EmptyKnowledge, script_namespace
-from penshot.engine.ports.model_adapter import DefaultModelAdapter
+from penshot.providers.model_adapter.default_adapter import DefaultModelAdapter
 
 
 class _FakePipeline:

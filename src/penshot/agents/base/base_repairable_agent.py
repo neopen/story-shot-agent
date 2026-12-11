@@ -21,7 +21,7 @@ from penshot.agents.quality_validator.quality_auditor_models import (
     BasicViolation,
     QualityRepairParams,
 )
-from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import debug, info, warning
 
 

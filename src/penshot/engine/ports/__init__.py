@@ -40,7 +40,7 @@ from penshot.engine.ports.knowledge import (
 )
 from penshot.engine.ports.llm import LLMMessage, LLMPort, LLMRequest, LLMResponse
 from penshot.engine.ports.memory import MemoryPort, NoOpMemory
-from penshot.engine.ports.model_adapter import DefaultModelAdapter, ModelAdapterPort
+from penshot.engine.ports.model_adapter import ModelAdapterPort
 from penshot.engine.ports.planning import PlanningEngine
 from penshot.engine.ports.registry import (
     KNOWN_PORT_NAMES,
@@ -85,7 +85,6 @@ __all__ = [
     "CheckpointPort",
     "CheckpointStorePort",
     "DEFAULT_TASK_TTL_SECONDS",
-    "DefaultModelAdapter",
     "EmptyKnowledge",
     "ExecutionPort",
     "FilmPlanRepository",

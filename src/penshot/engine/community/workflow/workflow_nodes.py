@@ -102,8 +102,8 @@ from penshot.engine.ports.knowledge import (
     KnowledgePort,
     script_namespace,
 )
-from penshot.engine.ports.model_adapter import DefaultModelAdapter
-from penshot.harness.human.human_decision_intervention import (
+from penshot.providers.model_adapter.default_adapter import DefaultModelAdapter
+from penshot.engine.community.workflow.human_decision_intervention import (
     HumanIntervention,
 )
 from penshot.logger import debug, error, info, warning

@@ -55,7 +55,7 @@ from penshot.agents.quality_validator.quality_auditor_models import (
 from penshot.agents.script_parser.script_parser_models import ParsedScript
 from penshot.agents.storyboard_generator.video_splitter_models import FragmentSequence
 from penshot.config.shot_config import ShotConfig
-from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import debug, error, info, warning
 from penshot.providers.model_adapter.capability_registry import (
     get_capability,

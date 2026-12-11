@@ -91,11 +91,11 @@ def test_contract_packages_do_not_import_frameworks_or_internal_layers(package):
 
 
 def test_engine_ports_do_not_import_runtime_implementations():
-    """端口层不导入 Harness、适配器或引擎装配。
+    """端口层不导入任何运行时实现（Harness、适配器、providers、引擎装配）。
 
-    ``ports/model_adapter`` 的 ``DefaultModelAdapter`` 是既有的默认适配器，
-    通过延迟导入委托 ``providers.model_adapter`` 工厂；该例外不扩展到其他
-    运行时实现。
+    端口层只能依赖 core 与自身；社区默认实现（如
+    ``providers.model_adapter.DefaultModelAdapter``）必须留在实现层，
+    通过端口/服务注入使用。
     """
     forbidden = {
         "penshot.adapters",
@@ -103,6 +103,7 @@ def test_engine_ports_do_not_import_runtime_implementations():
         "penshot.harness",
         "penshot.engine.community",
         "penshot.plugins",
+        "penshot.providers",
     }
     for path in (SOURCE_ROOT / "engine" / "ports").rglob("*.py"):
         for imported in _import_roots(path):
@@ -112,6 +113,18 @@ def test_engine_ports_do_not_import_runtime_implementations():
 def test_harness_does_not_import_task_runtime():
     """任务生命周期归 NeoTask；harness 不得重新引入任务运行时依赖。"""
     forbidden = {"neotask", "penshot.adapters.neotask"}
+    for path in (SOURCE_ROOT / "harness").rglob("*.py"):
+        for imported in _import_roots(path):
+            assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
+
+
+def test_harness_does_not_import_engine_assembly():
+    """harness（上下文/人工干预/安全）不得反向依赖引擎装配层。
+
+    人工干预的工作流节点（HumanIntervention）归属 ``engine.community.workflow``，
+    harness 只保留决策转换等不依赖工作流状态的领域逻辑。
+    """
+    forbidden = {"penshot.engine.community"}
     for path in (SOURCE_ROOT / "harness").rglob("*.py"):
         for imported in _import_roots(path):
             assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"

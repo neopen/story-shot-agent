@@ -22,9 +22,10 @@ from penshot.engine.ports.capabilities import (
 from penshot.engine.ports.execution import ExecutionPort
 from penshot.engine.ports.knowledge import EmptyKnowledge, KnowledgePort
 from penshot.engine.ports.memory import MemoryPort, NoOpMemory
-from penshot.engine.ports.model_adapter import DefaultModelAdapter, ModelAdapterPort
+from penshot.engine.ports.model_adapter import ModelAdapterPort
 from penshot.engine.ports.planning import PlanningEngine
 from penshot.providers.client_factory import set_llm_cache
+from penshot.providers.model_adapter.default_adapter import DefaultModelAdapter
 
 from .engine import CommunityEngine
 from .pipeline import NativeCommunityPipeline
