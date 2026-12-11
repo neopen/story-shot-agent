@@ -35,7 +35,7 @@ class LLMBaseConfig(BaseModel):
     seed: int = Field(default=random.randint(1000000, 99999999999), ge=1)
     response_format: str = Field(default="json_object")
     temperature: float = Field(default=0.1, ge=0.0, le=1.0)
-    max_tokens: int = Field(default=2000, ge=1)
+    max_tokens: int = Field(default=4096, ge=128)
     max_retries: int = Field(default=3, ge=0, le=10)
     retry_delay: int = Field(default=1, ge=0, le=60)
     # 思考模式开关（Qwen3 等支持该参数的模型有效）；默认关闭，避免思考内容占满 max_tokens 导致 JSON 被截断
