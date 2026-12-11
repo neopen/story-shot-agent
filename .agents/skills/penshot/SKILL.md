@@ -36,11 +36,11 @@ description: PenShot 项目开发 Skill。用于修改或审查 Agent、LangGrap
 
 ## 当前架构入口
 
-- 接入层：`src/penshot/api/`、`http_server.py`、`mcp_server.py`、`cli.py`。
-- 任务层：`src/penshot/neopen/task/`，负责提交、排队、生命周期、仓储和工作流实例注册。
-- 工作流层：`src/penshot/neopen/agent/workflow/`，负责状态、节点、条件路由、检查点和输出。
-- Agent 层：`src/penshot/neopen/agent/`，遵循现有基类、rule/llm 实现、factory 和 wrapper 结构。
-- 知识与记忆层：`src/penshot/neopen/knowledge/`，负责 JSON 持久化、本地词法检索和模板知识；LlamaIndex/RAG 属于 Professional。
+- 接入层：`src/penshot/adapters/`（rest、mcp、cli、neotask）与 `src/penshot/sdk/`（公共 SDK）。
+- 任务层：`src/penshot/adapters/neotask/`，负责提交、排队、生命周期、仓储和工作流实例注册。
+- 工作流层：`src/penshot/engine/community/workflow/`，负责状态、节点、条件路由、检查点和输出。
+- Agent 层：`src/penshot/agents/`（script_parser、shot_planner、storyboard_generator、prompt_generator、quality_validator）。
+- 知识与记忆层：`src/penshot/engine/community/retrieval/`，负责本地词法检索和模板知识；长期记忆、RAG 属于 Professional。
 - 测试：`tests/`，按当前测试目录和 `pyproject.toml` 配置选择范围。
 
 需要详细模块导航时，按需读取 `references/project_understanding.md`。该文件是有时效性的参考资料，不替代当前源码、测试和项目配置。

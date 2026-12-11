@@ -336,39 +336,3 @@ def get_redis_url() -> str:
     except Exception as e:
         debug(f"Redis 不可用，使用环境配置 URL: {e}")
         return RedisClient._get_redis_url_from_env()
-
-
-# 使用示例
-if __name__ == "__main__":
-    # 创建Redis客户端实例
-    redis_client = RedisClient()
-
-    # 使用示例
-    try:
-        # 设置字符串值
-        redis_client.set("name", "张三", expire=3600)
-
-        # 设置JSON值
-        user = {"id": 1, "name": "李四", "age": 25}
-        redis_client.set("user:1", user)
-
-        # 获取值
-        name = redis_client.get("name")
-        print(f"name: {name}")
-
-        user_data = redis_client.get("user:1")
-        print(f"user: {user_data}")
-
-        # 使用哈希表
-        redis_client.hset("users", "1001", {"name": "王五", "age": 30})
-        user_hash = redis_client.hget("users", "1001")
-        print(f"hash user: {user_hash}")
-
-        # 自增操作
-        count = redis_client.incr("counter")
-        print(f"counter: {count}")
-
-    except Exception as e:
-        print(f"操作失败: {e}")
-    finally:
-        redis_client.close()

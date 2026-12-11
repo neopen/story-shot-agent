@@ -27,7 +27,7 @@
 | `story-shot-agent` | 本地工作区目录名 |
 | `story-shot-agent` | GitHub 仓库名 |
 | `penshot` | PyPI 包名 / Python 包名（`src/penshot`） |
-| `neopen` | 核心领域模块名（`src/penshot/neopen`），也是组织名 |
+| `neopen` | 已移除的旧命名空间（W3 删除），不是公开 API，仅残留于版权署名 |
 | `PenShot` | 产品品牌名 |
 
 ---
@@ -56,7 +56,7 @@
 │  LangGraph 节点 / A2A 协议（examples/ 演示）                  │
 └──────────────────────┬──────────────────────────────────────┘
                        ↓
-┌─ 任务层 Task（neopen/task/）────────────────────────────────┐
+┌─ 任务层 Task（adapters/neotask/）───────────────────────────┐
 │  TaskFactory（统一入口：submit/submit_and_wait/batch）        │
 │  ├─ AsyncTaskProcessor：后台线程+事件循环+优先级队列           │
 │  └─ TaskManager（协调层，保持向后兼容）                       │
@@ -65,7 +65,7 @@
 │      └─ WorkflowRegistry：Pipeline 实例缓存 + LRU 淘汰        │
 └──────────────────────┬──────────────────────────────────────┘
                        ↓
-┌─ 工作流层 Workflow（neopen/agent/workflow/）─────────────────┐
+┌─ 工作流层 Workflow（engine/community/workflow/）──────────────┐
 │  MultiAgentPipeline (workflow_pipeline.py)：每任务一个实例    │
 │  ├─ WorkflowOrchestrator：声明式构图（节点/边/条件边）        │
 │  ├─ WorkflowNodes (1712行)：各节点具体执行逻辑               │
@@ -78,7 +78,7 @@
 │      needs_human|failed|abort）                              │
 └──────────────────────┬──────────────────────────────────────┘
                        ↓
-┌─ 智能体层 Agents（neopen/agent/）────────────────────────────┐
+┌─ 智能体层 Agents（agents/）──────────────────────────────────┐
 │  基类：BaseAgent → BaseLLMAgent → BaseRepairableAgent        │
 │  主链路 6 智能体（每个均有 rule/llm 双实现 + factory）：       │
 │   script_parser → shot_segmenter → video_splitter →          │
@@ -86,7 +86,7 @@
 │  附属：human_decision（人工干预）、estimator（时长估计器）     │
 └──────────────────────┬──────────────────────────────────────┘
                        ↓
-┌─ 知识与记忆层（neopen/knowledge/）───────────────────────────┐
+┌─ 知识与记忆层（engine/community/retrieval/）─────────────────┐
 │  MemoryManager → ScriptMemory → 短期/中期/长期记忆            │
 │  PromptTemplateManager + ScriptKnowledgeBase + lexical          │
 │  LongTermMemory（JSON KV + 有界文本记录）                        │
@@ -163,8 +163,8 @@ Client → SDK/REST/MCP → TaskFactory.submit()
 |---|---|---|
 | 静态默认 | `src/penshot/config/settings.yaml` | app/api/llm/embed/storyboard/paths/cache/processing 等 |
 | 环境变量 | `.env`（前缀 `PENSHOT_`，`__` 嵌套） | 优先级高于 yaml |
-| 运行时 | `neopen/shot_config.py: ShotConfig(AIConfig)` | dataclass，时长阈值、分割策略、人工干预、checkpoint 等 |
-| LLM 客户端 | `neopen/client/` | `client_factory` 按 provider 创建，default + fallback 双配置 |
+| 运行时 | `config/shot_config.py: ShotConfig(AIConfig)` | dataclass，时长阈值、分割策略、人工干预、checkpoint 等 |
+| LLM 客户端 | `providers/llm/` | `client_factory` 按 provider 创建，default + fallback 双配置 |
 
 关键默认：片段 1–5s（`max_fragment_duration=5.0`，>5.5s 触发分割）、镜头默认 3s、prompt 20–200 词、并发 10、队列 1000。
 

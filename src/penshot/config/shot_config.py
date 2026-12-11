@@ -4,7 +4,7 @@ SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
-@FileName: neopen_config.py
+@FileName: shot_config.py
 @Description:
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
