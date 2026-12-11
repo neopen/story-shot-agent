@@ -79,3 +79,22 @@ def test_parse_with_fallback_returns_fallback_for_truncated():
     assert JsonResponseParser.parse_with_fallback(
         TRUNCATED_RESPONSE, fallback_value={"ok": False}
     ) == {"ok": False}
+
+
+def test_repair_unescaped_quotes_in_strings():
+    """字符串值内部的裸英文双引号会被转义，合法 JSON 不受影响。"""
+    broken = '{"description": "显示"未知号码"四个字。"}'
+    repaired = JsonResponseParser.repair_unescaped_quotes_in_strings(broken)
+    assert json.loads(repaired)["description"] == '显示"未知号码"四个字。'
+
+    valid = '{"description": "正常", "duration": 3.0}'
+    assert JsonResponseParser.repair_unescaped_quotes_in_strings(valid) == valid
+
+
+def test_extract_json_repairs_unescaped_quotes_in_value():
+    """值内未转义英文双引号导致解析失败时，兜底修复后可成功解析。"""
+    text = '{"description": "屏幕亮起，显示"未知号码"四个字。"}'
+    assert (
+        JsonResponseParser.extract_json(text)["description"]
+        == '屏幕亮起，显示"未知号码"四个字。'
+    )

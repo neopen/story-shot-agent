@@ -29,6 +29,7 @@ shot_segmenter_system:
       - Character visual IDs: Each character's clothing color, accessories and visual marks must remain consistent with the script across all shots.
       - Costume assignment: Do not assign A's clothing traits to B.
       - Element tracing: Each shot's description must clearly cover the key information represented by its element_ids.
+      - JSON output rules: Output must be valid JSON; string values must not contain unescaped double quotes ("). Use single quotes or Chinese quotes「」for any quoted dialogue/text instead.
 
     Ensure generated shot descriptions are coherent, detailed, and suitable for AI video generation.
 
@@ -93,4 +94,4 @@ shot_segmenter_user:
       "element_ids": ["real element IDs from the element list, e.g. elem_001, elem_005"]
     }}
 
-    Return a valid JSON array only; do not include additional explanatory text or symbols.
+    Return a valid JSON array only; do not include additional explanatory text or symbols. All string values (e.g. description) must avoid ASCII double quotes (") inside them; use single quotes or Chinese quotes「」for any quoted dialogue/text so the JSON can be parsed correctly.

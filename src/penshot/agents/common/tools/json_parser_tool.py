@@ -75,6 +75,17 @@ class JsonResponseParser:
                     debug("成功清理后解析JSON响应")
                     return result
                 except json.JSONDecodeError as exc:
+                    # 兜底修复字符串值内未转义的英文双引号后再试一次
+                    repaired = JsonResponseParser.repair_unescaped_quotes_in_strings(
+                        cleaned_text
+                    )
+                    if repaired != cleaned_text:
+                        try:
+                            result = json.loads(repaired)
+                            debug("成功修复字符串内未转义引号后解析JSON响应")
+                            return result
+                        except json.JSONDecodeError:
+                            pass
                     error(f"所有Json解析尝试都失败: {cleaned_text}")
                     # 尝试从文本中提取JSON
                     json_match = re.search(r"\{.*\}", response_text, re.DOTALL)
@@ -213,6 +224,49 @@ class JsonResponseParser:
             cleaned_text = cleaned_text[start_idx:end_idx]
 
         return cleaned_text
+
+    @staticmethod
+    def repair_unescaped_quotes_in_strings(text: str) -> str:
+        """修复 JSON 字符串值内部未转义的英文双引号。
+
+        LLM 有时会在字符串值里直接输出英文双引号（例如引用台词或提示文字），
+        破坏 JSON 结构。此方法用状态机识别字符串，把字符串内部「后面不是
+        结构字符（, } ] :）的裸双引号」转义为 \\"，用作标准解析失败后的兜底。
+        """
+        out: list[str] = []
+        i = 0
+        n = len(text)
+        in_string = False
+        while i < n:
+            ch = text[i]
+            if not in_string:
+                out.append(ch)
+                if ch == '"':
+                    in_string = True
+                i += 1
+                continue
+            if ch == "\\":
+                out.append(ch)
+                if i + 1 < n:
+                    out.append(text[i + 1])
+                    i += 2
+                else:
+                    i += 1
+                continue
+            if ch == '"':
+                j = i + 1
+                while j < n and text[j] in " \t\r\n":
+                    j += 1
+                if j < n and text[j] in "},]:":
+                    out.append(ch)
+                    in_string = False
+                else:
+                    out.append('\\"')
+                i += 1
+                continue
+            out.append(ch)
+            i += 1
+        return "".join(out)
 
     @classmethod
     def parse_with_fallback(

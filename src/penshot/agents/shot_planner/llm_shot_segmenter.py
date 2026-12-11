@@ -17,6 +17,7 @@ from typing import Any
 
 from penshot.agents.base.base_llm_agent import BaseLLMAgent
 from penshot.agents.base.character_names import optional_character_name
+from penshot.agents.common.tools.json_parser_tool import JsonResponseParser
 from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
 from penshot.agents.script_parser.script_parser_models import (
     GlobalMetadata,
@@ -298,6 +299,18 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
         except json.JSONDecodeError as e:
             error(f"解析LLM响应JSON失败: {e}")
             error(f"原始响应: {response[:500]}...")
+            # 兜底：修复字符串值内未转义的英文双引号后重试
+            repaired = JsonResponseParser.repair_unescaped_quotes_in_strings(
+                cleaned_response
+            )
+            if repaired != cleaned_response:
+                try:
+                    shots_data = json.loads(repaired)
+                    return self._parse_ai_response(
+                        json.dumps(shots_data), scene, start_time, shot_offset
+                    )
+                except json.JSONDecodeError:
+                    pass
             # 尝试从文本中提取JSON
             shots_data = self._extract_json_from_text(response)
             if shots_data:
