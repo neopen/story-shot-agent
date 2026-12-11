@@ -23,12 +23,14 @@ from penshot.agents.base.repair_outcome import (
     REPAIR_STATUS_REPAIRED,
     manual_fix_entry,
 )
-from penshot.agents.common.prompts.ingestion_policy import (
+from penshot.engine.community.retrieval.ingestion_policy import (
     REASON_BELOW_THRESHOLD,
     decide_ingestion,
 )
-from penshot.agents.common.prompts.prompt_template_manager import PromptTemplateManager
-from penshot.agents.common.prompts.recall_status import build_anchor_recall
+from penshot.engine.community.retrieval.prompt_template_manager import (
+    PromptTemplateManager,
+)
+from penshot.engine.community.retrieval.recall_status import build_anchor_recall
 from penshot.agents.common.tools.result_storage_tool import create_result_storage
 from penshot.agents.quality_validator.continuity.anchor_recall import (
     build_fragment_anchor_query,

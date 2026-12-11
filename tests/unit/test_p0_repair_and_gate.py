@@ -6,7 +6,7 @@
 
 from types import SimpleNamespace
 
-from penshot.agents.common.prompts.ingestion_policy import REASON_BELOW_THRESHOLD
+from penshot.engine.community.retrieval.ingestion_policy import REASON_BELOW_THRESHOLD
 from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,

@@ -12,7 +12,9 @@ from penshot.engine.community.retrieval.metadata_policy import (
     PROMPT_TEMPLATE_METADATA_POLICY,
 )
 from penshot.agents.common.prompts.prompt_load_manager import PromptManager
-from penshot.agents.common.prompts.prompt_template_manager import PromptTemplateManager
+from penshot.engine.community.retrieval.prompt_template_manager import (
+    PromptTemplateManager,
+)
 from penshot.core.domain.shot_language import ShotLanguage
 
 _TEMPLATE_ROOT = (

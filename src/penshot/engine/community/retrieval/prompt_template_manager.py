@@ -7,8 +7,8 @@ import shutil
 from datetime import datetime
 from typing import Any
 
-from penshot.agents.common.prompts.ingestion_policy import AUDIT_STATUS_UNKNOWN
-from penshot.agents.common.prompts.recall_status import (
+from penshot.engine.community.retrieval.ingestion_policy import AUDIT_STATUS_UNKNOWN
+from penshot.engine.community.retrieval.recall_status import (
     RecallFacts,
     derive_status,
     summarize_scores,

@@ -16,7 +16,7 @@ from collections import Counter
 from datetime import datetime
 from typing import Any
 
-from penshot.agents.common.prompts.ingestion_policy import decide_ingestion
+from penshot.engine.community.retrieval.ingestion_policy import decide_ingestion
 from penshot.engine.community.retrieval.memory.memory_models import MemoryLevel
 from penshot.logger import debug, error, info, warning
 from penshot.utils.log_utils import print_log_exception

@@ -130,6 +130,20 @@ def test_harness_does_not_import_engine_assembly():
             assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
 
 
+def test_agents_do_not_import_engine_assembly():
+    """业务智能体（agents）不得反向依赖引擎装配层。
+
+    模板召回/检索能力（PromptTemplateManager 等）归属
+    ``engine.community.retrieval``，agents 只保留 script_parser、shot_planner、
+    storyboard_generator、prompt_generator、quality_validator 等业务智能体，
+    通过 engine.ports 访问外部能力。
+    """
+    forbidden = {"penshot.engine.community"}
+    for path in (SOURCE_ROOT / "agents").rglob("*.py"):
+        for imported in _import_roots(path):
+            assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
+
+
 def test_harness_context_does_not_import_web_frameworks_or_adapters():
     """请求上下文只保存 contextvars，Web 中间件属于 adapters.rest。"""
     forbidden = {

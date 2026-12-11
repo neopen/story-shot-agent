@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from penshot.agents.common.prompts.prompt_template_manager import (
+from penshot.engine.community.retrieval.prompt_template_manager import (
     PromptTemplateManager,
     is_legacy_template,
 )

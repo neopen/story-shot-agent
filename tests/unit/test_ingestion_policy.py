@@ -33,7 +33,7 @@ from penshot.engine.community.workflow.workflow_memory import WorkflowMemory
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 from penshot.core.constants.schema import CONTRACT_SCHEMA_VERSION
-from penshot.agents.common.prompts.ingestion_policy import (
+from penshot.engine.community.retrieval.ingestion_policy import (
     AUDIT_STATUS_UNKNOWN,
     REASON_BELOW_THRESHOLD,
     REASON_COLD_START,
@@ -44,7 +44,9 @@ from penshot.agents.common.prompts.ingestion_policy import (
     SOURCE_QUALITY_AUDIT_SCORE,
     decide_ingestion,
 )
-from penshot.agents.common.prompts.prompt_template_manager import PromptTemplateManager
+from penshot.engine.community.retrieval.prompt_template_manager import (
+    PromptTemplateManager,
+)
 
 # ---------------------------------------------------------------------------
 # 策略判定（FR-045 / AC-043D）

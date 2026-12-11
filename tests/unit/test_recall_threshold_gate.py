@@ -11,7 +11,7 @@ from penshot.core.constants.recall import (
     PROMPT_TEMPLATE_RECALL_MAX_INJECTED,
     PROMPT_TEMPLATE_RECALL_TOP_K,
 )
-from penshot.agents.common.prompts.recall_status import (
+from penshot.engine.community.retrieval.recall_status import (
     RecallFacts,
     aggregate_status,
     build_anchor_recall,

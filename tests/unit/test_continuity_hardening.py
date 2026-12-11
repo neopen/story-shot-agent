@@ -46,7 +46,9 @@ from penshot.core.constants import (
     get_holding_verbs,
     get_prop_object_pattern_template,
 )
-from penshot.agents.common.prompts.prompt_template_manager import PromptTemplateManager
+from penshot.engine.community.retrieval.prompt_template_manager import (
+    PromptTemplateManager,
+)
 from penshot.config.shot_config import ShotConfig
 
 # ============================ 快照 ============================
