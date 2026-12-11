@@ -77,7 +77,7 @@ async def test_processor_passes_asset_manifest_to_workflow():
     workflow.run_process = AsyncMock(
         return_value={"success": True, "data": {"instructions": {}}}
     )
-    factory = TaskFactory(max_concurrent=1)
+    factory = TaskFactory(max_concurrent=1, storage_type="memory")
     factory.processor._workflow_factory = lambda script_id, task_id, config: workflow
     try:
         _, task_id = factory.submit("剧本", asset_manifest=manifest)

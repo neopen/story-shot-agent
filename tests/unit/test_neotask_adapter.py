@@ -80,7 +80,7 @@ async def factory():
     def behavior(script):
         return behaviors.get(script, {})
 
-    instance = TaskFactory(max_concurrent=1, queue_size=10)
+    instance = TaskFactory(max_concurrent=1, queue_size=10, storage_type="memory")
 
     def workflow_factory(script_id, task_id, config):
         return _Workflow(instance.processor, task_id, behavior)

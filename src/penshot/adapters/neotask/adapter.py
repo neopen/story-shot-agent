@@ -93,8 +93,8 @@ class NeoTaskAdapter:
         max_concurrent: int = 10,
         queue_size: int = 1000,
         task_ttl_seconds: int = 86400,
-        storage_type: str = "memory",
-        sqlite_path: str = "data/neotask.db",
+        storage_type: str = "sqlite",
+        sqlite_path: str = "/data/neotask.db",
         redis_url: str | None = None,
     ) -> None:
         self._workflow_factory = workflow_factory
