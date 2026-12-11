@@ -17,8 +17,6 @@ import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-import httpx
-
 from penshot.config.config import settings
 from penshot.config.config_models import ImageBaseConfig
 from penshot.logger import debug, warning
@@ -154,6 +152,10 @@ class BaseImageGenerationClient(ABC):
         if payload.b64_data:
             return base64.b64decode(payload.b64_data)
         if payload.url:
+            # httpx 属于可选依赖，仅在真正下载远端图片时延迟导入，
+            # 避免核心安装被图片生成链路强制要求
+            import httpx
+
             response = httpx.get(payload.url, timeout=self.config.timeout)
             response.raise_for_status()
             return response.content

@@ -11,8 +11,6 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/11/05
 """
 
-import httpx
-
 from penshot.providers.image.base_image_client import (
     BaseImageGenerationClient,
     ImagePayload,
@@ -50,6 +48,10 @@ class FluxImageClient(BaseImageGenerationClient):
             "Authorization": f"Bearer {get_image_api_key(self.config)}",
             "Content-Type": "application/json",
         }
+
+        # httpx 属于可选依赖，仅在真正调用图片生成接口时延迟导入，
+        # 避免核心安装被图片生成链路强制要求
+        import httpx
 
         response = httpx.post(
             url,
