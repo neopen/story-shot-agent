@@ -68,7 +68,17 @@ class TaskFactory:
             sqlite_path=sqlite_path,
             redis_url=redis_url,
         )
+        # 控制台审批桥按需惰性创建：只在真正进入人工审批时启动读输入线程
+        self._console_bridge: Any = None
         info(f"任务工厂初始化完成，最大并发: {max_concurrent}")
+
+    def _get_console_bridge(self) -> Any:
+        """创建（或复用）控制台人工审批桥。"""
+        if self._console_bridge is None:
+            from penshot.adapters.neotask.human import ConsoleApprovalBridge
+
+            self._console_bridge = ConsoleApprovalBridge(self.processor.signal_task)
+        return self._console_bridge
 
     def _task_config(
         self,
@@ -108,8 +118,11 @@ class TaskFactory:
             timeout = None
         human_decision_port = self._human_decision
         if human_decision_port is None:
-            # 异步任务统一使用暂停/恢复协议，控制台交互只保留给同步路径
-            human_decision_port = NeoTaskHumanDecisionPort(timeout=timeout)
+            # 异步任务统一使用暂停/恢复协议，暂停后由控制台审批桥接管输入
+            human_decision_port = NeoTaskHumanDecisionPort(
+                timeout=timeout,
+                console_bridge=self._get_console_bridge(),
+            )
         return MultiAgentPipeline(
             script_id,
             task_id,

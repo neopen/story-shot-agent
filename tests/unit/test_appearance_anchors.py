@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 from penshot.agents.quality_validator.continuity.appearance_anchors import (
     APPEARANCE_FIELDS,
+    classify_anchor_domains,
     contains_keyword,
     extract_appearance_anchors,
     extract_appearance_from_text,
@@ -16,12 +17,12 @@ from penshot.agents.quality_validator.continuity.appearance_anchors import (
     normalize_clothing_value,
     truncate_at_clause_boundary,
 )
-from penshot.core.constants.appearance import GARMENT_NOUNS
 from penshot.agents.quality_validator.continuity.consistency_contract import (
     CharacterContract,
     GlobalConsistencyContract,
 )
 from penshot.agents.script_parser.agent import build_contract_from_parsed
+from penshot.core.constants.appearance import GARMENT_NOUNS
 
 # 取自 data 下真实剧本解析结果，防止测试数据与线上漂移
 LIN_DESCRIPTION = (
@@ -195,6 +196,36 @@ def test_hair_clause_not_folded_into_clothing():
 
     assert anchors["hair"] == "头发微湿"
     assert anchors["clothing"] == "素色外套"
+
+
+def test_glasses_not_misclassified_as_face_domain():
+    """“眼”是脸部的子串关键词，但“眼镜”属配饰，不得被判成混域
+
+    回归：戴眼镜的角色此前恒被判 appearance_anchor_polluted(face+accessories)，
+    质量审计每轮都失败、修复循环无法收敛，最终被转人工。
+    """
+    assert classify_anchor_domains("戴着一副黑框眼镜") == ["accessories"]
+    assert classify_anchor_domains("佩戴眼镜") == ["accessories"]
+    # 真正的跨域文本仍然要被识别出来
+    assert set(classify_anchor_domains("扎着马尾戴眼镜")) == {"hair", "accessories"}
+
+
+def test_contract_anchors_are_single_domain_after_extraction():
+    """契约写入前净化：拆分不开的连写文本只保留本字段语义域的子句"""
+    character = CharacterContract(name="语文老师")
+    character._extract_appearance_features("扎着马尾戴眼镜")
+
+    for field_name, value in character.appearance_anchors.items():
+        assert set(classify_anchor_domains(value)) - {field_name} == set()
+
+
+def test_glasses_anchor_survives_contract_extraction():
+    """配饰锚点不得因净化而丢失，仍要驱动提示词一致性后缀"""
+    character = CharacterContract(name="语文老师")
+    character._extract_appearance_features("中年男教师，戴着黑框眼镜，短发")
+
+    assert character.appearance_anchors["accessories"] == "戴着黑框眼镜"
+    assert character.appearance_anchors["hair"] == "短发"
 
 
 def test_outfit_hair_clause_not_folded_into_clothing():

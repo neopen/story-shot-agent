@@ -21,6 +21,7 @@ from .appearance_anchors import (
     APPEARANCE_FIELDS,
     extract_appearance_anchors,
     merge_appearance_anchors,
+    sanitize_anchor_value,
 )
 
 
@@ -63,8 +64,19 @@ class CharacterContract:
 
         提取规则统一委托 `appearance_anchors` 共享模块；同一字段首值优先，
         保证锚点在所有片段中完全一致（FR-005）。
+
+        写入前按语义域净化锚点：``眼`` 是 face 关键词而 ``眼镜`` 是配饰，
+        未拆分的连写文本会让同一锚点同时命中多个域，导致审计永久报污染、
+        修复循环无法收敛，因此这里只保留属于本字段语义域的子句。
         """
         features = extract_appearance_anchors(description=description, outfit=outfit)
+        if not features:
+            return
+
+        sanitized = {
+            key: sanitize_anchor_value(key, value) for key, value in features.items()
+        }
+        features = {key: value for key, value in sanitized.items() if value}
         if not features:
             return
 

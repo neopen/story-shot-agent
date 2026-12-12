@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from threading import Event
 
 import pytest
@@ -17,7 +18,10 @@ from penshot.adapters.neotask.adapter import (
     map_task_status,
 )
 from penshot.adapters.neotask.factory import TaskFactory
-from penshot.adapters.neotask.human import NeoTaskHumanDecisionPort
+from penshot.adapters.neotask.human import (
+    ConsoleApprovalBridge,
+    NeoTaskHumanDecisionPort,
+)
 from penshot.core.domain.plan_stages import PlanStage
 from penshot.core.domain.tasks import TaskPriority, TaskStatus
 
@@ -550,3 +554,40 @@ async def test_pool_config_enables_task_level_resilience(factory):
     assert config.enable_checkpoint is True
     assert config.enable_heartbeat is True
     assert config.enable_reclaimer is False
+
+
+def test_console_approval_bridge_parses_options():
+    """控制台审批输入按编号或决策名归一"""
+    bridge = ConsoleApprovalBridge(lambda task_id, payload: True)
+
+    assert bridge._parse_input("2\n") == ("APPROVE", "2")
+    assert bridge._parse_input("abort \n") == ("ABORT", "abort")
+    assert bridge._parse_input("\n") == ("CONTINUE", "")
+    assert bridge._parse_input("乱输入\n") == ("CONTINUE", "乱输入")
+
+
+def test_console_approval_bridge_signals_waiting_task(monkeypatch):
+    """暂停后控制台输入的决策必须真正发回任务，任务才能被唤醒"""
+    sent: list[tuple[str, dict]] = []
+    rejected_once = {"remaining": 1}
+
+    def fake_signal(task_id, payload):
+        # 模拟任务尚未进入 waiting：第一次拒绝，之后接受
+        if rejected_once["remaining"]:
+            rejected_once["remaining"] -= 1
+            return False
+        sent.append((task_id, payload))
+        return True
+
+    monkeypatch.setattr("sys.stdin.readline", lambda: "2\n")
+    bridge = ConsoleApprovalBridge(fake_signal)
+    bridge.register("TSK1", {"task_id": "TSK1", "stage": "HUMAN_INTERVENTION"})
+
+    deadline = time.time() + 5
+    while time.time() < deadline and not sent:
+        time.sleep(0.05)
+    bridge.stop()
+
+    assert sent == [
+        ("TSK1", {"decision": "APPROVE", "raw_input": "2", "source": "console"})
+    ]

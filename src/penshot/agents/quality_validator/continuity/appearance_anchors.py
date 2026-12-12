@@ -193,19 +193,92 @@ def _contains_appearance_signal(clause: str) -> bool:
     return contains_keyword(clause, STATE_KEYWORDS)
 
 
+def _keyword_spans(text: str, keyword: str) -> list[tuple[int, int]]:
+    """返回关键词在文本中的全部匹配区间（中文按子串、英文按单词边界）"""
+    if not text or not keyword:
+        return []
+    if keyword.isascii():
+        return [match.span() for match in _keyword_pattern(keyword).finditer(text)]
+    spans: list[tuple[int, int]] = []
+    start = text.find(keyword)
+    while start != -1:
+        spans.append((start, start + len(keyword)))
+        start = text.find(keyword, start + 1)
+    return spans
+
+
 def classify_anchor_domains(value: Any) -> list[str]:
     """把锚点文本归类到外观语义域（FR-060 混域检测）
 
     返回命中的域列表，可能为空；长度 ≥2 表示同一锚点混入了多个语义域。
+
+    中文关键词按子串匹配，``眼`` 会命中 ``眼镜``，一旦按单关键词独立判定，
+    “戴着眼镜”会被同时判成 face 与 accessories，导致锚点永远被判污染、
+    修复循环无法收敛。这里改为“长词优先”：被更长且跨域的关键词完整覆盖的
+    短词命中直接丢弃，只保留未被覆盖的命中。
     """
     text = str(value or "")
     if not text:
         return []
-    return [
-        domain
-        for domain, keywords in _ANCHOR_DOMAIN_KEYWORDS
-        if contains_keyword(text, keywords)
-    ]
+
+    matches: list[tuple[int, int, str]] = []
+    for domain, keywords in _ANCHOR_DOMAIN_KEYWORDS:
+        for keyword in keywords:
+            for start, end in _keyword_spans(text, keyword):
+                matches.append((start, end, domain))
+
+    domains: list[str] = []
+    for start, end, domain in matches:
+        if domain in domains:
+            continue
+        covered = any(
+            other_start <= start
+            and end <= other_end
+            and (other_end - other_start) > (end - start)
+            for other_start, other_end, _ in matches
+        )
+        if covered:
+            continue
+        domains.append(domain)
+    return domains
+
+
+# 外观锚点字段 -> 该字段允许的唯一语义域
+_ANCHOR_FIELD_DOMAIN: dict[str, str] = {
+    "hair": "hair",
+    "face": "face",
+    "body": "body",
+    "clothing": "clothing",
+    "accessories": "accessories",
+}
+
+
+def sanitize_anchor_value(field_name: str, value: Any) -> str:
+    """剔除锚点中跨语义域的子句，返回单一语义域的锚点文本
+
+    以子句为最小单位：子句命中其它外观语义域时整句丢弃，保留纯净子句。
+    全部子句都被剔除时返回空串，由调用方决定是否移除该字段。
+    """
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    target = _ANCHOR_FIELD_DOMAIN.get(field_name)
+    if target is None:
+        return text
+
+    kept: list[str] = []
+    for raw in split_clauses(text):
+        clause = normalize_clause(raw)
+        if not clause:
+            continue
+        if set(classify_anchor_domains(clause)) - {target}:
+            continue
+        kept.append(clause)
+
+    if not kept:
+        return ""
+    joined = _clause_separator(text).join(kept)
+    return normalize_clothing_value(joined) if field_name == "clothing" else joined
 
 
 def _split_tokens(value: Any) -> list[str]:
