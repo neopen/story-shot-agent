@@ -115,3 +115,17 @@ def test_enable_thinking_none_does_not_send_extra_body():
     llm = _build_client(MAAS_API_URL, enable_thinking=None).create_chat_model()
 
     assert llm.extra_body is None
+
+
+def test_openai_compatible_path_forces_json_object_output():
+    """OpenAI 兼容路径应下发 response_format=json_object，强制严格 JSON 输出"""
+    llm = _build_client(MAAS_API_URL).create_chat_model()
+
+    assert llm.model_kwargs == {"response_format": {"type": "json_object"}}
+
+
+def test_dashscope_native_path_keeps_model_kwargs_without_response_format():
+    """DashScope 原生接口不支持 response_format，不应下发该参数"""
+    client = _build_client(PUBLIC_NATIVE_URL)
+
+    assert "response_format" not in client._get_model_kwargs()

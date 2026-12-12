@@ -46,6 +46,17 @@ class BaseClient(ABC):
     def _get_model_kwargs(self):
         """返回模型参数字典"""
 
+    def _json_response_kwargs(self) -> dict:
+        """response_format=json_object 时返回 OpenAI 兼容协议的 JSON 输出参数。
+
+        开启后请求体携带 ``response_format={"type": "json_object"}``，
+        强制模型以严格 JSON 而非自由文本返回，后端再做格式校验。
+        未启用（非 json_object）时返回空字典，保持行为不变。
+        """
+        if self.llm_config.response_format == "json_object":
+            return {"response_format": {"type": "json_object"}}
+        return {}
+
     def _check_packages(self, requirements: Sequence[tuple[str, str]]) -> bool:
         """
         检测所需依赖包是否已在当前环境安装

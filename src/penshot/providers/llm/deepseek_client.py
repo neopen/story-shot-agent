@@ -48,8 +48,7 @@ class DeepSeekClient(BaseClient):
 
     def _get_model_kwargs(self):
         """返回模型参数字典"""
-        model_kwargs = {}
-        return model_kwargs
+        return self._json_response_kwargs()
 
     def llm_embed(self) -> Embeddings:
         raise NotImplementedError(

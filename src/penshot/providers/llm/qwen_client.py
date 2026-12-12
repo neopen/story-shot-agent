@@ -129,6 +129,7 @@ class QwenClient(BaseClient):
             max_retries=self.llm_config.max_retries,
             max_tokens=self.llm_config.max_tokens,
             extra_body=extra_body,
+            model_kwargs=self._json_response_kwargs(),
         )
 
     def llm_embed(self) -> Embeddings:

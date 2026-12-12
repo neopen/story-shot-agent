@@ -46,6 +46,7 @@ class OpenAIClient(BaseClient):
             timeout=self.llm_config.timeout,
             max_retries=self.llm_config.max_retries,
             max_tokens=self.llm_config.max_tokens,
+            model_kwargs=self._json_response_kwargs(),
         )
 
     def llm_embed(self) -> Embeddings:

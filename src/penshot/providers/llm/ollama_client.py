@@ -42,6 +42,8 @@ class OllamaClient(BaseClient):
             keep_alive=self.llm_config.timeout * 5,
             seed=self.llm_config.seed,
             num_thread=8,
+            # response_format=json_object 时强制 Ollama 以 JSON 模式返回
+            format="json" if self.llm_config.response_format == "json_object" else None,
             client_kwargs=self._get_model_kwargs(),
         )
 
