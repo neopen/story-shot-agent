@@ -11,6 +11,9 @@ from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoPrompt,
     CameraControl,
 )
+from penshot.agents.quality_validator.continuity.consistency_contract import (
+    GlobalConsistencyContract,
+)
 from penshot.agents.quality_validator.quality_auditor_models import (
     QualityAuditReport,
 )
@@ -140,6 +143,22 @@ def test_initial_state_serializes_only_canonical_film_plan() -> None:
     assert not set(VIEW_NAMES).intersection(domain)
     assert domain["film_plan"]["schema"] == "penshot.film_plan"
     assert validate_film_plan(domain["film_plan"]) == []
+
+
+def test_contract_survives_checkpoint_roundtrip() -> None:
+    """全局一致性契约经 checkpoint 序列化后仍恢复为类型化对象。"""
+    state = WorkflowState.from_raw_script("测试剧本", script_id="s1", task_id="t1")
+    contract = GlobalConsistencyContract(script_id="s1", task_id="t1")
+    contract.register_character("林小雨", 1, "黑色短发")
+    contract.set_style_anchor("genre", "悬疑")
+    state.domain.contract = contract
+
+    restored = WorkflowState.model_validate(_dump(state))
+    restored_contract = restored.domain.contract
+
+    assert isinstance(restored_contract, GlobalConsistencyContract)
+    assert restored_contract.style_anchor == {"genre": "悬疑"}
+    assert "林小雨" in restored_contract.characters
 
 
 def test_agent_views_roundtrip_through_canonical_state() -> None:

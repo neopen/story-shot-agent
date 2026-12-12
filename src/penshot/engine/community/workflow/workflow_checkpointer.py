@@ -18,6 +18,7 @@ import threading
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
+from types import TracebackType
 from typing import Any, ClassVar, Literal
 
 try:
@@ -31,6 +32,37 @@ from typing_extensions import Self
 from penshot.config.shot_config import ShotConfig
 from penshot.engine.ports.harness import CheckpointPort
 from penshot.logger import debug, info, warning
+
+# LangGraph 1.2+ 使用 msgpack 序列化检查点，未登记的自定义类型会输出
+# “Deserializing unregistered type ... from checkpoint” 告警，并可能在未来的
+# 严格模式下被直接拦截。这里显式登记工作流状态与契约/词表相关的自定义类型。
+_ALLOWED_MSGPACK_MODULES: tuple[tuple[str, str], ...] = (
+    ("pydantic.types", "SecretStr"),
+    ("penshot.engine.community.workflow.workflow_state_types", "WorkflowState"),
+    ("penshot.engine.community.workflow.workflow_state_types", "InputState"),
+    ("penshot.engine.community.workflow.workflow_state_types", "DomainState"),
+    ("penshot.engine.community.workflow.workflow_state_types", "ExecutionState"),
+    ("penshot.engine.community.workflow.workflow_state_types", "ErrorState"),
+    ("penshot.engine.community.workflow.workflow_state_types", "ConfigState"),
+    ("penshot.engine.community.workflow.workflow_state_types", "OutputState"),
+    (
+        "penshot.agents.quality_validator.continuity.consistency_contract",
+        "ContractStatus",
+    ),
+    ("penshot.core.domain.workflow_vocabulary", "AgentStage"),
+    ("penshot.core.domain.workflow_vocabulary", "PipelineNode"),
+)
+
+
+def _create_checkpoint_serde() -> Any:
+    """构造带 msgpack 白名单的检查点序列化器。"""
+    from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+
+    try:
+        return JsonPlusSerializer(allowed_msgpack_modules=_ALLOWED_MSGPACK_MODULES)
+    except TypeError:
+        # 兼容尚未支持 allowed_msgpack_modules 参数的旧版 LangGraph
+        return JsonPlusSerializer()
 
 
 class CheckpointMode(str, Enum):
@@ -179,7 +211,7 @@ class WorkflowCheckpointer:
             # 使用 MemorySaver（仅内存）
             from langgraph.checkpoint.memory import MemorySaver
 
-            self._saver = MemorySaver()
+            self._saver = MemorySaver(serde=_create_checkpoint_serde())
             info("使用 MemorySaver（内存模式）")
 
         elif self.mode == CheckpointMode.SQLITE:
@@ -190,7 +222,7 @@ class WorkflowCheckpointer:
                 )
                 from langgraph.checkpoint.memory import MemorySaver
 
-                self._saver = MemorySaver()
+                self._saver = MemorySaver(serde=_create_checkpoint_serde())
             else:
                 # 创建数据库连接（SQLite 模式下存储路径已在 _setup_storage 中初始化）
                 if self.db_path is None:
@@ -200,7 +232,7 @@ class WorkflowCheckpointer:
                 conn.execute("PRAGMA synchronous=NORMAL")
 
                 self._conn = conn
-                self._saver = SqliteSaver(conn)
+                self._saver = SqliteSaver(conn, serde=_create_checkpoint_serde())
                 info(f"使用 SqliteSaver: {self.db_path}")
 
         return self._saver
@@ -296,7 +328,12 @@ class WorkflowCheckpointer:
         """上下文管理器入口"""
         return self
 
-    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> Literal[False]:
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> Literal[False]:
         """上下文管理器出口"""
         self.close()
         return False

@@ -30,6 +30,9 @@ from pydantic import (
 from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
 )
+from penshot.agents.quality_validator.continuity.consistency_contract import (
+    GlobalConsistencyContract,
+)
 from penshot.agents.quality_validator.quality_auditor_models import (
     QualityAuditReport,
     QualityRepairParams,
@@ -103,7 +106,7 @@ class DomainState(BaseModel):
     audit_timestamp: str | None = None
     last_audit_result: dict[str, Any] | None = None
 
-    contract: Any | None = None
+    contract: GlobalConsistencyContract | None = None
     asset_report: dict[str, Any] | None = None
     asset_plan: dict[str, Any] | None = None
     asset_manifest: dict[str, Any] | None = None
