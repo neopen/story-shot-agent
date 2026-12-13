@@ -13,7 +13,6 @@ See the LICENSE and NOTICE files for details.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import threading
 from collections.abc import Callable
@@ -72,14 +71,9 @@ def _embedding_cache_key(
     api_key = getattr(ai_config, "api_key", "") or ""
     if hasattr(api_key, "get_secret_value"):
         api_key = api_key.get_secret_value()
-    # 仅用于区分进程内缓存条目，不参与口令校验，故声明非安全用途
-    api_key_fingerprint = (
-        hashlib.sha256(str(api_key).encode("utf-8"), usedforsecurity=False).hexdigest()[
-            :16
-        ]
-        if api_key
-        else ""
-    )
+    # 缓存是进程级字典，只需区分不同密钥即可，不做口令校验，因此用内置 hash
+    # 而非密码学哈希，避免把密钥当作需要加密保护的口令处理
+    api_key_fingerprint = hash(str(api_key)) if api_key else ""
 
     overrides_key = tuple(
         sorted((str(k), str(v)) for k, v in (overrides or {}).items())
