@@ -45,17 +45,28 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install build twine
 
-      # 4. 构建 sdist 和 wheel
+      # 4. 校验 Tag 与 pyproject.toml 版本一致
+      - name: Verify tag matches package version
+        run: |
+          TAG="${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}"
+          TAG_VERSION="${TAG#v}"
+          PKG_VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -n1)
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "标签版本 $TAG_VERSION 与 pyproject.toml 版本 $PKG_VERSION 不一致" >&2
+            exit 1
+          fi
+
+      # 5. 构建 sdist 和 wheel
       - name: Build distributions
         run: |
           python -m build
 
-      # 5. 检查 PyPI 包元数据
+      # 6. 检查 PyPI 包元数据
       - name: Check package metadata
         run: |
           python -m twine check dist/*
 
-      # 6. 上传构建产物
+      # 7. 上传构建产物
       - name: Upload distributions artifact
         uses: actions/upload-artifact@v4
         with:

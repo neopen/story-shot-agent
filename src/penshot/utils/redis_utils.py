@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -10,21 +10,27 @@ See the LICENSE and NOTICE files for details.
 @GitHub: https://github.com/neopen/story-shot-agent
 @Time: 2026/3/17 15:39
 """
+
+from __future__ import annotations
+
 import json
 import os
 from functools import lru_cache
-from typing import Optional, Any
+from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
-import redis
+try:  # Redis 属于可选依赖，未安装时不影响核心路径导入
+    import redis
+except ImportError:  # pragma: no cover - 仅在未安装 redis 时触发
+    redis = None  # type: ignore[assignment]
 
-from penshot.logger import info, error, debug
+from penshot.logger import debug, error, info
 
 
 class RedisClient:
     """Redis客户端类，从环境变量加载配置"""
 
-    def __init__(self, connection_url: Optional[str] = None):
+    def __init__(self, connection_url: str | None = None):
         """
         初始化Redis客户端
 
@@ -32,10 +38,11 @@ class RedisClient:
             connection_url: Redis连接URL，如果为None则从环境变量加载
         """
         self.connection_url = connection_url or self._get_redis_url_from_env()
-        self.client: Optional[redis.Redis] = None
+        self.client: redis.Redis | None = None
         self._connect()
 
-    def _get_redis_url_from_env(self) -> str:
+    @staticmethod
+    def _get_redis_url_from_env() -> str:
         """
         从环境变量获取Redis连接URL
 
@@ -51,16 +58,16 @@ class RedisClient:
             Redis连接URL
         """
         # 如果设置了完整的PENSHOT_REDIS_URL，直接使用
-        redis_url = os.getenv('PENSHOT_REDIS_URL')
+        redis_url = os.getenv("PENSHOT_REDIS_URL")
         if redis_url:
             return redis_url
 
         # 从环境变量获取各个配置项
-        host = os.getenv('PENSHOT_REDIS_HOST', 'localhost')
-        port = os.getenv('PENSHOT_REDIS_PORT', '6379')
-        db = os.getenv('PENSHOT_REDIS_DB', '0')
-        password = os.getenv('PENSHOT_REDIS_PASSWORD', '')
-        ssl = os.getenv('PENSHOT_REDIS_SSL', 'false').lower() == 'true'
+        host = os.getenv("PENSHOT_REDIS_HOST", "localhost")
+        port = os.getenv("PENSHOT_REDIS_PORT", "6379")
+        db = os.getenv("PENSHOT_REDIS_DB", "0")
+        password = os.getenv("PENSHOT_REDIS_PASSWORD", "")
+        ssl = os.getenv("PENSHOT_REDIS_SSL", "false").lower() == "true"
 
         # 构建连接URL
         if password:
@@ -81,30 +88,42 @@ class RedisClient:
             连接参数字典
         """
         params = {
-            'host': os.getenv('PENSHOT_REDIS_HOST', 'localhost'),
-            'port': int(os.getenv('PENSHOT_REDIS_PORT', '6379')),
-            'db': int(os.getenv('PENSHOT_REDIS_DB', '0')),
-            'password': os.getenv('PENSHOT_REDIS_PASSWORD', None) or None,
-            'socket_timeout': float(os.getenv('PENSHOT_REDIS_SOCKET_TIMEOUT', '5.0')),
-            'socket_connect_timeout': float(os.getenv('PENSHOT_REDIS_CONNECT_TIMEOUT', '5.0')),
-            'retry_on_timeout': os.getenv('PENSHOT_REDIS_RETRY_ON_TIMEOUT', 'true').lower() == 'true',
-            'max_connections': int(os.getenv('PENSHOT_REDIS_MAX_CONNECTIONS', '10')),
-            'decode_responses': os.getenv('PENSHOT_REDIS_DECODE_RESPONSES', 'true').lower() == 'true',
+            "host": os.getenv("PENSHOT_REDIS_HOST", "localhost"),
+            "port": int(os.getenv("PENSHOT_REDIS_PORT", "6379")),
+            "db": int(os.getenv("PENSHOT_REDIS_DB", "0")),
+            "password": os.getenv("PENSHOT_REDIS_PASSWORD", None) or None,
+            "socket_timeout": float(os.getenv("PENSHOT_REDIS_SOCKET_TIMEOUT", "5.0")),
+            "socket_connect_timeout": float(
+                os.getenv("PENSHOT_REDIS_CONNECT_TIMEOUT", "5.0")
+            ),
+            "retry_on_timeout": os.getenv(
+                "PENSHOT_REDIS_RETRY_ON_TIMEOUT", "true"
+            ).lower()
+            == "true",
+            "max_connections": int(os.getenv("PENSHOT_REDIS_MAX_CONNECTIONS", "10")),
+            "decode_responses": os.getenv(
+                "PENSHOT_REDIS_DECODE_RESPONSES", "true"
+            ).lower()
+            == "true",
             # redis-py 8.x 默认使用 RESP3，握手时会发送 HELLO 命令；
             # 旧版本 Redis(<6.0) 或不支持 RESP3 的代理/云实例会返回 unknown command 'HELLO'，
             # 因此默认降级为 RESP2，可通过 PENSHOT_REDIS_PROTOCOL 显式切换。
-            'protocol': int(os.getenv('PENSHOT_REDIS_PROTOCOL', '2')),
+            "protocol": int(os.getenv("PENSHOT_REDIS_PROTOCOL", "2")),
         }
 
         # SSL配置
-        if os.getenv('PENSHOT_REDIS_SSL', 'false').lower() == 'true':
-            params['ssl'] = True
-            params['ssl_cert_reqs'] = os.getenv('PENSHOT_REDIS_SSL_CERT_REQS', 'required')
+        if os.getenv("PENSHOT_REDIS_SSL", "false").lower() == "true":
+            params["ssl"] = True
+            params["ssl_cert_reqs"] = os.getenv(
+                "PENSHOT_REDIS_SSL_CERT_REQS", "required"
+            )
 
         # 集群配置
-        if os.getenv('PENSHOT_REDIS_CLUSTER', 'false').lower() == 'true':
-            params['redis_cluster'] = True
-            params['startup_nodes'] = os.getenv('PENSHOT_REDIS_STARTUP_NODES', '').split(',')
+        if os.getenv("PENSHOT_REDIS_CLUSTER", "false").lower() == "true":
+            params["redis_cluster"] = True
+            params["startup_nodes"] = os.getenv(
+                "PENSHOT_REDIS_STARTUP_NODES", ""
+            ).split(",")
 
         return params
 
@@ -113,50 +132,48 @@ class RedisClient:
         try:
             parsed = urlsplit(url)
             netloc = parsed.netloc
-            if '@' not in netloc:
+            if "@" not in netloc:
                 return url
 
-            _, host_part = netloc.rsplit('@', 1)
+            _, host_part = netloc.rsplit("@", 1)
             safe_netloc = f"***@{host_part}"
-            return urlunsplit((parsed.scheme, safe_netloc, parsed.path, parsed.query, parsed.fragment))
+            return urlunsplit(
+                (parsed.scheme, safe_netloc, parsed.path, parsed.query, parsed.fragment)
+            )
         except Exception:
             # 任何解析异常都不影响主流程，返回占位信息避免泄露
             return "***"
 
     def _connect(self):
         """建立Redis连接"""
+        if redis is None:
+            raise RuntimeError("Redis 支持需要安装 penshot[redis]")
         try:
-            if os.getenv('PENSHOT_REDIS_CLUSTER', 'false').lower() == 'true':
+            if os.getenv("PENSHOT_REDIS_CLUSTER", "false").lower() == "true":
                 # 集群模式连接
                 from redis.cluster import RedisCluster
+
                 params = self._get_connection_params()
-                startup_nodes = params.pop('startup_nodes', [])
-                params.pop('redis_cluster', None)
+                startup_nodes = params.pop("startup_nodes", [])
+                params.pop("redis_cluster", None)
 
                 if startup_nodes:
-                    self.client = RedisCluster(
-                        startup_nodes=startup_nodes,
-                        **params
-                    )
+                    self.client = RedisCluster(startup_nodes=startup_nodes, **params)
                 else:
                     # 如果未指定启动节点，使用普通连接
-                    self.client = redis.Redis.from_url(
-                        self.connection_url,
-                        **params
-                    )
+                    self.client = redis.Redis.from_url(self.connection_url, **params)
             else:
                 # 单节点模式连接
                 self.client = redis.Redis.from_url(
-                    self.connection_url,
-                    **self._get_connection_params()
+                    self.connection_url, **self._get_connection_params()
                 )
 
             # 测试连接
             self.client.ping()
             params = self._get_connection_params()
-            host = params.get('host', 'localhost')
-            port = params.get('port', 6379)
-            db = params.get('db', 0)
+            host = params.get("host", "localhost")
+            port = params.get("port", 6379)
+            db = params.get("db", 0)
             debug(f"Redis连接成功: host={host}, port={port}, db={db}")
 
         except redis.ConnectionError as e:
@@ -187,7 +204,7 @@ class RedisClient:
         self.close()
 
     # 常用操作方法
-    def set(self, key: str, value: Any, expire: Optional[int] = None) -> bool:
+    def set(self, key: str, value: Any, expire: int | None = None) -> bool:
         """
         设置键值对
 
@@ -271,7 +288,7 @@ class RedisClient:
             error(f"获取TTL失败: {e}")
             return -2
 
-    def incr(self, key: str, amount: int = 1) -> Optional[int]:
+    def incr(self, key: str, amount: int = 1) -> int | None:
         """自增操作"""
         try:
             return self.client.incr(key, amount)
@@ -308,40 +325,14 @@ class RedisClient:
 
 @lru_cache(maxsize=1)
 def get_redis_url() -> str:
-    redis_client = RedisClient()
-    return redis_client.connection_url
+    """返回配置的 Redis URL。
 
-# 使用示例
-if __name__ == "__main__":
-    # 创建Redis客户端实例
-    redis_client = RedisClient()
-
-    # 使用示例
+    Redis 在社区版属于可选依赖：连接不可用时不阻断模块导入与本地规划，
+    仅返回按环境变量解析出的 URL。
+    """
     try:
-        # 设置字符串值
-        redis_client.set("name", "张三", expire=3600)
-
-        # 设置JSON值
-        user = {"id": 1, "name": "李四", "age": 25}
-        redis_client.set("user:1", user)
-
-        # 获取值
-        name = redis_client.get("name")
-        print(f"name: {name}")
-
-        user_data = redis_client.get("user:1")
-        print(f"user: {user_data}")
-
-        # 使用哈希表
-        redis_client.hset("users", "1001", {"name": "王五", "age": 30})
-        user_hash = redis_client.hget("users", "1001")
-        print(f"hash user: {user_hash}")
-
-        # 自增操作
-        count = redis_client.incr("counter")
-        print(f"counter: {count}")
-
+        redis_client = RedisClient()
+        return redis_client.connection_url
     except Exception as e:
-        print(f"操作失败: {e}")
-    finally:
-        redis_client.close()
+        debug(f"Redis 不可用，使用环境配置 URL: {e}")
+        return RedisClient._get_redis_url_from_env()

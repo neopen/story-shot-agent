@@ -11,14 +11,14 @@ from typing import List
 
 import pytest
 
-from penshot.neopen.agent.base_models import ElementType
-from penshot.neopen.agent.script_parser.script_parser_models import (
+from penshot.agents.base.base_models import ElementType
+from penshot.agents.script_parser.script_parser_models import (
     BaseElement,
     GlobalMetadata,
     SceneInfo,
 )
-from penshot.neopen.agent.shot_segmenter.llm_shot_segmenter import LLMShotSegmenter
-from penshot.neopen.shot_config import ShotConfig
+from penshot.agents.shot_planner.llm_shot_segmenter import LLMShotSegmenter
+from penshot.config.shot_config import ShotConfig
 
 
 def _element(element_id: str, sequence: int, content: str) -> BaseElement:

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/workflow/workflow-definition-publish-request.schema.json",
+  "title": "发布工作流定义版本请求",
+  "description": "为已有工作流发布更高版本定义的请求载荷；租户身份由传输层认证上下文提供，不放入请求体。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "workflow_id": {
+      "$ref": "../common/identifier.schema.json",
+      "description": "目标工作流定义的稳定标识。"
+    },
+    "definition_format": {
+      "type": "string",
+      "enum": [
+        "yaml"
+      ],
+      "description": "定义文档的序列化格式。"
+    },
+    "definition_document": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1048576,
+      "description": "定义文档正文，结构由 NeoFlow 定义文档规范约束。"
+    }
+  },
+  "required": [
+    "workflow_id",
+    "definition_format",
+    "definition_document"
+  ]
+}

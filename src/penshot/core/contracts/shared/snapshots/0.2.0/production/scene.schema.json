@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/production/scene.schema.json",
+  "title": "场景",
+  "description": "剧本拆解出的场景；场景 ID 在所属剧本作用域内唯一。",
+  "type": "object",
+  "properties": {
+    "scene_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "script_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 4096
+    },
+    "location": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "time_of_day": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "atmosphere": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "character_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "../common/identifier.schema.json"
+      },
+      "uniqueItems": true
+    },
+    "prop_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "../common/identifier.schema.json"
+      },
+      "uniqueItems": true
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "scene_id",
+    "script_id",
+    "name"
+  ],
+  "additionalProperties": false
+}

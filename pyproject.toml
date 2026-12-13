@@ -1,22 +1,30 @@
 [build-system]
-requires = ["setuptools>=77.0", "wheel"]
+requires = ["setuptools>=84.1.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "penshot"
+# 版本基线由 release-please 维护，发布时自动写入；不要手工修改
 version = "0.4.9"
-description = "剧本分镜,动漫分镜,电影分镜,短剧分镜,视频分镜,剧本解析,文生视频提示词。AI agent that converts screenplays to consistent Text-to-Video prompts. Supports Sora, Runway, Kling, Veo via LangGraph & LLMs."
+description = "PenShot Community (penshot) turns short screenplays into validated, AI-video-ready FilmPlan shots and prompt fragments: LangGraph orchestration with a Native fast path, bilingual prompts, continuity checks, long-script window planning, plugin SPI, and SDK/CLI/REST/MCP entry points. | 中文：PenShot 社区版将短剧本转换为经过校验、可直接交给 AI 视频模型的 FilmPlan 镜头与提示词片段，提供 LangGraph 编排与 Native 快速路径、中英双语提示词、连续性与一致性检查、长剧本窗口规划、插件 SPI，以及 SDK/CLI/REST/MCP 多端接入。"
 
 keywords = [
-    "text-to-video", "script-to-prompt", "langgraph", "llm-agent",
-    "prompt-engineering", "video-consistency", "ai-video-generation",
-    "screenplay-parser", "mcp-protocol", "rest-api", "function-calling",
-    "sora", "runway", "kling", "stable-video-diffusion",
-    "文生视频", "剧本解析", "剧本分镜", "视频分镜", "分镜生成", "提示词工程", "AI视频"
+    # 领域能力 / Domain capabilities
+    "screenplay", "screenplay-parser", "storyboard", "shot-planning",
+    "film-plan", "prompt-engineering", "prompt-generation",
+    "text-to-video", "ai-video-generation", "video-consistency",
+    "continuity-check", "window-planning", "asset-manifest",
+    # 接口与编排 / Interfaces and orchestration
+    "langgraph", "llm-agent", "plugin-spi", "python-sdk", "cli",
+    "rest-api", "mcp-server", "async-tasks", "neotask",
+    # 中文关键词 / Chinese keywords
+    "剧本解析", "剧本分镜", "分镜脚本", "镜头规划", "提示词生成",
+    "提示词工程", "文生视频", "AI视频", "一致性校验", "连续性检查",
+    "长剧本分镜", "窗口规划", "资产清单", "插件扩展", "多端接入",
 ]
 
 authors = [
-    { name = "HiPeng", email = "helpenx+shot@gmail.com" }
+    { name = "neopen", email = "neopen.dev@gmail.com" }
 ]
 
 readme = { file = "README.md", content-type = "text/markdown" }
@@ -25,99 +33,130 @@ license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.10"
 
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
     "Intended Audience :: End Users/Desktop",
+    "Environment :: Console",
+    "Environment :: Web Environment",
     "Topic :: Multimedia :: Video",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Software Development :: Libraries :: Python Modules",
-        "Programming Language :: Python :: 3",
+    "Typing :: Typed",
+    "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Operating System :: OS Independent",
-    "Framework :: FastAPI",
 ]
 
 # ============================================================================
-# 核心依赖（必须）
+# 社区版最小依赖（必须）
 # ============================================================================
 dependencies = [
-    # Web框架
-    "fastapi>=0.104.0",
-    "uvicorn[standard]>=0.24.0",
-
-    # 核心AI/LLM
-    "langchain>=1.2.14",
-    "langchain-community",
-    "langchain-openai>=1.0.0",
-    "langchain-chroma>=1.0.0",
-    "langgraph>=1.1.4",
-    "langgraph-checkpoint-sqlite",
-
-    # RAG/向量存储
-    "chromadb>=1.5.6",
-    "llama-index-core>=0.14.20",
-
-    # HTTP 客户端
-    "httpx>=0.25.0",
-    "aiohttp>=3.9.0",
-    "requests>=2.31.0",
-
-    # 配置与数据验证
     "pydantic>=2.11.10",
     "pydantic-settings>=2.10.1",
+    "jsonschema[format]>=4.23,<5",
+    "referencing>=0.36",
     "python-dotenv>=1.0.0",
-    "pyyaml",
-
-    # 数据处理
+    "pyyaml>=6.0",
     "numpy>=1.24.0",
-
-    # pip install git+https://github.com/fxsjy/jieba.git@master
-    # git -c http.proxy=http://127.0.0.1:7890 clone https://github.com/fxsjy/jieba.git
+    "packaging>=23.0",
     "jieba>=0.42.1",
-
-    "redis",
-
-    # 工具库
-    "colorama",
+    "colorama>=0.4.6",
+    "langgraph>=1.1.4",
+    "langgraph-checkpoint-sqlite",
 ]
 
 # ============================================================================
 # 可选依赖分组
+# 基础依赖已保证 Native 快速路径可独立运行（不依赖 LangChain、FastAPI、
+# NeoTask、Redis）；以下分组按接入方式与运行场景按需安装。
 # ============================================================================
-
-# 开发工具（pytest + pre-commit 实际使用的 lint/类型检查工具）
 [project.optional-dependencies]
-dev = [
-    "dashscope>=1.0.0",
+# LLM 接入：OpenAI、DeepSeek、通义千问（DashScope）、Ollama 等模型客户端
+llm = [
+    "httpx>=0.25.0",
+    "requests>=2.31.0",
+    "aiohttp>=3.9.0",
+    "langchain>=1.2.14",
+    "langchain-community",
+    "langchain-openai>=1.0.0",
     "langchain-ollama>=1.0.0",
+    "dashscope>=1.0.0",
+]
+
+# LangGraph 完整编排（默认执行路径；窗口规划与显式快速执行走 Native）
+workflow = [
+    "langgraph>=1.1.4",
+    "langgraph-checkpoint-sqlite",
+]
+
+# 异步任务：由 NeoTask 托管队列、并发、批次、超时、重试与检查点恢复
+task = [
+    "neotask>=1.4.2,<2",
+]
+
+# REST 服务：FastAPI/uvicorn 适配层与异步任务入口
+rest = [
+    "fastapi>=0.104.0",
+    "uvicorn[standard]>=0.24.0",
+    # REST 路由在模块级装配任务工厂，缺少 NeoTask 会导致 serve-rest 启动失败
+    "neotask>=1.4.2,<2",
+]
+
+# Redis 后端：任务状态与检查点的可选持久化实现
+redis = [
+    "redis>=4.5",
+]
+
+# 开发工具链：测试、静态检查、类型检查与全部可选运行时依赖
+dev = [
     "pytest>=7.4.0",
     "pytest-asyncio>=0.21.0",
-    "ruff>=0.9.10",
+    "pytest-cov>=5.0.0",
+    "ruff==0.9.10",
     "mypy>=1.7.0",
-    "flake8>=6.1.0",
+    "types-jsonschema>=4.23.0",
     "pre-commit>=3.5.0",
-]
-
-docker = [
-    # 可选 LLM provider
+    "httpx>=0.25.0",
+    "requests>=2.31.0",
+    "aiohttp>=3.9.0",
+    "fastapi>=0.104.0",
+    "uvicorn[standard]>=0.24.0",
+    "langchain>=1.2.14",
+    "langchain-community",
+    "langchain-openai>=1.0.0",
     "langchain-ollama>=1.0.0",
+    "langgraph>=1.1.4",
+    "langgraph-checkpoint-sqlite",
+    "neotask>=1.4.2,<2",
+    "redis>=4.5",
     "dashscope>=1.0.0",
 ]
 
+# 契约模型生成工具（tools/sync_contracts.py）。
+# 该依赖要求 Python >=3.11，因此从 dev 拆出，避免 Python 3.10 无法安装开发依赖
+codegen = [
+    "datamodel-code-generator==0.105.0",
+]
 
-# ============================================================================
-# full：核心依赖之外的可选能力（可选 LLM provider + 本地重排序）
-# 均由代码内的 _check_packages / try-except 做能力探测，缺失时降级而非报错
-# ============================================================================
+# 全量运行时：llm + workflow + task + rest + redis 的合集，便于部署与联调
 full = [
-    # 可选 LLM provider
-    "dashscope>=1.0.0",
+    "httpx>=0.25.0",
+    "requests>=2.31.0",
+    "aiohttp>=3.9.0",
+    "fastapi>=0.104.0",
+    "uvicorn[standard]>=0.24.0",
+    "langchain>=1.2.14",
+    "langchain-community",
+    "langchain-openai>=1.0.0",
     "langchain-ollama>=1.0.0",
-
-    # 本地重排序模型（rerank_enabled 默认关闭；体积较大，故不进入核心依赖）
-    "sentence-transformers>=2.2.0",
+    "langgraph>=1.1.4",
+    "langgraph-checkpoint-sqlite",
+    "neotask>=1.4.2,<2",
+    "redis>=4.5",
+    "dashscope>=1.0.0",
 ]
 
 [project.urls]
@@ -129,12 +168,13 @@ Issues = "https://github.com/neopen/story-shot-agent/issues"
 
 # 注意：这里引用的是内部 Python 包名 penshot
 [project.scripts]
-story-shot-agent = "penshot.cli:main"
-vs-agent = "penshot.cli:main"
+penshot = "penshot.adapters.cli:main"
+story-shot-agent = "penshot.adapters.cli:main"
+vs-agent = "penshot.adapters.cli:main"
 
 # FastAPI 服务命令
 [project.entry-points."console_scripts"]
-story-shot-agent-serve = "penshot.cli:serve"
+story-shot-agent-serve = "penshot.adapters.cli:serve"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
@@ -147,19 +187,40 @@ exclude = ["tests*", "tests.*"]
 # 包含包内数据文件
 [tool.setuptools.package-data]
 penshot = [
+    "py.typed",
     "*.yaml",
     "*.yml",
     "*.json",
     "*.txt",
     "*.md",
-    "templates/*",
-    "templates/*/*",
     "config/*.yaml",
     "config/**/*.yaml",
-    "neopen/prompts/**/*.yaml",
-    "neopen/config/**/*.yaml",
-    ".env.example",
+    "core/contracts/shared/snapshots/**/*.json",
+    "agents/common/prompts/**/*.yaml",
+    "config/agents/**/*.yaml",
 ]
+
+# --- Ruff lint 配置 ---
+[tool.ruff.lint]
+# 排除规则说明：
+# - BLE001: 业务代码大量使用 except Exception 做容错，是有意设计
+# - SIM102: 嵌套 if 合并会影响可读性，团队倾向保留显式结构
+# - S110: try-except-pass 多数出现在配置缺失 fallback 场景
+# - S112: try-except-continue 同上，循环内容错的标准写法
+ignore = [
+    "BLE001",
+    "SIM102",
+    "S110",
+    "S112",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# CLI 入口的用户提示必须 catch 所有异常
+"penshot/adapters/cli/*.py" = ["BLE001"]
+# Workflow 节点的容错需要 catch 最宽异常
+"penshot/engine/community/workflow/*.py" = ["BLE001"]
+# FastAPI 依赖注入的标准写法是 Depends(...) 作为参数默认值
+"src/penshot/adapters/rest/routes.py" = ["B008"]
 
 [tool.black]
 line-length = 88
@@ -181,8 +242,6 @@ module = [
     "langchain.*",
     "langchain_community.*",
     "langgraph.*",
-    "chromadb.*",
-    "llama_index.*",
 ]
 ignore_missing_imports = true
 
@@ -197,6 +256,16 @@ addopts = [
     "-v",
 ]
 asyncio_mode = "auto"
+
+# ============================================================================
+# Coverage
+# 当前基线约 69%，门禁先设为 65%，避免阻塞存量改动；后续逐步上调
+# ============================================================================
+[tool.coverage.run]
+source = ["penshot"]
+
+[tool.coverage.report]
+skip_covered = true
 
 # ============================================================================
 # Commitizen

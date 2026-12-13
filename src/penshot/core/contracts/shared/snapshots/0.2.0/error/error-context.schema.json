@@ -1,0 +1,59 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/error/error-context.schema.json",
+  "title": "错误上下文",
+  "description": "描述错误发生时涉及的组件、操作及关联实体。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "component": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "发生错误的组件名称。"
+    },
+    "operation": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "发生错误的操作名称。"
+    },
+    "workflow_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "workflow_run_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "node_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "dispatch_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "worker_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "worker_instance_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "agent_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "control_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "resource_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  }
+}

@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -8,11 +8,12 @@ See the LICENSE and NOTICE files for details.
 @Description: JSON 解析工具回归测试：截断响应识别与 Markdown 代码块提取
 @Author: neopen
 """
+
 import json
 
 import pytest
 
-from penshot.neopen.tools.json_parser_tool import JsonResponseParser
+from penshot.agents.common.tools.json_parser_tool import JsonResponseParser
 
 TRUNCATED_RESPONSE = """{
   "title": "记忆墙",
@@ -75,4 +76,25 @@ def test_is_incomplete_json():
 
 def test_parse_with_fallback_returns_fallback_for_truncated():
     """截断响应在宽松模式下应返回 fallback，不向调用方抛出异常"""
-    assert JsonResponseParser.parse_with_fallback(TRUNCATED_RESPONSE, fallback_value={"ok": False}) == {"ok": False}
+    assert JsonResponseParser.parse_with_fallback(
+        TRUNCATED_RESPONSE, fallback_value={"ok": False}
+    ) == {"ok": False}
+
+
+def test_repair_unescaped_quotes_in_strings():
+    """字符串值内部的裸英文双引号会被转义，合法 JSON 不受影响。"""
+    broken = '{"description": "显示"未知号码"四个字。"}'
+    repaired = JsonResponseParser.repair_unescaped_quotes_in_strings(broken)
+    assert json.loads(repaired)["description"] == '显示"未知号码"四个字。'
+
+    valid = '{"description": "正常", "duration": 3.0}'
+    assert JsonResponseParser.repair_unescaped_quotes_in_strings(valid) == valid
+
+
+def test_extract_json_repairs_unescaped_quotes_in_value():
+    """值内未转义英文双引号导致解析失败时，兜底修复后可成功解析。"""
+    text = '{"description": "屏幕亮起，显示"未知号码"四个字。"}'
+    assert (
+        JsonResponseParser.extract_json(text)["description"]
+        == '屏幕亮起，显示"未知号码"四个字。'
+    )

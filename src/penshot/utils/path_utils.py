@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -14,14 +14,13 @@ See the LICENSE and NOTICE files for details.
 import inspect
 import os
 from pathlib import Path
-from typing import Optional, List
 
 
 class PathResolver:
     """路径解析器 - 结合多种策略"""
 
     @staticmethod
-    def get_project_root(strategies: Optional[List[str]] = None) -> Path:
+    def get_project_root(strategies: list[str] | None = None) -> Path:
         """
         使用多种策略获取项目根目录
 
@@ -60,7 +59,7 @@ class PathResolver:
         return Path.cwd()
 
     @staticmethod
-    def _from_env(env_var: str = "PROJECT_ROOT") -> Optional[Path]:
+    def _from_env(env_var: str = "PROJECT_ROOT") -> Path | None:
         """从环境变量获取"""
         root_path = os.getenv(env_var)
         if root_path:
@@ -70,7 +69,7 @@ class PathResolver:
         return None
 
     @staticmethod
-    def _from_marker_files(start_path: Optional[Path] = None) -> Optional[Path]:
+    def _from_marker_files(start_path: Path | None = None) -> Path | None:
         """通过标记文件查找"""
         if start_path is None:
             start_path = Path.cwd()
@@ -87,7 +86,7 @@ class PathResolver:
         return None
 
     @staticmethod
-    def _from_caller() -> Optional[Path]:
+    def _from_caller() -> Path | None:
         """从调用者位置查找"""
         try:
             # 获取调用栈
@@ -95,7 +94,7 @@ class PathResolver:
             # 向上查找调用者
             while frame:
                 # 获取frame的文件路径
-                frame_file = frame.f_globals.get('__file__')
+                frame_file = frame.f_globals.get("__file__")
                 if frame_file:
                     file_path = Path(frame_file).resolve()
                     # 从这个文件开始向上查找标记文件
@@ -115,7 +114,7 @@ class PathResolver:
         return Path.cwd().resolve()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     # 使用示例
     PROJECT_ROOT = PathResolver.get_project_root()
     DATA_DIR = PROJECT_ROOT / "data"

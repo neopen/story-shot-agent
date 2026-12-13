@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/workflow/workflow-definition-validation-response.schema.json",
+  "title": "工作流定义校验结果",
+  "description": "定义文档校验的结构化结果；issues 使用稳定的小写错误码。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "valid": {
+      "type": "boolean",
+      "description": "定义是否通过全部校验；为 true 时 issues 必须为空。"
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "校验通过时的定义名称。"
+    },
+    "workflow_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20,
+      "pattern": "^[1-9][0-9]*$",
+      "description": "校验通过时的定义版本。"
+    },
+    "node_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "定义中的真实节点数量。"
+    },
+    "edge_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "定义中的依赖边数量。"
+    },
+    "issues": {
+      "type": "array",
+      "maxItems": 1000,
+      "description": "校验问题列表；按稳定顺序返回。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "description": "稳定的机器可读错误码。"
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "可读的问题描述。"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ]
+      }
+    }
+  },
+  "required": [
+    "valid",
+    "node_count",
+    "edge_count",
+    "issues"
+  ]
+}

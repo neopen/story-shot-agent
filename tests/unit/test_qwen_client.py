@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -8,21 +8,24 @@ See the LICENSE and NOTICE files for details.
 @Description: Qwen 客户端连接方式分流与参数传递回归测试
 @Author: neopen
 """
+
 from langchain_community.chat_models import ChatTongyi
 from langchain_community.embeddings import DashScopeEmbeddings
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 
 from penshot.config.config_models import EmbeddingBaseConfig, LLMBaseConfig
-from penshot.neopen.client.client_config import AIConfig
-from penshot.neopen.client.embedding_compat import DimensionFallbackEmbeddings
-from penshot.neopen.client.llm.qwen_client import QwenClient
+from penshot.providers.client_config import AIConfig
+from penshot.providers.embedding_compat import DimensionFallbackEmbeddings
+from penshot.providers.llm.qwen_client import QwenClient
 
 MAAS_API_URL = "https://llm-demo.cn-beijing.maas.aliyuncs.com/api/v1"
 MAAS_COMPAT_URL = "https://llm-demo.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"
 PUBLIC_NATIVE_URL = "https://dashscope.aliyuncs.com/api/v1"
 
 
-def _build_client(llm_base_url: str, embed_base_url: str = "", **llm_overrides) -> QwenClient:
+def _build_client(
+    llm_base_url: str, embed_base_url: str = "", **llm_overrides
+) -> QwenClient:
     """构造使用假密钥的 QwenClient，仅用于分支选择校验（不发起网络请求）"""
     config = AIConfig(
         llm=LLMBaseConfig(
@@ -112,3 +115,17 @@ def test_enable_thinking_none_does_not_send_extra_body():
     llm = _build_client(MAAS_API_URL, enable_thinking=None).create_chat_model()
 
     assert llm.extra_body is None
+
+
+def test_openai_compatible_path_forces_json_object_output():
+    """OpenAI 兼容路径应下发 response_format=json_object，强制严格 JSON 输出"""
+    llm = _build_client(MAAS_API_URL).create_chat_model()
+
+    assert llm.model_kwargs == {"response_format": {"type": "json_object"}}
+
+
+def test_dashscope_native_path_keeps_model_kwargs_without_response_format():
+    """DashScope 原生接口不支持 response_format，不应下发该参数"""
+    client = _build_client(PUBLIC_NATIVE_URL)
+
+    assert "response_format" not in client._get_model_kwargs()

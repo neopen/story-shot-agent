@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/agent/penshot/quality-report.schema.json",
+  "title": "PenShot 质量评审报告",
+  "description": "PenShot 专业版高级质量评审的输出；维度评分与结论分离，单项高分不得抵消硬失败。",
+  "type": "object",
+  "properties": {
+    "report_id": {
+      "$ref": "../../common/identifier.schema.json"
+    },
+    "script_id": {
+      "$ref": "../../common/identifier.schema.json"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "overall_score": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "PASS",
+        "WARN",
+        "FAIL",
+        "INCONCLUSIVE"
+      ]
+    },
+    "dimensions": {
+      "type": "object",
+      "properties": {
+        "structure": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "completeness": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "consistency": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "efficiency": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "additionalProperties": false
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "INFO",
+              "WARNING",
+              "ERROR"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          }
+        },
+        "required": [
+          "code",
+          "severity",
+          "message"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "report_id",
+    "script_id",
+    "generated_at",
+    "overall_score",
+    "verdict",
+    "dimensions",
+    "findings"
+  ],
+  "additionalProperties": false
+}

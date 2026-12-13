@@ -9,11 +9,11 @@
 
 from types import SimpleNamespace
 
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
-from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
+from penshot.agents.quality_validator.quality_auditor_models import (
     AuditStatus,
     BasicViolation,
     IssueType,
@@ -21,7 +21,7 @@ from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
     QualityRepairParams,
     SeverityLevel,
 )
-from penshot.neopen.agent.repair_outcome import (
+from penshot.agents.base.repair_outcome import (
     REPAIR_STATUS_MANUAL,
     REPAIR_STATUS_NO_ACTION,
     REPAIR_STATUS_PARTIAL,
@@ -29,9 +29,9 @@ from penshot.neopen.agent.repair_outcome import (
     record_repair_outcome,
     select_repair_status,
 )
-from penshot.neopen.agent.workflow.workflow_models import PipelineNode
-from penshot.neopen.agent.workflow.workflow_nodes import WorkflowNodes
-from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
+from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
 
 def _issue(code: str, fragment_id: str = "frag_001") -> SimpleNamespace:

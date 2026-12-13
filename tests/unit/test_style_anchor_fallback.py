@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from penshot.neopen.agent.continuity_guardian.style_anchors import (
+from penshot.agents.quality_validator.continuity.style_anchors import (
     EVIDENCE_SOURCES,
     LIGHTING_KEYWORDS,
     build_style_prefix,
@@ -19,7 +19,7 @@ from penshot.neopen.agent.continuity_guardian.style_anchors import (
     collect_mood_evidence,
     infer_style_anchor_with_provenance,
 )
-from penshot.neopen.agent.script_parser.script_parser_models import (
+from penshot.agents.script_parser.script_parser_models import (
     EnvironmentSound,
     SceneAudioContext,
 )

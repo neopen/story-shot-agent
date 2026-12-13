@@ -7,19 +7,19 @@
 
 from types import SimpleNamespace
 
-from penshot.neopen.agent.continuity_guardian.consistency_contract import (
+from penshot.agents.quality_validator.continuity.consistency_contract import (
     AssetContract,
     GlobalConsistencyContract,
     SceneContract,
 )
-from penshot.neopen.agent.model_adapter import (
+from penshot.providers.model_adapter import (
     AdaptedPromptPackage,
     apply_image_to_video_routing,
 )
-from penshot.neopen.agent.model_adapter.first_frame_builder import (
+from penshot.providers.model_adapter.first_frame_builder import (
     resolve_scene_anchor,
 )
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )

@@ -1,0 +1,46 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/agent/agent-result.schema.json",
+  "title": "智能体领域结果",
+  "description": "描述智能体成功产生的领域结果及其关联资源。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "agent": {
+      "$ref": "https://contracts.helpenx.com/schemas/agent/agent-reference.schema.json"
+    },
+    "result_type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "领域结果类型。"
+    },
+    "result_data": {
+      "type": "object",
+      "description": "智能体产生的领域结果数据。"
+    },
+    "artifacts": {
+      "type": "array",
+      "description": "智能体产生或关联的资源产物。",
+      "items": {
+        "$ref": "https://contracts.helpenx.com/schemas/resource/resource-artifact.schema.json"
+      }
+    },
+    "produced_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "领域结果产生时间，必须使用 UTC。"
+    },
+    "metadata": {
+      "type": "object",
+      "description": "领域结果扩展信息。"
+    }
+  },
+  "required": [
+    "agent",
+    "result_type",
+    "result_data",
+    "produced_at"
+  ]
+}

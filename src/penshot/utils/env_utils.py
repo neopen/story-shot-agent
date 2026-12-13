@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/08 - 2025/11
 """
+
 import os
 
 from penshot.logger import error
@@ -95,6 +96,7 @@ PENSHOT_ASCII_ART2 = r"""
                     ✦ AI Visual Storytelling ✦
 """
 
+
 def print_large_ascii():
     """
     打印大型ASCII艺术字
@@ -111,11 +113,11 @@ def ensure_directory(path: str) -> bool:
         os.makedirs(path, exist_ok=True)
         return True
     except Exception as e:
-        error(f"创建目录失败: {path}, 错误: {str(e)}")
+        error(f"创建目录失败: {path}, 错误: {e!s}")
         return False
 
 
-def get_relative_path(absolute_path: str, base_path: str = None) -> str:
+def get_relative_path(absolute_path: str, base_path: str | None = None) -> str:
     """
     获取相对路径
     """

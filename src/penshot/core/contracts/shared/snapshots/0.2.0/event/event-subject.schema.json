@@ -1,0 +1,64 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/event/event-subject.schema.json",
+  "title": "事件主体",
+  "description": "标识与事件关联的主体。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "subject_type",
+    "subject_id"
+  ],
+  "properties": {
+    "subject_type": {
+      "type": "string",
+      "enum": [
+        "WORKFLOW",
+        "WORKFLOW_RUN",
+        "WORKFLOW_NODE",
+        "TASK",
+        "EXECUTION",
+        "WORKER",
+        "WORKER_INSTANCE",
+        "AGENT",
+        "RESOURCE",
+        "CONTROL",
+        "SYSTEM"
+      ]
+    },
+    "subject_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "workflow_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "workflow_run_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "node_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "worker_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "worker_instance_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "agent_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "resource_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "control_id": {
+      "$ref": "../common/identifier.schema.json"
+    }
+  }
+}

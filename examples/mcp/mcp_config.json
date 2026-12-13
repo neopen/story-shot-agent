@@ -4,7 +4,7 @@
       "command": "python",
       "args": [
         "-m",
-        "penshot.mcp_server",
+        "penshot.adapters.mcp.server",
         "--max-concurrent",
         "5",
         "--queue-size",

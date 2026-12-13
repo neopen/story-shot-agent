@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -14,23 +14,23 @@ See the LICENSE and NOTICE files for details.
 
 import json
 
-from penshot.neopen.agent.asset_generator import (
+from penshot.providers.assets import (
     AssetBinding,
     AssetGeneratorAgent,
     AssetManifest,
     backfill_usage,
 )
-from penshot.neopen.agent.continuity_guardian.consistency_contract import (
+from penshot.agents.quality_validator.continuity.consistency_contract import (
     GlobalConsistencyContract,
 )
-from penshot.neopen.agent.model_adapter import (
+from penshot.providers.model_adapter import (
     RouteDecision,
     RoutePlan,
     adapt_instructions,
     apply_image_to_video_routing,
     get_capability,
 )
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
@@ -44,7 +44,10 @@ def build_demo_output() -> dict:
     result.data.asset_plan、result.data.instructions.route_plan。
     """
     contract = GlobalConsistencyContract(script_id="demo-script", task_id="demo-task")
-    contract.style_anchor = {"genre": "neo-noir", "description": "cinematic, moody lighting"}
+    contract.style_anchor = {
+        "genre": "neo-noir",
+        "description": "cinematic, moody lighting",
+    }
     contract.register_character("林然", 1, "他穿着黑色西装，戴金丝眼镜")
 
     instructions = AIVideoInstructions(

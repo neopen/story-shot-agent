@@ -1,0 +1,39 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/event/event-producer.schema.json",
+  "title": "事件生产者",
+  "description": "标识事件的生成方。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "producer_id",
+    "producer_type"
+  ],
+  "properties": {
+    "producer_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "producer_type": {
+      "type": "string",
+      "enum": [
+        "PLATFORM",
+        "GATEWAY",
+        "API",
+        "NEOFLOW",
+        "NEOTASK",
+        "AGENT_RUNTIME",
+        "AGENT",
+        "SYSTEM"
+      ]
+    },
+    "producer_name": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "producer_version": {
+      "type": "string",
+      "maxLength": 128
+    }
+  }
+}

@@ -6,13 +6,13 @@
 
 from types import SimpleNamespace
 
-from penshot.neopen.agent.prompt_converter.camera_builder import (
+from penshot.agents.prompt_generator.camera_builder import (
     repair_motion_conflict,
 )
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.agents.prompt_generator.prompt_converter_models import (
     CameraMotion,
 )
-from penshot.neopen.agent.repair_outcome import (
+from penshot.agents.base.repair_outcome import (
     REPAIR_STATUS_MANUAL,
     REPAIR_STATUS_NO_ACTION,
     REPAIR_STATUS_NO_ISSUES,

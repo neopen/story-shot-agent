@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -10,17 +10,18 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/11
 """
+
 import json
 import os
 import sys
 
 from penshot import ShotConfig
-from penshot.neopen.client.client_factory import get_default_llm
+from penshot.providers.client_factory import get_default_llm
 
 # 添加项目根目录到Python路径
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
-from penshot.neopen.agent.script_parser_agent import ScriptParserAgent
+from penshot.agents.script_parser.agent import ScriptParserAgent
 
 
 def example_basic_script_parsing():
@@ -119,9 +120,13 @@ def example_emotion_recognition():
         for action in scene.get("actions", []):
             emotion = action.get("emotion", "未知")
             if "dialogue" in action:
-                print(f"  - {action['character']} (对话): {action['dialogue']} [情绪: {emotion}]")
+                print(
+                    f"  - {action['character']} (对话): {action['dialogue']} [情绪: {emotion}]"
+                )
             else:
-                print(f"  - {action['character']} (动作): {action['action']} [情绪: {emotion}]")
+                print(
+                    f"  - {action['character']} (动作): {action['action']} [情绪: {emotion}]"
+                )
 
     return structured_script
 

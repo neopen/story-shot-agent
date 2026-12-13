@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/agent/penshot/long-script-report.schema.json",
+  "title": "PenShot 长剧本分析报告",
+  "description": "专业版长剧本分段解析与跨章节合并的结果；只包含统计与诊断，不修改原剧本。",
+  "type": "object",
+  "properties": {
+    "report_id": {
+      "$ref": "../../common/identifier.schema.json"
+    },
+    "script_id": {
+      "$ref": "../../common/identifier.schema.json"
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "chapters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "scene_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "../../common/identifier.schema.json"
+            },
+            "uniqueItems": true
+          },
+          "character_names": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "uniqueItems": true
+          },
+          "duration_seconds": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "index",
+          "title",
+          "scene_ids"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "characters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "chapters": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "uniqueItems": true
+          },
+          "scene_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "dialogue_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "first_seen_scene": {
+            "$ref": "../../common/identifier.schema.json"
+          }
+        },
+        "required": [
+          "name",
+          "chapters",
+          "scene_count",
+          "dialogue_count"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "chapter_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "scene_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "character_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "dialogue_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total_duration": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "chapter_count",
+        "scene_count",
+        "character_count",
+        "dialogue_count",
+        "total_duration"
+      ],
+      "additionalProperties": false
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "INFO",
+              "WARNING",
+              "ERROR"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "scene_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "../../common/identifier.schema.json"
+            },
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "code",
+          "severity",
+          "message"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "report_id",
+    "script_id",
+    "generated_at",
+    "chapters",
+    "characters",
+    "summary",
+    "issues"
+  ],
+  "additionalProperties": false
+}

@@ -2,35 +2,35 @@
 
 from types import SimpleNamespace
 
-from penshot.neopen.agent.asset_generator.asset_generator_agent import (
+from penshot.providers.assets.asset_generator_agent import (
     backfill_usage,
 )
-from penshot.neopen.agent.asset_generator.asset_models import (
+from penshot.providers.assets.asset_models import (
     AssetPlanDocument,
     AssetSpec,
     AssetType,
 )
-from penshot.neopen.agent.continuity_guardian.consistency_contract import (
+from penshot.agents.quality_validator.continuity.consistency_contract import (
     AssetContract,
     GlobalConsistencyContract,
 )
-from penshot.neopen.agent.model_adapter.first_frame_builder import (
+from penshot.providers.model_adapter.first_frame_builder import (
     build_first_frame_prompt,
     build_motion_prompt,
     build_package_references,
 )
-from penshot.neopen.agent.model_adapter.model_models import (
+from penshot.providers.model_adapter.model_models import (
     AdaptedPromptPackage,
     RouteMode,
 )
-from penshot.neopen.agent.model_adapter.quality_gate import apply_quality_gate
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.providers.model_adapter.quality_gate import apply_quality_gate
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIAudioPrompt,
     AIVideoInstructions,
     AIVideoPrompt,
     CameraControl,
 )
-from penshot.neopen.agent.prop_usage import (
+from penshot.agents.base.prop_usage import (
     advance_prop_state,
     prop_match_keys,
     should_reference_prop,

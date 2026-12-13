@@ -1,7 +1,7 @@
 """
 @FileName: asset_manifest_tool.py
 @Description: 资产回填清单工具（模板生成 / 校验 / 离线回填），不触发任何生成调用
-@Author: HiPeng
+@Author: neopen
 @Time: 2026/11/12
 
 用途：
@@ -33,14 +33,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from penshot.neopen.agent.asset_generator.asset_models import (
+from penshot.providers.assets.asset_models import (
     ASSET_SCHEMA_VERSION,
     AssetBinding,
     AssetManifest,
     AssetStatus,
     AssetType,
 )
-from penshot.neopen.agent.asset_generator.asset_ref_validation import (
+from penshot.providers.assets.asset_ref_validation import (
     split_ref_warnings,
     validate_asset_ref,
 )

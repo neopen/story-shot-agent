@@ -102,6 +102,7 @@ paths:
     input: "/data/script-to-shot/input"
     output: "/data/script-to-shot/output"
     cache: "/data/script-to-shot/cache"
+    knowledge: "/data/script-to-shot/knowledge"
 
   # 模型路径
   models:
@@ -127,16 +128,6 @@ paths:
     base: "/tmp/script-to-shot"
     uploads: "/tmp/script-to-shot/uploads"
     processed: "/tmp/script-to-shot/processed"
-
-#################### 向量存储配置 #####################
-vector_store:
-  provider: "chroma"
-
-  chroma:
-    persist_directory: "/data/script-to-shot/vector_store"
-    collection_name: "script_embeddings"
-    embedding_function: "default"  # 使用embedding.default配置
-    distance_metric: "cosine"
 
 #################### 缓存配置 #####################
 cache:

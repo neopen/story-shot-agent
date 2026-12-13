@@ -21,7 +21,7 @@ examples/
 ├── sdk/                # Python 库（PenshotFunction）直调
 ├── rest/               # REST API 客户端（httpx，需先启动 REST 服务）
 ├── mcp/                # MCP：stdio 客户端 / HTTP 客户端 / 自测脚本 / 配置文件
-├── cli/                # 用子进程驱动命令行（python -m penshot.cli）
+├── cli/                # 用子进程驱动命令行（python -m penshot.adapters.cli）
 ├── workflow/           # LangGraph 集成 + 离线阶段演示
 └── integrations/       # 上层框架封装（A2A 代理编排 / FastAPI Web 应用）
 ```
@@ -58,8 +58,8 @@ python examples/backfill_assets.py data/asset_plan.json \
 启动 REST 服务后再运行，端口默认 `8000`：
 
 ```bash
-python -m penshot.http_server --host 127.0.0.1 --port 8000
-# 或 story-shot-agent serve-rest
+penshot serve-rest --host 127.0.0.1 --port 8000
+# 或 python -m penshot.adapters.rest.server
 ```
 
 | 脚本 | 场景 | 端点 | 运行前提 |
@@ -73,16 +73,16 @@ python -m penshot.http_server --host 127.0.0.1 --port 8000
 
 | 文件 | 说明 | 运行前提 |
 | --- | --- | --- |
-| `mcp_server_demo.py` | 自动拉起 `python -m penshot.mcp_server` 做端到端自测 | 🔑（链路演示可不配） |
+| `mcp_server_demo.py` | 自动拉起 `python -m penshot.adapters.mcp.server` 做端到端自测 | 🔑（链路演示可不配） |
 | `mcp_client.py` | stdio JSON-RPC 客户端（可被 demo import 复用） | — |
-| `mcp_http_client.py` | HTTP MCP 客户端（httpx） | 🖥️ 需先 `python -m penshot.mcp_http_server` 🔑 |
-| `mcp_config.json` / `claude_desktop_config.json` | 可复制的 MCP server 配置（`command: python -m penshot.mcp_server`） | 复制使用 |
+| `mcp_http_client.py` | HTTP MCP 客户端（httpx） | 🖥️ 需先 `python -m penshot.adapters.mcp.http_server` 🔑 |
+| `mcp_config.json` / `claude_desktop_config.json` | 可复制的 MCP server 配置（`command: python -m penshot.adapters.mcp.server`） | 复制使用 |
 
 ### cli/ — 命令行
 
 | 脚本 | 场景 | 运行前提 |
 | --- | --- | --- |
-| `cli_runner.py` | 用子进程依次驱动 `python -m penshot.cli`（`--version`、`queue-status`、`breakdown --sync`、`batch`） | 离线子命令无需 LLM；真实拆分需 🔑 |
+| `cli_runner.py` | 用子进程依次驱动 `python -m penshot.adapters.cli`（`--version`、`queue-status`、`breakdown --sync`、`batch`） | 离线子命令无需 LLM；真实拆分需 🔑 |
 
 ### workflow/ — LangGraph 集成与阶段讲解
 
@@ -96,7 +96,7 @@ python -m penshot.http_server --host 127.0.0.1 --port 8000
 | 脚本 | 场景 | 运行前提 |
 | --- | --- | --- |
 | `a2a_integration.py` | 把 Penshot 封装为 A2A 代理并编排（least_loaded / round_robin、取消、统计） | 🔑 |
-| `fastapi_web_app.py` | 用 FastAPI 包装 SDK：生成/同步/批量/状态/结果/取消/脱敏配置 | 🔑；`python examples/integrations/fastapi_web_app.py --port 8000` |
+| `fastapi_web_app.py` | 用 FastAPI 包装 SDK：生成/同步/批量/状态/结果/取消/脱敏配置 | 需安装 `penshot[rest]`；🔑；`python examples/integrations/fastapi_web_app.py --port 8000` |
 
 ## 旧文件去向（本次重组迁移）
 
@@ -121,7 +121,7 @@ python -m penshot.http_server --host 127.0.0.1 --port 8000
 - 默认（非 debug）结果取数契约：`result.data["instructions"]`，其内为
   `project_info{total_fragments,total_duration}` 与 `fragments[]`（每项含
   `prompt/negative_prompt/duration/model/audio`，**音频字段是 `audio`**）。
-- REST 服务器端点在 `src/penshot/api/rest_api.py`；MCP 工具见 `src/penshot/mcp_server.py`。
+- REST 服务器端点在 `src/penshot/adapters/rest/`；MCP 工具见 `src/penshot/adapters/mcp/`。
 - 资产提示词交接：结果中的 `data.asset_plan` 与
   `data.instructions.route_plan.adapted_packages[].references` 交给下游生成参考图；
   下游可通过 `asset_manifest`（REST/SDK/MCP 均支持）回填真实 `asset_ref`。

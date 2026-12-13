@@ -1,0 +1,63 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/resource/resource-artifact.schema.json",
+  "title": "资源产物",
+  "description": "描述由任务、执行或智能体产生的资源产物及其关联关系。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "artifact_id",
+    "artifact_type",
+    "resource",
+    "created_at"
+  ],
+  "properties": {
+    "artifact_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "artifact_type": {
+      "type": "string",
+      "enum": [
+        "INPUT",
+        "OUTPUT",
+        "INTERMEDIATE",
+        "PREVIEW",
+        "REPORT",
+        "LOG",
+        "OTHER"
+      ]
+    },
+    "resource": {
+      "$ref": "resource-reference.schema.json"
+    },
+    "display_name": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 2048
+    },
+    "role": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "agent_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "metadata": {
+      "type": "object"
+    }
+  }
+}

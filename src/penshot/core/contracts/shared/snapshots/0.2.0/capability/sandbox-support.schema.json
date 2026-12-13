@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/capability/sandbox-support.schema.json",
+  "title": "沙箱支持声明",
+  "description": "NeoTask 运行时实例声明其可强制执行的沙箱能力范围。缺少该声明表示实例不具备沙箱执行能力，不得承接带沙箱策略的任务。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "supported_isolation_levels": {
+      "type": "array",
+      "description": "实例可提供的隔离强度集合。",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "PROCESS",
+          "CONTAINER",
+          "MICROVM"
+        ]
+      }
+    },
+    "supported_network_modes": {
+      "type": "array",
+      "description": "实例可强制的网络访问模式集合。",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "DENY_ALL",
+          "ALLOWLIST"
+        ]
+      }
+    },
+    "supported_file_system_modes": {
+      "type": "array",
+      "description": "实例可强制的文件系统访问模式集合。",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "EPHEMERAL",
+          "READ_ONLY_INPUTS"
+        ]
+      }
+    },
+    "supported_secrets_modes": {
+      "type": "array",
+      "description": "实例可强制的凭证暴露模式集合。",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "NONE",
+          "TASK_SCOPED"
+        ]
+      }
+    },
+    "max_resource_limits": {
+      "type": "object",
+      "description": "单个沙箱任务可申请的资源上限。请求超出任一声明上限时实例必须拒绝。",
+      "additionalProperties": false,
+      "properties": {
+        "cpu_millicores": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "memory_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "disk_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_processes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "wall_clock_ms": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "runtime": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "沙箱实现或运行时名称，仅用于诊断，不参与策略匹配。"
+    },
+    "runtime_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    }
+  },
+  "required": [
+    "supported_isolation_levels",
+    "supported_network_modes",
+    "supported_file_system_modes",
+    "supported_secrets_modes"
+  ]
+}

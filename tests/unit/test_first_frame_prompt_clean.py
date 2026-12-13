@@ -6,12 +6,12 @@
 
 from types import SimpleNamespace
 
-from penshot.neopen.agent.model_adapter.first_frame_builder import (
+from penshot.providers.model_adapter.first_frame_builder import (
     EMPTY_SCENE_PROMPT,
     build_first_frame_prompt,
     build_motion_prompt,
 )
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoPrompt,
     CameraControl,
 )

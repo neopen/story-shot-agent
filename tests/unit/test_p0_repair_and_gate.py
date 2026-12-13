@@ -6,17 +6,20 @@
 
 from types import SimpleNamespace
 
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.engine.community.retrieval.ingestion_policy import REASON_BELOW_THRESHOLD
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
-from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
+from penshot.agents.quality_validator.quality_auditor_models import (
     AuditStatus,
     QualityAuditReport,
 )
-from penshot.neopen.agent.workflow.workflow_nodes import WorkflowNodes
-from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
-from penshot.neopen.prompts.ingestion_policy import REASON_BELOW_THRESHOLD
+from penshot.engine.community.workflow.workflow_film_plan import (
+    PROMPT_NAMESPACE,
+)
+from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
 
 def _instructions() -> AIVideoInstructions:
@@ -124,9 +127,19 @@ def test_generate_output_writes_gate_and_manual_warnings():
             SimpleNamespace(clear_all_state=lambda: None),
         )
 
+    # 本用例只验证质量门与警告投影，不构造完整片段链路；
+    # 清空尚未绑定片段的提示词，保持 FilmPlan 契约自洽。
+    state.domain.film_plan.prompts.clear()
+
     nodes.generate_output_node(state)
 
     output = state.output.final_output
+    assert output["film_plan"]["schema"] == "penshot.film_plan"
+    assert output["film_plan"]["extensions"][PROMPT_NAMESPACE]["route_plan"][
+        "blocked_fragments"
+    ] == ["frag_004"]
+    assert output["metadata"]["domain_schema"] == "film-plan-v1"
+    assert output["metadata"]["film_plan_revision"] == state.domain.film_plan.revision
     assert output["metadata"]["quality_gate"]["status"] == REASON_BELOW_THRESHOLD
     types = {warning.get("type") for warning in output["warnings"]}
     assert {"quality_gate", "blocked_fragment"} <= types

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/workflow/workflow-definition-view.schema.json",
+  "title": "工作流定义视图",
+  "description": "工作流定义摘要与其对应版本投影的组合视图。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "workflow": {
+      "$ref": "./workflow-definition-summary.schema.json",
+      "description": "工作流定义的当前摘要。"
+    },
+    "definition": {
+      "$ref": "./workflow-definition.schema.json",
+      "description": "摘要所指向的定义版本投影。"
+    }
+  },
+  "required": [
+    "workflow",
+    "definition"
+  ]
+}

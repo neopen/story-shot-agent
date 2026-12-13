@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/common/actor-reference.schema.json",
+  "title": "参与者引用",
+  "description": "对参与 HelpenX 操作的参与者的引用。",
+  "type": "object",
+  "properties": {
+    "actor_id": {
+      "$ref": "./identifier.schema.json"
+    },
+    "actor_type": {
+      "type": "string",
+      "enum": [
+        "USER",
+        "SERVICE",
+        "WORKER",
+        "AGENT",
+        "SYSTEM"
+      ]
+    },
+    "display_name": {
+      "type": "string",
+      "maxLength": 256
+    }
+  },
+  "required": [
+    "actor_id",
+    "actor_type"
+  ],
+  "additionalProperties": false
+}

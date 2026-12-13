@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/event/event-acknowledgement.schema.json",
+  "title": "事件确认",
+  "description": "消费者对一次事件投递尝试的确认。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "acknowledgement_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "delivery_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "event_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "subscription_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "consumer_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "acknowledgement_status": {
+      "type": "string",
+      "enum": [
+        "ACCEPTED",
+        "RETRY",
+        "DEAD_LETTER"
+      ]
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "acknowledged_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "error": {
+      "type": "string",
+      "maxLength": 2048
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  },
+  "required": [
+    "acknowledgement_id",
+    "delivery_id",
+    "event_id",
+    "subscription_id",
+    "consumer_id",
+    "acknowledgement_status",
+    "attempt",
+    "acknowledged_at"
+  ]
+}

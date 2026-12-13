@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/agent/penshot/worker-result.schema.json",
+  "title": "Worker 结果",
+  "description": "单个 Worker 对协作任务的执行结果；失败必须显式标记，不得伪装成功。",
+  "type": "object",
+  "properties": {
+    "task_id": {
+      "$ref": "../../common/identifier.schema.json"
+    },
+    "collaboration_id": {
+      "$ref": "../../common/identifier.schema.json"
+    },
+    "worker_agent_id": {
+      "$ref": "../../common/identifier.schema.json"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "SUCCEEDED",
+        "FAILED",
+        "CANCELLED",
+        "TIMED_OUT"
+      ]
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "error": {
+      "$ref": "../../error/error.schema.json"
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "finished_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "task_id",
+    "collaboration_id",
+    "worker_agent_id",
+    "status",
+    "started_at",
+    "finished_at"
+  ],
+  "additionalProperties": false
+}

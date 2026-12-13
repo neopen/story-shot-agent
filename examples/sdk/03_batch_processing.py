@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/9/6 09:10
 """
+
 import asyncio
 import os
 import sys
@@ -17,7 +18,7 @@ from pathlib import Path
 from typing import List
 
 from penshot import ShotLanguage
-from penshot.api import PenshotFunction, PenshotResult
+from penshot.sdk import PenshotFunction, PenshotResult
 
 SCRIPTS = [
     "一个男人在海边慢跑，日出时分，浪花拍打着沙滩。",

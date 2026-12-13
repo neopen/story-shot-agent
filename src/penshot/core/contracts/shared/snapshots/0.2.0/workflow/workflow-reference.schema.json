@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/workflow/workflow-reference.schema.json",
+  "title": "工作流引用",
+  "description": "对工作流定义的语言无关引用。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "workflow_id": {
+      "$ref": "../common/identifier.schema.json",
+      "description": "工作流定义的稳定标识。"
+    },
+    "workflow_type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "逻辑工作流类型，与具体实现无关。"
+    },
+    "workflow_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "工作流定义版本。"
+    },
+    "display_name": {
+      "type": "string",
+      "maxLength": 256
+    }
+  },
+  "required": [
+    "workflow_id",
+    "workflow_type",
+    "workflow_version"
+  ]
+}

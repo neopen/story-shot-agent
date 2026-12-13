@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/assignment/assignment-acknowledgement.schema.json",
+  "title": "执行授权确认",
+  "description": "NeoTask 实例接受或拒绝执行授权的决定。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "assignment_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "acknowledged_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "ACCEPTED",
+        "REJECTED"
+      ]
+    },
+    "worker_instance_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "fencing_token": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "rejection_code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "rejection_message": {
+      "type": "string",
+      "maxLength": 2048
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  },
+  "required": [
+    "assignment_id",
+    "acknowledged_at",
+    "status",
+    "worker_instance_id",
+    "fencing_token"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "REJECTED"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "rejection_code"
+        ]
+      }
+    }
+  ]
+}

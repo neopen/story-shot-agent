@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/agent/penshot/collaboration-plan.schema.json",
+  "title": "协作计划",
+  "description": "Coordinator 生成的多 Worker 协作计划；只描述任务分配，不代表执行结果。",
+  "type": "object",
+  "properties": {
+    "collaboration_id": {
+      "$ref": "../../common/identifier.schema.json"
+    },
+    "script_id": {
+      "$ref": "../../common/identifier.schema.json"
+    },
+    "strategy": {
+      "type": "string",
+      "enum": [
+        "SEQUENTIAL",
+        "PARALLEL"
+      ]
+    },
+    "coordinator": {
+      "type": "object",
+      "properties": {
+        "agent_id": {
+          "$ref": "../../common/identifier.schema.json"
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "agent_id"
+      ],
+      "additionalProperties": false
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "$ref": "./worker-task.schema.json"
+      },
+      "minItems": 1
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "collaboration_id",
+    "strategy",
+    "coordinator",
+    "tasks",
+    "created_at"
+  ],
+  "additionalProperties": false
+}

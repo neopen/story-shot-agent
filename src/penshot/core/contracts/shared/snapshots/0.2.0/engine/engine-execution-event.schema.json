@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/engine/engine-execution-event.schema.json",
+  "title": "引擎执行事件",
+  "description": "引擎执行期间产生的结构化事件，用于进度、阶段与步骤观测。",
+  "type": "object",
+  "properties": {
+    "event_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "event_type": {
+      "type": "string",
+      "pattern": "^(task|execution|step|stage|warning)\\.[a-z0-9_.]{1,120}$"
+    },
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "parent_execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "step_instance_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "stage": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "progress": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "event_id",
+    "event_type",
+    "execution_id",
+    "sequence",
+    "occurred_at"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,60 @@
+name: release notes override
+
+# 发布后用人工编写、按版本层级组织的发布说明覆盖 release-please 自动 notes。
+#
+# 说明：
+#   - 来源：docs/plans/<version>-release-notes.md；
+#   - Major/Minor 使用亮点、功能/API 增量、行为变更、升级/迁移、验证结果、非目标；
+#   - Patch 使用一句定位、2–3 条修复、升级说明与 compare 链接；
+#   - 文档缺失或没有二级标题时保留 release-please 自动 notes，不阻断发布。
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  override:
+    if: github.event.release.prerelease == false
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 检出 Release 对应代码
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: 覆盖 Release 说明
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+
+          version="${TAG#v}"
+          notes="docs/plans/${version}-release-notes.md"
+          if [ ! -f "$notes" ]; then
+            echo "::warning::未找到 ${notes}，保留 release-please 自动 notes"
+            exit 0
+          fi
+
+          # 跳过文档标题与草稿说明，只保留二级标题开始的正文
+          awk 'found || /^## / { found = 1; print }' "$notes" > /tmp/release-body.md
+          if [ ! -s /tmp/release-body.md ]; then
+            echo "::warning::${notes} 不含二级标题小节，保留 release-please 自动 notes"
+            exit 0
+          fi
+
+          if ! grep -q "Full Changelog" /tmp/release-body.md; then
+            prev=$(gh release list --limit 20 --json tagName,isDraft \
+              --jq "[.[] | select(.isDraft == false and .tagName != \"${TAG}\")][0].tagName" \
+              2>/dev/null || true)
+            if [ -n "$prev" ]; then
+              printf '\n---\n\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n' \
+                "$GITHUB_REPOSITORY" "$prev" "$TAG" >> /tmp/release-body.md
+            fi
+          fi
+
+          gh release edit "$TAG" --notes-file /tmp/release-body.md

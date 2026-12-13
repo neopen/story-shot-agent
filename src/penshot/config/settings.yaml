@@ -157,7 +157,7 @@ paths:
     input: "./data/input"
     output: "./data/output"
     memory: "./data/memory"
-    embedding: "./data/embedding"
+    knowledge: "./data/knowledge"
     cache: "./data/cache"
 
   logs:
@@ -170,16 +170,6 @@ paths:
     base: "./tmp"
     uploads: "./tmp/uploads"
     processed: "./tmp/processed"
-
-#################### 向量存储配置 #####################
-vector_store:
-  provider: "chroma"
-
-  chroma:
-    persist_directory: "./data/vector_store"
-    collection_name: "script_embeddings"
-    embedding_function: "default"
-    distance_metric: "cosine"
 
 #################### 缓存配置 #####################
 cache:

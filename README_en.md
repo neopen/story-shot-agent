@@ -1,18 +1,25 @@
+<pre align="center">
+____  _____ _   _ ____  _  _  ___  _____ 
+|  _ \| ____| \ | / ___|| || |/ _ \|_   _|
+| |_) |  _| |  \| \___ \| || | | | | | |  
+|  __/| |___| |\  |___) | __ | |_| | | |  
+|_|   |_____|_| \_|____/|_||_|\___/  |_|  
+</pre>
+
+
 <p align="center">
-  <h1 align="center">🎬 PenShot: Script → Storyboard → Prompt</h1>
+  <h1 align="center">PenShot Community</h1>
   <p align="center">
-    <strong>A multi-agent collaborative screenplay storyboarding system with narrative continuity.</strong>
+    <strong>A contract-validated storyboard planning engine for short screenplays, orchestrated with LangGraph.</strong>
   </p>
 <p align="center">
   <!-- 第一行：技术栈与生态依赖 -->
   <a href="https://langchain-ai.github.io/langgraph/"><img src="https://img.shields.io/badge/LangGraph-1C3C3C.svg?style=flat-square&logo=langchain&logoColor=white" alt="LangGraph"></a>
-  <a href="https://www.llamaindex.ai/"><img src="https://img.shields.io/badge/LlamaIndex-000000.svg?style=flat-square&logo=llamaindex&logoColor=white" alt="LlamaIndex"></a>
   <a href="https://github.com/neopen/story-shot-agent"><img src="https://img.shields.io/badge/LLMs-DeepSeek%20%7C%20OpenAI%20%7C%20Qwen-4E6BFF.svg?style=flat-square" alt="LLMs"></a>
-  <a href="https://redis.io/"><img src="https://img.shields.io/badge/Redis-DC382D.svg?style=flat-square&logo=redis&logoColor=white" alt="Redis"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.10+-3776AB.svg?style=flat-square&logo=python&logoColor=white" alt="Python"></a>
 </p>
 <p align="center">
-  <!-- 第二行：包版本、社区数据与许可证 -->
+  <!-- Package, community, and license badges -->
   <a href="https://pypi.org/project/penshot/"><img src="https://img.shields.io/pypi/v/penshot.svg?style=flat-square&logo=pypi&logoColor=white" alt="PyPI"></a>
   <a href="https://pepy.tech/project/penshot"><img src="https://img.shields.io/pepy/dt/penshot?style=flat-square&color=blue" alt="PyPI Downloads"></a>
   <a href="https://hub.docker.com/r/neotems/penshot"><img src="https://img.shields.io/docker/pulls/neotems/penshot?style=flat-square&logo=docker&logoColor=white" alt="Docker Pulls"></a>
@@ -20,284 +27,367 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=flat-square" alt="License"></a>
 </p>
   <p align="center">
-    <a href="https://github.com/neopen/story-shot-agent/blob/main/README.md">中文文档</a> •
-    <a href="https://shot.helpenx.com" target="_blank"><b>WebSite</b></a> •
-    <a href="https://shot.helpenx.com/docs/" target="_blank">Documentation</a> • 
-    <a href="https://shot.helpenx.com/docs/architecture.html" target="_blank">Architecture</a> •
-    <a href="https://shot.helpenx.com/docs/quick-start.html" target="_blank">Quick Start</a> 
+    <a href="https://github.com/neopen/story-shot-agent/blob/main/README.md">中文</a> •
+    <a href="https://shot.helpenx.com/">Website</a> •
+    <a href="https://shot.helpenx.com/en/docs/" target="_blank">Docs</a> •
+    <a href="https://shot.helpenx.com/en/docs/latest/getting-started/quick-start" target="_blank">Quick-Start</a> 
+    <a href="https://github.com/neopen/story-shot-agent/issues/" target="_blank">（Issues</a> & 
+    <a href="https://github.com/neopen/story-shot-agent/discussions/" target="_blank">Discussions）</a> 
   </p>
-
-
-
-- 🚀 **One-Click Conversion**: Any screenplay format (Film, Short Drama, Anime, Novel, etc.) → Shot-level descriptions → **Sora / Veo / Runway / Kling-ready prompts**
-- 🧠 **Continuity Guaranteed**: Multi-view references + RAG Knowledge + Multi-level memory + Chroma vector retrieval + Snapshotting + Multi-dimensional recall ensure character/scene/plot consistency across shots
-
-- 🔌 **Multi-Ecosystem Support**: Out-of-the-box support for **Python SDK, MCP Service, Function Calling, REST API, and LangGraph Nodes**
-
-- ⚡ **Get Started in 5 Minutes**: `pip install penshot` + 3 lines of code, or  `docker pull neotems/penshot`
-
-
-
-## 💡 Why PenShot?
-
-A multi-agent collaborative screenplay storyboarding system built on **LangChain** and **LangGraph**. It automatically parses long scripts, segments them into optimal AI text-to-video prompt fragments, and enforces visual/narrative consistency using Chroma vector retrieval and multi-level memory.
-
-| Pain Point | PenShot Solution |
-| :--- | :--- |
-| **Scripts too long for AI video models** | Smart chunking + precise duration planning tailored for model constraints |
-| **Character outfits/scenes jump out of context** | Multi-level memory + Chroma vector retrieval auto-maintains continuity |
-| **Time-consuming manual prompt engineering** | Auto-generates bilingual descriptions + negative prompts + audio cues |
-| **Complex multi-model setup** | One codebase supporting OpenAI, Qwen, DeepSeek, Ollama & more |
-
-
-
-## 🌟 Core Features
-
-- 🎯 **Intelligent Script Parsing:** Auto-identifies scenes, dialogue, and action cues; supports long-text chunking.
-- ⏱️ **Precise Temporal Planning:** Segments content at the shot level, allocating optimal durations for AI video generation.
-- 🛡️ **Continuity Guard:** Task pool priority queuing + short/mid/long-term memory Ensures consistency in character states, props, and plot across adjacent shots.
-- 🎨 **High-Quality Prompt Output:** Generates detailed bilingual (ZH/EN) visual descriptions, negative prompts, and audio prompts.
-- 🔌 **Multi-Protocol & Agent Integration:** Supports Python SDK, REST API, LangGraph nodes, A2A collaboration, and standard **MCP Service**.
 
 
 
 ---
 
-## 🏛️ System Architecture & Workflow
-
-<p align="center">
-  <img src="https://github.com/neopen/story-shot-agent/blob/main/assets/imgs/penshot-uml.webp" alt="PenShot Workflow" width="100%">
-</p>
-
-<details>
-<summary>🔍 <strong>Click to view detailed UML Class Architecture</strong></summary>
-
-<p align="center">
-  <img src="https://github.com/neopen/story-shot-agent/blob/main/assets/imgs/penshot.webp" alt="PenShot UML Architecture" width="100%">
-</p>
-
-</details>
-
-> 💡 For in-depth architectural design, memory management, and continuity algorithms, please refer to our [Architecture Documentation](https://shot.helpenx.com/docs/).
+- 🎬 **Script to storyboard**: convert short screenplays into shots, fragments, timelines, bilingual prompts, and audio intent.
+- 🧩 **Contract first**: every entry point returns the same `FilmPlan`, validated by JSON Schema and production semantics.
+- 🖇️ **Dual orchestration**: LangGraph is the default full workflow; the Native fast path is available for window planning or explicit opt-in.
+- 🔌 **Multiple integrations**: Python SDK, CLI, REST, MCP, and a public plugin SPI.
+- ⚙️ **Optional async tasks**: NeoTask owns queueing, concurrency, batching, status, and recovery when needed.
 
 
 
 ------
 
-## Quick Start
+## Why PenShot?
 
-### 1. Environment Setup
+| Problem | How PenShot helps |
+| --- | --- |
+| Screenplays are not directly consumable by video models | Parses scenes, actions, and dialogue into shots and short fragments |
+| Storyboard outputs vary between tools | Uses `FilmPlan` as the single serialized aggregate for every entry point |
+| Characters and scenes drift across fragments | Baseline continuity checks and per-shot appearance anchors |
+| Integration channels multiply | SDK, CLI, REST, MCP, and plugins share one planning use case |
+| Task infrastructure is rebuilt repeatedly | Async tasks are delegated to NeoTask |
+| Community installs are too heavy | Core install avoids task queues and external stores; orchestration uses LangGraph |
+
+## Features
+
+| Capability | Description |
+| --- | --- |
+| Script parsing | Extracts scenes, characters, dialogue, and actions; rule-based and optional LLM paths |
+| Shot planning | Splits narrative units into shots and estimates durations |
+| Fragment splitting | Produces short fragments suitable for AI video models |
+| Prompt generation | Renders visual prompts, negative prompts, and audio intent |
+| Quality and continuity | Rule-based quality gate plus character, scene, style, prop, and lighting continuity |
+| Contract validation | Vendored shared contracts, schema validation, and production semantics |
+| Window planning | Plans a scene-indexed window for long scripts |
+| Multiple entry points | Python SDK, CLI, REST, MCP, and plugin SPI |
+| Async tasks | NeoTask manages status, queue, storage, batching, cancellation, and recovery |
+
+
+
+## Architecture
+
+### Layered architecture
+
+```mermaid
+flowchart TB
+    subgraph Entry[Access layer]
+        direction LR
+        E1[Python SDK]
+        E2[CLI]
+        E3[REST API]
+        E4[MCP]
+        E5[Plugin SPI]
+    end
+
+    subgraph App[Application use cases]
+        direction LR
+        U1[penshot.plan]
+        U2[TaskFactory]
+        U3[CreateShotPlan]
+        U4[ExecutionPort]
+    end
+
+    subgraph Runtime[Runtime]
+        direction LR
+        R1[CommunityRuntime]
+        R2[NativeCommunityPipeline]
+        R3[NeoTask TaskPool]
+        R4[LangGraph Workflow]
+    end
+
+    subgraph Pipeline[Planning pipeline]
+        direction LR
+        P1[Normalize] --> P2[Parse] --> P3[Context] --> P4[Shots] --> P5[Fragments] --> P6[Prompt] --> P7[Quality / Continuity]
+    end
+
+    subgraph Contract[Contract layer]
+        direction LR
+        K1[Shared contract snapshot] --> K2[Pydantic bindings] --> K3[Schema validation] --> K4[Production semantics]
+    end
+
+    subgraph Capability[Pluggable capabilities]
+        direction LR
+        C1[LLM]
+        C2[Knowledge]
+        C3[Memory]
+        C4[Cache]
+        C5[Model Adapter]
+    end
+
+    subgraph Harness[Execution governance]
+        direction LR
+        H1[Context]
+        H2[Human Intervention]
+        H3[Security / SSRF]
+    end
+
+    subgraph Output[Output and downstream]
+        direction LR
+        O1[FilmPlan]
+        O1 --> O2[Asset prompts]
+        O1 --> O3[Video / Audio / Editing]
+    end
+
+    E1 --> U1
+    E2 --> U1
+    E3 --> U2
+    E4 --> U2
+    E5 -.-> O1
+    U1 --> U3
+    U2 --> U4
+    U3 --> R1 --> R2 --> P1
+    U4 --> R3 --> R4 --> P1
+    P7 --> K3 --> K4 --> O1
+    C1 -.-> P2
+    C2 -.-> P3
+    C3 -.-> P6
+    C4 -.-> C1
+    C5 -.-> P6
+    H1 -.-> P3
+    H2 -.-> P7
+    H3 -.-> E3
+```
+
+### Default planning pipeline
+
+```mermaid
+flowchart LR
+    A[Normalized script] --> B[script_parser<br/>scenes / characters / dialogue / actions]
+    B --> C[Context Builder<br/>structured index and template recall]
+    C --> D[shot_planner<br/>shots and durations]
+    D --> E[storyboard_generator<br/>fragments up to 5 seconds]
+    E --> F[prompt_generator<br/>visual / negative / audio prompts]
+    F --> G[quality_validator<br/>rule-based and optional LLM gate]
+    G --> H[continuity<br/>character / scene / style / prop / lighting]
+    H --> I[FilmPlan assembly]
+    I --> J[Contract validation]
+    J --> K[FilmPlan]
+```
+
+### Layer responsibilities
+
+| Layer | Directory | Responsibility |
+| --- | --- | --- |
+| Domain and contracts | `core/` | Planning requests and policies, business stages, shared contract bindings, schema and production validation |
+| Ports and use cases | `engine/` | Stable ports, planning use cases, Community assembly |
+| Business agents | `agents/` | Script parsing, shot planning, fragment splitting, prompt generation, quality and continuity |
+| Pluggable capabilities | `providers/` | LLM, knowledge, memory, cache, assets, and model adapters |
+| Execution governance | `harness/` | Context, human intervention, and security policies |
+| Inbound adapters | `adapters/` | SDK, CLI, REST, MCP, and NeoTask task execution |
+| Extension SPI | `plugins/` | FilmPlan `before` / `after` enhancements and capability declarations |
+
+- **Synchronous path**: `penshot.plan()` uses the full LangGraph workflow by default. Window planning or cross-run continuity context uses the Native fast path, or pass `pipeline="native"` explicitly.
+- **Async path**: REST, MCP, and task-based SDKs → `TaskFactory` → NeoTask `TaskPool` → workflow, returning the same `FilmPlan`.
+- **Contract first**: shared contract snapshots generate Pydantic bindings; outputs pass schema and production semantic validation.
+- **Pluggable**: LLM, knowledge, memory, cache, and model adapters are injected through ports; Community provides safe defaults.
+
+## Quick start
+
+### 1. Install
 
 ```bash
-# Install via PyPI
 pip install penshot
 ```
 
-> Note: `penshot` is the PyPI package name, while `story-shot-agent` is the GitHub repository name. Both refer to the same project.
+Optional capabilities:
 
-### 2. Configuration
+| Install | Capability | Main dependencies |
+| --- | --- | --- |
+| `pip install penshot` | Synchronous planning + window planning | LangGraph, Pydantic, Pydantic Settings |
+| `pip install "penshot[llm]"` | OpenAI / DeepSeek / Qwen / Ollama model access | langchain-openai, langchain-ollama, dashscope |
+| `pip install "penshot[task]"` | Async tasks: queue, concurrency, batching, retries, checkpoint recovery | NeoTask + LangGraph |
+| `pip install "penshot[rest]"` | REST API server | FastAPI, uvicorn, NeoTask |
+| `pip install "penshot[redis]"` | NeoTask Redis task storage | redis |
+| `pip install "penshot[full]"` | All runtime extras, suited for deployment | — |
+| `pip install "penshot[dev]"` | Tests and static checks | pytest, ruff, mypy |
+| `pip install "penshot[workflow]"` | Compatibility alias (LangGraph is already a core dependency) | — |
+
+The minimal Community install does not require LangChain, NeoTask, Redis, or FastAPI; LangGraph is included in the core dependencies.
+
+LangGraph is the core orchestration dependency. The synchronous path uses it by default; window planning or cross-run continuity context uses the Native fast path, or pass `pipeline="native"`. Async tasks are scheduled by NeoTask.
+
+### 2. Configure
 
 ```bash
 cp .env.example .env
 ```
 
-Edit the `.env` file to configure the required LLM and Embedding parameters:
+Configuration priority is environment variables > YAML > defaults. Nested keys use the `PENSHOT_` prefix and `__` separator:
 
 ```properties
-########################## LLM Configuration #########################
 PENSHOT_LLM__DEFAULT__BASE_URL=https://api.openai.com/v1
-PENSHOT_LLM__DEFAULT__API_KEY=sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+PENSHOT_LLM__DEFAULT__API_KEY=your-api-key
 PENSHOT_LLM__DEFAULT__MODEL_NAME=gpt-4o
-PENSHOT_LLM__DEFAULT__TIMEOUT=30
-
-########################## Embedding Model Configuration #########################
-PENSHOT_EMBED__DEFAULT__BASE_URL=https://api.openai.com/v1
-PENSHOT_EMBED__DEFAULT__API_KEY=sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-PENSHOT_EMBED__DEFAULT__MODEL_NAME=text-embedding-v4
-
-########################## Redis Configuration ##########################
-PENSHOT_REDIS_URL=redis://:123456@localhost:6379/0
 ```
 
-### 3.Usage Methods
+The rule-based path does not require an LLM key. Redis is only needed for NeoTask Redis task storage.
 
-#### 1. Python SDK
+### 3. Usage
+
+#### Synchronous Python SDK
 
 ```python
-from penshot.api import create_penshot_agent
+import penshot
+
+film_plan = penshot.plan(
+    "In the morning, a girl reads in a cafe while sunlight falls through the window.",
+    policy={"max_fragment_duration": 5.0},
+)
+
+print(film_plan.model_dump_json(by_alias=True, indent=2))
+```
+
+#### Async task SDK
+
+Install `penshot[task]` (NeoTask with the LangGraph workflow) when queueing, concurrency, batching, or task status is required:
+
+```python
+from penshot.sdk import create_penshot_agent
 
 agent = create_penshot_agent(max_concurrent=5)
 
-script = "Morning, a girl reading in a cafe, sunlight streaming through the window..."
 task_id = agent.breakdown_script_async(
-    script,
-    callback=lambda r: print(f"Task {r.task_id} completed")
+    "In the morning, a girl reads in a cafe.",
+    callback=lambda result: print(f"Task {result.task_id} completed"),
 )
 
 status = agent.get_task_status(task_id)
-result = await agent.wait_for_result_async(task_id)
+result = agent.wait_for_result(task_id, timeout=300)
 ```
 
-Full example: [sdk/01_sync_breakdown.py](https://github.com/neopen/story-shot-agent/blob/main/examples/sdk/01_sync_breakdown.py)
-
-#### 2. FastAPI Web Application Integration
-
-Integrate into existing systems via standard HTTP endpoints:
-
-```python
-from fastapi import FastAPI, HTTPException
-from penshot.api import create_penshot_agent
-
-app = FastAPI(title="Penshot API", version="0.1.0")
-agent = create_penshot_agent(max_concurrent=5)
-
-@app.post("/api/generate")
-async def generate(script_text: str):
-    task_id = agent.breakdown_script_async(script_text)
-    return {"task_id": task_id, "status": "PENDING"}
-```
-
-Full example: [integrations/fastapi_web_app.py](https://github.com/neopen/story-shot-agent/blob/main/examples/integrations/fastapi_web_app.py)
-
-#### 3. LangGraph Node Integration
-
-Can be embedded as an independent node in LangChain/LangGraph workflows for end-to-end automation. Full example: [workflow/01_langgraph_integration.py](https://github.com/neopen/story-shot-agent/blob/main/examples/workflow/01_langgraph_integration.py)
-
-#### 4. A2A Protocol Collaboration
-
-Supports context passing and task orchestration with upstream scriptwriting agents and downstream text-to-video/editing agents. Full example: [integrations/a2a_integration.py](https://github.com/neopen/story-shot-agent/blob/main/examples/integrations/a2a_integration.py)
-
-#### 5. MCP (Model Context Protocol) Support
-
-Start the MCP Server:
+#### CLI
 
 ```bash
-python -m penshot.mcp_server --max-concurrent 5 --queue-size 500
+penshot breakdown "A short screenplay" --sync -o out.json
+penshot --help
 ```
 
-Clients can call the `breakdown_script` and `get_task_result` tools to seamlessly integrate with MCP-compatible IDEs or agent frameworks. Full example: [mcp/mcp_client.py](https://github.com/neopen/story-shot-agent/blob/main/examples/mcp/mcp_client.py)
+| Command | Purpose |
+| --- | --- |
+| `penshot breakdown <script> --sync -o out.json` | Plan synchronously and write `FilmPlan` |
+| `penshot breakdown <script>` | Submit an async task and print the task ID |
+| `penshot breakdown -f script.txt --sync` | Read the screenplay from a file |
+| `penshot status <task_id>` / `penshot result <task_id>` | Query status and result |
+| `penshot cancel <task_id>` | Cancel a running task |
+| `penshot batch -f scripts.txt --wait` | Batch submit (one screenplay per line) |
+| `penshot queue-status` | Inspect queue and concurrency usage |
 
+`--language zh|en` selects the output language and `--timeout` bounds async waiting.
 
-<details>
-<summary>🔍 <strong>Click to view detailed Output Data Structure</strong></summary>
+#### REST
 
+```bash
+pip install "penshot[rest]"
+penshot serve-rest --port 8000
+```
 
-The system returns standardized JSON containing video prompts, negative prompts, duration estimates, style parameters, and accompanying audio prompts:
+Health checks live at `/health`; planning and task routes share the `/api/v1` prefix:
+
+| Method and path | Purpose |
+| --- | --- |
+| `POST /api/v1/storyboard` | Submit an async task |
+| `POST /api/v1/storyboard/sync` | Plan synchronously and return the result |
+| `POST /api/v1/storyboard/batch` | Batch submit |
+| `GET /api/v1/status/{task_id}` / `GET /api/v1/result/{task_id}` | Status and result |
+| `GET /api/v1/tasks` | Task list |
+| `GET /api/v1/queue/status` / `GET /api/v1/stats` | Queue and statistics |
+| `DELETE /api/v1/task/{task_id}` | Cancel a task |
+| `GET /api/v1/task/{task_id}/approval` | Inspect pending approval |
+| `POST /api/v1/task/{task_id}/approve` | Submit a human decision |
+| `GET /api/v1/config` / `GET /api/v1/languages` | Runtime config and language support |
+
+#### MCP
+
+```bash
+penshot serve
+```
+
+Built-in tools: `breakdown_script`, `get_task_status`, `get_task_result`, `cancel_task`, `list_tasks`, `get_queue_status`, `get_stats`.
+
+#### Downstream asset handoff
+
+PenShot emits declarative instructions and does not call image, video, or audio generation APIs by default. Downstream systems can consume asset prompts and fragment references, then return real asset references through `asset_manifest`.
+
+See [Asset handoff and downstream integration](https://shot.helpenx.com/en/docs/v1.0/advanced/asset-handoff/).
+
+## Quality gate and human approval
+
+Planning output must pass contract validation, production semantics, and continuity checks. A failed audit does not fail the run outright; it enters a controlled repair and escalation flow:
+
+1. **Rule-based audit is on by default**, optionally combined with LLM audit. Issues are located per fragment and shot.
+2. **Automatic repair first**: issues that map to prompts or fragments go through a bounded repair loop.
+3. **Escalation to human approval**: when no repair strategy applies, rounds make no progress, or the retry budget is exhausted, the workflow pauses and the task moves to `waiting` instead of silently returning disputed output.
+
+Two approval channels are available:
+
+- **REST**: `GET /api/v1/task/{task_id}/approval` to inspect, `POST /api/v1/task/{task_id}/approve` to decide.
+- **Console**: when `penshot serve-rest` runs in the foreground, a paused task prints its details and options in the terminal.
+
+Available decisions: `CONTINUE`, `APPROVE`, `RETRY`, `REPAIR`, `ESCALATE`, `ABORT`, `EDIT_ASSET`.
+
+## Output contract
+
+Every entry point returns the same `FilmPlan`. A minimal example:
 
 ```json
 {
-  "fragments": [
-    {
-      "fragment_id": "frag_001",
-      "prompt": "wide shot, late night 11 PM, dim city apartment living room, heavy rain outside window, rain muffled by glass, Lin Ran wrapped in gray worn wool blanket curled on gray sofa, TV playing silent black-and-white old movie, light and shadows flickering on wall, half-drunk cold tea on coffee table with condensation, brown old photo album with worn leather cover and faded photos, black phone with dark screen on corner of table, Fujifilm ETERNA grading, natural overcast lighting, 35mm lens, static camera\n\n全景镜头：深夜11点，昏暗的城市公寓客厅，窗外大雨滂沱，雨声被玻璃隔绝，林然裹着灰色旧羊毛毯蜷在灰色沙发上，电视静音播放黑白老电影，光影在墙上晃动，茶几上半杯凉茶凝出水雾，旁边摊开一本棕色旧相册，封面皮革磨损，内页照片褪色，手机黑色屏幕暗着放在茶几一角，富士ETERNA色调，阴天自然光，35mm镜头，静态镜头",
-      "negative_prompt": "bright lighting, sunny, dry room, modern decor, colorful, cartoon style, blurry details, wrong blanket color, wrong phone color",
-      "main_character": "",
-      "duration": 4.63,
-      "model": "runway_gen2",
-      "style": "cinematic realism, Fujifilm ETERNA, dim interior",
-      "audio": {
-        "audio_id": "audio_001",
-        "prompt": "heavy rain against window, muffled thunder, distant city hum, silence of TV static, occasional creak of old sofa, condensation drip\n\n窗外大雨滂沱，雷声低沉，远处城市嗡鸣，电视静音静电声，旧沙发偶尔吱嘎，水雾凝结滴落",
-        "negative_prompt": "noisy, low quality, distorted, robotic, bad audio",
-        "model_type": "AudioLDM_3",
-        "voice_type": "narration",
-        "audio_style": "cinematic",
-        "voice_character": "",
-        "voice_description": "deep, resonant, calm, slightly melancholic",
-        "speed": 1,
-        "pitch_shift": 0,
-        "emotion": "melancholic",
-        "stability": 0.7,
-        "duration_seconds": 4.63,
-        "sound_attributes": {
-          "intensity": 0.8,
-          "reverb": 0.3
-        },
-        "format": "wav",
-        "sample_rate": 24000,
-        "seed": 751512420,
-        "scene_context": "late night, dim apartment living room, heavy rain outside, silent TV, old photo album, condensation on glass",
-        "previous_audio_id": null
-      }
-    },
-    {
-      "fragment_id": "frag_002",
-      "prompt": "medium shot, cinematic lighting, heavy rain outside window, Lin Ran wrapped in gray worn wool blanket, curled up on sofa, phone screen lights up showing 'Unknown Number', staring at screen for three seconds, finger hovering over answer button, throat moving slightly, finally pressing answer button, bringing phone to ear, tense atmosphere, Fujifilm ETERNA grading, natural overcast, 35mm lens\n\n中景镜头：窗外大雨，林然裹着灰色旧羊毛毯蜷在沙发上，手机屏幕亮起显示'未知号码'，盯着屏幕看了三秒，指尖悬停在接听键上方，喉头轻轻滚动，终于按下接听，将手机贴到耳边，紧张氛围，富士ETERNA色调，阴天自然光，35mm镜头",
-      "negative_prompt": "blurry screen, wrong blanket color, smiling, bright lighting, cartoon style",
-      "main_character": "",
-      "duration": 2,
-      "model": "runway_gen2",
-      "style": "cinematic realism, Fujifilm ETERNA",
-      "requires_special_attention": false,
-      "audio": {
-        "audio_id": "audio_002",
-        "prompt": "continuous heavy rain outside window, phone vibrating, brief silence, soft breathing, rain pattering on glass\n\n窗外持续的大雨声，手机震动声，短暂沉默，轻柔的呼吸声，雨点打在玻璃上的声音",
-        "negative_prompt": "noisy, low quality, distorted, robotic, bad audio",
-        "model_type": "AudioLDM_3",
-        "voice_type": "narration",
-        "audio_style": "cinematic",
-        "voice_character": "Lin Ran",
-        "voice_description": "soft female voice, slightly trembling, tense",
-        "speed": 1,
-        "pitch_shift": 0,
-        "emotion": "tense",
-        "stability": 0.7,
-        "duration_seconds": 2,
-        "sound_attributes": {
-          "intensity": 0.8,
-          "reverb": 0.3
-        },
-        "format": "wav",
-        "sample_rate": 24000,
-        "seed": 751512420,
-        "scene_context": "Lin Ran in dark living room, heavy rain outside, phone vibrating with unknown caller",
-        "previous_audio_id": "audio_001"
-      }
-    },
-    {
-      "fragment_id": "frag_003",
-      "prompt": "extreme close-up, cinematic lighting, dim apartment, Lin Ran pressing black smartphone to ear, rain against window, tense atmosphere, shallow depth of field, Fujifilm ETERNA grading, natural overcast, 35mm lens\n\n极端特写镜头：林然将黑色手机贴紧耳边，窗外大雨，紧张氛围，浅景深，富士ETERNA色调，阴天自然光，35mm镜头",
-      "negative_prompt": "blurry phone, wrong phone color, smiling, bright lighting, cartoon style",
-      "main_character": "",
-      "duration": 3,
-      "model": "runway_gen2",
-      "style": "cinematic realism, Fujifilm ETERNA",
-      "requires_special_attention": false,
-      "audio": {
-        "audio_id": "audio_003",
-        "prompt": "continuous heavy rain, faint static from phone, low male voice whispering 'It's me', tense silence\n\n持续的大雨声，手机微弱的静电声，低沉男声低语'是我'，紧张的沉默",
-        "negative_prompt": "noisy, low quality, distorted, robotic, bad audio",
-        "model_type": "AudioLDM_3",
-        "voice_type": "character_dialogue",
-        "audio_style": "cinematic",
-        "voice_character": "陈默",
-        "voice_description": "low, husky male voice, tense and mysterious",
-        "speed": 1,
-        "pitch_shift": -2,
-        "emotion": "tense",
-        "stability": 0.7,
-        "duration_seconds": 3,
-        "sound_attributes": {
-          "intensity": 0.8,
-          "reverb": 0.3
-        },
-        "format": "wav",
-        "sample_rate": 24000,
-        "seed": 751512420,
-        "scene_context": "close-up of Lin Ran holding phone to ear in dim apartment, heavy rain outside",
-        "previous_audio_id": "audio_002"
-      }
-    }
-  ]
+  "schema": "penshot.film_plan",
+  "schema_version": "1.0",
+  "plan_id": "film_plan_001",
+  "revision": 1,
+  "timeline_origin": "2026-12-05T12:00:00Z",
+  "status": "READY",
+  "script": {
+    "script_id": "script_001",
+    "title": "Late Night Call",
+    "content": "Late at night, Lin Ran curls up on the sofa as the phone screen lights up.",
+    "language": "zh-CN"
+  },
+  "storyboard": {
+    "storyboard_id": "storyboard_001",
+    "script_id": "script_001",
+    "sequence_ids": ["sequence_001"]
+  },
+  "shots": [],
+  "fragments": [],
+  "prompts": [],
+  "continuity": {
+    "score": 100.0,
+    "character_states": [],
+    "scene_states": [],
+    "issues": []
+  },
+  "quality_report": {
+    "report_id": "quality_001",
+    "script_id": "script_001",
+    "overall_score": 100.0,
+    "verdict": "PASS"
+  }
 }
 ```
 
-</details>
+## Docker
 
+```bash
+wget https://raw.githubusercontent.com/neopen/story-shot-agent/main/docker-compose.yml
+wget https://raw.githubusercontent.com/neopen/story-shot-agent/main/.env.example -O .env
+docker compose up -d
+```
 
-------
+Or run the container directly:
 
-## Docker Quick Start
 ```bash
 docker run -d \
   --name penshot \
@@ -305,91 +395,58 @@ docker run -d \
   -e PENSHOT_LLM__DEFAULT__BASE_URL="https://api.deepseek.com" \
   -e PENSHOT_LLM__DEFAULT__API_KEY="sk-xxxxxxxxxxxxxxxxxxxxxxxxxxx" \
   -e PENSHOT_LLM__DEFAULT__MODEL_NAME="deepseek-v4-flash" \
-  -e PENSHOT_EMBED__DEFAULT__BASE_URL="https://api.openai.com/v1" \
-  -e PENSHOT_EMBED__DEFAULT__API_KEY="sk-xxxxxxxxxxxxxxxxxxxxxxxxxxx" \
-  -e PENSHOT_EMBED__DEFAULT__MODEL_NAME="text-embedding-v4" \
-  -e PENSHOT_REDIS_URL="redis://:@host.docker.internal:6379/0" \
   neotems/penshot:latest
 ```
 
-### 1. Download  Config
+## Notes
 
-```bash
-# Docker Compose Config
-wget https://raw.githubusercontent.com/neopen/story-shot-agent/main/docker-compose.yml
-# penshot Config
-wget https://raw.githubusercontent.com/neopen/story-shot-agent/main/.env.example -O .env
-```
+| Topic | Description |
+| --- | --- |
+| Network | The LLM path needs access to the configured model service; the rule path can run offline |
+| Long scripts | Community provides scene-indexed window planning; chunking, merging, and cross-chunk enhancement belong to Professional |
+| Duration | Actual AI video output duration may vary; planned fragment duration constrains upstream planning |
+| Language | Chinese screenplays are the primary focus; other languages continue to improve |
+| Audio | Audio intent and prompts are provided; lip sync and mixing are downstream responsibilities |
+| Task storage | NeoTask uses in-memory storage by default; SQLite and Redis are optional |
+| Errors | Quality and continuity checks surface actionable issues; extreme failures may require human intervention |
 
-### 2. Configuration
+## FAQ
 
-Edit the `.env` file to configure the required LLM and Embedding parameters：`vim .env`
+**Can it run without an LLM key?**
+Yes. The rule-based path runs fully offline and `penshot.plan()` still returns a contract-validated `FilmPlan`; wiring an LLM only improves shot planning and prompt detail.
 
-### 3. Start Docker
+**Does it generate images or videos?**
+No. Community emits declarative prompts and asset manifests only. Image generation is disabled by default (`PENSHOT_IMAGE__DEFAULT__ENABLED=false`); rendering happens downstream or in Professional.
 
-`docker compose up -d`
+**Why is a task stuck in `waiting`?**
+The quality audit did not converge and is awaiting a human decision. Inspect with `GET /api/v1/task/{task_id}/approval` and respond via `POST /api/v1/task/{task_id}/approve`, or answer the prompt when `serve-rest` runs in the foreground.
 
+**How do I skip LangGraph?**
+Call `penshot.plan(script, pipeline="native")`. The Native path covers window planning and explicit fast execution without the LangGraph runtime.
 
+**How long a screenplay is supported?**
+Up to 30 scenes are checked as a whole; beyond that, continuity uses 30-scene windows with 3-scene overlap. Chunking, merging, and cross-chunk enhancement belong to Professional.
 
-------
-
-## System Notes & Considerations
-
-| Category              | Description                                                  |
-| --------------------- | ------------------------------------------------------------ |
-| Network Dependency    | Requires stable access to external LLM APIs. Proxy or domestic mirrors are recommended. |
-| Long Text Processing  | For extremely long scripts, segmented input is advised. The system includes built-in context memory and RAG mechanisms. |
-| Generation Duration   | AI video models may output clips with ±10% duration variance, which is industry-standard. |
-| Multilingual Support  | Currently optimized for Chinese scripts. Support for other languages is under active iteration. |
-| Audio Synchronization | Audio prompts are provided. Lip-sync and environmental sound fusion require downstream tooling. |
-| Error Handling        | Auto-retry and fallback mechanisms are built-in. Extreme edge cases may require manual intervention. |
-
-
-
-------
-
-## Contributing
-
-We welcome contributions via Issues or Pull Requests:
-
-- **Bug Reports:** Please provide reproduction steps, environment details, and error logs.
-- **Feature Requests:** Use the `enhancement` label.
-- **Code Optimization:** Performance tuning, architectural refactoring, or adding test cases.
-- **Documentation:** Translations, example additions, or technical corrections.
-
-Quick dev environment setup:
+## Development
 
 ```bash
 git clone https://github.com/neopen/story-shot-agent.git
 cd story-shot-agent
 pip install -e ".[dev]"
-pytest tests/
+pytest
+python -m ruff check .
+python -m ruff format --check .
 ```
 
-
-
-------
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ## License
 
-This project is licensed under the [Apache License 2.0](LICENSE).
-
-Copyright 2025 neopen
-
-You may use, modify, and redistribute this software, including for commercial
-purposes. Redistributions must retain the copyright notice, the license text,
-and the [NOTICE](NOTICE) file. The license provides an express patent grant and
-does not grant trademark rights.
-
-
-------
+[Apache License 2.0](LICENSE). Copyright neopen (余一叶知秋尽). Preserve the license and [NOTICE](NOTICE) when redistributing.
 
 ## Contact
 
-- Homepage: https://github.com/neopen/story-shot-agent
-- Documentation: https://shot.helpenx.com/docs/
-- Blog: https://pengline.cn/
-- HelpenX: https://helpenx.com/
-- Tool: https://helpoke.com/
-
-Special thanks to LangChain, LangGraph, Chroma, Ollama, and the open-source community for their technical support. If this project has been helpful to your work, please consider starring the repository and sharing your feedback.
+- GitHub: <https://github.com/neopen/story-shot-agent>
+- Email: neopen.dev@gmail.com
+- Docs: <https://shot.helpenx.com/en/docs/latest/>
+- Website: <https://shot.helpenx.com/en/>

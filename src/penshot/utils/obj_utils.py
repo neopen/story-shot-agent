@@ -1,21 +1,28 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
 @FileName: dict_utils.py
-@Description: 
+@Description:
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/11 23:39
 """
+
 import inspect
 from collections import deque
 from copy import deepcopy
 from dataclasses import asdict, fields, is_dataclass
 from enum import Enum
-from typing import Any, Dict, List, Union, get_origin, get_args, Optional, get_type_hints
+from typing import (
+    Any,
+    Union,
+    get_args,
+    get_origin,
+    get_type_hints,
+)
 
 
 class JSONObject:
@@ -24,7 +31,14 @@ class JSONObject:
             if isinstance(value, dict):
                 setattr(self, key, JSONObject(value))
             elif isinstance(value, list):
-                setattr(self, key, [JSONObject(item) if isinstance(item, dict) else item for item in value])
+                setattr(
+                    self,
+                    key,
+                    [
+                        JSONObject(item) if isinstance(item, dict) else item
+                        for item in value
+                    ],
+                )
             else:
                 setattr(self, key, value)
 
@@ -48,24 +62,28 @@ except ImportError:
             return self._value
 
 
+# 敏感字段（SecretStr）序列化掩码：任何落库、日志、任务记录中只出现该占位符
+SECRET_MASK = "**********"
+
+
 # ================================== obj 转 dict ==================================
 # 辅助函数：将对象转换为字典
 def to_dict(obj):
     if isinstance(obj, dict):
         return obj
-    elif hasattr(obj, 'dict'):
+    elif hasattr(obj, "dict"):
         return obj.dict()
-    elif hasattr(obj, '__dict__'):
+    elif hasattr(obj, "__dict__"):
         return obj.__dict__
     return {}
 
 
 def obj_to_dict(
-        obj: Any,
-        enum_mode: str = 'value',  # 'value' | 'name' | 'str'
-        max_depth: int = 10,  # 防止无限递归
-        current_depth: int = 0
-) -> Union[Dict, List, str, int, float, bool, None]:
+    obj: Any,
+    enum_mode: str = "value",  # 'value' | 'name' | 'str'
+    max_depth: int = 10,  # 防止无限递归
+    current_depth: int = 0,
+) -> dict | list | str | int | float | bool | None:
     """
         安全地将任意对象转换为原生 Python 数据结构（dict/list/str/int...），
         适用于序列化、日志记录、JSON 输出等场景。
@@ -95,74 +113,82 @@ def obj_to_dict(
     if obj is None or isinstance(obj, (str, int, float, bool)):
         return obj
 
+    # pydantic SecretStr：一律输出掩码，禁止把明文写入数据库/日志/任务记录
+    if isinstance(obj, SecretStr):
+        return SECRET_MASK
+
     # Enum 类型处理（优先级高）
     if isinstance(obj, Enum):
-        if enum_mode == 'value':
+        if enum_mode == "value":
             return obj.value
-        elif enum_mode == 'name':
+        elif enum_mode == "name":
             return obj.name
-        elif enum_mode == 'str':
+        elif enum_mode == "str":
             return str(obj)
         return obj.value
 
     # 字典：同时处理 key 和 value
     if isinstance(obj, dict):
         return {
-            obj_to_dict(k, enum_mode, max_depth, current_depth + 1):
-                obj_to_dict(v, enum_mode, max_depth, current_depth + 1)
+            obj_to_dict(k, enum_mode, max_depth, current_depth + 1): obj_to_dict(
+                v, enum_mode, max_depth, current_depth + 1
+            )
             for k, v in obj.items()
         }
 
     # 列表/元组/集合/队列：递归处理元素
     if isinstance(obj, (list, tuple, set, frozenset, deque)):
         return [
-            obj_to_dict(item, enum_mode, max_depth, current_depth + 1)
-            for item in obj
+            obj_to_dict(item, enum_mode, max_depth, current_depth + 1) for item in obj
         ]
 
     # Pydantic v2
-    if hasattr(obj, "model_dump") and callable(getattr(obj, "model_dump")):
+    if hasattr(obj, "model_dump") and callable(obj.model_dump):
         try:
-            dumped = obj.model_dump(mode='python')  # mode='python' 确保不序列化 Enum
+            # 用 json 模式 + 别名导出：契约模型按 JSON 别名（如 schema）输出，
+            # 时间转 ISO 8601（含 T），枚举转值，保证结果可直接通过契约校验
+            dumped = obj.model_dump(mode="json", by_alias=True)
             return obj_to_dict(dumped, enum_mode, max_depth, current_depth + 1)
-        except Exception as e:
+        except Exception:
             pass
 
     # Pydantic v1
-    if hasattr(obj, "dict") and callable(getattr(obj, "dict")):
+    if hasattr(obj, "dict") and callable(obj.dict):
         try:
             dumped = obj.dict()
             return obj_to_dict(dumped, enum_mode, max_depth, current_depth + 1)
-        except Exception as e:
+        except Exception:
             pass
 
     # dataclass
     if is_dataclass(obj) and not isinstance(obj, type):
         try:
             return obj_to_dict(asdict(obj), enum_mode, max_depth, current_depth + 1)
-        except Exception as e:
+        except Exception:
             pass
 
     # 普通对象（有 __dict__）
     if hasattr(obj, "__dict__"):
         try:
             return obj_to_dict(vars(obj), enum_mode, max_depth, current_depth + 1)
-        except Exception as e:
+        except Exception:
             pass
 
     # 处理 __slots__ 对象
     if hasattr(obj, "__slots__"):
         try:
-            slot_dict = {slot: getattr(obj, slot) for slot in obj.__slots__ if hasattr(obj, slot)}
+            slot_dict = {
+                slot: getattr(obj, slot) for slot in obj.__slots__ if hasattr(obj, slot)
+            }
             return obj_to_dict(slot_dict, enum_mode, max_depth, current_depth + 1)
-        except Exception as e:
+        except Exception:
             pass
 
     # 最后手段：转为字符串
     return str(obj)
 
 
-def convert_data_dict(data: Dict[str, Any], enum_mode: str = 'value') -> Dict[str, Any]:
+def convert_data_dict(data: dict[str, Any], enum_mode: str = "value") -> dict[str, Any]:
     """
     专门处理字典结构，遍历所有 key 对应的模型并转换
 
@@ -187,7 +213,7 @@ def _is_enum_subclass(obj: Any) -> bool:
     try:
         # 检查类型继承链
         for base in type(obj).__mro__:
-            if base.__name__ == 'Enum' and 'enum' in str(base.__module__):
+            if base.__name__ == "Enum" and "enum" in str(base.__module__):
                 return True
         return False
     except Exception:
@@ -195,12 +221,12 @@ def _is_enum_subclass(obj: Any) -> bool:
 
 
 def obj_to_dict_safe(
-        obj: Any,
-        enum_mode: str = 'value',
-        max_depth: int = 10,
-        current_depth: int = 0,
-        _seen: Optional[set] = None
-) -> Union[Dict, List, str, int, float, bool, None]:
+    obj: Any,
+    enum_mode: str = "value",
+    max_depth: int = 10,
+    current_depth: int = 0,
+    _seen: set | None = None,
+) -> dict | list | str | int | float | bool | None:
     """
     安全版本：完全深拷贝，无引用问题
     防止循环引用
@@ -223,11 +249,11 @@ def obj_to_dict_safe(
     # Enum 检查（最高优先级，在所有容器之前）
     # 使用 type(obj).__bases__ 检查是否是 Enum 子类
     if isinstance(obj, Enum) or _is_enum_subclass(obj):
-        if enum_mode == 'value':
+        if enum_mode == "value":
             return obj.value
-        elif enum_mode == 'name':
+        elif enum_mode == "name":
             return obj.name
-        elif enum_mode == 'str':
+        elif enum_mode == "str":
             return str(obj)
         return obj.value
 
@@ -239,8 +265,9 @@ def obj_to_dict_safe(
     if isinstance(obj, dict):
         _seen.add(obj_id)
         result = {
-            obj_to_dict_safe(k, enum_mode, max_depth, current_depth + 1, _seen):
-                obj_to_dict_safe(v, enum_mode, max_depth, current_depth + 1, _seen)
+            obj_to_dict_safe(
+                k, enum_mode, max_depth, current_depth + 1, _seen
+            ): obj_to_dict_safe(v, enum_mode, max_depth, current_depth + 1, _seen)
             for k, v in obj.items()
         }
         _seen.discard(obj_id)
@@ -257,74 +284,83 @@ def obj_to_dict_safe(
         return result
 
     # Pydantic v2（关键：使用 mode='python' 并递归处理结果）
-    if hasattr(obj, "model_dump") and callable(getattr(obj, "model_dump")):
+    if hasattr(obj, "model_dump") and callable(obj.model_dump):
         try:
             _seen.add(obj_id)
-            # mode='python' 返回 Python 对象，mode='json' 会直接序列化
-            dumped = obj.model_dump(mode='python', exclude_none=False)
-            result = obj_to_dict_safe(dumped, enum_mode, max_depth, current_depth + 1, _seen)
+            # 与 obj_to_dict 保持一致：json 模式 + 别名，产出契约合规的 JSON 结构
+            dumped = obj.model_dump(mode="json", by_alias=True, exclude_none=False)
+            result = obj_to_dict_safe(
+                dumped, enum_mode, max_depth, current_depth + 1, _seen
+            )
             _seen.discard(obj_id)
             return result
         except Exception as e:
             print(f"Pydantic v2 model_dump 失败：{e}")
-            pass
 
     # Pydantic v1
-    if hasattr(obj, "dict") and callable(getattr(obj, "dict")):
+    if hasattr(obj, "dict") and callable(obj.dict):
         try:
             _seen.add(obj_id)
             dumped = obj.dict()
-            result = obj_to_dict_safe(dumped, enum_mode, max_depth, current_depth + 1, _seen)
+            result = obj_to_dict_safe(
+                dumped, enum_mode, max_depth, current_depth + 1, _seen
+            )
             _seen.discard(obj_id)
             return result
         except Exception as e:
             print(f"Pydantic v1 dict 失败：{e}")
-            pass
 
     # dataclass
     if is_dataclass(obj) and not isinstance(obj, type):
         try:
             _seen.add(obj_id)
-            result = obj_to_dict_safe(asdict(obj), enum_mode, max_depth, current_depth + 1, _seen)
+            result = obj_to_dict_safe(
+                asdict(obj), enum_mode, max_depth, current_depth + 1, _seen
+            )
             _seen.discard(obj_id)
             return result
         except Exception as e:
             print(f"dataclass asdict 失败：{e}")
-            pass
 
     # 普通对象（deepcopy 避免引用）
     if hasattr(obj, "__dict__"):
         try:
             _seen.add(obj_id)
             obj_dict = deepcopy(vars(obj))
-            result = obj_to_dict_safe(obj_dict, enum_mode, max_depth, current_depth + 1, _seen)
+            result = obj_to_dict_safe(
+                obj_dict, enum_mode, max_depth, current_depth + 1, _seen
+            )
             _seen.discard(obj_id)
             return result
         except Exception as e:
             print(f"__dict__ 处理失败：{e}")
-            pass
 
     # __slots__ 对象
     if hasattr(obj, "__slots__"):
         try:
             _seen.add(obj_id)
-            slot_dict = deepcopy({
-                slot: getattr(obj, slot)
-                for slot in obj.__slots__
-                if hasattr(obj, slot)
-            })
-            result = obj_to_dict_safe(slot_dict, enum_mode, max_depth, current_depth + 1, _seen)
+            slot_dict = deepcopy(
+                {
+                    slot: getattr(obj, slot)
+                    for slot in obj.__slots__
+                    if hasattr(obj, slot)
+                }
+            )
+            result = obj_to_dict_safe(
+                slot_dict, enum_mode, max_depth, current_depth + 1, _seen
+            )
             _seen.discard(obj_id)
             return result
         except Exception as e:
             print(f"__slots__ 处理失败：{e}")
-            pass
 
     # 最后手段
     return str(obj)
 
 
-def convert_data_dict_safe(data: Dict[str, Any], enum_mode: str = 'value') -> Dict[str, Any]:
+def convert_data_dict_safe(
+    data: dict[str, Any], enum_mode: str = "value"
+) -> dict[str, Any]:
     """安全转换字典中的所有模型"""
     if not isinstance(data, dict):
         raise TypeError("data 必须是字典类型")
@@ -333,8 +369,9 @@ def convert_data_dict_safe(data: Dict[str, Any], enum_mode: str = 'value') -> Di
 
 # ============================ dict 转 dataclass ============================
 
-def batch_dict_to_dataclass(datas: List[Any], cls) -> [Any]:
-    """ 将字典列表转换为指定的 dataclass 对象列表。"""
+
+def batch_dict_to_dataclass(datas: list[Any], cls) -> [Any]:
+    """将字典列表转换为指定的 dataclass 对象列表。"""
     if datas is None or datas == []:
         return datas
 
@@ -350,14 +387,15 @@ def batch_dict_to_dataclass(datas: List[Any], cls) -> [Any]:
 
 
 def dict_to_dataclass(data, cls) -> Any:
-    """ 将字典转换为指定的 dataclass 对象。"""
+    """将字典转换为指定的 dataclass 对象。"""
     #  or not is_dataclass(cls):
     if data is None or data == {} or not isinstance(data, dict):
         return data
 
     try:
         # pip install dacite
-        from dacite import from_dict, Config
+        from dacite import Config, from_dict
+
         return from_dict(data_class=cls, data=data, config=Config(strict=False))
     except Exception as e:
         print(f"Error in dict_to_dataclass from dacite: {e}")
@@ -374,9 +412,15 @@ def dict_to_dataclass(data, cls) -> Any:
                 field_type = hints[key]
 
                 if key not in data:
-                    if field.default is not field.default_factory.__class__ or field.default is not None:
+                    if (
+                        field.default is not field.default_factory.__class__
+                        or field.default is not None
+                    ):
                         kwargs[key] = field.default
-                    elif hasattr(field, 'default_factory') and field.default_factory is not None:
+                    elif (
+                        hasattr(field, "default_factory")
+                        and field.default_factory is not None
+                    ):
                         kwargs[key] = field.default_factory()
                     continue
 
@@ -400,7 +444,9 @@ def dict_to_dataclass(data, cls) -> Any:
                     kwargs[key] = [dict_to_dataclass(item, args[0]) for item in value]
                 # 处理 Dict[str, SomeDataclass]
                 elif origin is dict and len(args) == 2 and is_dataclass(args[1]):
-                    kwargs[key] = {k: dict_to_dataclass(v, args[1]) for k, v in value.items()}
+                    kwargs[key] = {
+                        k: dict_to_dataclass(v, args[1]) for k, v in value.items()
+                    }
                 else:
                     kwargs[key] = value
 
@@ -441,16 +487,18 @@ def dict_to_obj(data: Any, clazz) -> Any:
     args = get_args(clazz)
 
     # 情况1: clazz 是 Dict[...] 或 dict
-    if origin is dict or clazz is dict or (origin in (Dict, dict)):
+    if origin is dict or clazz is dict or (origin in (dict, dict)):
         if not isinstance(data, dict):
             return data
         key_type = args[0] if args else str
         value_type = args[1] if len(args) > 1 else Any
-        return {dict_to_obj(k, key_type): dict_to_obj(v, value_type)
-                for k, v in data.items()}
+        return {
+            dict_to_obj(k, key_type): dict_to_obj(v, value_type)
+            for k, v in data.items()
+        }
 
     # 情况2: clazz 是 List[...] 或 list
-    if origin is list or clazz is list or (origin in (List, list)):
+    if origin is list or clazz is list or (origin in (list, list)):
         if not isinstance(data, list):
             return data
         item_type = args[0] if args else Any
@@ -466,7 +514,7 @@ def dict_to_obj(data: Any, clazz) -> Any:
         return data
 
     # 情况4: clazz 是枚举类型
-    if hasattr(clazz, '__members__') and inspect.isclass(clazz):
+    if hasattr(clazz, "__members__") and inspect.isclass(clazz):
         try:
             return clazz(data)
         except (ValueError, TypeError):
@@ -488,7 +536,7 @@ def dict_to_obj(data: Any, clazz) -> Any:
             return SecretStr("")
 
     # 情况6: clazz 是普通类
-    if isinstance(clazz, type) and hasattr(clazz, '__init__'):
+    if isinstance(clazz, type) and hasattr(clazz, "__init__"):
         # 处理基本类型：如果目标是基本类型，直接返回
         if clazz in (str, int, float, bool, complex, bytes, bytearray):
             return clazz(data) if not isinstance(data, clazz) else data
@@ -533,15 +581,18 @@ def dict_to_obj(data: Any, clazz) -> Any:
                 if "unexpected keyword argument" in str(e):
                     # 获取可接受的参数名
                     sig = inspect.signature(clazz.__init__)
-                    valid_params = set(sig.parameters.keys()) - {'self'}
-                    filtered_kwargs = {k: v for k, v in kwargs.items()
-                                       if k in valid_params}
+                    valid_params = set(sig.parameters.keys()) - {"self"}
+                    filtered_kwargs = {
+                        k: v for k, v in kwargs.items() if k in valid_params
+                    }
 
                     # 特殊处理 SecretStr 字段
                     for param_name, param_value in filtered_kwargs.items():
                         # 如果参数类型是 SecretStr 但值不是，进行转换
                         param_type = field_types.get(param_name)
-                        if param_type is SecretStr and not isinstance(param_value, SecretStr):
+                        if param_type is SecretStr and not isinstance(
+                            param_value, SecretStr
+                        ):
                             filtered_kwargs[param_name] = SecretStr(str(param_value))
 
                     return clazz(**filtered_kwargs)
@@ -557,15 +608,13 @@ def dict_to_obj(data: Any, clazz) -> Any:
     return data
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     from dataclasses import dataclass
-
 
     @dataclass
     class Person:
         name: str
         age: int
-
 
     # 示例 2: dataclass
     p = Person("Alice", 30)
@@ -575,7 +624,7 @@ if __name__ == '__main__':
     # 示例 3: 嵌套结构
     data = {
         "user": p,
-        "response": {'name': 'Alice', 'age': 30},
-        "meta": ["a", {"b": Person("Bob", 25)}]
+        "response": {"name": "Alice", "age": 30},
+        "meta": ["a", {"b": Person("Bob", 25)}],
     }
     print(obj_to_dict(data))

@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/agent/penshot/continuity-report.schema.json",
+  "title": "PenShot 连续性报告",
+  "description": "PenShot 专业版高级连续性分析的输出；只包含诊断与建议，不修改创作结果。",
+  "type": "object",
+  "properties": {
+    "report_id": {
+      "$ref": "../../common/identifier.schema.json"
+    },
+    "script_id": {
+      "$ref": "../../common/identifier.schema.json"
+    },
+    "storyboard_id": {
+      "$ref": "../../common/identifier.schema.json"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "score": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "errors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "warnings": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "infos": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "total",
+        "errors",
+        "warnings",
+        "infos"
+      ],
+      "additionalProperties": false
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "INFO",
+              "WARNING",
+              "ERROR"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "scene_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "../../common/identifier.schema.json"
+            },
+            "uniqueItems": true
+          },
+          "shot_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "../../common/identifier.schema.json"
+            },
+            "uniqueItems": true
+          },
+          "suggestion": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        },
+        "required": [
+          "code",
+          "severity",
+          "message"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "report_id",
+    "script_id",
+    "generated_at",
+    "score",
+    "issues"
+  ],
+  "additionalProperties": false
+}

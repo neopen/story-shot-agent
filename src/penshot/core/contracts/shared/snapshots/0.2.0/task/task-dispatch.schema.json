@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/task/task-dispatch.schema.json",
+  "title": "任务派发",
+  "description": "将任务发送到执行节点的派发信封。",
+  "type": "object",
+  "properties": {
+    "dispatch_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "task": {
+      "$ref": "./task.schema.json"
+    },
+    "target_worker_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "dispatched_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "dispatch_deadline": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "dispatch_attempt": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "required": [
+    "dispatch_id",
+    "task",
+    "target_worker_id",
+    "dispatched_at",
+    "dispatch_attempt"
+  ],
+  "additionalProperties": false
+}

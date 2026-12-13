@@ -6,12 +6,12 @@ formatter:
   format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
   datefmt: "%Y-%m-%d %H:%M:%S"
 
-# 控制台输出
+# 控制台输出（写入 stderr，避免污染 CLI/stdio 的 stdout 业务输出）
 console:
   level: DEBUG
   class: logging.StreamHandler
   formatter: formatter
-  stream: ext://sys.stdout
+  stream: ext://sys.stderr
 
 # 文件输出
 file:

@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/execution/execution-request.schema.json",
+  "title": "执行请求",
+  "description": "在执行运行时中执行智能体任务的请求。",
+  "type": "object",
+  "properties": {
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "dispatch_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "agent_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "agent_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "task_type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "task_input": {
+      "type": "object",
+      "description": "智能体执行的输入载荷。",
+      "additionalProperties": true
+    },
+    "execution_context": {
+      "$ref": "./execution-context.schema.json"
+    },
+    "timeout_ms": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    },
+    "requested_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "execution_id",
+    "task_id",
+    "dispatch_id",
+    "agent_id",
+    "agent_version",
+    "task_type",
+    "task_input",
+    "execution_context",
+    "timeout_ms",
+    "requested_at"
+  ],
+  "additionalProperties": false
+}

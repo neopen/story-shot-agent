@@ -4,7 +4,7 @@
 结构对齐与统计计算，防止字段名再次漂移导致 CLI 摘要空数据。
 """
 
-from penshot.cli import _extract_summary
+from penshot.adapters.cli.main import _extract_summary
 
 
 def test_extract_summary_from_shot_sequence():

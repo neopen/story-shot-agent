@@ -17,7 +17,7 @@
   - 输出：镜头级 JSON 片段，含英文 prompt、negative_prompt、时长、目标模型、风格、音频提示词（audio_prompt），可直接投喂文生视频/音频模型
 - **关键卖点**：
   1. 智能解析 + 精准时序规划（片段时长严格适配模型约束）
-  2. 连续性守护（多级记忆 + Chroma 向量检索 + 一致性契约）
+  2. 连续性守护（多级记忆 + 本地 JSON/词法召回 + 一致性契约）
   3. 多协议接入（Python SDK / REST / MCP / LangGraph 节点 / A2A）
   4. 多 LLM 可插拔（OpenAI / Qwen / DeepSeek / Ollama / HuggingFace）
 
@@ -27,7 +27,7 @@
 | `story-shot-agent` | 本地工作区目录名 |
 | `story-shot-agent` | GitHub 仓库名 |
 | `penshot` | PyPI 包名 / Python 包名（`src/penshot`） |
-| `neopen` | 核心领域模块名（`src/penshot/neopen`），也是组织名 |
+| `neopen` | 已移除的旧命名空间（W3 删除），不是公开 API，仅残留于版权署名 |
 | `PenShot` | 产品品牌名 |
 
 ---
@@ -36,12 +36,12 @@
 
 - Python 3.10+（Docker 用 3.11-slim）
 - 编排：**LangChain 1.2+ / LangGraph 1.1+**（StateGraph 工作流）+ `langgraph-checkpoint-sqlite`（断点续传）
-- RAG：**ChromaDB** + llama-index（`llama-index-core`、`llama-index-embeddings-langchain`），本地重排序模型 `data/models/bge-reranker-large`
+- 本地检索：JSON 持久化 + 确定性词法评分；社区版不依赖 embedding、Chroma 或 LlamaIndex，RAG 由 Professional 提供
 - 服务：FastAPI + Uvicorn（可选依赖组 `api`）
 - 任务持久化：Redis（可选）/ 内存双后端
 - 配置：pydantic v2 + pydantic-settings + PyYAML，环境变量前缀 `PENSHOT_`，嵌套用双下划线（如 `PENSHOT_LLM__DEFAULT__API_KEY`）
 - 其他：jieba（中文分词）、tiktoken、numpy、colorama
-- 构建：setuptools（src 布局，`src/penshot`），版本 0.4.0
+- 构建：setuptools（src 布局，`src/penshot`），版本由 release-please 统一维护（`pyproject.toml` 为唯一写入点，运行时经 `penshot.__version__` 读取）
 
 ---
 
@@ -56,7 +56,7 @@
 │  LangGraph 节点 / A2A 协议（examples/ 演示）                  │
 └──────────────────────┬──────────────────────────────────────┘
                        ↓
-┌─ 任务层 Task（neopen/task/）────────────────────────────────┐
+┌─ 任务层 Task（adapters/neotask/）───────────────────────────┐
 │  TaskFactory（统一入口：submit/submit_and_wait/batch）        │
 │  ├─ AsyncTaskProcessor：后台线程+事件循环+优先级队列           │
 │  └─ TaskManager（协调层，保持向后兼容）                       │
@@ -65,7 +65,7 @@
 │      └─ WorkflowRegistry：Pipeline 实例缓存 + LRU 淘汰        │
 └──────────────────────┬──────────────────────────────────────┘
                        ↓
-┌─ 工作流层 Workflow（neopen/agent/workflow/）─────────────────┐
+┌─ 工作流层 Workflow（engine/community/workflow/）──────────────┐
 │  MultiAgentPipeline (workflow_pipeline.py)：每任务一个实例    │
 │  ├─ WorkflowOrchestrator：声明式构图（节点/边/条件边）        │
 │  ├─ WorkflowNodes (1712行)：各节点具体执行逻辑               │
@@ -78,7 +78,7 @@
 │      needs_human|failed|abort）                              │
 └──────────────────────┬──────────────────────────────────────┘
                        ↓
-┌─ 智能体层 Agents（neopen/agent/）────────────────────────────┐
+┌─ 智能体层 Agents（agents/）──────────────────────────────────┐
 │  基类：BaseAgent → BaseLLMAgent → BaseRepairableAgent        │
 │  主链路 6 智能体（每个均有 rule/llm 双实现 + factory）：       │
 │   script_parser → shot_segmenter → video_splitter →          │
@@ -86,10 +86,10 @@
 │  附属：human_decision（人工干预）、estimator（时长估计器）     │
 └──────────────────────┬──────────────────────────────────────┘
                        ↓
-┌─ 知识与记忆层（neopen/knowledge/）───────────────────────────┐
+┌─ 知识与记忆层（engine/community/retrieval/）─────────────────┐
 │  MemoryManager → ScriptMemory → 短期/中期/长期记忆            │
-│  knowledge_manager + llamaIndex（loader/retriever/tool）     │
-│  template/prompt_template_knowledge（提示词模板知识库）        │
+│  PromptTemplateManager + ScriptKnowledgeBase + lexical          │
+│  LongTermMemory（JSON KV + 有界文本记录）                        │
 └──────────────────────────────────────────────────────────────┘
 ┌─ 基础设施 ──────────────────────────────────────────────────┐
 │  client/（LLM 客户端工厂：openai/qwen/deepseek/ollama/hf）    │
@@ -118,7 +118,7 @@
 - `consistency_contract.py`：全局一致性契约（Planner 前置约束）
 - `continuity_guardian_checker.py`：连续性检查（Validator）
 - `continuity_repair_generator.py`：修复建议生成（Repairer）
-- `long_script_chunker.py` + `cross_chunk_validator.py`：长剧本分块与跨块校验
+- `continuity_windows.py`：超过 30 场景时使用 30 场景窗口、3 场景重叠的滑动连续性检查；社区版不提供长剧本分块或跨块校验
 - `prompt_style_guardian.py`：风格漂移守护
 
 **时长估计器**（`shot_segmenter/estimator/`）：`action_estimator` / `dialogue_estimator` / `scene_estimator` + `estimator_enhancer` + `estimator_factory`，规则与 AI 混合估算镜头时长。
@@ -143,17 +143,17 @@ Client → SDK/REST/MCP → TaskFactory.submit()
 - Redis 用于任务记录持久化与跨进程恢复（可选，不可用时自动降级内存）
 
 ### 工作流执行
-- 每个任务独立 `MultiAgentPipeline` 实例（含独立 LLM/embedding/记忆），由 `WorkflowRegistry` 缓存复用（LRU）
+- 每个任务独立 `MultiAgentPipeline` 实例（含独立 LLM/本地记忆），由 `WorkflowRegistry` 缓存复用（LRU）
 - 节点执行后经 `PipelineDecision` 决策路由：success→下一节点；needs_repair→回退修复；needs_retry→原地重试；needs_human→人工干预；failed→ERROR_HANDLER
 - 全局循环上限 `max_total_loops=20`，工作流总超时 `workflow_timeout=1800s`
 
 ### 记忆体系（连续性基础）
 - **短期记忆**：阶段结果缓存（最近 5 条，TTL 1 小时，Redis 优先内存次之）
 - **中期记忆**：阶段统计摘要（持久化到磁盘）
-- **长期记忆**：成功模式与知识向量（Chroma，跨任务召回）
+- **长期记忆**：成功模式与有界文本记录（JSON，本地词法召回）
 - 统一入口：`workflow_memory.after_stage_completion()`，各阶段节点均已接入
 - 持久化目录：`data/memory/{script_id}/`
-- 知识库：llamaIndex 路由（`data/embedding/script_kb`、`prompt_templates`）+ bge-reranker-large 本地重排序
+- 知识库：`data/knowledge/script_kb/` 与 `data/knowledge/prompt_templates/`
 
 ---
 
@@ -161,10 +161,10 @@ Client → SDK/REST/MCP → TaskFactory.submit()
 
 | 层 | 文件/类 | 说明 |
 |---|---|---|
-| 静态默认 | `src/penshot/config/settings.yaml` | app/api/llm/embed/storyboard/paths/vector_store/cache/processing 等 |
+| 静态默认 | `src/penshot/config/settings.yaml` | app/api/llm/embed/storyboard/paths/cache/processing 等 |
 | 环境变量 | `.env`（前缀 `PENSHOT_`，`__` 嵌套） | 优先级高于 yaml |
-| 运行时 | `neopen/shot_config.py: ShotConfig(AIConfig)` | dataclass，时长阈值、分割策略、人工干预、checkpoint 等 |
-| LLM 客户端 | `neopen/client/` | `client_factory` 按 provider 创建，default + fallback 双配置 |
+| 运行时 | `config/shot_config.py: ShotConfig(AIConfig)` | dataclass，时长阈值、分割策略、人工干预、checkpoint 等 |
+| LLM 客户端 | `providers/llm/` | `client_factory` 按 provider 创建，default + fallback 双配置 |
 
 关键默认：片段 1–5s（`max_fragment_duration=5.0`，>5.5s 触发分割）、镜头默认 3s、prompt 20–200 词、并发 10、队列 1000。
 
@@ -176,8 +176,7 @@ Client → SDK/REST/MCP → TaskFactory.submit()
 |---|---|
 | `data/checkpoints/{script_id}/` | LangGraph SQLite checkpoint（断点续传） |
 | `data/memory/{script_id}/` | 三级记忆持久化 |
-| `data/embedding/` | 知识库向量（script_kb、prompt_templates） |
-| `data/models/bge-reranker-large/` | 本地重排序模型（含 onnx） |
+| `data/knowledge/` | 本地剧本文档与提示词模板 JSON |
 | `data/output/`、`data/template/` | 输出与模板 |
 | `examples/json_demo/` | 各阶段真实输出样例（5 个 agent 的 result JSON） |
 | `examples/script_txt/` | 4 种格式示例剧本 |
@@ -202,5 +201,5 @@ Client → SDK/REST/MCP → TaskFactory.submit()
 - `tests/`：unit / integration / e2e / planner（时长估计器系列测试较全）/ task / workflow / knowledge / api / benchmarks
 - pytest 配置在 pyproject（`asyncio_mode=auto`，严格 markers）
 - CLI：`src/penshot/cli.py`（包内，entry point：`story-shot-agent` / `vs-agent` / `story-shot-agent-serve`）
-- `scripts/`：entrypoint（Docker）、backup_data、cleanup、download_reranker 等运维脚本
+- `scripts/`：entrypoint（Docker）、backup_data、cleanup 等运维脚本
 - `examples/`：SDK、REST、MCP、LangGraph、A2A 等集成演示

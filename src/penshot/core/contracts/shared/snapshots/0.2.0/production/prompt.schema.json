@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/production/prompt.schema.json",
+  "title": "创作提示词",
+  "description": "面向图像、视频或角色的生成提示词，可关联任意创作实体。",
+  "type": "object",
+  "properties": {
+    "prompt_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "target_type": {
+      "type": "string",
+      "enum": [
+        "general",
+        "video",
+        "image",
+        "character",
+        "scene"
+      ]
+    },
+    "target_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "content": {
+      "type": "string",
+      "minLength": 1
+    },
+    "prompt_type": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "language": {
+      "type": "string",
+      "maxLength": 16
+    },
+    "negative_prompt": {
+      "type": "string",
+      "maxLength": 4096
+    },
+    "parameters": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "prompt_id",
+    "target_type",
+    "target_id",
+    "content"
+  ],
+  "additionalProperties": false
+}

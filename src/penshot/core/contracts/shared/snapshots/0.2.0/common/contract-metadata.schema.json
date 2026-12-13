@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/common/contract-metadata.schema.json",
+  "title": "契约元数据",
+  "description": "用于标识契约规范版本的元数据。",
+  "type": "object",
+  "properties": {
+    "contract_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32,
+      "description": "Shared Contracts 规范版本。"
+    }
+  },
+  "required": [
+    "contract_version"
+  ],
+  "additionalProperties": false
+}

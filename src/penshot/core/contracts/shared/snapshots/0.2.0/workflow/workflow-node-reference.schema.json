@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/workflow/workflow-node-reference.schema.json",
+  "title": "工作流节点引用",
+  "description": "对工作流运行中某个节点的语言无关引用。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "workflow_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "workflow_run_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "node_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "node_type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "逻辑节点类型，不是运行时实现类。"
+    },
+    "node_name": {
+      "type": "string",
+      "maxLength": 256
+    }
+  },
+  "required": [
+    "workflow_id",
+    "workflow_run_id",
+    "node_id"
+  ]
+}

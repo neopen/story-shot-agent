@@ -1,0 +1,260 @@
+"""NeoTask 人工审批适配器。
+
+用 NeoTask 原生信号机制实现工作流暂停/恢复：
+
+1. 节点首次请求审批时，``wait_for_signal_sync`` 把任务置为 ``waiting`` 并
+   释放 worker 槽位，随后抛出 ``TaskSuspended``；
+2. 本适配器把 ``TaskSuspended`` 转换为领域内的 ``HumanApprovalRequired``；
+3. 外部通过 ``pool.signal(task_id, payload)`` 提交审批结果后，任务重新入队，
+   节点重新执行并直接拿到 payload。
+
+等待期间会把审批上下文写入 NeoTask checkpoint，供 REST/控制台查询。
+控制台场景由 ``ConsoleApprovalBridge`` 负责：暂停后工作流已经离开 Worker
+线程，无法再原地阻塞读输入，因此改由独立守护线程提示并采集决策，再通过
+``pool.signal`` 送回任务。
+"""
+
+from __future__ import annotations
+
+import queue
+import sys
+import threading
+import time
+from typing import Any, ClassVar
+
+from neotask import save_checkpoint_sync, wait_for_signal_sync
+from neotask.core.signal import TaskSuspended
+
+from penshot.engine.ports.human import HumanApprovalRequired
+from penshot.logger import info, warning
+
+#: 人工审批使用的稳定等待键，外部 signal 不区分具体阶段
+APPROVAL_SIGNAL = "human_approval"
+
+#: 审批上下文在 NeoTask checkpoint 中的类型标记
+APPROVAL_CHECKPOINT_TYPE = "human_approval"
+
+
+class ConsoleApprovalBridge:
+    """把暂停等待的人工审批桥接到控制台输入。
+
+    任务进入 waiting 后会在控制台打印待审批上下文与选项；操作者输入选项编号
+    后，本类调用注入的 ``signal_func`` 把决策送回任务，任务随即重新入队。
+    """
+
+    #: 控制台选项 -> 领域决策
+    VALID_DECISIONS: ClassVar[dict[str, str]] = {
+        "1": "CONTINUE",
+        "2": "APPROVE",
+        "3": "RETRY",
+        "4": "REPAIR",
+        "5": "ESCALATE",
+        "6": "ABORT",
+        "7": "EDIT_ASSET",
+    }
+
+    #: 控制台选项说明（与 VALID_DECISIONS 一一对应）
+    OPTIONS: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("1", "继续流程（默认）"),
+        ("2", "批准通过"),
+        ("3", "重新开始"),
+        ("4", "修复问题"),
+        ("5", "升级处理"),
+        ("6", "中止流程"),
+        ("7", "编辑资产提示词"),
+    )
+
+    def __init__(self, signal_func: Any) -> None:
+        """
+        Args:
+            signal_func: ``signal(task_id, payload) -> bool``，用于唤醒等待中的任务
+        """
+        self._signal = signal_func
+        self._pending: queue.Queue[tuple[str, dict[str, Any]]] = queue.Queue()
+        self._thread: threading.Thread | None = None
+        self._lock = threading.Lock()
+        self._stopped = False
+
+    # ==================== 对外接口 ====================
+
+    def register(self, task_id: str, context: dict[str, Any]) -> None:
+        """登记一个待审批任务并确保采集线程已启动"""
+        if not task_id or self._stopped:
+            return
+        self._pending.put((task_id, dict(context or {})))
+        self._ensure_thread()
+
+    def stop(self) -> None:
+        """停止采集线程（服务关闭时调用）"""
+        self._stopped = True
+
+    # ==================== 内部实现 ====================
+
+    def _ensure_thread(self) -> None:
+        """惰性启动守护线程，避免无人工审批时占用控制台"""
+        with self._lock:
+            if self._thread is not None and self._thread.is_alive():
+                return
+            self._thread = threading.Thread(
+                target=self._run,
+                name="penshot-console-approval",
+                daemon=True,
+            )
+            self._thread.start()
+
+    def _run(self) -> None:
+        """循环消费待审批任务：打印上下文 -> 读取一行输入 -> 发送信号"""
+        while not self._stopped:
+            try:
+                task_id, context = self._pending.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            if self._stopped:
+                return
+
+            self._print_prompt(task_id, context)
+            try:
+                line = sys.stdin.readline()
+            except Exception as exc:  # 输入流异常时不再阻塞后续审批
+                warning(f"控制台人工审批读取失败，请改用 REST 审批: {exc}")
+                self._stopped = True
+                return
+
+            if not line:
+                # EOF（服务由非交互方式启动）：关闭控制台通道，避免空转
+                warning(
+                    "控制台输入不可用，人工审批请改用 "
+                    "GET/POST /api/v1/task/{task_id}/approval 接口"
+                )
+                self._stopped = True
+                return
+
+            decision, raw_input = self._parse_input(line)
+            accepted = self._signal_with_retry(task_id, decision, raw_input)
+            if accepted:
+                info(f"控制台人工审批已提交: task_id={task_id}, decision={decision}")
+            else:
+                warning(
+                    f"任务 {task_id} 已不在等待审批（可能已由接口审批），"
+                    f"本次控制台输入 {decision} 已忽略"
+                )
+
+    def _signal_with_retry(
+        self, task_id: str, decision: str, raw_input: str, attempts: int = 20
+    ) -> bool:
+        """把决策送回任务；任务尚未真正进入 waiting 时短暂重试
+
+        提示是在暂停前打印的，操作者可能抢在任务转为 waiting 之前输入，
+        此时 ``signal`` 会被拒绝，需要等任务状态落定后重试。
+        """
+        payload = {
+            "decision": decision,
+            "raw_input": raw_input,
+            "source": "console",
+        }
+        for attempt in range(attempts):
+            try:
+                if self._signal(task_id, payload):
+                    return True
+            except Exception as exc:
+                warning(f"控制台人工审批发送失败: {exc}")
+                return False
+            if attempt < attempts - 1:
+                time.sleep(0.1)
+        return False
+
+    def _print_prompt(self, task_id: str, context: dict[str, Any]) -> None:
+        """打印待审批上下文与可选项"""
+        try:
+            print("\n" + "=" * 60)
+            print("PenShot 人工介入 - 等待您的决策")
+            print("=" * 60)
+            print(f"任务ID: {task_id}")
+            if context.get("script_id"):
+                print(f"剧本ID: {context['script_id']}")
+            if context.get("stage"):
+                print(f"当前阶段: {context['stage']}")
+            if context.get("audit_status"):
+                print(f"审计状态: {context['audit_status']}")
+            if context.get("continuity_issues"):
+                print(f"连续性问题: {context['continuity_issues']}个")
+            errors = context.get("error_messages") or []
+            if errors:
+                print("错误摘要:")
+                for message in errors[-3:]:
+                    print(f"  - {message}")
+            assets = context.get("assets") or []
+            if assets:
+                print(f"可编辑资产: {len(assets)}个（选项 7）")
+
+            print("\n请选择下一步操作:")
+            for number, description in self.OPTIONS:
+                print(f"  [{number}] {description}")
+            print(
+                "\n输入选项编号后回车（也可输入含义如 APPROVE/ABORT）；"
+                "直接回车按默认继续: ",
+                end="",
+                flush=True,
+            )
+        except Exception:  # 控制台缺失不影响主流程，仍有 REST 审批通道
+            pass
+
+    @classmethod
+    def _parse_input(cls, line: str) -> tuple[str, str]:
+        """把控制台输入标准化为决策值"""
+        raw_input = (line or "").strip()
+        if not raw_input:
+            return "CONTINUE", raw_input
+        if raw_input in cls.VALID_DECISIONS:
+            return cls.VALID_DECISIONS[raw_input], raw_input
+        upper_input = raw_input.upper()
+        valid_values = set(cls.VALID_DECISIONS.values())
+        if upper_input in valid_values:
+            return upper_input, raw_input
+        warning(f"无法识别的审批输入: {raw_input}，按默认继续处理")
+        return "CONTINUE", raw_input
+
+
+class NeoTaskHumanDecisionPort:
+    """通过 NeoTask 任务信号等待人工审批。"""
+
+    def __init__(
+        self,
+        timeout: float | None = None,
+        console_bridge: ConsoleApprovalBridge | None = None,
+    ) -> None:
+        self._timeout = timeout
+        self._console_bridge = console_bridge
+
+    def request_decision(self, context: dict[str, Any]) -> dict[str, Any]:
+        """等待外部审批信号；首次调用会暂停任务。"""
+        # 审批上下文写入 checkpoint，便于外部查询“在等什么”
+        save_checkpoint_sync(
+            {
+                "type": APPROVAL_CHECKPOINT_TYPE,
+                "signal": APPROVAL_SIGNAL,
+                "context": context,
+            }
+        )
+        task_id = str(context.get("task_id") or "")
+        info(
+            "任务等待人工审批: "
+            f"task_id={context.get('task_id')}, signal={APPROVAL_SIGNAL}"
+        )
+        if self._console_bridge is not None and task_id:
+            self._console_bridge.register(task_id, context)
+        try:
+            payload = wait_for_signal_sync(APPROVAL_SIGNAL, self._timeout)
+        except TaskSuspended as exc:
+            raise HumanApprovalRequired(exc.signal) from None
+        if isinstance(payload, dict):
+            return payload
+        return {"decision": payload if payload else "CONTINUE"}
+
+
+__all__ = [
+    "APPROVAL_CHECKPOINT_TYPE",
+    "APPROVAL_SIGNAL",
+    "ConsoleApprovalBridge",
+    "NeoTaskHumanDecisionPort",
+]

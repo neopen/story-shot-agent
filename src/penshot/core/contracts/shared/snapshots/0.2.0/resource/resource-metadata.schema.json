@@ -1,0 +1,77 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/resource/resource-metadata.schema.json",
+  "title": "资源元数据",
+  "description": "描述资源的基本属性、业务归属、完整性信息和创建时间。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "resource_id",
+    "resource_type",
+    "created_at"
+  ],
+  "properties": {
+    "resource_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "resource_type": {
+      "type": "string",
+      "enum": [
+        "FILE",
+        "IMAGE",
+        "VIDEO",
+        "AUDIO",
+        "DOCUMENT",
+        "DATASET",
+        "MODEL",
+        "ARCHIVE",
+        "OTHER"
+      ]
+    },
+    "resource_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 4096
+    },
+    "file_name": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "media_type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "size_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "checksum": {
+      "$ref": "resource-reference.schema.json#/properties/checksum"
+    },
+    "owner": {
+      "$ref": "../common/actor-reference.schema.json"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "metadata": {
+      "type": "object"
+    }
+  }
+}

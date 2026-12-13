@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2025/08 - 2025/11
 """
+
 import sys
 import traceback
 from datetime import datetime
@@ -18,7 +19,7 @@ from pathlib import Path
 
 def print_detailed_exception():
     """打印详细的异常信息"""
-    exc_type, exc_value, exc_tb = sys.exc_info()
+    _exc_type, _exc_value, exc_tb = sys.exc_info()
 
     print_log_exception()
 
@@ -33,7 +34,7 @@ def print_detailed_exception():
         print(f"   行号: {frame.lineno}")
         print(f"   函数: {frame.name}")
         print(f"   代码: {frame.line}")
-        print(f"   ---")
+        print("   ---")
 
     print("🟢" * 50 + "\n")
 
@@ -55,7 +56,9 @@ def print_log_exception():
     print("🟢" * 50 + "\n")
 
 
-def _generate_dated_filename(base_name: str = "penshot", log_dir: Path = "logs") -> Path:
+def _generate_dated_filename(
+    base_name: str = "penshot", log_dir: Path = "logs"
+) -> Path:
     """
     生成带日期的文件名
 
@@ -66,5 +69,5 @@ def _generate_dated_filename(base_name: str = "penshot", log_dir: Path = "logs")
     Returns:
         带完整路径的日期文件名
     """
-    date_str = datetime.now().strftime('%Y-%m-%d')
+    date_str = datetime.now().strftime("%Y-%m-%d")
     return log_dir / f"{base_name}_{date_str}.log"

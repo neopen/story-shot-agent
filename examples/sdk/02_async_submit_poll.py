@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -10,6 +10,7 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/9/6 09:10
 """
+
 import asyncio
 import os
 import sys
@@ -18,8 +19,8 @@ from pathlib import Path
 from typing import Optional
 
 from penshot import ShotLanguage
-from penshot.api import PenshotFunction, PenshotResult
-from penshot.neopen.task.task_models import TaskStatus
+from penshot.sdk import PenshotFunction, PenshotResult
+from penshot.core.domain.tasks import TaskStatus
 
 SCRIPT_A = "深夜的客厅里，张三紧张地环顾四周，桌上放着一封信，他犹豫着是否拆开。"
 SCRIPT_B = "清晨的海边，一个女孩沿着沙滩奔跑，海鸥在头顶盘旋，远处日出正缓缓升起。"
@@ -89,7 +90,9 @@ async def demo_wait_async(agent: PenshotFunction) -> Optional[PenshotResult]:
     )
     print(f"任务已提交: {task_id}")
 
-    result = await agent.wait_for_result_async(task_id, timeout=600.0, poll_interval=1.0)
+    result = await agent.wait_for_result_async(
+        task_id, timeout=600.0, poll_interval=1.0
+    )
     print(f"最终结果: success={result.success}, status={result.status.value}")
     return result
 

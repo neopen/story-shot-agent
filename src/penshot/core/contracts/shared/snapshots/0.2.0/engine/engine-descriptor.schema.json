@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/engine/engine-descriptor.schema.json",
+  "title": "引擎描述符",
+  "description": "专业 Agent 内部执行引擎的自描述信息，用于 Application 发现并核对引擎契约版本。",
+  "type": "object",
+  "properties": {
+    "engine_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "engine_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "engine_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "contract_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "supported_contract_versions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 32
+      },
+      "uniqueItems": true
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "uniqueItems": true
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "engine_id",
+    "engine_name",
+    "engine_version",
+    "contract_version",
+    "capabilities"
+  ],
+  "additionalProperties": false
+}

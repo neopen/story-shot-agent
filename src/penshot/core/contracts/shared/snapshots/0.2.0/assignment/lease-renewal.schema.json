@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/assignment/lease-renewal.schema.json",
+  "title": "租约续期请求",
+  "description": "NeoTask 在租约有效期内向 NeoFlow 发起的续期请求，必须回传当前 FencingToken。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "renewal_id": {
+      "$ref": "../common/identifier.schema.json",
+      "description": "本次续期请求的幂等标识。"
+    },
+    "lease_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "assignment_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "fencing_token": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "请求续期时持有的授权代际，必须与当前 Lease 一致。"
+    },
+    "worker_instance_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "neotask_instance_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "requested_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "requested_expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "期望延长到的绝对时间；是否批准由 NeoFlow 的租约策略决定。"
+    }
+  },
+  "required": [
+    "renewal_id",
+    "lease_id",
+    "assignment_id",
+    "fencing_token",
+    "worker_instance_id",
+    "requested_at",
+    "requested_expires_at"
+  ]
+}

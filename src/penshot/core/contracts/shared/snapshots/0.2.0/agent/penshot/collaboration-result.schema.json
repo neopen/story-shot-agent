@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/agent/penshot/collaboration-result.schema.json",
+  "title": "协作结果",
+  "description": "一次多 Worker 协作的汇总结果；部分失败必须标记 PARTIAL，不得折叠为成功。",
+  "type": "object",
+  "properties": {
+    "collaboration_id": {
+      "$ref": "../../common/identifier.schema.json"
+    },
+    "strategy": {
+      "type": "string",
+      "enum": [
+        "SEQUENTIAL",
+        "PARALLEL"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "SUCCEEDED",
+        "PARTIAL",
+        "FAILED"
+      ]
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "$ref": "./worker-result.schema.json"
+      },
+      "minItems": 1
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "succeeded": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "total",
+        "succeeded",
+        "failed"
+      ],
+      "additionalProperties": false
+    },
+    "completed_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "collaboration_id",
+    "strategy",
+    "status",
+    "results",
+    "summary",
+    "completed_at"
+  ],
+  "additionalProperties": false
+}

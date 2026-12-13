@@ -1,0 +1,69 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/resource/resource-reference.schema.json",
+  "title": "资源引用",
+  "description": "用于跨组件引用资源的标准化结构，不包含实际资源内容或访问凭据。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "resource_id",
+    "resource_type"
+  ],
+  "properties": {
+    "resource_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "resource_type": {
+      "type": "string",
+      "enum": [
+        "FILE",
+        "IMAGE",
+        "VIDEO",
+        "AUDIO",
+        "DOCUMENT",
+        "DATASET",
+        "MODEL",
+        "ARCHIVE",
+        "OTHER"
+      ]
+    },
+    "resource_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "media_type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "size_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "checksum": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "algorithm",
+        "value"
+      ],
+      "properties": {
+        "algorithm": {
+          "type": "string",
+          "enum": [
+            "SHA-256",
+            "SHA-512"
+          ]
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]+$",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    }
+  }
+}

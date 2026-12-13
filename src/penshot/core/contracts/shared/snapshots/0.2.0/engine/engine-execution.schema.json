@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/engine/engine-execution.schema.json",
+  "title": "引擎执行实例",
+  "description": "专业 Agent 引擎内部的一次执行。状态以 PENSHOT-HARNESS-001 的九态为准，与平台层 NeoTask Execution 不是同一对象。",
+  "type": "object",
+  "properties": {
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "parent_execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "PENDING",
+        "INITIALIZING",
+        "RUNNING",
+        "WAITING",
+        "CANCELLING",
+        "CANCELLED",
+        "SUCCEEDED",
+        "FAILED",
+        "TIMED_OUT"
+      ]
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "current_step_instance_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "finished_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  },
+  "required": [
+    "execution_id",
+    "task_id",
+    "status",
+    "created_at"
+  ],
+  "additionalProperties": false
+}

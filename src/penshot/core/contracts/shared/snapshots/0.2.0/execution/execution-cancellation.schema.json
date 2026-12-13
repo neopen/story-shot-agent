@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/execution/execution-cancellation.schema.json",
+  "title": "执行取消",
+  "description": "针对执行实例的取消请求或取消响应。",
+  "type": "object",
+  "properties": {
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "cancellation_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "requested_by": {
+      "$ref": "../common/actor-reference.schema.json"
+    },
+    "cancellation_status": {
+      "type": "string",
+      "enum": [
+        "REQUESTED",
+        "ACCEPTED",
+        "REJECTED",
+        "COMPLETED"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "maxLength": 2048
+    },
+    "requested_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "execution_id",
+    "task_id",
+    "cancellation_id",
+    "cancellation_status",
+    "requested_at"
+  ],
+  "additionalProperties": false
+}

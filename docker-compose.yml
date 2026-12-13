@@ -12,7 +12,7 @@ services:
     ports:
       - "8000:8000"
 
-    # 自动加载根目录下的 .env 文件（内含 LLM/Embedding API_KEY）
+    # 自动加载根目录下的 .env 文件（按需包含 LLM 配置）
     env_file:
       - .env
 
@@ -21,16 +21,6 @@ services:
       # 覆盖 API 监听地址，确保容器外部能正常访问端口
       PENSHOT_API__HOST: "0.0.0.0"
       PENSHOT_API__PORT: "8000"
-      # 连接容器网络内部的 redis 服务（使用服务名 redis，密码需与下方 redis 配置匹配）
-      PENSHOT_REDIS_HOST: "redis"
-      PENSHOT_REDIS_PORT: 6379
-      PENSHOT_REDIS_DB: 0
-      PENSHOT_REDIS_PASSWORD: "123456"
-
-    # 等待 Redis 健康就绪后再启动主应用
-    depends_on:
-      redis:
-        condition: service_healthy
 
     # 健康检查联动
     healthcheck:
@@ -63,12 +53,15 @@ services:
     image: redis:7-alpine
     container_name: penshot-redis
     restart: unless-stopped
+    profiles: ["task-redis"]
     # 如果需要在宿主机上直连调试 Redis，可取消下两行注释：
     # ports:
     #   - "6379:6379"
 
-    # 启动 Redis 并设置连接密码（请将 123456 替换为实际密码）
-    command: redis-server --requirepass 123456 --appendonly yes
+    # 启动 Redis 并设置连接密码（通过 REDIS_PASSWORD 覆盖，勿在生产使用默认值）
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-penshot-redis}
+    command: ["sh", "-c", "redis-server --requirepass \"$$REDIS_PASSWORD\" --appendonly yes"]
 
     # 持久化 Redis 数据
     volumes:
@@ -76,7 +69,7 @@ services:
 
     # Redis 健康检查
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a 123456 ping | grep PONG"]
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep PONG"]
       interval: 10s
       timeout: 5s
       retries: 5

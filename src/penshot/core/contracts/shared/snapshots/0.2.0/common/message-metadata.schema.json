@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/common/message-metadata.schema.json",
+  "title": "消息元数据",
+  "description": "跨组件消息的通用元数据。",
+  "type": "object",
+  "properties": {
+    "message_id": {
+      "$ref": "./identifier.schema.json"
+    },
+    "message_type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "correlation_id": {
+      "$ref": "./identifier.schema.json"
+    },
+    "causation_id": {
+      "$ref": "./identifier.schema.json"
+    },
+    "trace_context": {
+      "$ref": "./correlation-context.schema.json"
+    }
+  },
+  "required": [
+    "message_id",
+    "message_type",
+    "created_at",
+    "source"
+  ],
+  "additionalProperties": false
+}

@@ -1,12 +1,12 @@
 """提示词阶段模型支持检查：路由产出的已注册模型不得误报或崩溃。"""
 
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
-from penshot.neopen.agent.prompt_converter_agent import PromptConverterAgent
-from penshot.neopen.agent.video_splitter.video_splitter_models import FragmentSequence
-from penshot.neopen.shot_config import ShotConfig
+from penshot.agents.prompt_generator.agent import PromptConverterAgent
+from penshot.agents.storyboard_generator.video_splitter_models import FragmentSequence
+from penshot.config.shot_config import ShotConfig
 
 
 def _agent() -> PromptConverterAgent:

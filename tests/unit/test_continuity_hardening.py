@@ -1,55 +1,55 @@
 """连续性加固测试：快照、结构化锚点、seed、关键词误报与风格守护。"""
 
 import json
+import os
+from itertools import pairwise
 from types import SimpleNamespace
 
 import pytest
-from llama_index.core.embeddings import MockEmbedding
 
-from penshot.neopen.agent.base_models import ElementType
-from penshot.neopen.agent.continuity_guardian.consistency_contract import (
+from penshot.agents.base.base_models import ElementType
+from penshot.agents.quality_validator.continuity.consistency_contract import (
     CharacterContract,
     GlobalConsistencyContract,
     SceneContract,
 )
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_checker import (
+from penshot.agents.quality_validator.continuity.continuity_guardian_checker import (
     ContinuityGuardianChecker,
 )
-from penshot.neopen.agent.continuity_guardian.cross_chunk_validator import (
-    CrossChunkValidator,
-)
-from penshot.neopen.agent.continuity_guardian.long_script_chunker import (
-    LongScriptChunker,
-)
-from penshot.neopen.agent.continuity_guardian.continuity_guardian_models import (
+from penshot.agents.quality_validator.continuity.continuity_guardian_models import (
     ContinuityCheckResult,
     ContinuityIssueType,
     StateSnapshot,
     StateTimeline,
 )
-from penshot.neopen.agent.continuity_guardian.prompt_style_guardian import (
+from penshot.agents.quality_validator.continuity.continuity_windows import (
+    iter_continuity_windows,
+    summarize_window,
+)
+from penshot.agents.quality_validator.continuity.prompt_style_guardian import (
     PromptStyleGuardian,
 )
-from penshot.neopen.agent.model_adapter.model_adapter_factory import get_adapter
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.providers.model_adapter.model_adapter_factory import get_adapter
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
-from penshot.neopen.agent.prompt_converter_agent import PromptConverterAgent
-from penshot.neopen.agent.script_parser.script_parser_models import ParsedScript
-from penshot.neopen.agent.script_parser_agent import build_contract_from_parsed
-from penshot.neopen.agent.video_splitter.llm_video_splitter import LLMVideoSplitter
-from penshot.neopen.agent.video_splitter.video_splitter_models import VideoFragment
-from penshot.neopen.constants import (
+from penshot.agents.prompt_generator.agent import PromptConverterAgent
+from penshot.agents.script_parser.script_parser_models import ParsedScript
+from penshot.agents.script_parser.agent import build_contract_from_parsed
+from penshot.agents.storyboard_generator.llm_video_splitter import LLMVideoSplitter
+from penshot.agents.storyboard_generator.video_splitter_models import VideoFragment
+from penshot.core.constants import (
     ACTION_SYNONYM_GROUPS_ZH,
     HOLDING_VERBS_ZH,
     get_action_synonym_groups,
     get_holding_verbs,
     get_prop_object_pattern_template,
 )
-from penshot.neopen.prompts.prompt_template_manager import PromptTemplateManager
-from penshot.neopen.shot_config import ShotConfig
-
+from penshot.engine.community.retrieval.prompt_template_manager import (
+    PromptTemplateManager,
+)
+from penshot.config.shot_config import ShotConfig
 
 # ============================ 快照 ============================
 
@@ -515,7 +515,9 @@ def test_character_anchor_detects_first_fragment_conflict():
         {"instructions": instructions}, contract
     )
 
-    assert result.issues_by_type.get(ContinuityIssueType.CHARACTER_APPEARANCE_CHANGE.value)
+    assert result.issues_by_type.get(
+        ContinuityIssueType.CHARACTER_APPEARANCE_CHANGE.value
+    )
 
 
 def test_time_reverse_is_reported():
@@ -533,25 +535,115 @@ def test_time_reverse_is_reported():
     assert result.issues_by_type.get(ContinuityIssueType.TIME_REVERSE.value)
 
 
-def test_long_script_chunker_uses_scene_ids_for_boundaries():
-    scenes = [
-        SimpleNamespace(id=f"scene_{index:03d}", elements=[])
-        for index in range(1, 32)
-    ]
-    chunks = LongScriptChunker().chunk_script(SimpleNamespace(scenes=scenes))
-
-    assert len(chunks) >= 2
-    assert chunks[0].start_scene == 1
-    assert chunks[-1].end_scene == 31
-
-
-def test_cross_chunk_validator_flags_main_character_disappearing():
-    issues = CrossChunkValidator().validate_chunk_transition(
-        {"characters_in_chunk": ["小明", "小红"], "main_characters": ["小明"]},
-        {"characters_in_chunk": ["小红"], "main_characters": ["小明"]},
+def _window_scene(index, characters=(), location=None):
+    return SimpleNamespace(
+        id=f"scene_{index:03d}",
+        location=location or f"地点{index}",
+        elements=[SimpleNamespace(character=name) for name in characters],
     )
 
-    assert any(issue["type"] == "character_disappears" for issue in issues)
+
+def test_continuity_windows_empty_script_has_no_windows():
+    assert list(iter_continuity_windows([])) == []
+
+
+def test_continuity_windows_stop_at_thirty_scenes():
+    scenes = [_window_scene(index) for index in range(1, 31)]
+
+    windows = list(iter_continuity_windows(scenes))
+
+    assert [(window.start, window.end) for window in windows] == [(0, 30)]
+    assert windows[0].scenes == tuple(scenes)
+
+
+def test_continuity_windows_overlap_three_scenes_after_threshold():
+    scenes = [_window_scene(index) for index in range(1, 32)]
+
+    windows = list(iter_continuity_windows(scenes))
+
+    assert [(window.start, window.end) for window in windows] == [
+        (0, 30),
+        (27, 31),
+    ]
+    assert windows[0].scenes[-3:] == windows[1].scenes[:3]
+
+
+def test_continuity_windows_cover_long_script_in_order():
+    scenes = [_window_scene(index) for index in range(1, 62)]
+
+    windows = list(iter_continuity_windows(scenes))
+    covered_ids = {scene.id for window in windows for scene in window.scenes}
+
+    assert [(window.start, window.end) for window in windows] == [
+        (0, 30),
+        (27, 57),
+        (54, 61),
+    ]
+    assert covered_ids == {scene.id for scene in scenes}
+    assert all(
+        previous.scenes[-3:] == current.scenes[:3]
+        for previous, current in pairwise(windows)
+    )
+
+
+def test_continuity_window_summary_deduplicates_characters():
+    window = next(
+        iter_continuity_windows(
+            [
+                _window_scene(1, ["小明", "小红"], location="街道"),
+                _window_scene(2, ["小明"], location="室内"),
+                _window_scene(3, location="车站"),
+            ]
+        )
+    )
+
+    assert summarize_window(window) == {
+        "characters": ["小明", "小红"],
+        "first_location": "街道",
+        "last_location": "车站",
+        "first_scene_id": "scene_001",
+    }
+
+
+def test_continuity_window_flags_main_character_disappearing():
+    scenes = [_window_scene(index, ["小明", "小红"]) for index in range(1, 54)] + [
+        _window_scene(index, ["小红"]) for index in range(54, 62)
+    ]
+    result = ContinuityCheckResult()
+
+    ContinuityGuardianChecker()._check_window_transitions(
+        {"parsed_script": SimpleNamespace(scenes=scenes)}, result
+    )
+
+    issues = result.issues_by_type.get(ContinuityIssueType.CHARACTER_MISSING.value, [])
+    assert len(issues) == 1
+    assert "小明" in issues[0].description
+    assert issues[0].scene_id == "scene_055"
+
+
+def test_continuity_window_ignores_single_window_guest_character():
+    scenes = [_window_scene(1, ["客串", "小红"])] + [
+        _window_scene(index, ["小红"]) for index in range(2, 32)
+    ]
+    result = ContinuityCheckResult()
+
+    ContinuityGuardianChecker()._check_window_transitions(
+        {"parsed_script": SimpleNamespace(scenes=scenes)}, result
+    )
+
+    assert result.total_issues == 0
+
+
+def test_continuity_window_check_skips_short_scripts():
+    scenes = [_window_scene(index, ["小明"]) for index in range(1, 16)]
+    scenes += [_window_scene(index, ["小红"]) for index in range(16, 31)]
+    result = ContinuityCheckResult()
+
+    ContinuityGuardianChecker()._check_window_transitions(
+        {"parsed_script": SimpleNamespace(scenes=scenes)}, result
+    )
+
+    assert result.total_issues == 0
 
 
 # ============================ seed ============================
@@ -606,7 +698,7 @@ class _KnowledgeWithoutStyleApi:
 
 
 def test_style_guardian_falls_back_to_anchor_and_detects_drift():
-    guardian = PromptStyleGuardian(_KnowledgeWithoutStyleApi(), None)
+    guardian = PromptStyleGuardian(_KnowledgeWithoutStyleApi())
     profile = guardian.initialize_style(
         SimpleNamespace(genre="drama"),
         {"lighting": "soft lighting", "palette": "warm palette"},
@@ -624,7 +716,6 @@ def test_style_guardian_falls_back_to_anchor_and_detects_drift():
 @pytest.fixture
 def template_manager(tmp_path):
     return PromptTemplateManager(
-        embedding_model=MockEmbedding(embed_dim=8),
         script_id="script_a",
         storage_dir=str(tmp_path),
         min_similarity_score=0.0,
@@ -641,7 +732,9 @@ def _write_cache(manager, script_id, prompts, legacy=False):
         }
         for prompt in prompts
     ]
-    with open(manager._get_cache_path(script_id), "w", encoding="utf-8") as fh:
+    path = manager._get_cache_path(script_id)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
         json.dump(entries, fh, ensure_ascii=False)
 
 

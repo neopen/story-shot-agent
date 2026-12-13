@@ -2,13 +2,13 @@
 
 from types import SimpleNamespace
 
-from penshot.neopen.agent.base_models import ElementType
-from penshot.neopen.agent.shot_segmenter.shot_segmenter_models import (
+from penshot.agents.base.base_models import ElementType
+from penshot.agents.shot_planner.shot_segmenter_models import (
     ShotInfo,
     ShotSequence,
 )
-from penshot.neopen.agent.shot_segmenter_agent import ShotSegmenterAgent
-from penshot.neopen.shot_config import ShotConfig
+from penshot.agents.shot_planner.agent import ShotSegmenterAgent
+from penshot.config.shot_config import ShotConfig
 
 
 def _segmenter() -> ShotSegmenterAgent:

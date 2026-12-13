@@ -93,9 +93,81 @@ release-please 只解析这个提交的消息；PR 正文中自动生成的提�
 - 工作流用 `<!-- release-please-enrich:start/end -->` 标记做幂等替换：release-please 更新分支重写正文后，下一次触发会重新补齐，不会重复累积。
 - 明细段落由 `GITHUB_TOKEN` 写入，不会再触发工作流，不存在循环。
 
+### 2.3 发布说明层级与模板
+
+发布说明统一写入 `docs/plans/<version>-release-notes.md`。发布 PR 阶段由 `release-please-enrich.yml` 内联展示；发布后由 `release-notes.yml` 使用 `gh release edit` 覆盖 release-please 生成的 GitHub Release 自动 notes。
+
+#### Major / Minor
+
+用于大版本和小版本，必须完整说明以下内容：
+
+- 亮点
+- 功能 / API 增量
+- 行为变更
+- 升级 / 迁移
+- 验证结果
+- 非目标
+
+模板：
+
+```markdown
+## <version> 发布说明
+
+### 亮点
+...
+
+### 功能 / API 增量
+- ...
+
+### 行为变更
+- ...
+
+### 升级 / 迁移
+- ...
+
+### 验证结果
+- ...
+
+### 非目标
+- ...
+```
+
+#### Patch
+
+用于补丁版本，保持简洁：
+
+- 一句定位
+- 2–3 条实际修复
+- 升级说明
+- compare 链接
+- 不列内部测试、文档和逐条 commit
+
+模板：
+
+```markdown
+## <version> 发布说明
+
+<一句定位>
+
+### 修复
+- ...
+- ...
+
+### 升级说明
+- ...
+
+**Full Changelog**: https://github.com/neopen/story-shot-agent/compare/<prev>...<current>
+```
+
+`release-notes.yml` 会在缺失时自动追加 compare 链接；文档中已有 `Full Changelog` 时不会重复追加。
+
 ## 3. 升小版本（例如 0.4.x → 0.5.0）
 
 需要主动跨版本线时，使用 `Release-As` 提交脚注。
+
+> 契约快照升级：更新 `src/penshot/core/contracts/shared/snapshots/` 与 `_source.py` 后，
+> 运行 `python scripts/check_contract_drift.py --repo ../helpenx-shared-contracts`
+> 确认与记录的上游提交一致，再合入发布流程。
 
 1. 同步 `main` 到 `dev`：
 
@@ -147,6 +219,34 @@ BREAKING CHANGE: 说明不兼容变更
 - 0.x 阶段的 `bump-patch-for-minor-pre-major` 只会把 `feat` 降为 patch，不影响 breaking change 的 major 递增
 - 版本达到 1.0.0 后该配置不再生效：`feat → minor`，`feat! → major`
 
+### 4.1 预发布候选版（例如 1.0.0-rc.1）
+
+公共 API 尚未冻结时，可先发候选版收集反馈；预发布不构成 1.0 的稳定性承诺，
+也不需要修改任何配置或版本文件。
+
+做法：在 `dev → main` 的 **Squash commit message 正文末尾**追加脚注：
+
+```text
+Release-As: 1.0.0-rc.1
+```
+
+合并后 release-please 生成 `chore(main): release 1.0.0-rc.1` 发布 PR，
+合并该 PR 即可完成发布，行为与正式版一致：
+
+- GitHub Release 自动标记为 **Pre-release**；`release-notes.yml` 只处理正式版，
+  不会用 `docs/plans/` 覆盖预发布的 notes
+- PyPI 会收到 `1.0.0rc1`（PEP 440 归一化），`pip install penshot` 默认不选预发布，
+  需要 `pip install --pre penshot`
+- Docker 构建 `1.0.0-rc.1` 镜像标签，`latest` 仅在 `main` 分支推送时更新，不受影响
+
+注意：
+
+- `Release-As` 只影响紧随其后的下一次发布，务必写在**实际合入 main 的 squash 提交**正文里；
+  如果只写在分支上的空提交里，squash 默认只保留各提交标题，脚注会丢失
+- 基线变成 `1.0.0-rc.1` 后，`bump-patch-for-minor-pre-major` 不再适用，
+  普通 `feat` 可能算出 `1.1.0`；rc 阶段后续发布一律显式使用 `Release-As`
+- 正式发布 1.0.0 时，再次在合并提交正文追加 `Release-As: 1.0.0`，跳过 rc 计算
+
 ## 5. 在配置中固定版本（可选）
 
 可在 `.github/release-please-config.json` 的 `packages."."` 下临时加入：
@@ -166,8 +266,11 @@ BREAKING CHANGE: 说明不兼容变更
 
 ## 7. 发布前检查
 
-- [ ] `ruff check` 通过
-- [ ] `pytest` 通过
+- [ ] `ruff check .` 通过（CI 阻断项）
+- [ ] `ruff format --check .` 通过（CI 阻断项）
+- [ ] `mypy src/penshot/core src/penshot/engine/ports src/penshot/plugins` 通过（CI 阻断项）
+- [ ] `pytest --cov=penshot --cov-fail-under=65` 通过（CI 阻断项）
+- [ ] `python scripts/check_contract_drift.py` 无漂移（本地契约仓库可用时执行）
 - [ ] 目标提交类型符合预期（`feat` / `fix` / `feat!`）
 - [ ] `dev` 已合并最新的 `main`
 - [ ] 配置改动已随 PR 合入 `main`（release-please 从 `main` 读取配置）

@@ -10,16 +10,16 @@
 
 from types import SimpleNamespace
 
-from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
+from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
-from penshot.neopen.agent.prompt_converter.style_prompt_repair import (
+from penshot.agents.prompt_generator.style_prompt_repair import (
     is_style_issue,
     repair_prompt_styles,
     repair_style_from_codes,
 )
-from penshot.neopen.agent.quality_auditor.quality_auditor_models import (
+from penshot.agents.quality_validator.quality_auditor_models import (
     BasicViolation,
     IssueType,
 )
@@ -159,7 +159,7 @@ def test_is_style_issue_accepts_continuity_prefixed_code():
 
 def test_repair_prompts_records_repaired_for_converged_style():
     """确定性收敛后修复结论为 repaired，不残留人工项"""
-    from penshot.neopen.agent.prompt_converter_agent import PromptConverterAgent
+    from penshot.agents.prompt_generator.agent import PromptConverterAgent
 
     agent = object.__new__(PromptConverterAgent)
     instructions = _instructions(
@@ -185,7 +185,7 @@ def test_repair_prompts_records_repaired_for_converged_style():
 
 def test_repair_prompts_routes_style_without_source_to_manual():
     """无风格来源时不重试，直接标记人工处理而非 no_action_taken"""
-    from penshot.neopen.agent.prompt_converter_agent import PromptConverterAgent
+    from penshot.agents.prompt_generator.agent import PromptConverterAgent
 
     agent = object.__new__(PromptConverterAgent)
     instructions = _instructions(
@@ -208,7 +208,7 @@ def test_repair_prompts_routes_style_without_source_to_manual():
 
 def test_prompt_process_applies_style_repair_from_issue_codes():
     """生成路径中修复参数含风格码时先做确定性收敛"""
-    from penshot.neopen.agent.prompt_converter_agent import PromptConverterAgent
+    from penshot.agents.prompt_generator.agent import PromptConverterAgent
 
     agent = object.__new__(PromptConverterAgent)
     instructions = _instructions(

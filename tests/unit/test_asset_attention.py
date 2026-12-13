@@ -4,16 +4,16 @@
 且缺失类型/颜色/材质的角色资产生效，约束写入包告警并落为结构化指令。
 """
 
-from penshot.neopen.agent.asset_generator.asset_models import (
+from penshot.providers.assets.asset_models import (
     AssetPlanDocument,
     AssetSpec,
     AssetType,
 )
-from penshot.neopen.agent.model_adapter.model_models import (
+from penshot.providers.model_adapter.model_models import (
     AdaptedPromptPackage,
     PromptReference,
 )
-from penshot.neopen.agent.model_adapter.quality_gate import (
+from penshot.providers.model_adapter.quality_gate import (
     SILHOUETTE_CONSTRAINT,
     apply_asset_attention_constraints,
 )

@@ -1,0 +1,593 @@
+"""NeoTask 任务层适配测试。"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from threading import Event
+
+import pytest
+from neotask import TaskPriority as NeoTaskPriority
+from neotask import TaskStatus as NeoTaskStatus
+
+from penshot.adapters.neotask.adapter import (
+    NeoTaskAdapter,
+    map_native_progress,
+    map_task_priority,
+    map_task_status,
+)
+from penshot.adapters.neotask.factory import TaskFactory
+from penshot.adapters.neotask.human import (
+    ConsoleApprovalBridge,
+    NeoTaskHumanDecisionPort,
+)
+from penshot.core.domain.plan_stages import PlanStage
+from penshot.core.domain.tasks import TaskPriority, TaskStatus
+
+
+class _Workflow:
+    """替代真实 LangGraph 管线的可控执行体。"""
+
+    def __init__(self, manager, task_id, behavior):
+        self.manager = manager
+        self.task_id = task_id
+        self.behavior = behavior
+
+    async def run_process(self, script, config, asset_manifest=None):
+        behavior = self.behavior(script)
+        entered = behavior.get("entered")
+        if entered is not None:
+            entered.set()
+        release = behavior.get("release")
+        if release is not None:
+            while not release.is_set():
+                await asyncio.sleep(0.01)
+        await asyncio.to_thread(
+            self.manager.update_progress,
+            self.task_id,
+            PlanStage.SEGMENTING,
+            50,
+        )
+        progressed = behavior.get("progressed")
+        if progressed is not None:
+            progressed.set()
+        finish = behavior.get("finish")
+        if finish is not None:
+            while not finish.is_set():
+                await asyncio.sleep(0.01)
+        if "error" in behavior:
+            raise behavior["error"]
+        return behavior.get("result", {"success": True, "data": {"script": script}})
+
+
+class _ApprovalWorkflow:
+    """通过 NeoTask 信号端口等待人工审批的工作流。"""
+
+    def __init__(self, task_id):
+        self.task_id = task_id
+
+    async def run_process(self, script, config, asset_manifest=None):
+        port = NeoTaskHumanDecisionPort(timeout=5)
+        payload = await asyncio.to_thread(
+            port.request_decision,
+            {"task_id": self.task_id, "script": script},
+        )
+        return {"success": True, "data": {"decision": payload.get("decision")}}
+
+
+@pytest.fixture
+async def factory():
+    """创建使用可控工作流的内存任务工厂。"""
+    behaviors = {}
+
+    def behavior(script):
+        return behaviors.get(script, {})
+
+    instance = TaskFactory(max_concurrent=1, queue_size=10, storage_type="memory")
+
+    def workflow_factory(script_id, task_id, config):
+        return _Workflow(instance.processor, task_id, behavior)
+
+    instance.processor._workflow_factory = workflow_factory
+    yield instance, behaviors
+    await instance.shutdown(wait_for_completion=False, timeout=2)
+
+
+def test_native_mappings():
+    """状态、优先级和进度保持明确的双向兼容语义。"""
+    assert map_task_status(NeoTaskStatus.PENDING) is TaskStatus.PENDING
+    assert map_task_status(NeoTaskStatus.SCHEDULED) is TaskStatus.SCHEDULED
+    assert map_task_status(NeoTaskStatus.RUNNING) is TaskStatus.RUNNING
+    assert map_task_status(NeoTaskStatus.WAITING) is TaskStatus.WAITING
+    assert map_task_status(NeoTaskStatus.SUCCESS) is TaskStatus.SUCCESS
+    assert map_task_status(NeoTaskStatus.FAILED) is TaskStatus.FAILED
+    assert map_task_status(NeoTaskStatus.CANCELLED) is TaskStatus.CANCELLED
+    assert map_task_priority(TaskPriority.LOW) is NeoTaskPriority.LOW
+    assert map_task_priority(TaskPriority.NORMAL) is NeoTaskPriority.NORMAL
+    assert map_task_priority(TaskPriority.HIGH) is NeoTaskPriority.HIGH
+    assert map_task_priority(TaskPriority.CRITICAL) is NeoTaskPriority.CRITICAL
+    assert map_native_progress(0.375) == 37.5
+    assert map_native_progress(2) == 100
+    assert map_native_progress(-1) == 0
+
+
+async def test_success_wait_callback_and_native_progress(factory):
+    """成功任务保留 ID、数据、阶段投影并只回调一次。"""
+    instance, behaviors = factory
+    entered = Event()
+    release = Event()
+    progressed = Event()
+    finish = Event()
+    behaviors["success"] = {
+        "entered": entered,
+        "release": release,
+        "progressed": progressed,
+        "finish": finish,
+    }
+    callback_event = Event()
+    callbacks = []
+
+    def callback(result):
+        callbacks.append(result)
+        callback_event.set()
+
+    _, task_id = instance.submit("success", callback=callback)
+    assert await asyncio.to_thread(entered.wait, 2)
+    release.set()
+    assert await asyncio.to_thread(progressed.wait, 2)
+    status = instance.get_status(task_id)
+    assert status.status is TaskStatus.RUNNING
+    assert status.current_stage == PlanStage.SEGMENTING.code
+    assert instance.get_task(task_id)["native_status"] == "running"
+    finish.set()
+
+    result = await instance.wait_for_result_async(task_id, timeout=5)
+    assert result.success is True
+    assert result.status is TaskStatus.SUCCESS
+    assert result.data == {"script": "success"}
+    assert await asyncio.to_thread(callback_event.wait, 2)
+    assert len(callbacks) == 1
+    sync_result = await asyncio.to_thread(instance.wait_for_result, task_id, 5)
+    assert sync_result.success
+    assert instance.get_status(task_id).progress == 100
+    assert instance.processor.pool.get_task(task_id)["priority"] == 2
+
+
+async def test_business_failure_uses_native_failed_state(factory):
+    """工作流失败信封转为 NeoTask 原生 FAILED，并保留旧错误文本。"""
+    instance, behaviors = factory
+    behaviors["failed"] = {"result": {"success": False, "error": "quality gate failed"}}
+    callback_event = Event()
+    callbacks = []
+
+    def callback(result):
+        callbacks.append(result)
+        callback_event.set()
+
+    _, task_id = instance.submit("failed", callback=callback)
+
+    result = await instance.wait_for_result_async(task_id, timeout=5)
+    assert result.success is False
+    assert result.status is TaskStatus.FAILED
+    assert result.error == "quality gate failed"
+    assert await asyncio.to_thread(callback_event.wait, 2)
+    assert len(callbacks) == 1
+    assert callbacks[0].error == "quality gate failed"
+    native = instance.processor.pool.get_task(task_id)
+    assert native["status"] == "failed"
+    assert str(native["failure_reason"]).startswith("workflow_failed")
+
+
+async def test_executor_exception_uses_native_failed_state(factory):
+    """执行异常保留错误并进入原生终态。"""
+    instance, behaviors = factory
+    behaviors["error"] = {"error": RuntimeError("executor exploded")}
+    _, task_id = instance.submit("error")
+
+    result = await instance.wait_for_result_async(task_id, timeout=5)
+    assert result.status is TaskStatus.FAILED
+    assert "executor exploded" in result.error
+    assert instance.processor.pool.get_status(task_id) == "failed"
+
+
+async def test_wait_timeout_and_missing_task(factory):
+    """等待超时和不存在返回旧响应而不是抛异常。"""
+    instance, behaviors = factory
+    release = Event()
+    behaviors["slow"] = {"release": release}
+    _, task_id = instance.submit("slow")
+
+    timeout = await instance.wait_for_result_async(task_id, timeout=0.05)
+    assert timeout.status is TaskStatus.TIMEOUT
+    missing = await instance.wait_for_result_async("TSK-MISSING", timeout=0.1)
+    assert missing.status is TaskStatus.NOT_FOUND
+    release.set()
+    assert (await instance.wait_for_result_async(task_id, timeout=5)).success
+
+
+async def test_cancel_running_and_queued_tasks(factory):
+    """运行中和排队任务都使用原生取消语义。"""
+    instance, behaviors = factory
+    entered = Event()
+    release = Event()
+    behaviors["blocked"] = {"entered": entered, "release": release}
+    _, running_id = instance.submit("blocked")
+    assert await asyncio.to_thread(entered.wait, 2)
+    _, queued_id = instance.submit("queued")
+
+    assert instance.cancel(queued_id)
+    assert instance.cancel(running_id)
+    queued = await instance.wait_for_result_async(queued_id, timeout=2)
+    running = await instance.wait_for_result_async(running_id, timeout=2)
+    assert queued.status is TaskStatus.CANCELLED
+    assert running.status is TaskStatus.CANCELLED
+    assert instance.processor.pool.get_status(running_id) == "cancelled"
+
+
+async def test_batch_order_and_stats(factory):
+    """批量提交保持输入顺序，统计暴露原生字段。"""
+    instance, _ = factory
+    batch = instance.batch_submit(["one", "two", "three"])
+    results = [
+        await instance.wait_for_result_async(task_id, timeout=5)
+        for task_id in batch.task_ids
+    ]
+    assert [result.data["script"] for result in results] == [
+        "one",
+        "two",
+        "three",
+    ]
+    assert len(instance.batch_get_status(batch.batch_id)) == 3
+    stats = instance.get_stats()
+    assert stats["total_submitted"] == 3
+    assert stats["total_completed"] == 3
+    assert stats["native"]["total"] == 3
+
+
+async def test_recover_only_native_pending_tasks(factory):
+    """恢复不重置运行或终态任务。"""
+    instance, behaviors = factory
+    _, done_id = instance.submit("done")
+    await instance.wait_for_result_async(done_id, timeout=5)
+    entered = Event()
+    release = Event()
+    behaviors["blocked"] = {"entered": entered, "release": release}
+    _, running_id = instance.submit("blocked")
+    assert await asyncio.to_thread(entered.wait, 2)
+
+    assert instance.recover_pending_tasks() == 0
+    assert instance.processor.pool.get_status(running_id) == "running"
+    assert instance.processor.pool.get_status(done_id) == "success"
+    release.set()
+
+
+async def test_recover_single_and_all_native_pending_tasks(factory, monkeypatch):
+    """单任务与批量恢复都只重新入队原生 PENDING 任务。"""
+    instance, behaviors = factory
+    entered = Event()
+    behaviors["first-pending"] = {"entered": entered}
+    monkeypatch.setattr(
+        instance.processor.pool,
+        "submit",
+        instance.processor.pool.create_pending_task,
+    )
+    _, first_id = instance.submit("first-pending")
+    _, second_id = instance.submit("second-pending")
+
+    assert instance.processor.recover_task(first_id) is True
+    assert await asyncio.to_thread(entered.wait, 2)
+    assert instance.recover_pending_tasks() == 1
+
+    first = await instance.wait_for_result_async(first_id, timeout=5)
+    second = await instance.wait_for_result_async(second_id, timeout=5)
+    assert first.success is True
+    assert second.success is True
+
+
+async def test_sqlite_restart_restores_projection_and_input(tmp_path, monkeypatch):
+    """SQLite 重启后恢复原生任务、阶段投影和资产输入。"""
+    monkeypatch.setattr(
+        "penshot.adapters.neotask.adapter.validate_callback_url",
+        lambda value: value,
+    )
+    database = str(tmp_path / "neotask.db")
+    first = TaskFactory(
+        max_concurrent=1,
+        queue_size=4,
+        storage_type="sqlite",
+        sqlite_path=database,
+    )
+    monkeypatch.setattr(
+        first.processor.pool,
+        "submit",
+        first.processor.pool.create_pending_task,
+    )
+    manifest = {"bindings": [{"asset_id": "char_001"}]}
+    callback_url = "http://127.0.0.1:9/callback"
+    try:
+        _, task_id = first.submit(
+            "persisted",
+            script_id="script-001",
+            asset_manifest=manifest,
+            callback_url=callback_url,
+        )
+    finally:
+        await first.shutdown(wait_for_completion=False, timeout=2)
+
+    entered = Event()
+    release = Event()
+    behaviors = {
+        "persisted": {
+            "entered": entered,
+            "release": release,
+            "result": {"success": True, "data": {"script": "persisted"}},
+        }
+    }
+    execute_ready = Event()
+    original_execute = NeoTaskAdapter._execute
+
+    async def gated_execute(adapter, data):
+        while not execute_ready.is_set():
+            await asyncio.sleep(0.01)
+        return await original_execute(adapter, data)
+
+    monkeypatch.setattr(NeoTaskAdapter, "_execute", gated_execute)
+    second = TaskFactory(
+        max_concurrent=1,
+        queue_size=4,
+        storage_type="sqlite",
+        sqlite_path=database,
+    )
+    second.processor._workflow_factory = lambda script_id, task_id, config: _Workflow(
+        second.processor,
+        task_id,
+        lambda script: behaviors.get(script, {}),
+    )
+    execute_ready.set()
+    try:
+        assert second.recover_pending_tasks() == 1
+        assert await asyncio.to_thread(entered.wait, 5)
+        native = second.processor.pool.get_task(task_id)
+        native_data = json.loads(native["data"])
+        assert native_data["script_id"] == "script-001"
+        assert native_data["asset_manifest"] == manifest
+        assert native_data["callback_url"] == callback_url
+
+        projection = second.get_task(task_id)
+        assert projection["script"] == "persisted"
+        assert projection["script_id"] == "script-001"
+        assert projection["asset_manifest"] == manifest
+        assert projection["callback_url"] == callback_url
+        assert projection["current_stage"] == PlanStage.PARSING_START.code
+
+        release.set()
+        result = await second.wait_for_result_async(task_id, timeout=5)
+        assert result.success is True
+        assert result.data == {"script": "persisted"}
+        status = second.get_status(task_id)
+        assert status.current_stage == PlanStage.COMPLETE.code
+        assert status.progress == 100
+    finally:
+        release.set()
+        await second.shutdown(wait_for_completion=False, timeout=2)
+
+
+async def test_callback_validation_failure_does_not_create_task(factory, monkeypatch):
+    """回调校验失败时不创建任务。"""
+    instance, _ = factory
+
+    def reject_callback(value):
+        raise ValueError("invalid callback")
+
+    monkeypatch.setattr(
+        "penshot.adapters.neotask.adapter.validate_callback_url",
+        reject_callback,
+    )
+    with pytest.raises(ValueError, match="invalid callback"):
+        instance.submit("orphan", callback_url="https://example.com/callback")
+
+    assert instance.processor.list_tasks() == []
+
+
+async def test_submit_failure_clears_callback_cache(factory, monkeypatch):
+    """原生提交失败时清理回调缓存。"""
+    instance, _ = factory
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("enqueue failed")
+
+    monkeypatch.setattr(instance.processor.pool, "submit", fail)
+
+    with pytest.raises(RuntimeError, match="enqueue failed"):
+        instance.submit("orphan", callback=lambda result: None)
+
+    assert instance.processor._callbacks == {}
+    assert instance.processor.list_tasks() == []
+
+
+async def test_batch_metadata_survives_restart(tmp_path, monkeypatch):
+    """批次成员与顺序保存在原生输入中，重启后不依赖进程内映射。"""
+    database = str(tmp_path / "neotask.db")
+    first = TaskFactory(
+        max_concurrent=1,
+        queue_size=4,
+        storage_type="sqlite",
+        sqlite_path=database,
+    )
+    monkeypatch.setattr(
+        first.processor.pool,
+        "submit",
+        first.processor.pool.create_pending_task,
+    )
+    try:
+        batch = first.batch_submit(["one", "two"], batch_id="client-batch")
+        assert batch.batch_id == "client-batch"
+        native = first.processor.pool.get_task(batch.task_ids[0])
+        native_data = json.loads(native["data"])
+        assert native_data["batch_id"] == batch.batch_id
+        assert native_data["batch_index"] == 0
+    finally:
+        await first.shutdown(wait_for_completion=False, timeout=2)
+
+    second = TaskFactory(
+        max_concurrent=1,
+        queue_size=4,
+        storage_type="sqlite",
+        sqlite_path=database,
+    )
+    try:
+        tasks = second.get_tasks_by_batch(batch.batch_id)
+        assert [task["task_id"] for task in tasks] == batch.task_ids
+        assert [task["batch_index"] for task in tasks] == [0, 1]
+        assert len(second.batch_get_status(batch.batch_id)) == 2
+        assert len(second.batch_get_results(batch.batch_id)) == 2
+    finally:
+        await second.shutdown(wait_for_completion=False, timeout=2)
+
+
+async def test_list_task_details_applies_pagination(factory, monkeypatch):
+    """任务列表按 limit/offset 读取原生任务并保留阶段投影。"""
+    instance, _ = factory
+    monkeypatch.setattr(
+        instance.processor.pool,
+        "submit",
+        instance.processor.pool.create_pending_task,
+    )
+    task_ids = [instance.submit(script)[1] for script in ("one", "two", "three")]
+
+    page = instance.list_task_details(limit=2, offset=1)
+
+    assert len(page) == 2
+    assert len({task["task_id"] for task in page}) == 2
+    assert {task["task_id"] for task in page} <= set(task_ids)
+    assert all(task["status"] == TaskStatus.PENDING.value for task in page)
+    assert len(instance.list_task_details()) == 3
+
+
+async def test_dynamic_concurrency_is_not_faked(factory):
+    """同值幂等，异值明确拒绝动态调整。"""
+    instance, _ = factory
+    instance.set_max_concurrent(1)
+    with pytest.raises(NotImplementedError):
+        instance.set_max_concurrent(2)
+
+
+def test_response_from_native_rounds_fractional_duration():
+    """NeoTask 的 duration_ms 是浮点数，对外响应统一取整为整数毫秒"""
+    adapter = object.__new__(NeoTaskAdapter)
+
+    response = adapter._response_from_native(
+        {
+            "task_id": "TSK1",
+            "status": NeoTaskStatus.SUCCESS,
+            "result": json.dumps({"success": True, "data": {"script": "x"}}),
+            "duration_ms": 355658.39,
+            "created_at": "2026-12-06T21:10:36+00:00",
+            "completed_at": "2026-12-06T21:16:32+00:00",
+        }
+    )
+
+    assert response.processing_time_ms == 355658
+    assert isinstance(response.processing_time_ms, int)
+
+
+def _wait_status(instance, task_id, expected, timeout=5):
+    """轮询等待任务进入指定状态。"""
+    import time
+
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        status = instance.get_status(task_id)
+        if status is not None and status.status is expected:
+            return status
+        time.sleep(0.02)
+    return instance.get_status(task_id)
+
+
+async def test_human_approval_pauses_and_resumes(factory):
+    """工作流请求审批时任务进入 WAITING，signal 后重放并完成。"""
+    instance, _ = factory
+    instance.processor._workflow_factory = lambda script_id, task_id, config: (
+        _ApprovalWorkflow(task_id)
+    )
+
+    _, task_id = instance.submit("approval")
+    status = await asyncio.to_thread(
+        _wait_status, instance, task_id, TaskStatus.WAITING
+    )
+    assert status.status is TaskStatus.WAITING
+
+    approval = instance.get_pending_approval(task_id)
+    assert approval is not None
+    assert approval["signal"] == "human_approval"
+    assert approval["context"]["task_id"] == task_id
+
+    assert instance.processor.signal_task(task_id, {"decision": "APPROVE"}) is True
+
+    result = await instance.wait_for_result_async(task_id, timeout=5)
+    assert result.success is True
+    assert result.data == {"decision": "APPROVE"}
+    assert instance.get_pending_approval(task_id) is None
+
+    # 已结束任务不能再被唤醒
+    assert instance.processor.signal_task(task_id, {"decision": "ABORT"}) is False
+
+
+async def test_human_approval_signal_rejected_outside_waiting(factory):
+    """未进入等待状态的任务拒绝审批信号。"""
+    instance, behaviors = factory
+    behaviors["plain"] = {"result": {"success": True, "data": {"script": "plain"}}}
+    _, task_id = instance.submit("plain")
+
+    assert instance.processor.signal_task(task_id, {"decision": "APPROVE"}) is False
+    assert instance.get_pending_approval(task_id) is None
+    result = await instance.wait_for_result_async(task_id, timeout=5)
+    assert result.success is True
+
+
+async def test_pool_config_enables_task_level_resilience(factory):
+    """任务级重试、检查点与心跳按社区版约定启用。"""
+    instance, _ = factory
+    config = instance.processor.pool._config
+    assert config.max_retries == 1
+    assert config.enable_checkpoint is True
+    assert config.enable_heartbeat is True
+    assert config.enable_reclaimer is False
+
+
+def test_console_approval_bridge_parses_options():
+    """控制台审批输入按编号或决策名归一"""
+    bridge = ConsoleApprovalBridge(lambda task_id, payload: True)
+
+    assert bridge._parse_input("2\n") == ("APPROVE", "2")
+    assert bridge._parse_input("abort \n") == ("ABORT", "abort")
+    assert bridge._parse_input("\n") == ("CONTINUE", "")
+    assert bridge._parse_input("乱输入\n") == ("CONTINUE", "乱输入")
+
+
+def test_console_approval_bridge_signals_waiting_task(monkeypatch):
+    """暂停后控制台输入的决策必须真正发回任务，任务才能被唤醒"""
+    sent: list[tuple[str, dict]] = []
+    rejected_once = {"remaining": 1}
+
+    def fake_signal(task_id, payload):
+        # 模拟任务尚未进入 waiting：第一次拒绝，之后接受
+        if rejected_once["remaining"]:
+            rejected_once["remaining"] -= 1
+            return False
+        sent.append((task_id, payload))
+        return True
+
+    monkeypatch.setattr("sys.stdin.readline", lambda: "2\n")
+    bridge = ConsoleApprovalBridge(fake_signal)
+    bridge.register("TSK1", {"task_id": "TSK1", "stage": "HUMAN_INTERVENTION"})
+
+    deadline = time.time() + 5
+    while time.time() < deadline and not sent:
+        time.sleep(0.05)
+    bridge.stop()
+
+    assert sent == [
+        ("TSK1", {"decision": "APPROVE", "raw_input": "2", "source": "console"})
+    ]

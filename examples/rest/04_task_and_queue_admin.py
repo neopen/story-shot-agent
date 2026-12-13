@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -10,12 +10,13 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/9/6 09:20
 """
+
 import argparse
 
 import httpx
 
 # 先启动 REST 服务：
-#   story-shot-agent serve-rest 或 python -m penshot.http_server
+#   story-shot-agent serve-rest 或 python -m penshot.adapters.rest.server
 BASE_URL = "http://127.0.0.1:8000"
 
 
@@ -24,7 +25,9 @@ def main():
     parser.add_argument("--task", help="需要查询状态的 task_id")
     args = parser.parse_args()
 
-    with httpx.Client(base_url=BASE_URL, timeout=httpx.Timeout(connect=5.0, read=20.0)) as client:
+    with httpx.Client(
+        base_url=BASE_URL, timeout=httpx.Timeout(connect=5.0, read=20.0)
+    ) as client:
         # 服务信息 / 健康
         health = client.get("/api/v1/health")
         health.raise_for_status()
@@ -37,7 +40,12 @@ def main():
         config = client.get("/api/v1/config")
         config.raise_for_status()
         cfg = config.json()
-        print("默认视频模型:", cfg.get("video_model"), "| 最大片段时长:", cfg.get("max_fragment_duration"))
+        print(
+            "默认视频模型:",
+            cfg.get("video_model"),
+            "| 最大片段时长:",
+            cfg.get("max_fragment_duration"),
+        )
 
         # 队列与统计
         queue = client.get("/api/v1/queue/status")
@@ -46,7 +54,13 @@ def main():
         stats = client.get("/api/v1/stats")
         stats.raise_for_status()
         s = stats.json()
-        print("统计:", {k: s.get(k) for k in ("total_submitted", "total_completed", "total_failed")})
+        print(
+            "统计:",
+            {
+                k: s.get(k)
+                for k in ("total_submitted", "total_completed", "total_failed")
+            },
+        )
 
         # 按需查询单个任务状态 / 结果
         if args.task:

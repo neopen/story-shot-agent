@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -11,17 +11,20 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/11/05
 """
 
+from __future__ import annotations
+
+import json
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from pydantic import ValidationError
 
-from penshot.api.rest_api import (
+from penshot.adapters.neotask.factory import TaskFactory
+from penshot.adapters.rest.routes import (
     BatchProcessRequest,
     ProcessRequest,
     SyncProcessRequest,
 )
-from penshot.neopen.task.task_processor import AsyncTaskProcessor
 
 
 def _manifest() -> dict:
@@ -68,51 +71,47 @@ def test_batch_request_requires_matching_manifest_length():
 
 @pytest.mark.asyncio
 async def test_processor_passes_asset_manifest_to_workflow():
-    """任务处理器应从任务记录读取 asset_manifest 并传入工作流"""
-    processor = object.__new__(AsyncTaskProcessor)
+    """NeoTask 执行器应从原生任务输入读取 asset_manifest 并传入工作流。"""
     manifest = _manifest()
-
-    task_manager = MagicMock()
-    task_manager.get_task.return_value = {
-        "task_id": "t1",
-        "script_id": "s1",
-        "script": "剧本",
-        "asset_manifest": manifest,
-    }
-
     workflow = MagicMock()
     workflow.run_process = AsyncMock(
         return_value={"success": True, "data": {"instructions": {}}}
     )
-    task_manager.get_workflow.return_value = workflow
-    processor.task_manager = task_manager
+    factory = TaskFactory(max_concurrent=1, storage_type="memory")
+    factory.processor._workflow_factory = lambda script_id, task_id, config: workflow
+    try:
+        _, task_id = factory.submit("剧本", asset_manifest=manifest)
+        result = await factory.wait_for_result_async(task_id, timeout=5)
 
-    await processor._process_script_task_internal("t1")
-
-    workflow.run_process.assert_awaited_once()
-    _, kwargs = workflow.run_process.call_args
-    assert kwargs["asset_manifest"] == manifest
+        assert result.success is True
+        workflow.run_process.assert_awaited_once()
+        _, kwargs = workflow.run_process.call_args
+        assert kwargs["asset_manifest"] == manifest
+        native = factory.processor.pool.get_task(task_id)
+        assert json.loads(native["data"])["asset_manifest"] == manifest
+    finally:
+        await factory.shutdown(wait_for_completion=False, timeout=2)
 
 
 def _plan_sync_state():
     """构造路由后回填所需的最小状态（资产计划 + 片段/镜头/场景）"""
     from types import SimpleNamespace
 
-    from penshot.neopen.agent.asset_generator.asset_models import (
-        AssetPlanDocument,
-        AssetSpec,
-        AssetType,
+    from penshot.agents.prompt_generator.prompt_converter_models import (
+        AIVideoInstructions,
+        AIVideoPrompt,
     )
-    from penshot.neopen.agent.continuity_guardian.consistency_contract import (
+    from penshot.agents.quality_validator.continuity.consistency_contract import (
         AssetContract,
         GlobalConsistencyContract,
         SceneContract,
     )
-    from penshot.neopen.agent.prompt_converter.prompt_converter_models import (
-        AIVideoInstructions,
-        AIVideoPrompt,
+    from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+    from penshot.providers.assets.asset_models import (
+        AssetPlanDocument,
+        AssetSpec,
+        AssetType,
     )
-    from penshot.neopen.agent.workflow.workflow_state_types import WorkflowState
 
     state = WorkflowState.from_raw_script("剧本", task_id="t1", script_id="s1")
     contract = GlobalConsistencyContract(script_id="s1", task_id="t1")
@@ -185,8 +184,8 @@ class _RecordingStorage:
 
 def test_route_model_node_syncs_backfilled_asset_plan():
     """AC-017/FR-014：两份资产计划的 usage 一致且均来自回填结果"""
-    from penshot.neopen.agent.asset_generator.asset_models import AssetPlanDocument
-    from penshot.neopen.agent.workflow.workflow_nodes import WorkflowNodes
+    from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
+    from penshot.providers.assets.asset_models import AssetPlanDocument
 
     nodes = object.__new__(WorkflowNodes)
     nodes.storage = _RecordingStorage()

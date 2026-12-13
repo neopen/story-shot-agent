@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -10,36 +10,40 @@ See the LICENSE and NOTICE files for details.
 @GitHub: https://github.com/neopen/story-shot-agent
 @Time: 2026/3/6 22:17
 """
+
+import importlib.util
 import os
 import sys
 from pathlib import Path
-from typing import List, Optional, Dict
 
-from penshot.logger import warning, debug, info, error
+from penshot.logger import debug, error, info, warning
+
 try:
     from importlib.resources import files as res_files
+
     IMPORTLIB_AVAILABLE = True
 except ImportError:
     IMPORTLIB_AVAILABLE = False
+
 
 class DotEnvLoader:
     """智能 .env 文件加载器"""
 
     def __init__(self, package_name: str = "penshot"):
         self.package_name = package_name
-        self.loaded_paths: List[Path] = []
+        self.loaded_paths: list[Path] = []
         self._dotenv_available = self._check_dotenv()
 
     def _check_dotenv(self) -> bool:
         """检查 python-dotenv 是否可用"""
-        try:
-            import dotenv
+        if importlib.util.find_spec("dotenv") is not None:
             return True
-        except ImportError:
-            warning("python-dotenv 未安装，无法加载 .env 文件。请运行: pip install python-dotenv")
-            return False
+        warning(
+            "python-dotenv 未安装，无法加载 .env 文件。请运行: pip install python-dotenv"
+        )
+        return False
 
-    def find_dotenv_files(self) -> List[Path]:
+    def find_dotenv_files(self) -> list[Path]:
         """
         按优先级查找所有可能的 .env 文件位置
 
@@ -52,16 +56,18 @@ class DotEnvLoader:
 
         :return: 所有存在的 .env 文件绝对路径列表 (已去重)
         """
-        candidates: List[Path] = []
+        candidates: list[Path] = []
         # 使用 set 存储已解析的绝对路径，用于高效去重
         resolved_paths = set()
 
-        def add_candidate(path: Optional[Path]):
+        def add_candidate(path: Path | None):
             if path and path.exists():
                 abs_path = path.resolve()
                 if abs_path not in resolved_paths:
                     resolved_paths.add(abs_path)
-                    candidates.append(path)  # 保留原始路径对象或统一用 abs_path，这里保留原始
+                    candidates.append(
+                        path
+                    )  # 保留原始路径对象或统一用 abs_path，这里保留原始
 
         # 1. 当前工作目录（最高优先级）
         cwd_env = Path.cwd() / ".env"
@@ -87,6 +93,7 @@ class DotEnvLoader:
                 pkg_env_path = pkg_files.joinpath(".env")
                 # 检查文件是否存在 (as_file 用于获取真实路径)
                 from importlib.resources import as_file
+
                 with as_file(pkg_env_path) as pkg_env:
                     if pkg_env.exists():
                         add_candidate(Path(pkg_env))
@@ -96,6 +103,7 @@ class DotEnvLoader:
             # 兼容旧版本 Python 的 fallback 逻辑 (保留你原有的逻辑)
             try:
                 import importlib.resources as res
+
                 with res.path(self.package_name, "__init__.py") as pkg_init:
                     pkg_dir = pkg_init.parent
                     pkg_env = pkg_dir / ".env"
@@ -109,14 +117,14 @@ class DotEnvLoader:
 
         return candidates
 
-    def _find_parent_dotenv(self, max_levels: int = 2) -> List[Path]:
+    def _find_parent_dotenv(self, max_levels: int = 2) -> list[Path]:
         """
         向父级目录查找 .env 文件
 
         :param max_levels: 向上查找的最大层级数 (默认 2 级)
         :return: 找到的 .env 文件路径列表
         """
-        found_files: List[Path] = []
+        found_files: list[Path] = []
         current_dir = Path.cwd()
 
         for _ in range(max_levels):
@@ -133,7 +141,6 @@ class DotEnvLoader:
 
         return found_files
 
-
     def _get_user_config_dir(self) -> Path:
         """获取用户配置目录（跨平台）"""
         if sys.platform == "win32":
@@ -147,10 +154,11 @@ class DotEnvLoader:
         config_dir.mkdir(parents=True, exist_ok=True)
         return config_dir
 
-    def _find_dev_dotenv(self) -> Optional[Path]:
+    def _find_dev_dotenv(self) -> Path | None:
         """开发模式：向上查找项目根目录的 .env"""
         try:
             import importlib.util
+
             spec = importlib.util.find_spec(self.package_name)
             if spec and spec.origin:
                 pkg_dir = Path(spec.origin).parent
@@ -164,7 +172,7 @@ class DotEnvLoader:
             pass
         return None
 
-    def load(self, override: bool = False) -> Dict[str, str]:
+    def load(self, override: bool = False) -> dict[str, str]:
         """
         加载所有找到的 .env 文件
 
@@ -178,14 +186,14 @@ class DotEnvLoader:
         if not self._dotenv_available:
             return {}
 
-        from dotenv import load_dotenv, dotenv_values
+        from dotenv import dotenv_values, load_dotenv
 
-        loaded_values: Dict[str, str] = {}
+        loaded_values: dict[str, str] = {}
         dotenv_files = self.find_dotenv_files()
 
         if not dotenv_files:
             warning("未找到任何 .env 文件")
-            debug(f"   搜索位置:")
+            debug("   搜索位置:")
             debug(f"   - {Path.cwd() / '.env'}")
             debug(f"   - {self._get_user_config_dir() / '.env'}")
             return {}
@@ -216,7 +224,7 @@ class DotEnvLoader:
         debug(f"共加载 {len(all_env)} 个环境变量")
         return all_env
 
-    def get_loaded_paths(self) -> List[Path]:
+    def get_loaded_paths(self) -> list[Path]:
         """获取已加载的 .env 文件路径"""
         return self.loaded_paths
 
@@ -234,7 +242,7 @@ class DotEnvLoader:
         for i, path in enumerate(self.loaded_paths, 1):
             debug(f"  {i}. {path}")
 
-        debug(f"\n环境变量:")
+        debug("\n环境变量:")
         for key in sorted(os.environ.keys()):
             if key.startswith(("OPENAI", "QWEN", "DEEPSEEK", "OLLAMA", "API", "MODEL")):
                 value = os.environ[key]
@@ -245,10 +253,10 @@ class DotEnvLoader:
 
 
 # 全局加载器实例
-_dotenv_loader: Optional[DotEnvLoader] = None
+_dotenv_loader: DotEnvLoader | None = None
 
 
-def load_dotenv(override: bool = False) -> Dict[str, str]:
+def load_dotenv(override: bool = False) -> dict[str, str]:
     """
     加载 .env 文件（全局函数）
 
@@ -279,8 +287,8 @@ def show_dotenv_summary():
 
 # 导出
 __all__ = [
+    "DotEnvLoader",
+    "get_dotenv_loader",
     "load_dotenv",
     "show_dotenv_summary",
-    "get_dotenv_loader",
-    "DotEnvLoader",
 ]

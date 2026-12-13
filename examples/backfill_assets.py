@@ -1,5 +1,5 @@
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -39,7 +39,7 @@ sys.path.insert(0, str(_REPO_ROOT / "scripts"))
 
 import asset_manifest_tool as tool  # noqa: E402
 
-from penshot.neopen.agent.asset_generator.asset_ref_validation import (  # noqa: E402
+from penshot.providers.assets.asset_ref_validation import (  # noqa: E402
     compute_sha256,
     resolve_local_path,
 )

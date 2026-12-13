@@ -1,17 +1,17 @@
 """
 @FileName: test_recall_threshold_gate.py
 @Description: 0.4.4 M0 召回阈值门禁单测（常量锁定 + AC-041/042/048 确定性断言）
-@Author: HiPeng
+@Author: neopen
 @Time: 2026/11/9
 """
 
 from penshot.config.config_models import PromptTemplatesConfig
-from penshot.neopen.constants.rag import (
+from penshot.core.constants.recall import (
     PROMPT_TEMPLATE_MIN_SIMILARITY,
     PROMPT_TEMPLATE_RECALL_MAX_INJECTED,
     PROMPT_TEMPLATE_RECALL_TOP_K,
 )
-from penshot.neopen.prompts.recall_status import (
+from penshot.engine.community.retrieval.recall_status import (
     RecallFacts,
     aggregate_status,
     build_anchor_recall,

@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/lifecycle/lifecycle-transition-event.schema.json",
+  "title": "生命周期转换事件",
+  "description": "记录已成功应用的生命周期状态转换的不可变事件。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "event_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "transition_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "subject_type": {
+      "type": "string",
+      "enum": [
+        "WORKFLOW",
+        "WORKFLOW_RUN",
+        "WORKFLOW_NODE",
+        "TASK",
+        "EXECUTION",
+        "WORKER"
+      ]
+    },
+    "subject_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "from_state": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Z][A-Z0-9_]*$"
+    },
+    "to_state": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Z][A-Z0-9_]*$"
+    },
+    "state_version": {
+      "type": "integer",
+      "minimum": 2,
+      "description": "状态转换应用后的状态版本。"
+    },
+    "owner": {
+      "type": "string",
+      "enum": [
+        "NEOFLOW",
+        "NEOTASK"
+      ]
+    },
+    "actor": {
+      "$ref": "../common/actor-reference.schema.json"
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "reason": {
+      "type": "string",
+      "maxLength": 2048
+    },
+    "correlation_id": {
+      "$ref": "../common/identifier.schema.json"
+    }
+  },
+  "required": [
+    "event_id",
+    "transition_id",
+    "subject_type",
+    "subject_id",
+    "from_state",
+    "to_state",
+    "state_version",
+    "owner",
+    "occurred_at"
+  ]
+}

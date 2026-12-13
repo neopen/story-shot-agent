@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """
-Copyright 2025 neopen
+Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
@@ -29,7 +29,6 @@ See the LICENSE and NOTICE files for details.
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/30 15:39
 """
-
 
 import os
 import sys
@@ -79,8 +78,14 @@ def start_app():
         log(f"[entrypoint] main.py not found at {MAIN_PY}")
         return 1
 
-    host = os.environ.get("PENSHOT_API__HOST") or os.environ.get("PENSHOT_HOST") or "0.0.0.0"
-    port = os.environ.get("PENSHOT_API__PORT") or os.environ.get("PENSHOT_PORT") or "8000"
+    host = (
+        os.environ.get("PENSHOT_API__HOST")
+        or os.environ.get("PENSHOT_HOST")
+        or "0.0.0.0"
+    )
+    port = (
+        os.environ.get("PENSHOT_API__PORT") or os.environ.get("PENSHOT_PORT") or "8000"
+    )
 
     # Allow callers to pass extra uvicorn args via UVCORN_ARGS if needed
     uvicorn_args = os.environ.get("UVCORN_ARGS", "").strip()

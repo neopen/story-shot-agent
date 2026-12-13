@@ -1,0 +1,95 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/observability/trace-record.schema.json",
+  "title": "Trace 记录",
+  "description": "描述一次跨组件操作链路的汇总信息，不代表工作流或任务的业务状态。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "trace_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "链路唯一标识，应与关联上下文中的 trace_id 保持一致。"
+    },
+    "root_span_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "根 Span 标识。"
+    },
+    "service_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "description": "发起或负责该链路的服务名称。"
+    },
+    "trace_status": {
+      "type": "string",
+      "enum": [
+        "IN_PROGRESS",
+        "SUCCEEDED",
+        "FAILED",
+        "CANCELLED",
+        "UNKNOWN"
+      ],
+      "description": "链路汇总状态，仅用于可观测性展示和诊断。"
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "链路开始时间，必须使用 UTC。"
+    },
+    "ended_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "链路结束时间，必须使用 UTC。"
+    },
+    "span_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "该链路包含的 Span 数量。"
+    },
+    "error_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "该链路中被标记为错误的 Span 数量。"
+    },
+    "attributes": {
+      "type": "object",
+      "description": "链路级扩展属性。"
+    }
+  },
+  "required": [
+    "trace_id",
+    "service_name",
+    "trace_status",
+    "started_at",
+    "span_count",
+    "error_count"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "trace_status": {
+            "enum": [
+              "SUCCEEDED",
+              "FAILED",
+              "CANCELLED"
+            ]
+          }
+        },
+        "required": [
+          "trace_status"
+        ]
+      },
+      "then": {
+        "required": [
+          "ended_at"
+        ]
+      }
+    }
+  ]
+}

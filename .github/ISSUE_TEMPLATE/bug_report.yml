@@ -1,0 +1,162 @@
+name: Bug 报告
+description: 报告 PenShot 剧本解析或分镜生成中的异常行为
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。PenShot 的问题常涉及 LLM 输出、任务调度或下游资产交接，请尽量提供完整信息。
+        使用问题或效果调优请先去 Discussions 的 Q&A 分类。
+
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 已搜索现有 Issue，未找到重复问题
+          required: true
+        - label: 已移除 API Key、Cookie、私有剧本等敏感信息
+          required: true
+        - label: 这不是使用问题（使用问题请去 Discussions）
+          required: true
+
+  - type: input
+    id: penshot-version
+    attributes:
+      label: PenShot 版本
+      description: 可通过 `pip show penshot` 或启动日志查到
+      placeholder: "例如：0.4.9"
+    validations:
+      required: true
+
+  - type: input
+    id: python-version
+    attributes:
+      label: Python 版本
+      placeholder: "例如：3.11.9"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: 运行方式
+      options:
+        - Python SDK（pip install penshot）
+        - CLI（penshot breakdown / serve）
+        - REST API（serve-rest）
+        - MCP Server
+        - Docker（docker compose / docker run）
+        - NeoTask 异步任务
+        - 其他
+    validations:
+      required: true
+
+  - type: dropdown
+    id: orchestration
+    attributes:
+      label: 编排模式
+      options:
+        - langgraph（默认）
+        - native
+        - 不确定
+    validations:
+      required: true
+
+  - type: dropdown
+    id: task-storage
+    attributes:
+      label: 任务存储
+      options:
+        - 未使用异步任务
+        - 内存（memory）
+        - SQLite
+        - Redis
+    validations:
+      required: true
+
+  - type: dropdown
+    id: llm-provider
+    attributes:
+      label: LLM 提供商
+      options:
+        - OpenAI
+        - Qwen（DashScope）
+        - DeepSeek
+        - HuggingFace
+        - Ollama（本地）
+        - 其他
+    validations:
+      required: true
+
+  - type: input
+    id: llm-model
+    attributes:
+      label: LLM 模型名称
+      placeholder: "例如：qwen-plus / deepseek-v4-flash / gpt-4o"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: stage
+    attributes:
+      label: 问题发生在哪个阶段
+      options:
+        - 剧本解析（script_parser）
+        - 分镜规划（shot_planner）
+        - 分镜生成 / 片段拆分（storyboard_generator）
+        - 提示词生成（prompt_generator）
+        - 质量校验（quality_validator）
+        - 连续性校验（continuity）
+        - 资产计划与下游交接（asset_plan / asset_manifest）
+        - 任务与工作流（NeoTask / LangGraph）
+        - 多端接入（REST / MCP / CLI）
+        - 其他
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 按顺序列出最小操作步骤
+      placeholder: |
+        1. 配置 LLM ...
+        2. 调用 breakdown_script_async ...
+        3. 观察到 ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: script-sample
+    attributes:
+      label: 输入剧本片段（脱敏）
+      description: 能触发问题的最小剧本片段；不涉及可留空
+      render: text
+    validations:
+      required: false
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为
+      description: 如果是输出结构/内容问题，可贴出相关 JSON 片段
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 错误日志 / Traceback
+      description: 完整粘贴 traceback 或结构化错误输出，不要截图
+      render: shell
+    validations:
+      required: false

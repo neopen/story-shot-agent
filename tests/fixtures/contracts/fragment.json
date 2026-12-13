@@ -1,0 +1,21 @@
+{
+  "schema": "penshot.fragment",
+  "schema_version": "1.0",
+  "fragment_id": "fragment_001",
+  "shot_id": "shot_001_segment_1",
+  "scene_id": "scene_001",
+  "start_time": "2026-11-29T12:00:00Z",
+  "start_seconds": 0,
+  "duration_seconds": 2.5,
+  "description": "林然裹着毯子蜷在沙发上。",
+  "shot_type": "wide",
+  "main_character": "elem_001",
+  "source_shot_id": "shot_001",
+  "segment_index": 1,
+  "total_segments": 2,
+  "provenance": {
+    "producer": "penshot",
+    "generated_at": "2026-11-29T12:00:00Z",
+    "source_shot_revision": 1
+  }
+}
