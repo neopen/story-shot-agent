@@ -231,7 +231,7 @@ class LoggingConfigManager:
             "level": "INFO",
             "class": "logging.StreamHandler",
             "formatter": "formatter",
-            "stream": "ext://sys.stdout",
+            "stream": "ext://sys.stderr",
         }
 
         return {**default_config, **console_config}
@@ -434,11 +434,14 @@ class Logger:
         self, handler_config: dict[str, Any], fmt: str, datefmt: str, level: int
     ) -> logging.Handler:
         """创建控制台处理器 - 只给级别加颜色"""
-        console_handler = logging.StreamHandler(sys.stdout)
+        # 控制台日志默认写 stderr，避免污染 CLI 结果与 MCP stdio 的 stdout 协议流
+        stream_name = str(handler_config.get("stream", "ext://sys.stderr"))
+        stream = sys.stdout if "stdout" in stream_name else sys.stderr
+        console_handler = logging.StreamHandler(stream)
         console_handler.setLevel(level)
 
         # 检查是否应该使用颜色
-        use_color = sys.stdout.isatty() and (HAS_COLORAMA or not IS_WINDOWS)
+        use_color = stream.isatty() and (HAS_COLORAMA or not IS_WINDOWS)
 
         if use_color:
             # 使用只给级别加颜色的格式化器

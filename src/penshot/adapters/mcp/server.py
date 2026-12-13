@@ -11,13 +11,26 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/3/23 18:39
 """
 
+import contextlib
 import json
 import logging
 import sys
+from collections.abc import Iterator
 
 from penshot.core.domain.plan_stages import PlanStage
 from penshot.core.domain.tasks import TaskStatus
 from penshot.version import __version__
+
+
+class _SkipSelfConfiguredFilter(logging.Filter):
+    """丢弃已由 logger 自身处理器输出的记录
+
+    root 处理器会接管所有传播到顶层的记录，而 PenShot、NeoTask 这类已自建
+    控制台处理器的 logger 仍保持 propagate=True，导致同一条日志被打印两次。
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return not logging.getLogger(record.name).handlers
 
 
 def setLog():
@@ -27,11 +40,50 @@ def setLog():
         level=logging.WARNING,
         format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     )
+    for handler in logging.getLogger().handlers:
+        handler.addFilter(_SkipSelfConfiguredFilter())
 
     # 禁用其他模块的日志输出
     logging.getLogger("PenShot").setLevel(logging.WARNING)
     logging.getLogger("langchain").setLevel(logging.WARNING)
     logging.getLogger("httpx").setLevel(logging.WARNING)
+
+
+def _redirect_stdout_log_handlers() -> None:
+    """把绑定到 stdout 的日志处理器改写到 stderr
+
+    MCP stdio 传输中 stdout 只允许承载 JSON-RPC 消息，任何日志文本都会破坏协议。
+    NeoTask 等依赖会在导入时安装指向 stdout 的处理器，因此需要在初始化后统一迁移。
+    """
+    loggers = [logging.getLogger()]
+    loggers.extend(
+        obj
+        for obj in logging.Logger.manager.loggerDict.values()
+        if isinstance(obj, logging.Logger)
+    )
+    for logger in loggers:
+        for handler in list(logger.handlers):
+            if (
+                isinstance(handler, logging.StreamHandler)
+                and handler.stream is sys.stdout
+            ):
+                handler.setStream(sys.stderr)
+
+
+@contextlib.contextmanager
+def _stdout_redirected_to_stderr() -> Iterator[None]:
+    """初始化期间临时把 sys.stdout 指向 stderr
+
+    第三方依赖（如 NeoTask）创建日志处理器时直接绑定当时的 sys.stdout，
+    事后迁移无法消除初始化期间已经写入 stdout 的日志。临时替换 sys.stdout
+    可让这些处理器从创建起就绑定 stderr，从根上避免污染 MCP stdio 协议流。
+    """
+    original_stdout = sys.stdout
+    sys.stdout = sys.stderr
+    try:
+        yield
+    finally:
+        sys.stdout = original_stdout
 
 
 class PenshotMCPServer:
@@ -48,14 +100,20 @@ class PenshotMCPServer:
         sys.stderr.write("Penshot MCP Server initializing...\n")
         sys.stderr.flush()
 
-        self.penshot = create_penshot_agent(
-            max_concurrent=max_concurrent,
-            queue_size=queue_size,
-            language=ShotLanguage.ZH,
-        )
-        self.task_factory = self.penshot.task_factory
-        self._tools: dict = {}
-        self._register_tools()
+        # 初始化期间 sys.stdout 指向 stderr：NeoTask 等依赖会在此阶段创建绑定
+        # stdout 的日志处理器并立即写日志，必须在它们创建前就完成重定向
+        with _stdout_redirected_to_stderr():
+            self.penshot = create_penshot_agent(
+                max_concurrent=max_concurrent,
+                queue_size=queue_size,
+                language=ShotLanguage.ZH,
+            )
+            self.task_factory = self.penshot.task_factory
+            self._tools: dict = {}
+            self._register_tools()
+
+        # 兜底迁移此前已存在的 stdout 处理器（含初始化期间被临时替换之外的路径）
+        _redirect_stdout_log_handlers()
 
         sys.stderr.write("Penshot MCP Server ready\n")
         sys.stderr.flush()
@@ -294,6 +352,8 @@ class PenshotMCPServer:
         """运行服务器"""
         while True:
             try:
+                # 每轮请求前迁移一次，覆盖工具调用期间延迟安装到 stdout 的日志处理器
+                _redirect_stdout_log_handlers()
                 # 读取请求
                 line = sys.stdin.buffer.readline()
                 if not line:

@@ -28,6 +28,7 @@ import argparse
 import json
 import sys
 import time
+from typing import TextIO
 
 from penshot import __version__
 from penshot.core.domain.shot_language import ShotLanguage
@@ -52,34 +53,34 @@ class Colors:
     BOLD = "\033[1m"
 
 
-def print_colored(text: str, color: str = Colors.END):
-    """彩色打印"""
-    print(f"{color}{text}{Colors.END}")
+def print_colored(text: str, color: str = Colors.END, file: TextIO | None = None):
+    """彩色打印；file 可控输出流，stdio 场景需重定向到 stderr 保持 stdout 纯净"""
+    print(f"{color}{text}{Colors.END}", file=file)
 
 
-def print_success(text: str):
+def print_success(text: str, file: TextIO | None = None):
     """打印成功信息"""
-    print_colored(f"✓ {text}", Colors.GREEN)
+    print_colored(f"✓ {text}", Colors.GREEN, file=file)
 
 
-def print_error(text: str):
+def print_error(text: str, file: TextIO | None = None):
     """打印错误信息"""
-    print_colored(f"✗ {text}", Colors.RED)
+    print_colored(f"✗ {text}", Colors.RED, file=file)
 
 
-def print_warning(text: str):
+def print_warning(text: str, file: TextIO | None = None):
     """打印警告信息"""
-    print_colored(f"⚠ {text}", Colors.YELLOW)
+    print_colored(f"⚠ {text}", Colors.YELLOW, file=file)
 
 
-def print_info(text: str):
+def print_info(text: str, file: TextIO | None = None):
     """打印信息"""
-    print_colored(f"ℹ {text}", Colors.BLUE)
+    print_colored(f"ℹ {text}", Colors.BLUE, file=file)
 
 
-def print_header(text: str):
+def print_header(text: str, file: TextIO | None = None):
     """打印标题"""
-    print_colored(f"\n{'=' * 60}\n{text}\n{'=' * 60}", Colors.HEADER)
+    print_colored(f"\n{'=' * 60}\n{text}\n{'=' * 60}", Colors.HEADER, file=file)
 
 
 def read_script_from_file(file_path: str) -> str:
@@ -483,21 +484,23 @@ def cmd_batch(args):
 
 def cmd_serve(args):
     """启动 MCP 服务器"""
-    print_header("Penshot MCP Server")
-    print_info("启动中... (按 Ctrl+C 停止)")
+    # MCP stdio 传输要求 stdout 只承载 JSON-RPC 消息，启动提示必须写入 stderr，
+    # 否则客户端会把提示文本当成协议数据而解析失败
+    print_header("Penshot MCP Server", file=sys.stderr)
+    print_info("启动中... (按 Ctrl+C 停止)", file=sys.stderr)
 
     try:
         from penshot.adapters.mcp.server import run_mcp_server
 
         run_mcp_server()
     except KeyboardInterrupt:
-        print("\n")
-        print_warning("服务器已停止")
+        sys.stderr.write("\n")
+        print_warning("服务器已停止", file=sys.stderr)
     except ImportError as e:
-        print_error(f"导入 MCP 模块失败: {e!s}")
+        print_error(f"导入 MCP 模块失败: {e!s}", file=sys.stderr)
         sys.exit(1)
     except Exception as e:
-        print_error(f"启动失败: {e!s}")
+        print_error(f"启动失败: {e!s}", file=sys.stderr)
         sys.exit(1)
 
 
