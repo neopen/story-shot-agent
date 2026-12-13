@@ -41,7 +41,7 @@
 - 任务持久化：Redis（可选）/ 内存双后端
 - 配置：pydantic v2 + pydantic-settings + PyYAML，环境变量前缀 `PENSHOT_`，嵌套用双下划线（如 `PENSHOT_LLM__DEFAULT__API_KEY`）
 - 其他：jieba（中文分词）、tiktoken、numpy、colorama
-- 构建：setuptools（src 布局，`src/penshot`），版本 0.4.0
+- 构建：setuptools（src 布局，`src/penshot`），版本由 release-please 统一维护（`pyproject.toml` 为唯一写入点，运行时经 `penshot.__version__` 读取）
 
 ---
 

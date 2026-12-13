@@ -18,6 +18,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from penshot.agents.base.base_models import AgentMode
+from penshot.version import __version__
 
 
 class VideoFragment(BaseModel):
@@ -77,7 +78,7 @@ class FragmentSequence(BaseModel):
     metadata: dict[str, Any] = Field(
         default_factory=lambda: {
             "generated_at": datetime.now().isoformat(),
-            "version": "mvp_1.0",
+            "version": __version__,
             "max_fragment_duration": 5.0,
         }
     )

@@ -20,6 +20,7 @@ from penshot.engine.community.retrieval.ingestion_policy import decide_ingestion
 from penshot.engine.community.retrieval.memory.memory_models import MemoryLevel
 from penshot.logger import debug, error, info, warning
 from penshot.utils.log_utils import print_log_exception
+from penshot.version import __version__
 
 
 # 统一的记忆键规范：读写两侧共用，避免字面量漂移导致“只写不读”
@@ -598,7 +599,7 @@ class WorkflowMemory:
                 "stats": stats,
                 "result": serialized_result,
                 "has_result": result is not None,
-                "metadata": {"version": "mvp_1.0", "source": "workflow_nodes"},
+                "metadata": {"version": __version__, "source": "workflow_nodes"},
             }
 
             # 存储到短期记忆（自动覆盖同一阶段的最新结果）
@@ -699,7 +700,7 @@ class WorkflowMemory:
                     "_serialized": True,
                     "stage": stage_key,
                     "type": "stage_statistics",
-                    "version": "mvp_1.0",
+                    "version": __version__,
                 },
             )
 
@@ -822,7 +823,7 @@ class WorkflowMemory:
                 "content": content,
                 "stats": stats,
                 "metadata": {
-                    "version": "mvp_1.0",
+                    "version": __version__,
                     "source": "workflow_nodes",
                     "success": True,
                 },

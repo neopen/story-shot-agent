@@ -33,6 +33,7 @@ from penshot.agents.script_parser.script_parser_models import (
     SceneInfo,
 )
 from penshot.logger import debug, error, warning
+from penshot.version import __version__
 
 
 class BaseScriptParser(ABC):
@@ -134,7 +135,7 @@ class BaseScriptParser(ABC):
             global_metadata=global_metadata,
             metadata={
                 "parsed_at": datetime.now().isoformat(),
-                "version": "mvp_1.0",
+                "version": __version__,
                 "parser_type": self.__class__.__name__,
             },
         )

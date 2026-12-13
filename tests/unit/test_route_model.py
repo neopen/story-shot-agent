@@ -6,17 +6,36 @@
 
 import pytest
 
-from penshot.config.config import settings
-from penshot.providers.assets.asset_models import (
-    AssetPlanDocument,
-    AssetSpec,
-    AssetStatus,
-    AssetType,
+import penshot
+from penshot.agents.prompt_generator.camera_builder import build_camera_control
+from penshot.agents.prompt_generator.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+    CameraMotion,
 )
 from penshot.agents.quality_validator.continuity.consistency_contract import (
     AssetContract,
     GlobalConsistencyContract,
     SceneContract,
+)
+from penshot.agents.shot_planner.shot_segmenter_models import (
+    ShotInfo,
+    ShotSequence,
+)
+from penshot.agents.storyboard_generator.video_splitter_models import (
+    FragmentSequence,
+    VideoFragment,
+)
+from penshot.config.config import settings
+from penshot.core.constants.schema import PENSHOT_SCHEMA_VERSION
+from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+from penshot.providers.assets.asset_models import (
+    AssetPlanDocument,
+    AssetSpec,
+    AssetStatus,
+    AssetType,
 )
 from penshot.providers.model_adapter import (
     adapt_instructions,
@@ -31,24 +50,6 @@ from penshot.providers.model_adapter.model_models import (
 )
 from penshot.providers.model_adapter.model_router import build_route_plan
 from penshot.providers.model_adapter.route_features import extract_route_features
-from penshot.agents.prompt_generator.camera_builder import build_camera_control
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-    CameraMotion,
-)
-from penshot.agents.shot_planner.shot_segmenter_models import (
-    ShotInfo,
-    ShotSequence,
-)
-from penshot.agents.storyboard_generator.video_splitter_models import (
-    FragmentSequence,
-    VideoFragment,
-)
-from penshot.engine.community.workflow.workflow_models import PipelineNode
-from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
-from penshot.engine.community.workflow.workflow_state_types import WorkflowState
-from penshot.core.constants.schema import PENSHOT_SCHEMA_VERSION
 
 
 def _prompt(
@@ -436,8 +437,9 @@ def test_route_model_node_does_not_block_on_failure():
     assert state.execution.current_node == PipelineNode.ROUTE_MODEL
 
 
-def test_contract_schema_version_is_0_4_4():
-    assert PENSHOT_SCHEMA_VERSION == "0.4.4"
+def test_schema_version_tracks_package_version():
+    """领域产物 schema 版本必须等于发布版本，避免产物写入过期版本"""
+    assert PENSHOT_SCHEMA_VERSION == penshot.__version__
 
 
 if __name__ == "__main__":

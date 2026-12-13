@@ -19,8 +19,9 @@ from pydantic import BaseModel
 from penshot.core.domain.plan_stages import PlanStage
 from penshot.core.domain.shot_language import ShotLanguage
 from penshot.sdk.client import create_penshot_agent
+from penshot.version import __version__
 
-app = FastAPI(title="Penshot MCP Server", version="1.0.0")
+app = FastAPI(title="Penshot MCP Server", version=__version__)
 
 # 添加 CORS 支持
 app.add_middleware(
@@ -62,7 +63,7 @@ async def root():
     """根路径"""
     return {
         "name": "Penshot MCP Server",
-        "version": "1.0.0",
+        "version": __version__,
         "endpoints": [
             "GET /tools - 获取工具列表",
             "POST /tools/breakdown_script - 拆分剧本",

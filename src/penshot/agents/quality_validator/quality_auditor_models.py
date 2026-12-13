@@ -24,6 +24,7 @@ from penshot.agents.quality_validator.quality_auditor_enum import (
     SeverityLevel,
 )
 from penshot.core.domain.workflow_vocabulary import PipelineNode
+from penshot.version import __version__
 
 
 class BasicViolation(BaseModel):
@@ -181,7 +182,7 @@ class QualityAuditReport(BaseModel):
     metadata: dict[str, Any] = Field(
         default_factory=lambda: {
             "audited_at": datetime.now().isoformat(),
-            "version": "mvp_1.0",
+            "version": __version__,
             "auditor_type": "basic",
         }
     )

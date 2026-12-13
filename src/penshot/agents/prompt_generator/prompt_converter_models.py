@@ -18,8 +18,9 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 from pydantic.v1 import validator
 
-from penshot.core.domain.media import AudioModelType, VideoStyle
 from penshot.core.constants.schema import PENSHOT_SCHEMA_VERSION
+from penshot.core.domain.media import AudioModelType, VideoStyle
+from penshot.version import __version__
 
 
 class AudioVoiceType(str, Enum):
@@ -354,7 +355,7 @@ class AIVideoInstructions(BaseModel):
     metadata: dict[str, Any] = Field(
         default_factory=lambda: {
             "generated_at": datetime.now().isoformat(),
-            "version": "mvp_1.0",
+            "version": __version__,
             "video_model": "runway_gen2",
             "audio_model": "XTTSv2",
         }

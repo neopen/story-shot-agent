@@ -32,9 +32,10 @@ from penshot.agents.script_parser.script_parser_models import (
     SceneAudioContext,
     SceneInfo,
 )
+from penshot.version import __version__
 
-# 解析结果元数据里的版本与来源标识
-_PARSER_VERSION = "mvp_1.0"
+# 解析结果元数据里的版本与来源标识（版本取发布版本，避免单独维护后过期）
+_PARSER_VERSION = __version__
 _PARSER_TYPE = "RuleParserEngine"
 # 无法识别标题时的占位标题
 _UNKNOWN_TITLE = "未知"

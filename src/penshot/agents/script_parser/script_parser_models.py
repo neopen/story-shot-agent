@@ -18,6 +18,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from penshot.agents.base.base_models import ElementType
+from penshot.version import __version__
 
 
 # ========================= 音频上下文模型 - 包含环境声音、背景音乐等信息 =========================
@@ -269,7 +270,7 @@ class ParsedScript(BaseModel):
     metadata: dict[str, Any] = Field(
         default_factory=lambda: {
             "parsed_at": datetime.now().isoformat(),
-            "version": "mvp_1.0",
+            "version": __version__,
             "parser_type": "unknown",
         },
         description="解析元数据",

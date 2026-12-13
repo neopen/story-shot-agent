@@ -18,6 +18,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from penshot.agents.script_parser.script_parser_models import EmotionType
+from penshot.version import __version__
 
 
 class ShotType(str, Enum):
@@ -123,7 +124,7 @@ class ShotSequence(BaseModel):
     metadata: dict[str, Any] = Field(
         default_factory=lambda: {
             "generated_at": datetime.now().isoformat(),
-            "version": "mvp_1.0",
+            "version": __version__,
             "parser_type": "shot_splitter_v1",
         }
     )

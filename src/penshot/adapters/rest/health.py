@@ -14,6 +14,7 @@ See the LICENSE and NOTICE files for details.
 from fastapi import APIRouter
 
 from penshot.core.domain.media import VideoStyle
+from penshot.version import __version__
 
 router = APIRouter(tags=["Penshot"])
 
@@ -25,7 +26,7 @@ def read_root():
     """
     return {
         "message": "剧本分镜智能体服务",
-        "version": "1.0.0",
+        "version": __version__,
         "docs": "/docs",
         "redoc": "/redoc",
     }

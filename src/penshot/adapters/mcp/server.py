@@ -17,6 +17,7 @@ import sys
 
 from penshot.core.domain.plan_stages import PlanStage
 from penshot.core.domain.tasks import TaskStatus
+from penshot.version import __version__
 
 
 def setLog():
@@ -355,7 +356,7 @@ class PenshotMCPServer:
                             "protocolVersion": "0.1.0",
                             "serverInfo": {
                                 "name": "penshot-mcp-server",
-                                "version": "1.0.0",
+                                "version": __version__,
                             },
                             "capabilities": {"tools": {}},
                         },

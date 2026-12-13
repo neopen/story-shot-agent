@@ -8,9 +8,11 @@
 import importlib.util
 import json
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 import pytest
+
+from penshot.core.constants.schema import PENSHOT_SCHEMA_VERSION as ASSET_SCHEMA_VERSION
 
 _SCRIPT_PATH = (
     Path(__file__).resolve().parents[2] / "scripts" / "asset_manifest_tool.py"
@@ -28,10 +30,10 @@ def _load_script() -> Any:
 tool = _load_script()
 
 
-def _plan() -> Dict[str, Any]:
+def _plan() -> dict[str, Any]:
     """最小资产计划：1 个角色 + 1 个道具 + 1 个场景"""
     return {
-        "schema_version": "0.4.4",
+        "schema_version": ASSET_SCHEMA_VERSION,
         "task_id": "T1",
         "script_id": "S1",
         "assets": [
@@ -76,13 +78,13 @@ def _image(tmp_path: Path, name: str) -> str:
     return str(path)
 
 
-def _binding(asset_id: str, asset_ref: str = "", error: str = "") -> Dict[str, Any]:
+def _binding(asset_id: str, asset_ref: str = "", error: str = "") -> dict[str, Any]:
     return {"asset_id": asset_id, "asset_ref": asset_ref, "error": error}
 
 
-def _manifest(bindings: List[Dict[str, Any]], **kwargs: Any) -> Dict[str, Any]:
-    payload: Dict[str, Any] = {
-        "schema_version": "0.4.4",
+def _manifest(bindings: list[dict[str, Any]], **kwargs: Any) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "schema_version": ASSET_SCHEMA_VERSION,
         "task_id": "T1",
         "bindings": bindings,
         "asset_id_map": {},
@@ -95,7 +97,7 @@ def test_template_covers_all_assets(tmp_path):
     """模板为每个资产生成一条空绑定，角色带优先视角"""
     template = tool.build_template(_plan())
 
-    assert template["schema_version"] == "0.4.4"
+    assert template["schema_version"] == ASSET_SCHEMA_VERSION
     assert template["task_id"] == "T1"
     assert template["asset_id_map"] == {}
     assert [b["asset_id"] for b in template["bindings"]] == [
@@ -111,7 +113,7 @@ def test_template_covers_all_assets(tmp_path):
 def test_template_rejects_plan_without_assets():
     """空计划无法生成有意义的模板"""
     with pytest.raises(tool.ToolError):
-        tool.build_template({"schema_version": "0.4.4", "assets": []})
+        tool.build_template({"schema_version": ASSET_SCHEMA_VERSION, "assets": []})
 
 
 def test_validate_accepts_filled_manifest(tmp_path):
