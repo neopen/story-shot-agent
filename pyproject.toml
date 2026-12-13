@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "penshot"
 # 版本基线由 release-please 维护，发布时自动写入；不要手工修改
-version = "1.0.0-rc.1"
+version = "1.0.1-rc.1"
 description = "PenShot Community (penshot) turns short screenplays into validated, AI-video-ready FilmPlan shots and prompt fragments: LangGraph orchestration with a Native fast path, bilingual prompts, continuity checks, long-script window planning, plugin SPI, and SDK/CLI/REST/MCP entry points. | 中文：PenShot 社区版将短剧本转换为经过校验、可直接交给 AI 视频模型的 FilmPlan 镜头与提示词片段，提供 LangGraph 编排与 Native 快速路径、中英双语提示词、连续性与一致性检查、长剧本窗口规划、插件 SPI，以及 SDK/CLI/REST/MCP 多端接入。"
 
 keywords = [
