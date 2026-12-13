@@ -6,18 +6,25 @@ build-backend = "setuptools.build_meta"
 name = "penshot"
 # 版本基线由 release-please 维护，发布时自动写入；不要手工修改
 version = "0.4.9"
-description = "PenShot Community: convert short screenplays into validated, AI-video-ready FilmPlan shot and prompt fragments."
+description = "PenShot Community (penshot) turns short screenplays into validated, AI-video-ready FilmPlan shots and prompt fragments: LangGraph orchestration with a Native fast path, bilingual prompts, continuity checks, long-script window planning, plugin SPI, and SDK/CLI/REST/MCP entry points. | 中文：PenShot 社区版将短剧本转换为经过校验、可直接交给 AI 视频模型的 FilmPlan 镜头与提示词片段，提供 LangGraph 编排与 Native 快速路径、中英双语提示词、连续性与一致性检查、长剧本窗口规划、插件 SPI，以及 SDK/CLI/REST/MCP 多端接入。"
 
 keywords = [
-    "text-to-video", "script-to-prompt", "community", "filmplan", "llm-agent",
-    "prompt-engineering", "video-consistency", "ai-video-generation",
-    "screenplay-parser", "mcp-protocol", "rest-api", "function-calling",
-    "sora", "runway", "kling", "stable-video-diffusion",
-    "文生视频", "剧本解析", "剧本分镜", "视频分镜", "分镜生成", "提示词工程", "AI视频"
+    # 领域能力 / Domain capabilities
+    "screenplay", "screenplay-parser", "storyboard", "shot-planning",
+    "film-plan", "prompt-engineering", "prompt-generation",
+    "text-to-video", "ai-video-generation", "video-consistency",
+    "continuity-check", "window-planning", "asset-manifest",
+    # 接口与编排 / Interfaces and orchestration
+    "langgraph", "llm-agent", "plugin-spi", "python-sdk", "cli",
+    "rest-api", "mcp-server", "async-tasks", "neotask",
+    # 中文关键词 / Chinese keywords
+    "剧本解析", "剧本分镜", "分镜脚本", "镜头规划", "提示词生成",
+    "提示词工程", "文生视频", "AI视频", "一致性校验", "连续性检查",
+    "长剧本分镜", "窗口规划", "资产清单", "插件扩展", "多端接入",
 ]
 
 authors = [
-    { name = "neopen", email = "helpenx+shot@gmail.com" }
+    { name = "neopen", email = "neopen.dev@gmail.com" }
 ]
 
 readme = { file = "README.md", content-type = "text/markdown" }
@@ -29,9 +36,12 @@ classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
     "Intended Audience :: End Users/Desktop",
+    "Environment :: Console",
+    "Environment :: Web Environment",
     "Topic :: Multimedia :: Video",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
@@ -60,8 +70,11 @@ dependencies = [
 
 # ============================================================================
 # 可选依赖分组
+# 基础依赖已保证 Native 快速路径可独立运行（不依赖 LangChain、FastAPI、
+# NeoTask、Redis）；以下分组按接入方式与运行场景按需安装。
 # ============================================================================
 [project.optional-dependencies]
+# LLM 接入：OpenAI、DeepSeek、通义千问（DashScope）、Ollama 等模型客户端
 llm = [
     "httpx>=0.25.0",
     "requests>=2.31.0",
@@ -73,15 +86,18 @@ llm = [
     "dashscope>=1.0.0",
 ]
 
+# LangGraph 完整编排（默认执行路径；窗口规划与显式快速执行走 Native）
 workflow = [
     "langgraph>=1.1.4",
     "langgraph-checkpoint-sqlite",
 ]
 
+# 异步任务：由 NeoTask 托管队列、并发、批次、超时、重试与检查点恢复
 task = [
     "neotask>=1.4.2,<2",
 ]
 
+# REST 服务：FastAPI/uvicorn 适配层与异步任务入口
 rest = [
     "fastapi>=0.104.0",
     "uvicorn[standard]>=0.24.0",
@@ -89,10 +105,12 @@ rest = [
     "neotask>=1.4.2,<2",
 ]
 
+# Redis 后端：任务状态与检查点的可选持久化实现
 redis = [
     "redis>=4.5",
 ]
 
+# 开发工具链：测试、静态检查、类型检查与全部可选运行时依赖
 dev = [
     "pytest>=7.4.0",
     "pytest-asyncio>=0.21.0",
@@ -123,6 +141,7 @@ codegen = [
     "datamodel-code-generator==0.105.0",
 ]
 
+# 全量运行时：llm + workflow + task + rest + redis 的合集，便于部署与联调
 full = [
     "httpx>=0.25.0",
     "requests>=2.31.0",
