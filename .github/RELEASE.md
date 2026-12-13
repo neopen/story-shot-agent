@@ -231,12 +231,20 @@ Release-As: 1.0.0-rc.1
 ```
 
 合并后 release-please 生成 `chore(main): release 1.0.0-rc.1` 发布 PR，
-合并该 PR 即可完成发布，行为与正式版一致：
+合并该 PR 即可完成发布，但 pre-release 标记需要补一步：
 
-- GitHub Release 自动标记为 **Pre-release**；`release-notes.yml` 只处理正式版，
-  不会用 `docs/plans/` 覆盖预发布的 notes
+- **release-please 实测不会自动把 `1.0.0-rc.1` 标成 Pre-release**，合并发布 PR 后执行：
+
+  ```bash
+  gh release edit v1.0.0-rc.1 --prerelease
+  ```
+
+  或在 Release 页面勾选 **Set as a pre-release**。1.0.0-rc.1 就是按此方式补标的
+- `release-notes.yml` 只在 `prerelease == false` 时用 `docs/plans/` 覆盖 notes，
+  因此补标要在发布后尽快完成；若已被覆盖，用
+  `gh release edit v1.0.0-rc.1 --notes-file docs/plans/1.0.0-rc.1-release-notes.md` 修正
 - PyPI 会收到 `1.0.0rc1`（PEP 440 归一化），`pip install penshot` 默认不选预发布，
-  需要 `pip install --pre penshot`
+  需要 `pip install --pre penshot`；PyPI 的 latest 版本仍停留在上一个正式版
 - Docker 构建 `1.0.0-rc.1` 镜像标签，`latest` 仅在 `main` 分支推送时更新，不受影响
 
 注意：
