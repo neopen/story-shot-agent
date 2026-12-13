@@ -219,6 +219,34 @@ BREAKING CHANGE: 说明不兼容变更
 - 0.x 阶段的 `bump-patch-for-minor-pre-major` 只会把 `feat` 降为 patch，不影响 breaking change 的 major 递增
 - 版本达到 1.0.0 后该配置不再生效：`feat → minor`，`feat! → major`
 
+### 4.1 预发布候选版（例如 1.0.0-rc.1）
+
+公共 API 尚未冻结时，可先发候选版收集反馈；预发布不构成 1.0 的稳定性承诺，
+也不需要修改任何配置或版本文件。
+
+做法：在 `dev → main` 的 **Squash commit message 正文末尾**追加脚注：
+
+```text
+Release-As: 1.0.0-rc.1
+```
+
+合并后 release-please 生成 `chore(main): release 1.0.0-rc.1` 发布 PR，
+合并该 PR 即可完成发布，行为与正式版一致：
+
+- GitHub Release 自动标记为 **Pre-release**；`release-notes.yml` 只处理正式版，
+  不会用 `docs/plans/` 覆盖预发布的 notes
+- PyPI 会收到 `1.0.0rc1`（PEP 440 归一化），`pip install penshot` 默认不选预发布，
+  需要 `pip install --pre penshot`
+- Docker 构建 `1.0.0-rc.1` 镜像标签，`latest` 仅在 `main` 分支推送时更新，不受影响
+
+注意：
+
+- `Release-As` 只影响紧随其后的下一次发布，务必写在**实际合入 main 的 squash 提交**正文里；
+  如果只写在分支上的空提交里，squash 默认只保留各提交标题，脚注会丢失
+- 基线变成 `1.0.0-rc.1` 后，`bump-patch-for-minor-pre-major` 不再适用，
+  普通 `feat` 可能算出 `1.1.0`；rc 阶段后续发布一律显式使用 `Release-As`
+- 正式发布 1.0.0 时，再次在合并提交正文追加 `Release-As: 1.0.0`，跳过 rc 计算
+
 ## 5. 在配置中固定版本（可选）
 
 可在 `.github/release-please-config.json` 的 `packages."."` 下临时加入：
