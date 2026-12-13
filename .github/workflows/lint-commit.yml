@@ -1,15 +1,19 @@
 name: Lint PR Title  # 工作流名称：PR 标题语义化规范校验
 
+# GitHub 自 2026-12-02 起在公共仓库默认禁用 pull_request_target 事件，
+# 未配置 Actions 事件策略时该事件会在启动阶段直接 startup_failure。
+# 标题校验只读取 PR 元数据，改用 pull_request 即可，且对 fork PR 同样生效。
 on:
-  pull_request_target:
+  pull_request:
     types:
       - opened
       - edited
       - synchronize
       - reopened
 
-# 赋予读取 PR 信息的权限
+# 校验只需要读取 PR 信息
 permissions:
+  contents: read
   pull-requests: read
 
 jobs:
@@ -17,14 +21,14 @@ jobs:
     name: Validate PR Title Standard
     runs-on: ubuntu-latest
 
-#  提示 git 说明时的格式为，fix: 修正 Redis 连接地址与超时配置
+    # 提示：PR 标题格式示例 fix: 修正 Redis 连接地址与超时配置
     steps:
       - name: Check PR title conforms to Conventional Commits
-        uses: amannn/action-semantic-pull-request@v5
+        uses: amannn/action-semantic-pull-request@v6
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          # 定义允许的提交类型（必须与 release-please-config.json 中的配置保持一致）
+          # 允许的提交类型（必须与 release-please-config.json 中的配置保持一致）
           # feat 新增功能，fix 修复缺陷，perf 性能优化，refactor 代码重构，
           # docs 文档变更，style 格式调整，test 测试相关，chore 杂项事务
           types: |
@@ -37,11 +41,10 @@ jobs:
             test
             chore
 
-          # 要求类型后必须带有冒号和空格，例如 "feat: add user login"
-#          如，fix: 修正 Redis 连接地址与超时配置
+          # 不强制要求 scope，类型后需带冒号与空格，例如 "feat: 新增导出"
           requireScope: false
 
-          # 要求主题部分首字母小写，并且不能以句号结尾
+          # 主题不能为空且不能以句号结尾
           subjectPattern: ^.+[^.]$
           subjectPatternError: |
             PR 标题的主题部分不能为空，且不能以句号结尾！
