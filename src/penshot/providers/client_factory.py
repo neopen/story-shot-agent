@@ -72,8 +72,13 @@ def _embedding_cache_key(
     api_key = getattr(ai_config, "api_key", "") or ""
     if hasattr(api_key, "get_secret_value"):
         api_key = api_key.get_secret_value()
+    # 仅用于区分进程内缓存条目，不参与口令校验，故声明非安全用途
     api_key_fingerprint = (
-        hashlib.sha256(str(api_key).encode("utf-8")).hexdigest()[:16] if api_key else ""
+        hashlib.sha256(str(api_key).encode("utf-8"), usedforsecurity=False).hexdigest()[
+            :16
+        ]
+        if api_key
+        else ""
     )
 
     overrides_key = tuple(

@@ -86,9 +86,12 @@ class QwenClient(BaseClient):
         """
         normalized = base_url.rstrip("/")
         host = (urlparse(normalized).hostname or "").lower()
-        is_private_aliyun = not QwenClient._is_public_dashscope(
+        # 只接受 aliyuncs.com 本身或其子域，避免 evil-aliyuncs.com 这类伪装域名
+        # 被误判为阿里云私有网关
+        is_aliyun_host = host == "aliyuncs.com" or host.endswith(".aliyuncs.com")
+        is_private_aliyun = is_aliyun_host and not QwenClient._is_public_dashscope(
             normalized
-        ) and host.endswith("aliyuncs.com")
+        )
         if is_private_aliyun and normalized.endswith("/api/v1"):
             return normalized[: -len("/api/v1")] + "/compatible-mode/v1"
         return normalized
