@@ -101,7 +101,7 @@ PenShot 会处理用户提供的剧本并可能发送到 LLM API。请注意：
 - 确认该问题是否已知（搜索已有 issue/安全通告）
 - 收集漏洞的详细信息
 - 准备最小化可复现示例
-- 发送报告至 [helpenx@gmail.com](mailto:helpenx+github@gmail.com)
+- 发送报告至 [neopen.dev@gmail.com](mailto:neopen.dev@gmail.com)
 
 ## 负责任的披露
 
@@ -113,7 +113,7 @@ PenShot 会处理用户提供的剧本并可能发送到 LLM API。请注意：
 
 ## 联系方式
 
-- **安全邮箱**：[helpenx@gmail.com](mailto:helpenx+github@gmail.com)
+- **安全邮箱**：[neopen.dev@gmail.com](mailto:neopen.dev@gmail.com)
 - **PGP 密钥**：
 
 ------

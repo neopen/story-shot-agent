@@ -382,6 +382,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 ## Contact
 
 - GitHub: <https://github.com/neopen/story-shot-agent>
-- Email: helpenx@gmail.com
+- Email: neopen.dev@gmail.com
 - Docs: <https://shot.helpenx.com/docs/>
 - Website: <https://helpenx.com/>
