@@ -7,7 +7,6 @@ ____  _____ _   _ ____  _  _  ___  _____
 </pre>
 
 
-
 <p align="center">
   <h1 align="center">PenShot Community</h1>
   <p align="center">
@@ -30,10 +29,14 @@ ____  _____ _   _ ____  _  _  ___  _____
   <p align="center">
     <a href="https://github.com/neopen/story-shot-agent/blob/main/README.md">中文</a> •
     <a href="https://shot.helpenx.com/">Website</a> •
-    <a href="docs/README.md">Docs</a> •
-    <a href="docs/PENSHOT-ARCH-COMMUNITY-001.md">Architecture</a> •
-    <a href="https://github.com/neopen/story-shot-agent/issues">Issues</a>
+    <a href="https://shot.helpenx.com/en/docs/" target="_blank">Docs</a> •
+    <a href="https://shot.helpenx.com/en/docs/latest/getting-started/quick-start" target="_blank">快速开始</a> 
+    <a href="https://shot.helpenx.com/en/docs/latest/core-design/architecture" target="_blank">Architecture</a> •
+    <a href="https://github.com/neopen/story-shot-agent/issues/" target="_blank">（Issues</a> & 
+    <a href="https://github.com/neopen/story-shot-agent/discussions/" target="_blank">Discussions）</a> 
   </p>
+
+
 
 
 
@@ -383,5 +386,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 - GitHub: <https://github.com/neopen/story-shot-agent>
 - Email: neopen.dev@gmail.com
-- Docs: <https://shot.helpenx.com/docs/>
-- Website: <https://helpenx.com/>
+- Docs: <https://shot.helpenx.com/en/docs/latest/>
+- Website: <https://shot.helpenx.com/en/>

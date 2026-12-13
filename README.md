@@ -7,7 +7,6 @@ ____  _____ _   _ ____  _  _  ___  _____
 </pre>
 
 
-
 <h1 align="center">🎬 剧本分镜智能体 (PenShot Community)</h1>
   <p align="center">
     <strong>面向短剧本的可验证分镜规划引擎，基于 LangGraph 编排，输出 AI 视频就绪的 FilmPlan 契约，确保叙事连续性。</strong>
@@ -29,11 +28,12 @@ ____  _____ _   _ ____  _  _  ___  _____
 <p align="center">
     <a href="https://github.com/neopen/story-shot-agent/blob/main/README_en.md" target="_blank">English</a> •
     <a href="https://shot.helpenx.com/" target="_blank"><b>官网</b></a> •
-    <a href="https://shot.helpenx.com/docs/architecture.html" target="_blank">技术架构</a> •
-    <a href="https://shot.helpenx.com/docs/quick-start.html" target="_blank">快速开始</a> 
-    <a href="https://github.com/neopen/story-shot-agent/issues/58" target="_blank">（问题反馈</a> & 
-    <a href="https://github.com/neopen/story-shot-agent/issues/85" target="_blank">需求采集）</a> 
+    <a href="https://shot.helpenx.com/docs/latest/core-design/architecture" target="_blank">技术架构</a> •
+    <a href="https://shot.helpenx.com/docs/latest/getting-started/quick-start" target="_blank">快速开始</a> 
+    <a href="https://github.com/neopen/story-shot-agent/issues/" target="_blank">（问题反馈</a> & 
+    <a href="https://github.com/neopen/story-shot-agent/discussions/" target="_blank">需求讨论）</a> 
 </p>
+
 
 
 
@@ -453,7 +453,7 @@ python -m pytest
 
 - GitHub：<https://github.com/neopen/story-shot-agent>
 - 邮箱：neopen.dev@gmail.com
-- 文档：<https://shot.helpenx.com/docs/>
+- 文档：<https://shot.helpenx.com/docs/latest/>
 - 博客：<https://pengline.cn/>
 - 星阵万象：<https://helpenx.com/>
 
