@@ -7,6 +7,13 @@
 
 ---
 
+## [1.0.0-rc.1](https://github.com/neopen/story-shot-agent/compare/v0.4.9...v1.0.0-rc.1) (2026-12-13)
+
+
+### ✨ Features (新功能)
+
+* 社区版 1.0 架构与发布收口 ([#112](https://github.com/neopen/story-shot-agent/issues/112)) ([16038be](https://github.com/neopen/story-shot-agent/commit/16038bed87fc313bd721c98931b391676c64387c))
+
 ## [Unreleased]
 
 ### Added
