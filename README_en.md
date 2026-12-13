@@ -30,14 +30,10 @@ ____  _____ _   _ ____  _  _  ___  _____
     <a href="https://github.com/neopen/story-shot-agent/blob/main/README.md">中文</a> •
     <a href="https://shot.helpenx.com/">Website</a> •
     <a href="https://shot.helpenx.com/en/docs/" target="_blank">Docs</a> •
-    <a href="https://shot.helpenx.com/en/docs/latest/getting-started/quick-start" target="_blank">快速开始</a> 
-    <a href="https://shot.helpenx.com/en/docs/latest/core-design/architecture" target="_blank">Architecture</a> •
+    <a href="https://shot.helpenx.com/en/docs/latest/getting-started/quick-start" target="_blank">Quick-Start</a> 
     <a href="https://github.com/neopen/story-shot-agent/issues/" target="_blank">（Issues</a> & 
     <a href="https://github.com/neopen/story-shot-agent/discussions/" target="_blank">Discussions）</a> 
   </p>
-
-
-
 
 
 
@@ -45,7 +41,7 @@ ____  _____ _   _ ____  _  _  ___  _____
 
 - 🎬 **Script to storyboard**: convert short screenplays into shots, fragments, timelines, bilingual prompts, and audio intent.
 - 🧩 **Contract first**: every entry point returns the same `FilmPlan`, validated by JSON Schema and production semantics.
-- 🪶 **Dual orchestration**: LangGraph is the default full workflow; the Native fast path is available for window planning or explicit opt-in.
+- 🖇️ **Dual orchestration**: LangGraph is the default full workflow; the Native fast path is available for window planning or explicit opt-in.
 - 🔌 **Multiple integrations**: Python SDK, CLI, REST, MCP, and a public plugin SPI.
 - ⚙️ **Optional async tasks**: NeoTask owns queueing, concurrency, batching, status, and recovery when needed.
 
@@ -78,16 +74,7 @@ ____  _____ _   _ ____  _  _  ___  _____
 | Multiple entry points | Python SDK, CLI, REST, MCP, and plugin SPI |
 | Async tasks | NeoTask manages status, queue, storage, batching, cancellation, and recovery |
 
-### Documentation map
 
-| Document | Audience | Contents |
-| --- | --- | --- |
-| [Quick start](#quick-start) | First-time users | Install, configure, and call via SDK / CLI / REST / MCP |
-| [Asset handoff and downstream integration](docs/api/资产交接与下游接入.md) | Video and asset pipeline developers | Declarative asset prompts, fragment references, `asset_manifest` round-trip |
-| [Community architecture specification](docs/PENSHOT-ARCH-COMMUNITY-001.md) | Architecture reviewers and integrators | Layer boundaries, default orchestration, contract validation, capability limits |
-| [Plugin developer guide](docs/PENSHOT-PLUGIN-GUIDE-001.md) | Plugin authors | Manifest, capabilities, ports, Stage SPI, and lifecycle |
-| [Extension surface index](docs/PENSHOT-EXTENSION-INDEX-001.md) | Plugin authors | Single navigation for ports, capabilities, permissions, and host services |
-| [Release and versioning process](.github/RELEASE.md) | Maintainers | release-please, version computation rules, and pre-release checks |
 
 ## Architecture
 
@@ -333,7 +320,7 @@ Built-in tools: `breakdown_script`, `get_task_status`, `get_task_result`, `cance
 
 PenShot emits declarative instructions and does not call image, video, or audio generation APIs by default. Downstream systems can consume asset prompts and fragment references, then return real asset references through `asset_manifest`.
 
-See [Asset handoff and downstream integration](docs/api/资产交接与下游接入.md).
+See [Asset handoff and downstream integration](https://shot.helpenx.com/en/docs/v1.0/advanced/asset-handoff/).
 
 ## Quality gate and human approval
 
@@ -455,7 +442,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ## License
 
-[Apache License 2.0](LICENSE). Copyright neopen. Preserve the license and [NOTICE](NOTICE) when redistributing.
+[Apache License 2.0](LICENSE). Copyright neopen (余一叶知秋尽). Preserve the license and [NOTICE](NOTICE) when redistributing.
 
 ## Contact
 

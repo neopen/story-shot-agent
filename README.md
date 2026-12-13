@@ -35,26 +35,13 @@ ____  _____ _   _ ____  _  _  ___  _____
 </p>
 
 
-
-
 ---
 
 - 🎬 **剧本到分镜**：将短剧本转换为镜头、片段、时间轴、双语提示词与音频意图。
 - 🧩 **契约优先**：所有入口返回同一份 `FilmPlan`，并通过 JSON Schema 与生产语义双重校验。
-- 🪶 **双编排模式**：默认 LangGraph 完整编排，Native 快速路径可按需显式选择。
+- 🖇️ **双编排模式**：默认 LangGraph 完整编排，Native 快速路径可按需显式选择。
 - 🔌 **多端接入**：Python SDK、CLI、REST、MCP 与插件 SPI，一套核心多处复用。
 - ⚙️ **异步任务可选**：需要排队、并发、批次与恢复时，由 NeoTask 统一管理任务状态。
-
-### 文档导航
-
-| 文档 | 适合谁 | 内容 |
-| --- | --- | --- |
-| [快速开始](#快速开始) | 首次使用者 | 安装、配置与 SDK / CLI / REST / MCP 四种调用方式 |
-| [资产交接与下游接入](docs/api/资产交接与下游接入.md) | 视频与资产流水线开发者 | 声明式资产提示词、片段引用、`asset_manifest` 回填 |
-| [Community 架构规范](docs/PENSHOT-ARCH-COMMUNITY-001.md) | 架构评审与集成方 | 分层边界、默认编排、契约校验与能力边界 |
-| [插件开发入门指南](docs/PENSHOT-PLUGIN-GUIDE-001.md) | 插件作者 | Manifest、能力、端口、Stage SPI 与生命周期 |
-| [扩展面单一索引](docs/PENSHOT-EXTENSION-INDEX-001.md) | 插件作者 | 端口、能力、权限与宿主服务的唯一导航 |
-| [发布与版本流程](.github/RELEASE.md) | 维护者 | release-please、版本计算规则与发布前检查 |
 
 
 
@@ -84,6 +71,10 @@ ____  _____ _   _ ____  _  _  ___  _____
 | 窗口规划 | 按解析后的场景索引规划局部窗口，支持长剧本分段调用 |
 | 多端入口 | Python SDK、CLI、REST、MCP、插件 SPI |
 | 异步任务 | NeoTask 统一管理任务状态、队列、存储、批次、取消与恢复 |
+
+
+
+------
 
 ## 系统架构
 
@@ -348,7 +339,7 @@ asset_plan = data["asset_plan"]
 packages = data["instructions"]["route_plan"]["adapted_packages"]
 ```
 
-详见 [资产交接与下游接入](docs/api/资产交接与下游接入.md)。
+详见 [资产交接与下游接入](https://shot.helpenx.com/docs/latest/advanced/asset-handoff)。
 
 ## 质量门禁与人工介入
 
@@ -406,7 +397,7 @@ packages = data["instructions"]["route_plan"]["adapted_packages"]
 }
 ```
 
-完整字段以 [FilmPlan 契约](docs/PENSHOT-ARCH-COMMUNITY-001.md) 与共享契约快照为准。
+完整字段以 [FilmPlan 契约](https://shot.helpenx.com/docs/latest/core-design/contracts) 与共享契约快照为准。
 
 ## Docker 快速部署
 
@@ -522,7 +513,7 @@ python -m pytest
 - 再分发时需保留版权声明、许可证文本与 NOTICE 文件。
 - 许可证不授予商标使用权。
 
-[Apache-2.0](LICENSE) © 2025 neopen
+[Apache-2.0](LICENSE) © 2025 neopen (余一叶知秋尽)
 
 ## 联系方式
 
