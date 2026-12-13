@@ -80,7 +80,11 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          # 审计固定用最新支持版本：Python 3.10 的解析结果会落在
+          # filelock 4.1.0 与 orjson 3.13.0 上，两者上游目前都没有兼容
+          # 3.10 的修复版本（filelock 修复版要求 >=3.11，orjson 无修复发布），
+          # 留在 3.10 只能永久 ignore；3.11+ 已切换修复版 filelock 与 meteorjson。
+          python-version: "3.13"
           cache: pip
 
       - name: Audit runtime dependencies
