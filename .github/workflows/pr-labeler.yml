@@ -1,24 +1,27 @@
 name: Pull Request Labeler  # 工作流名称：自动根据修改路径为 PR 打标签
 
+# GitHub 自 2026-12-02 起在公共仓库默认禁用 pull_request_target 事件，
+# 未配置 Actions 事件策略时该事件会在启动阶段直接 startup_failure。
+# 这里改用 pull_request：同仓库分支的 PR 仍可用写权限打标签，
+# 来自 fork 的 PR 只能拿到只读 token，按条件跳过，避免无意义的失败记录。
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened]  # 当 PR 打开、重新打开或更新提交时触发
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write  # 自动添加/移除 Label 需要写权限
 
 jobs:
   labeler:
-    permissions:
-      contents: read
-      pull-requests: write  # 必须赋予写 PR 权限以自动添加/修改 Label
-
+    # fork PR 的 token 为只读，跳过；仅处理本仓库分支发起的 PR
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/labeler@v5
+      # actions/labeler 会通过 API 读取基线分支上的 .github/labeler.yml，无需 checkout
+      - uses: actions/labeler@v7
         with:
-          # 传入 GitHub 自动生成的 Token 用于 API 授权
-          sync-token: "${{ secrets.GITHUB_TOKEN }}"
-
-          # 配置文件路径（用于定义哪些路径对应什么 Label）
+          repo-token: "${{ secrets.GITHUB_TOKEN }}"
           configuration-path: ".github/labeler.yml"
-
           dot: true  # 允许匹配以点号开头的隐藏文件
