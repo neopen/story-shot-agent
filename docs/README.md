@@ -39,7 +39,9 @@ src/penshot/
 - [快速开始](../README.md#快速开始)
 - [English README](../README_en.md)
 - [资产提示词与下游接入](api/资产交接与下游接入.md)
-- [社区版结构迁移清单](architecture/PENSHOT-MIGRATION-001.md)
+- [Community 架构规范](PENSHOT-ARCH-COMMUNITY-001.md)
+- [插件开发入门指南](PENSHOT-PLUGIN-GUIDE-001.md)
+- [发布与版本流程](../.github/RELEASE.md)
 - [贡献指南](../CONTRIBUTING.md)
 - [安全策略](../SECURITY.md)
 

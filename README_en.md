@@ -78,6 +78,17 @@ ____  _____ _   _ ____  _  _  ___  _____
 | Multiple entry points | Python SDK, CLI, REST, MCP, and plugin SPI |
 | Async tasks | NeoTask manages status, queue, storage, batching, cancellation, and recovery |
 
+### Documentation map
+
+| Document | Audience | Contents |
+| --- | --- | --- |
+| [Quick start](#quick-start) | First-time users | Install, configure, and call via SDK / CLI / REST / MCP |
+| [Asset handoff and downstream integration](docs/api/资产交接与下游接入.md) | Video and asset pipeline developers | Declarative asset prompts, fragment references, `asset_manifest` round-trip |
+| [Community architecture specification](docs/PENSHOT-ARCH-COMMUNITY-001.md) | Architecture reviewers and integrators | Layer boundaries, default orchestration, contract validation, capability limits |
+| [Plugin developer guide](docs/PENSHOT-PLUGIN-GUIDE-001.md) | Plugin authors | Manifest, capabilities, ports, Stage SPI, and lifecycle |
+| [Extension surface index](docs/PENSHOT-EXTENSION-INDEX-001.md) | Plugin authors | Single navigation for ports, capabilities, permissions, and host services |
+| [Release and versioning process](.github/RELEASE.md) | Maintainers | release-please, version computation rules, and pre-release checks |
+
 ## Architecture
 
 ### Layered architecture
@@ -205,13 +216,16 @@ pip install penshot
 
 Optional capabilities:
 
-```bash
-pip install "penshot[llm]"       # LLM provider
-pip install "penshot[task]"      # NeoTask + LangGraph async task runtime
-pip install "penshot[rest]"      # REST API
-pip install "penshot[workflow]"  # compatibility alias (LangGraph is in core dependencies)
-pip install "penshot[redis]"     # NeoTask Redis task storage
-```
+| Install | Capability | Main dependencies |
+| --- | --- | --- |
+| `pip install penshot` | Synchronous planning + window planning | LangGraph, Pydantic, Pydantic Settings |
+| `pip install "penshot[llm]"` | OpenAI / DeepSeek / Qwen / Ollama model access | langchain-openai, langchain-ollama, dashscope |
+| `pip install "penshot[task]"` | Async tasks: queue, concurrency, batching, retries, checkpoint recovery | NeoTask + LangGraph |
+| `pip install "penshot[rest]"` | REST API server | FastAPI, uvicorn, NeoTask |
+| `pip install "penshot[redis]"` | NeoTask Redis task storage | redis |
+| `pip install "penshot[full]"` | All runtime extras, suited for deployment | — |
+| `pip install "penshot[dev]"` | Tests and static checks | pytest, ruff, mypy |
+| `pip install "penshot[workflow]"` | Compatibility alias (LangGraph is already a core dependency) | — |
 
 The minimal Community install does not require LangChain, NeoTask, Redis, or FastAPI; LangGraph is included in the core dependencies.
 
@@ -273,6 +287,18 @@ penshot breakdown "A short screenplay" --sync -o out.json
 penshot --help
 ```
 
+| Command | Purpose |
+| --- | --- |
+| `penshot breakdown <script> --sync -o out.json` | Plan synchronously and write `FilmPlan` |
+| `penshot breakdown <script>` | Submit an async task and print the task ID |
+| `penshot breakdown -f script.txt --sync` | Read the screenplay from a file |
+| `penshot status <task_id>` / `penshot result <task_id>` | Query status and result |
+| `penshot cancel <task_id>` | Cancel a running task |
+| `penshot batch -f scripts.txt --wait` | Batch submit (one screenplay per line) |
+| `penshot queue-status` | Inspect queue and concurrency usage |
+
+`--language zh|en` selects the output language and `--timeout` bounds async waiting.
+
 #### REST
 
 ```bash
@@ -280,17 +306,49 @@ pip install "penshot[rest]"
 penshot serve-rest --port 8000
 ```
 
+Health checks live at `/health`; planning and task routes share the `/api/v1` prefix:
+
+| Method and path | Purpose |
+| --- | --- |
+| `POST /api/v1/storyboard` | Submit an async task |
+| `POST /api/v1/storyboard/sync` | Plan synchronously and return the result |
+| `POST /api/v1/storyboard/batch` | Batch submit |
+| `GET /api/v1/status/{task_id}` / `GET /api/v1/result/{task_id}` | Status and result |
+| `GET /api/v1/tasks` | Task list |
+| `GET /api/v1/queue/status` / `GET /api/v1/stats` | Queue and statistics |
+| `DELETE /api/v1/task/{task_id}` | Cancel a task |
+| `GET /api/v1/task/{task_id}/approval` | Inspect pending approval |
+| `POST /api/v1/task/{task_id}/approve` | Submit a human decision |
+| `GET /api/v1/config` / `GET /api/v1/languages` | Runtime config and language support |
+
 #### MCP
 
 ```bash
 penshot serve
 ```
 
+Built-in tools: `breakdown_script`, `get_task_status`, `get_task_result`, `cancel_task`, `list_tasks`, `get_queue_status`, `get_stats`.
+
 #### Downstream asset handoff
 
 PenShot emits declarative instructions and does not call image, video, or audio generation APIs by default. Downstream systems can consume asset prompts and fragment references, then return real asset references through `asset_manifest`.
 
 See [Asset handoff and downstream integration](docs/api/资产交接与下游接入.md).
+
+## Quality gate and human approval
+
+Planning output must pass contract validation, production semantics, and continuity checks. A failed audit does not fail the run outright; it enters a controlled repair and escalation flow:
+
+1. **Rule-based audit is on by default**, optionally combined with LLM audit. Issues are located per fragment and shot.
+2. **Automatic repair first**: issues that map to prompts or fragments go through a bounded repair loop.
+3. **Escalation to human approval**: when no repair strategy applies, rounds make no progress, or the retry budget is exhausted, the workflow pauses and the task moves to `waiting` instead of silently returning disputed output.
+
+Two approval channels are available:
+
+- **REST**: `GET /api/v1/task/{task_id}/approval` to inspect, `POST /api/v1/task/{task_id}/approve` to decide.
+- **Console**: when `penshot serve-rest` runs in the foreground, a paused task prints its details and options in the terminal.
+
+Available decisions: `CONTINUE`, `APPROVE`, `RETRY`, `REPAIR`, `ESCALATE`, `ABORT`, `EDIT_ASSET`.
 
 ## Output contract
 
@@ -364,6 +422,23 @@ docker run -d \
 | Audio | Audio intent and prompts are provided; lip sync and mixing are downstream responsibilities |
 | Task storage | NeoTask uses in-memory storage by default; SQLite and Redis are optional |
 | Errors | Quality and continuity checks surface actionable issues; extreme failures may require human intervention |
+
+## FAQ
+
+**Can it run without an LLM key?**
+Yes. The rule-based path runs fully offline and `penshot.plan()` still returns a contract-validated `FilmPlan`; wiring an LLM only improves shot planning and prompt detail.
+
+**Does it generate images or videos?**
+No. Community emits declarative prompts and asset manifests only. Image generation is disabled by default (`PENSHOT_IMAGE__DEFAULT__ENABLED=false`); rendering happens downstream or in Professional.
+
+**Why is a task stuck in `waiting`?**
+The quality audit did not converge and is awaiting a human decision. Inspect with `GET /api/v1/task/{task_id}/approval` and respond via `POST /api/v1/task/{task_id}/approve`, or answer the prompt when `serve-rest` runs in the foreground.
+
+**How do I skip LangGraph?**
+Call `penshot.plan(script, pipeline="native")`. The Native path covers window planning and explicit fast execution without the LangGraph runtime.
+
+**How long a screenplay is supported?**
+Up to 30 scenes are checked as a whole; beyond that, continuity uses 30-scene windows with 3-scene overlap. Chunking, merging, and cross-chunk enhancement belong to Professional.
 
 ## Development
 

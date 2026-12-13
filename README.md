@@ -45,6 +45,17 @@ ____  _____ _   _ ____  _  _  ___  _____
 - 🔌 **多端接入**：Python SDK、CLI、REST、MCP 与插件 SPI，一套核心多处复用。
 - ⚙️ **异步任务可选**：需要排队、并发、批次与恢复时，由 NeoTask 统一管理任务状态。
 
+### 文档导航
+
+| 文档 | 适合谁 | 内容 |
+| --- | --- | --- |
+| [快速开始](#快速开始) | 首次使用者 | 安装、配置与 SDK / CLI / REST / MCP 四种调用方式 |
+| [资产交接与下游接入](docs/api/资产交接与下游接入.md) | 视频与资产流水线开发者 | 声明式资产提示词、片段引用、`asset_manifest` 回填 |
+| [Community 架构规范](docs/PENSHOT-ARCH-COMMUNITY-001.md) | 架构评审与集成方 | 分层边界、默认编排、契约校验与能力边界 |
+| [插件开发入门指南](docs/PENSHOT-PLUGIN-GUIDE-001.md) | 插件作者 | Manifest、能力、端口、Stage SPI 与生命周期 |
+| [扩展面单一索引](docs/PENSHOT-EXTENSION-INDEX-001.md) | 插件作者 | 端口、能力、权限与宿主服务的唯一导航 |
+| [发布与版本流程](.github/RELEASE.md) | 维护者 | release-please、版本计算规则与发布前检查 |
+
 
 
 ------
@@ -207,13 +218,16 @@ pip install penshot
 
 按需安装可选能力：
 
-```bash
-pip install "penshot[llm]"       # LLM Provider
-pip install "penshot[task]"      # NeoTask + LangGraph 异步任务运行时
-pip install "penshot[rest]"      # REST API
-pip install "penshot[workflow]"  # 兼容别名（LangGraph 已在核心依赖）
-pip install "penshot[redis]"     # NeoTask Redis 任务存储
-```
+| 安装方式 | 能力 | 主要依赖 |
+| --- | --- | --- |
+| `pip install penshot` | 同步规划 + 窗口规划 | LangGraph、Pydantic、Pydantic Settings |
+| `pip install "penshot[llm]"` | OpenAI / DeepSeek / 通义千问 / Ollama 模型接入 | langchain-openai、langchain-ollama、dashscope |
+| `pip install "penshot[task]"` | 异步任务：队列、并发、批次、重试、检查点恢复 | NeoTask + LangGraph |
+| `pip install "penshot[rest]"` | REST API 服务 | FastAPI、uvicorn、NeoTask |
+| `pip install "penshot[redis]"` | NeoTask Redis 任务存储 | redis |
+| `pip install "penshot[full]"` | 上述运行时合集，适合部署 | — |
+| `pip install "penshot[dev]"` | 测试与静态检查 | pytest、ruff、mypy |
+| `pip install "penshot[workflow]"` | 兼容别名（LangGraph 已在核心依赖中） | — |
 
 最小安装不要求 LangChain、NeoTask、Redis 或 FastAPI；LangGraph 已包含在核心依赖中。
 
@@ -280,6 +294,18 @@ penshot breakdown "早晨，一个女孩在咖啡馆读书。" --sync -o out.jso
 penshot --help
 ```
 
+| 命令 | 用途 |
+| --- | --- |
+| `penshot breakdown <剧本> --sync -o out.json` | 同步规划，直接输出 `FilmPlan` |
+| `penshot breakdown <剧本>` | 异步提交任务，返回任务 ID |
+| `penshot breakdown -f script.txt --sync` | 从文件读取剧本 |
+| `penshot status <task_id>` / `penshot result <task_id>` | 查询任务状态与结果 |
+| `penshot cancel <task_id>` | 取消运行中的任务 |
+| `penshot batch -f scripts.txt --wait` | 批量提交（每行一个剧本） |
+| `penshot queue-status` | 查看队列与并发占用 |
+
+`--language zh|en` 控制输出语言，`--timeout` 控制异步等待上限。
+
 #### REST API
 
 ```bash
@@ -287,11 +313,28 @@ pip install "penshot[rest]"
 penshot serve-rest --port 8000
 ```
 
+健康检查位于 `/health`，规划与任务接口统一在 `/api/v1` 前缀下：
+
+| 方法与路径 | 用途 |
+| --- | --- |
+| `POST /api/v1/storyboard` | 提交异步任务 |
+| `POST /api/v1/storyboard/sync` | 同步规划并直接返回结果 |
+| `POST /api/v1/storyboard/batch` | 批量提交 |
+| `GET /api/v1/status/{task_id}` / `GET /api/v1/result/{task_id}` | 查询状态与结果 |
+| `GET /api/v1/tasks` | 任务列表 |
+| `GET /api/v1/queue/status` / `GET /api/v1/stats` | 队列与统计信息 |
+| `DELETE /api/v1/task/{task_id}` | 取消任务 |
+| `GET /api/v1/task/{task_id}/approval` | 查看待审批内容 |
+| `POST /api/v1/task/{task_id}/approve` | 提交人工决策 |
+| `GET /api/v1/config` / `GET /api/v1/languages` | 运行时配置与语言能力 |
+
 #### MCP
 
 ```bash
 penshot serve
 ```
+
+内置工具：`breakdown_script`、`get_task_status`、`get_task_result`、`cancel_task`、`list_tasks`、`get_queue_status`、`get_stats`。
 
 #### 下游资产交接
 
@@ -306,6 +349,21 @@ packages = data["instructions"]["route_plan"]["adapted_packages"]
 ```
 
 详见 [资产交接与下游接入](docs/api/资产交接与下游接入.md)。
+
+## 质量门禁与人工介入
+
+规划结果必须同时通过契约校验、生产语义校验和连续性检查。质量审计不通过时不会直接失败，而是进入受控的修复与升级流程：
+
+1. **规则审计默认开启**，可选叠加 LLM 审计；问题按片段与镜头定位。
+2. **自动修复优先**：可定位到提示词或片段的问题会走自动修复循环，逐轮重试。
+3. **升级为人工审批**：修复策略不可用、连续多轮无进展或超出重试上限时，工作流暂停，任务转为 `waiting`，不会静默放行带问题的结果。
+
+人工介入有两条通道：
+
+- **REST**：`GET /api/v1/task/{task_id}/approval` 查看待审批内容，`POST /api/v1/task/{task_id}/approve` 提交决策。
+- **控制台**：以前台方式运行 `penshot serve-rest` 时，任务暂停会在终端打印任务信息与选项。
+
+可选决策：`CONTINUE`、`APPROVE`、`RETRY`、`REPAIR`、`ESCALATE`、`ABORT`、`EDIT_ASSET`（控制台支持输入编号或名称）。
 
 ## 输出结构
 
@@ -411,8 +469,25 @@ docker run -d \
 ## 开发路线图
 
 - **1.x**：稳定 `FilmPlan` 契约、插件 SPI、NeoTask 任务后端与多端接口。
-- **文档与示例**：补齐下游接入、任务治理与插件开发示例。
+- **文档与示例**：持续补充下游接入示例、任务治理实践与插件模板。
 - **专业版**：分层记忆、RAG 检索、长剧本分块与高级连续性/评估能力。
+
+## 常见问题
+
+**没有 LLM 密钥能跑吗？**
+可以。规则路径可完全离线运行，`penshot.plan()` 仍会返回通过契约校验的 `FilmPlan`；接入 LLM 后镜头规划与提示词的细节更充分。
+
+**会生成图片或视频吗？**
+不会。社区版只产出声明式提示词与资产清单，图像生成默认关闭（`PENSHOT_IMAGE__DEFAULT__ENABLED=false`），实际生成由下游流水线或专业版负责。
+
+**任务一直停在 `waiting` 是什么原因？**
+说明质量审计未收敛，正在等待人工决策。用 `GET /api/v1/task/{task_id}/approval` 查看待审内容，再 `POST /api/v1/task/{task_id}/approve` 提交决策；前台运行 `serve-rest` 时终端也会给出选项。
+
+**如何跳过 LangGraph 走快速路径？**
+`penshot.plan(script, pipeline="native")`。Native 路径用于窗口规划与显式快速执行，不依赖 LangGraph 运行时。
+
+**支持多长的剧本？**
+30 个场景以内整体检查；超过 30 个场景按 30 场景窗口、3 场景重叠做连续性检查。超长剧本的分块、合并与跨块增强属于专业版。
 
 ## 贡献指南
 
