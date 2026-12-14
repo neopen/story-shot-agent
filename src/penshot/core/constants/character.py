@@ -76,3 +76,45 @@ NON_CHARACTER_NAMES_EN = frozenset(
 )
 
 NON_CHARACTER_NAMES = NON_CHARACTER_NAMES_ZH | NON_CHARACTER_NAMES_EN
+
+# 纯声音角色：只以电话/画外音/旁白形式出现，没有可见画面。
+# 这类角色不生成人物三视图等视觉资产，但保留对白与音色信息。
+VOICE_ONLY_CHARACTER_KEYWORDS_ZH = frozenset(
+    {
+        "声音角色",
+        "仅以电话",
+        "仅以声音",
+        "只有声音",
+        "仅有声音",
+        "只闻其声",
+        "未露面",
+        "不露面",
+        "从未露面",
+        "未出镜",
+        "画外音角色",
+        "电话中的声音",
+        "听筒中的声音",
+        "电话里的声音",
+        "电话那头的声音",
+    }
+)
+
+VOICE_ONLY_CHARACTER_KEYWORDS_EN = frozenset(
+    {
+        "voice only",
+        "voice-only",
+        "voice role",
+        "only a voice",
+        "only heard",
+        "never seen",
+        "off-screen",
+        "off screen",
+        "off-camera",
+        "off camera",
+        "unseen",
+    }
+)
+
+VOICE_ONLY_CHARACTER_KEYWORDS = (
+    VOICE_ONLY_CHARACTER_KEYWORDS_ZH | VOICE_ONLY_CHARACTER_KEYWORDS_EN
+)

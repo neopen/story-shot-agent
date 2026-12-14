@@ -51,6 +51,12 @@ EXCLUDE_KEYWORDS_ZH = frozenset(
         "抬头",
         "转身",
         "湿漉",
+        # 瞬时表情/泪光不是身份特征，不能进入三视图参考
+        "泛红",
+        "含泪",
+        "泪光",
+        "泪痕",
+        "红肿",
     }
 )
 
@@ -208,6 +214,91 @@ GARMENT_NOUNS_EN = frozenset(
 
 GARMENT_NOUNS = GARMENT_NOUNS_ZH | GARMENT_NOUNS_EN
 
+# 泛化服装描述：不是具体款式，但能证明“这确实在描述人物穿着”，
+# 用于回填时排除“羊毛”这类只有材质的碎片，避免拼成无服装类型的伪描述。
+GENERIC_OUTFIT_KEYWORDS_ZH = frozenset(
+    {"衣物", "衣服", "着装", "装束", "服装", "穿着", "穿搭", "行头"}
+)
+
+GENERIC_OUTFIT_KEYWORDS_EN = frozenset(
+    {"clothing", "clothes", "outfit", "attire", "garment", "wear"}
+)
+
+GENERIC_OUTFIT_KEYWORDS = GENERIC_OUTFIT_KEYWORDS_ZH | GENERIC_OUTFIT_KEYWORDS_EN
+
+# 临时穿戴物：可披、裹、搭在人物身上的覆盖物，不属于人物固有服装。
+# 它们可能出现在 character_outfits 里（如“裹着旧羊毛毯”），但只能作为场景/道具
+# 表现，不得写入人物服装锚点，也不参与服装完整性判定。
+TEMPORARY_WEAR_KEYWORDS_ZH = frozenset(
+    {
+        "毛毯",
+        "毯子",
+        "披肩",
+        "披巾",
+        "浴巾",
+        "毛巾",
+        "被子",
+        "斗篷",
+        "外套披搭",
+    }
+)
+
+TEMPORARY_WEAR_KEYWORDS_EN = frozenset(
+    {
+        "blanket",
+        "throw blanket",
+        "throw",
+        "shawl",
+        "wrap",
+        "towel",
+        "cape",
+        "cloak",
+        "duvet",
+    }
+)
+
+TEMPORARY_WEAR_KEYWORDS = TEMPORARY_WEAR_KEYWORDS_ZH | TEMPORARY_WEAR_KEYWORDS_EN
+
+# 人物携带物：被拿、握、携带的物件，既不是服装也不是配饰锚点
+CARRIED_ITEM_KEYWORDS_ZH = frozenset(
+    {
+        "手机",
+        "电话",
+        "听筒",
+        "话筒",
+        "钥匙",
+        "钱包",
+        "手提包",
+        "背包",
+        "挎包",
+        "雨伞",
+        "相册",
+        "茶杯",
+        "杯子",
+        "信件",
+        "纸条",
+    }
+)
+
+CARRIED_ITEM_KEYWORDS_EN = frozenset(
+    {
+        "smartphone",
+        "phone",
+        "cellphone",
+        "keys",
+        "wallet",
+        "handbag",
+        "backpack",
+        "umbrella",
+        "photo album",
+        "cup",
+        "letter",
+        "note",
+    }
+)
+
+CARRIED_ITEM_KEYWORDS = CARRIED_ITEM_KEYWORDS_ZH | CARRIED_ITEM_KEYWORDS_EN
+
 # 颜色词：用于判断服装描述是否包含颜色要素（0.4.5 服装完整性）
 # 中文按子串匹配，因此只用“蓝/白/米色”等不会与他词混淆的最小词；英文按单词边界。
 COLOR_KEYWORDS_ZH = frozenset(
@@ -353,8 +444,10 @@ MATERIAL_KEYWORDS_EN = frozenset(
 
 MATERIAL_KEYWORDS = MATERIAL_KEYWORDS_ZH | MATERIAL_KEYWORDS_EN
 
-# 外观状态词：湿/干/破损/褪色等，用于保留“肩头微湿”这类状态子句
-STATE_KEYWORDS_ZH = frozenset({"湿", "干", "破", "脏", "褶皱", "褪色", "颜色", "色"})
+# 外观状态词：湿/干/破损/褪色等，用于保留“肩头微湿”这类状态子句。
+# 注意只用不会误命中普通词的最小词形：单字“色”会命中“角色/特色”，
+# 把“男性声音角色”误判成服装状态，因此保留“颜色/褪色”完整词。
+STATE_KEYWORDS_ZH = frozenset({"湿", "干", "破", "脏", "褶皱", "褪色", "颜色"})
 
 STATE_KEYWORDS_EN = frozenset(
     {

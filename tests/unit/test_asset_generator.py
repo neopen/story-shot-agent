@@ -926,3 +926,144 @@ def test_manifest_unknown_asset_id_is_reported():
         "char_999" in message and "不在资产计划中" in message
         for message in report.errors
     )
+
+
+def _wardrobe_script(
+    *,
+    characters: list[SimpleNamespace],
+    outfits: list[SimpleNamespace],
+    props: list[SimpleNamespace] | None = None,
+) -> SimpleNamespace:
+    return SimpleNamespace(
+        characters=characters,
+        scenes=[SimpleNamespace(id="scene_001", location="城市公寓客厅", elements=[])],
+        global_metadata=SimpleNamespace(
+            key_props=props or [],
+            key_locations=[],
+            character_outfits=outfits,
+            continuity_notes="",
+            audio_atmosphere="neutral",
+        ),
+        title="深夜来电",
+    )
+
+
+def test_voice_only_character_has_no_character_sheet():
+    """P1-1：电话里的声音角色不生成三视图视觉资产"""
+    parsed = _wardrobe_script(
+        characters=[
+            SimpleNamespace(
+                name="林然", description="年轻女性", role="主角", key_traits=[]
+            ),
+            SimpleNamespace(
+                name="陈默",
+                description="男性声音角色，仅以电话中的沙哑男声出现，未露面",
+                role="配角",
+                key_traits=["声音沙哑"],
+            ),
+        ],
+        outfits=[],
+    )
+    contract = build_contract_from_parsed(parsed, script_id="s1")
+
+    specs = build_character_sheet_specs(parsed, contract)
+
+    assert [spec.owner_name for spec in specs] == ["林然"]
+    assert all("陈默" not in spec.image_prompt for spec in specs)
+
+
+def test_blanket_is_recorded_as_temporary_wear_not_outfit():
+    """P0-1：毛毯归类为临时穿戴物，不触发服装缺失降级"""
+    parsed = _wardrobe_script(
+        characters=[
+            SimpleNamespace(
+                name="林然",
+                description="年轻女性，裹着旧羊毛毯",
+                role="主角",
+                key_traits=[],
+            )
+        ],
+        outfits=[
+            SimpleNamespace(
+                character="林然",
+                description="居家状态，裹着旧羊毛毯，内搭未明确描述",
+                color="灰褐色（羊毛毯主色）",
+                style="居家休闲",
+                material="羊毛",
+            )
+        ],
+    )
+    contract = build_contract_from_parsed(parsed, script_id="s1")
+
+    spec = build_character_sheet_specs(parsed, contract)[0]
+
+    assert "灰褐色，羊毛毯主色" not in spec.image_prompt
+    assert spec.metadata["outfit_status"] == "unspecified"
+    assert spec.metadata["temporary_wear"] == ["裹着旧羊毛毯"]
+    assert "outfit_missing_fields" not in spec.metadata
+    assert "requires_special_attention" not in spec.metadata
+
+
+def test_prop_prompt_strips_wearing_state():
+    """P0-1：道具静帧提示词不得混入“裹在林然身上”等穿戴状态"""
+    parsed = _wardrobe_script(
+        characters=[],
+        outfits=[],
+        props=[
+            SimpleNamespace(
+                name="旧羊毛毯",
+                description="灰褐色旧羊毛毯，质地粗糙有起球痕迹，裹在林然身上",
+                color="灰褐色",
+                importance="high",
+            )
+        ],
+    )
+    contract = build_contract_from_parsed(parsed, script_id="s1")
+
+    prompt = build_prop_specs(parsed, contract)[0].image_prompt
+
+    assert "旧羊毛毯" in prompt
+    assert "裹在林然身上" not in prompt
+    assert "质地粗糙有起球痕迹" in prompt
+
+
+def test_backfill_does_not_promote_material_to_outfit_type():
+    """回填不得把“羊毛”这类材质当成服装：缺类型时继续视为未提供服装"""
+    parsed = _wardrobe_script(
+        characters=[
+            SimpleNamespace(
+                name="林然",
+                description="年轻女性，裹着旧羊毛毯",
+                role="主角",
+                key_traits=[],
+            )
+        ],
+        outfits=[
+            SimpleNamespace(
+                character="林然",
+                description="居家状态，裹着旧羊毛毯，内搭未明确描述",
+                color="灰褐色（羊毛毯主色）",
+                style="居家休闲",
+                material="羊毛",
+            )
+        ],
+    )
+    contract = build_contract_from_parsed(parsed, script_id="s1")
+    plan = AssetPlanDocument(assets=build_character_sheet_specs(parsed, contract))
+
+    changed = character_sheet_generator.backfill_character_outfits(
+        plan,
+        {"林然": [("frag_007", "灰褐色旧羊毛毯从肩头滑落，露出内搭的居家衣物")]},
+        script_outfits={
+            "林然": {
+                "description": "居家状态，裹着旧羊毛毯，内搭未明确描述",
+                "material": "羊毛",
+            }
+        },
+    )
+
+    spec = plan.assets[0]
+    assert changed == []
+    assert "羊毛" not in spec.image_prompt.replace("旧羊毛毯", "")
+    assert spec.metadata["outfit_status"] == "unspecified"
+    assert "outfit_missing_fields" not in spec.metadata

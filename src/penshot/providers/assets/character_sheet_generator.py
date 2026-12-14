@@ -19,6 +19,9 @@ from penshot.agents.quality_validator.continuity.appearance_anchors import (
     APPEARANCE_FIELDS,
     contains_keyword,
     extract_appearance_anchors,
+    extract_temporary_wear,
+    is_carried_item_clause,
+    is_temporary_wear_clause,
     truncate_at_clause_boundary,
 )
 from penshot.agents.quality_validator.continuity.consistency_contract import (
@@ -27,8 +30,11 @@ from penshot.agents.quality_validator.continuity.consistency_contract import (
 from penshot.core.constants.appearance import (
     COLOR_KEYWORDS,
     GARMENT_NOUNS,
+    GENERIC_OUTFIT_KEYWORDS,
     MATERIAL_KEYWORDS,
 )
+from penshot.core.constants.character import VOICE_ONLY_CHARACTER_KEYWORDS
+from penshot.logger import debug
 from penshot.providers.assets.asset_models import (
     AssetConsistency,
     AssetPlanDocument,
@@ -101,6 +107,9 @@ def _missing_outfit_fields(text: str) -> list[str]:
     三视图会退化成“高中校服”这类无法约束外观的短标签。
     """
     value = str(text or "")
+    if _is_wardrobe_prop_text(value):
+        # 临时披盖物/携带物不是服装，按“未提供服装信息”处理
+        value = ""
     missing: list[str] = []
     if not contains_keyword(value, GARMENT_NOUNS):
         missing.append("类型")
@@ -120,6 +129,44 @@ def _missing_reason(fields: Sequence[str]) -> str:
     if len(fields) == 2:
         return f"服装描述缺少{fields[0]}和{fields[1]}"
     return f"服装描述缺少{'、'.join(fields[:-1])}和{fields[-1]}"
+
+
+def _has_outfit_content(text: str) -> bool:
+    """文本是否确实在描述人物穿着（具体款式或泛化衣物词）
+
+    只有材质/颜色的碎片（如“羊毛”）不算服装描述，不能用来回填。
+    """
+    value = str(text or "")
+    return contains_keyword(value, GARMENT_NOUNS) or contains_keyword(
+        value, GENERIC_OUTFIT_KEYWORDS
+    )
+
+
+def _is_wardrobe_prop_text(text: str) -> bool:
+    """文本是否只是临时披盖物或携带物（不是人物服装）"""
+    value = str(text or "").strip()
+    if not value:
+        return False
+    return is_temporary_wear_clause(value) or is_carried_item_clause(value)
+
+
+def _character_text(character: Any) -> str:
+    """汇总角色可用于判定的文本（描述、定位与关键特征）"""
+    parts = [
+        str(getattr(character, "description", "") or ""),
+        str(getattr(character, "role", "") or ""),
+        *[str(item) for item in (getattr(character, "key_traits", None) or [])],
+    ]
+    return " ".join(part for part in parts if part.strip())
+
+
+def is_voice_only_character(character: Any) -> bool:
+    """判断是否为纯声音角色（只闻其声、未出镜）
+
+    纯声音角色只需要对白与音色信息，不生成三视图等视觉资产；否则会产出
+    没有画面依据的“男性声音角色”参考图，并为其制造无意义的资产引用。
+    """
+    return contains_keyword(_character_text(character), VOICE_ONLY_CHARACTER_KEYWORDS)
 
 
 # 从片段提示词截取服装短语时，去掉后续动作/状态子句（避免把“额头有汗”拼进服装）
@@ -247,13 +294,19 @@ def _script_outfit_candidate(current: str, outfit: Any) -> tuple[str, str] | Non
             outfit.get("description") if isinstance(outfit, Mapping) else None
         )
 
+    def improves(candidate: str) -> bool:
+        """补全后必须比原描述更完整，且确实包含穿着内容"""
+        if not _has_outfit_content(candidate):
+            return False
+        return len(_missing_outfit_fields(candidate)) < current_missing
+
     if material and contains_keyword(material, MATERIAL_KEYWORDS):
         merged = f"{current}，{material}" if current else material
-        if len(_missing_outfit_fields(merged)) < current_missing:
+        if improves(merged):
             return merged, SCRIPT_MATERIAL_SOURCE
     if description:
         merged = _merge_outfit_texts(current, description)
-        if len(_missing_outfit_fields(merged)) < current_missing:
+        if improves(merged):
             return merged, SCRIPT_OUTFIT_SOURCE
     return None
 
@@ -274,7 +327,17 @@ def _apply_outfit_metadata(spec: AssetSpec, phrase: str) -> None:
     已解决的缺失项移除；全部解决且无其他复核原因时清除标记；仍有缺失时
     保留标记并写明“剧本与片段均未提供”的结论。
     """
-    remaining = _missing_outfit_fields(phrase)
+    value = str(phrase or "").strip()
+    if not value and spec.metadata.get("outfit_missing_fields"):
+        # 外部产物已显式声明缺失项但没有 outfit_text：不得因“缺少文本”而清除
+        # 既有人工复核约束，避免降级指令被静默吞掉。
+        return
+    remaining = _missing_outfit_fields(value) if value else []
+    if value:
+        spec.metadata.pop("outfit_status", None)
+    else:
+        # 没有可确认的人物固有服装：记录状态但不产生缺失告警
+        spec.metadata["outfit_status"] = "unspecified"
     if remaining:
         spec.metadata["outfit_missing_fields"] = remaining
     else:
@@ -284,7 +347,7 @@ def _apply_outfit_metadata(spec: AssetSpec, phrase: str) -> None:
     if remaining:
         kept.append(_missing_reason(remaining))
         kept.append(_UNRESOLVED_SOURCE_NOTE)
-    if kept:
+    if value and kept:
         spec.metadata["requires_special_attention"] = True
         spec.metadata["attention_reason"] = "；".join(kept)
     else:
@@ -378,17 +441,21 @@ def _appearance_metadata(
         metadata["outfit_alternatives"] = list(dict.fromkeys(alternatives))
 
     missing = _missing_outfit_fields(clothing)
-    if missing:
+    # 剧本没有描述人物固有服装时不做“缺失要素”判定：此时的空白不是信息残缺，
+    # 而是临时披盖物（毛毯等）被正确排除后的结果，不应降级为剪影/背影。
+    if clothing and missing:
         metadata["outfit_missing_fields"] = missing
     if clothing:
         metadata["outfit_text"] = clothing
+    else:
+        metadata["outfit_status"] = "unspecified"
 
     reasons: list[str] = []
     if alternatives:
         reasons.append("服装描述存在多个备选")
     if uncertain:
         reasons.append("服装描述含不确定词")
-    if missing:
+    if clothing and missing:
         reasons.append(_missing_reason(missing))
     if reasons:
         metadata["requires_special_attention"] = True
@@ -503,12 +570,17 @@ def _compose_prompt(name: str, appearance_values: Sequence[str]) -> str:
 def build_character_sheet_specs(
     parsed_script: Any, contract: GlobalConsistencyContract
 ) -> list[AssetSpec]:
-    """为契约中的每个角色构建三视图资产规格"""
+    """为契约中的每个角色构建三视图资产规格
+
+    纯声音角色（电话/画外音、未出镜）不生成视觉资产，只保留对白与音色信息；
+    临时披盖物（毛毯等）只写入 ``metadata.temporary_wear`` 供追溯，不进入服装锚点。
+    """
     if contract is None:
         return []
 
+    characters = list(getattr(parsed_script, "characters", None) or [])
     names: list[str] = []
-    for char in getattr(parsed_script, "characters", None) or []:
+    for char in characters:
         name = getattr(char, "name", "")
         if name and name not in names:
             names.append(name)
@@ -517,8 +589,17 @@ def build_character_sheet_specs(
         if name not in names:
             names.append(name)
 
+    voice_only = {
+        str(getattr(char, "name", "") or ""): is_voice_only_character(char)
+        for char in characters
+        if getattr(char, "name", None)
+    }
+
     specs: list[AssetSpec] = []
     for index, name in enumerate(names, start=1):
+        if voice_only.get(name):
+            debug(f"纯声音角色不生成三视图资产: {name}")
+            continue
         anchors = _appearance_anchors(parsed_script, contract, name)
         outfit = _outfit_record(parsed_script, name)
         clothing = str(anchors.get("clothing") or "").strip()
@@ -534,6 +615,9 @@ def build_character_sheet_specs(
                 resolved or clothing, resolution, alternatives, uncertain
             )
         )
+        temporary_wear = extract_temporary_wear(str(outfit.get("description") or ""))
+        if temporary_wear:
+            metadata["temporary_wear"] = temporary_wear
         specs.append(
             AssetSpec(
                 asset_id=f"char_{index:03d}",
