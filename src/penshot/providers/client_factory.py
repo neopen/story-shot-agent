@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from langchain_core.embeddings import Embeddings
     from langchain_core.language_models import BaseLanguageModel
 
-from penshot.config.config import settings
+from penshot.config.config import get_settings
 from penshot.config.config_models import EmbeddingBaseConfig, LLMBaseConfig
 from penshot.logger import debug, error, info, warning
 from penshot.providers.base_client import BaseClient
@@ -174,11 +174,11 @@ def get_llm_client_by_provider(
 def get_default_llm(**kwargs) -> BaseLanguageModel | None:
     # 获取配置
     try:
-        return _get_default_llm(settings.get_llm_config(), **kwargs)
+        return _get_default_llm(get_settings().get_llm_config(), **kwargs)
     except Exception as e:
         warning(f"默认LLM模型初始化失败: {e!s}，尝试使用备用配置")
         try:
-            return _get_default_llm(settings.get_llm_config("fallback"), **kwargs)
+            return _get_default_llm(get_settings().get_llm_config("fallback"), **kwargs)
         except Exception as e:
             # print_log_exception()
             error(
@@ -374,12 +374,12 @@ def get_embedding_client(config: AIConfig) -> Embeddings:
 def get_default_embedding(**kwargs) -> Embeddings | None:
     # 获取配置
     try:
-        ai_config = settings.get_embedding_config()
+        ai_config = get_settings().get_embedding_config()
         return _get_cached_default_embedding(ai_config, kwargs)
     except Exception:
         warning("默认AI嵌入模型初始化失败，尝试使用备用配置")
         try:
-            ai_config = settings.get_embedding_config("fallback")
+            ai_config = get_settings().get_embedding_config("fallback")
             return _get_cached_default_embedding(ai_config, kwargs)
         except Exception as e:
             print_log_exception()

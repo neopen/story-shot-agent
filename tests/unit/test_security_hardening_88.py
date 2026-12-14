@@ -1,4 +1,4 @@
-"""
+﻿"""
 Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
@@ -27,7 +27,7 @@ from penshot.adapters.rest.routes import (
     SyncProcessRequest,
     get_default_config,
 )
-from penshot.config.config import settings
+from penshot.config.config import get_settings
 from penshot.config.config_models import (
     EmbeddingBaseConfig,
     ImageBaseConfig,
@@ -262,7 +262,7 @@ def test_get_default_config_redacts_internal_paths_and_credentials():
 
 def test_request_config_sanitizes_checkpoint_dir_and_postgres_uri():
     """外部请求传入的 checkpoint_dir 和 postgres_uri 应被强制重置为服务端安全值"""
-    expected_checkpoint_dir = settings.get_data_paths().get("data_checkpoint")
+    expected_checkpoint_dir = get_settings().get_data_paths().get("data_checkpoint")
 
     req = ProcessRequest(
         script="测试剧本",

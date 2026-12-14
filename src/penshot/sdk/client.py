@@ -18,7 +18,7 @@ from typing import Any
 
 from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.media import VideoStyle
-from penshot.core.domain.shot_language import ShotLanguage, set_language
+from penshot.core.domain.shot_language import ShotLanguage
 from penshot.core.domain.tasks import TaskPriority, TaskResponse
 from penshot.engine.ports.task import DEFAULT_TASK_TTL_SECONDS, TaskRuntimePort
 from penshot.logger import error, info
@@ -167,11 +167,8 @@ class PenshotFunction:
         Returns:
             str: 任务ID
         """
-        # 生成任务ID
+        # 语言随任务配置下发，由工作流在工作线程设置上下文，不改写进程全局状态
         lang = language or self.language
-
-        # 设置语言
-        set_language(lang)
 
         # 内部回调：任务运行时会在完成时把 TaskResponse 传入
         def _internal_callback(task_response: TaskResponse):

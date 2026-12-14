@@ -7,7 +7,7 @@ from pathlib import Path
 # 未安装包时，允许直接从源码树运行
 sys.path.insert(0, str(Path(__file__).parents[3]))
 
-from penshot.config.config import settings
+from penshot.config.config import get_settings
 from penshot.logger import debug, error, get_logging_manager, info
 from penshot.utils.log_utils import print_log_exception
 
@@ -78,7 +78,7 @@ class HttpServer:
 
     def start_application(self) -> bool:
         args = _build_parser().parse_args()
-        api_config = settings.api
+        api_config = get_settings().api
         host = args.host if args.host else api_config.host
         port = args.port if args.port else api_config.port
 

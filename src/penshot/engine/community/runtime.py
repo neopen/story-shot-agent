@@ -6,12 +6,13 @@ import asyncio
 import hashlib
 from collections.abc import Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.planning import PlanningPolicy, PlanningRequest, SceneRange
-from penshot.core.domain.shot_language import ShotLanguage, set_language
+from penshot.core.domain.shot_language import use_language
 from penshot.engine.execution import CreateShotPlan, InlineExecutionAdapter
 from penshot.engine.ports.cache import CachePort, InMemoryCache
 from penshot.engine.ports.capabilities import (
@@ -55,18 +56,32 @@ def _coerce_scene_range(
     return SceneRange(**dict(scene_range))
 
 
+# 公共策略字段到遗留配置字段的显式映射表（左为 PlanningPolicy 字段，右为 ShotConfig 字段）。
+# 这是两套模型之间的唯一转换事实源：新增或改名策略字段时必须同步此表，
+# 契约测试会校验 PlanningPolicy 的每个字段都已映射或已明确豁免，避免静默丢失。
+POLICY_TO_SHOT_FIELDS: tuple[tuple[str, str], ...] = (
+    ("max_fragment_duration", "max_fragment_duration"),
+    ("min_fragment_duration", "min_fragment_duration"),
+    ("duration_split_threshold", "duration_split_threshold"),
+    ("prompt_length_min", "min_prompt_length"),
+    ("prompt_length_max", "max_prompt_length"),
+    ("max_total_loops", "max_total_loops"),
+    ("workflow_timeout", "workflow_timeout"),
+)
+
+# 由规划边界自身消费、不写入 ShotConfig 的策略字段：
+# language 通过上下文语言环境传递，不进入遗留配置。
+POLICY_FIELDS_CONSUMED_BY_BOUNDARY: frozenset[str] = frozenset({"language"})
+
+
 def _shot_config(policy: PlanningPolicy) -> ShotConfig:
     """只在引擎边界把公共策略映射为遗留 ShotConfig。"""
-    return ShotConfig(
-        enable_llm=False,
-        max_fragment_duration=policy.max_fragment_duration,
-        min_fragment_duration=policy.min_fragment_duration,
-        duration_split_threshold=policy.duration_split_threshold,
-        min_prompt_length=policy.prompt_length_min,
-        max_prompt_length=policy.prompt_length_max,
-        max_total_loops=policy.max_total_loops,
-        workflow_timeout=policy.workflow_timeout,
-    )
+    values = {
+        target: getattr(policy, source) for source, target in POLICY_TO_SHOT_FIELDS
+    }
+    # 社区同步路径不启用 LLM，是否调用模型由上层运行时决定
+    values["enable_llm"] = False
+    return ShotConfig(**values)
 
 
 class _NativePlanningEngine:
@@ -91,9 +106,8 @@ class _NativePlanningEngine:
             or f"script_{hashlib.sha256(script.encode('utf-8')).hexdigest()[:12]}"
         )
         task_id = request.metadata.get("task_id")
-        if self._policy.language:
-            # 语言在遗留 Stage 内通过全局状态读取，规划入口统一设置一次
-            set_language(ShotLanguage.from_string(self._policy.language))
+        # 语言在遗留 Stage 内通过上下文读取；任务配置也会携带同一语言，
+        # 保证跨线程执行时仍然一致
         engine = CommunityEngine(
             config=_shot_config(self._policy),
             plugin_registry=self._plugin_registry,
@@ -106,23 +120,28 @@ class _NativePlanningEngine:
             knowledge_port=self._knowledge,
             memory_port=self._memory,
         )
-        return pipeline.run(
-            script,
-            request.scene_range,
-            request.continuity_context,
-            language=self._policy.language,
-            asset_manifest=request.asset_manifest,
-        )
+        with use_language(self._policy.language):
+            return pipeline.run(
+                script,
+                request.scene_range,
+                request.continuity_context,
+                language=self._policy.language,
+                asset_manifest=request.asset_manifest,
+            )
 
 
 def _run_sync(coroutine):
-    """在同步入口执行协程；已有事件循环时切换到独立线程。"""
+    """在同步入口执行协程；已有事件循环时切换到独立线程。
+
+    切换线程时显式复制当前上下文，否则语言等上下文变量在子线程中不可见。
+    """
     try:
         asyncio.get_running_loop()
     except RuntimeError:
         return asyncio.run(coroutine)
+    context = copy_context()
     with ThreadPoolExecutor(max_workers=1) as pool:
-        return pool.submit(asyncio.run, coroutine).result()
+        return pool.submit(context.run, asyncio.run, coroutine).result()
 
 
 class _LangGraphPlanningEngine:
@@ -160,10 +179,10 @@ class _LangGraphPlanningEngine:
             or f"script_{hashlib.sha256(script.encode('utf-8')).hexdigest()[:12]}"
         )
         task_id = str(request.metadata.get("task_id") or f"sync_{uuid4().hex[:12]}")
-        if self._policy.language:
-            set_language(ShotLanguage.from_string(self._policy.language))
 
         config = _shot_config(self._policy)
+        # 语言写入任务配置：工作流在本线程与工作线程中都按同一语言构建 Agent
+        config.language = self._policy.language
         pipeline = MultiAgentPipeline(
             script_id,
             task_id,
@@ -175,15 +194,16 @@ class _LangGraphPlanningEngine:
             model_adapter_port=self._model_adapter,
         )
         try:
-            result = _run_sync(
-                pipeline.run_process(
-                    script,
-                    config,
-                    asset_manifest=dict(request.asset_manifest)
-                    if request.asset_manifest
-                    else None,
+            with use_language(self._policy.language):
+                result = _run_sync(
+                    pipeline.run_process(
+                        script,
+                        config,
+                        asset_manifest=dict(request.asset_manifest)
+                        if request.asset_manifest
+                        else None,
+                    )
                 )
-            )
         finally:
             pipeline.close()
 

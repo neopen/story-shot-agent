@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import fields
 from types import SimpleNamespace
 from typing import Any
 
@@ -276,3 +277,38 @@ def test_adapt_instructions_uses_model_adapter_port() -> None:
     ]
     assert [call[1] for call in adapter.calls] == ["runway_gen4", "runway_gen4"]
     assert [call[2] for call in adapter.calls] == ["wide", "close"]
+
+
+def test_policy_fields_are_mapped_or_exempt() -> None:
+    """PlanningPolicy 的每个字段必须显式映射或明确豁免，否则会静默丢失。"""
+    mapped = {source for source, _ in runtime_module.POLICY_TO_SHOT_FIELDS}
+    exempt = runtime_module.POLICY_FIELDS_CONSUMED_BY_BOUNDARY
+
+    assert mapped.isdisjoint(exempt)
+    assert {field.name for field in fields(PlanningPolicy)} == mapped | exempt
+
+
+def test_policy_values_reach_shot_config() -> None:
+    """映射表必须真正落到遗留配置字段上（含改名别名）。"""
+    policy = PlanningPolicy(
+        max_fragment_duration=4.0,
+        min_fragment_duration=1.5,
+        duration_split_threshold=4.5,
+        prompt_length_min=30,
+        prompt_length_max=180,
+        max_total_loops=7,
+        workflow_timeout=600,
+        language="zh",
+    )
+
+    config = runtime_module._shot_config(policy)
+
+    assert config.max_fragment_duration == 4.0
+    assert config.min_fragment_duration == 1.5
+    assert config.duration_split_threshold == 4.5
+    assert config.min_prompt_length == 30
+    assert config.max_prompt_length == 180
+    assert config.max_total_loops == 7
+    assert config.workflow_timeout == 600
+    # 社区同步路径固定不启用 LLM，与策略无关
+    assert config.enable_llm is False

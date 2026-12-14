@@ -12,6 +12,10 @@ See the LICENSE and NOTICE files for details.
 """
 
 import os
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 from pydantic import Field
@@ -37,18 +41,8 @@ from penshot.config.config_models import (
     StoryboardConfig,
 )
 from penshot.harness.security.env_refs import trusted_env_expansion
-from penshot.logger import info, warning
 from penshot.utils.dotenv_loader import DotEnvLoader
 from penshot.utils.path_utils import PathResolver
-
-# ==================== 路径配置 ====================
-# 确定项目根目录
-# ENV_FILE = Path.cwd() / ".env"
-# 加载 .env 文件（如果存在）
-# load_dotenv(ENV_FILE)
-# debug(f".env 文件: {ENV_FILE}")
-
-DotEnvLoader().load()
 
 
 # ==================== 主配置类 ====================
@@ -56,6 +50,8 @@ class Settings(BaseSettings):
     """主配置 - 优先级: 环境变量 > YAML > 模型默认值"""
 
     def __init__(self, **values: Any):
+        # .env 必须在读取环境变量之前加载，否则 env 源看不到 .env 中的值
+        _ensure_dotenv_loaded()
         with trusted_env_expansion():
             super().__init__(**values)
 
@@ -99,15 +95,19 @@ class Settings(BaseSettings):
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
         """
-        自定义配置源加载顺序: 优先级链: YAML(settings.yaml → {env}.yaml) → .env → 系统env → init
-        1. YAML 配置（基础默认值）
-        2. 环境变量（系统环境变量 + .env 文件，覆盖 YAML）
-        3. 初始化参数（代码中传入的 kwargs，最高优先级）
+        自定义配置源加载顺序: 初始化参数 > 环境变量 > YAML > 模型默认值
+
+        1. 初始化参数（代码中传入的 kwargs，最高优先级）
+        2. 环境变量（系统环境变量 + .env，使用 PENSHOT_ 前缀与 __ 嵌套分隔）
+        3. YAML（settings.yaml 与按环境覆盖的 env/{environment}.yaml）
+
+        环境的选择只看 ``PENSHOT_APP__ENVIRONMENT``，与 ``app.environment``
+        字段同一来源，避免两套环境变量名各说各话。
         """
         return (
-            ConfigLoader(settings_cls),  # 1. 最低优先级
+            init_settings,  # 1. 最高优先级
             env_settings,  # 2. 中优先级
-            init_settings,  # 3. 最高优先级
+            ConfigLoader(settings_cls),  # 3. 最低优先级
         )
 
     def get_app_config(self) -> AppConfig:
@@ -206,31 +206,72 @@ class Settings(BaseSettings):
         return self._resolve_path_group(self.paths.temp, "temp")
 
 
-# ==================== 全局配置实例 ====================
-settings = Settings()
-# 服务启动时配置 HuggingFace 环境
-app_config = settings.get_app_config()
+# ==================== 运行时配置访问 ====================
+# 导入本模块不构造配置、不加载 .env、不改写进程环境；
+# 只有第一次 get_settings() 或组合根显式 use_settings() 才产生副作用。
+_settings_var: ContextVar[Settings | None] = ContextVar(
+    "penshot_settings", default=None
+)
+_default_settings: Settings | None = None
+# 可重入锁：Settings 构造内部会再次进入 .env 加载，避免同一线程自锁
+_lifecycle_lock = threading.RLock()
+_dotenv_loaded = False
 
-# 1. 配置镜像端点（如果提供）
-if app_config.hf_endpoint:
-    os.environ["HF_ENDPOINT"] = app_config.hf_endpoint
-    info(f"已设置 HuggingFace 镜像端点: {app_config.hf_endpoint}")
 
-# 2. 配置 API Token（如果提供）
-if app_config.hf_token:
-    os.environ["HF_TOKEN"] = app_config.hf_token
-    info("已设置 HuggingFace API Token")
-else:
-    # 没有 Token 时设置离线模式，避免警告和无意义的重试
-    os.environ["TRANSFORMERS_OFFLINE"] = "1"
-    os.environ["HF_HUB_OFFLINE"] = "1"
-    warning("未设置 HF_TOKEN，已启用离线模式，将跳过模型下载")
+def _ensure_dotenv_loaded() -> None:
+    """进程内只加载一次 .env，避免重复扫描文件系统"""
+    global _dotenv_loaded
+    if _dotenv_loaded:
+        return
+    with _lifecycle_lock:
+        if _dotenv_loaded:
+            return
+        DotEnvLoader().load()
+        _dotenv_loaded = True
+
+
+def _default_settings_instance() -> Settings:
+    """构建进程默认配置实例（线程安全）"""
+    global _default_settings
+    if _default_settings is not None:
+        return _default_settings
+    with _lifecycle_lock:
+        if _default_settings is None:
+            _default_settings = Settings()
+    return _default_settings
+
+
+def get_settings() -> Settings:
+    """获取当前运行时配置。
+
+    优先返回 ``use_settings`` 注入的实例，未注入时回落到进程默认实例，
+    因此调用方无需在导入期绑定配置，也不会持有过期快照。
+    """
+    injected = _settings_var.get()
+    if injected is not None:
+        return injected
+    return _default_settings_instance()
+
+
+@contextmanager
+def use_settings(settings: Settings) -> Iterator[Settings]:
+    """在上下文内显式注入配置。
+
+    供测试与多环境组合根使用：注入期间所有 ``get_settings()`` 调用都返回
+    该实例；退出上下文后自动恢复为进程默认实例。
+    """
+    token = _settings_var.set(settings)
+    try:
+        yield settings
+    finally:
+        _settings_var.reset(token)
 
 
 # ==================== 调试辅助 ====================
 
 if __name__ == "__main__":
     # 打印配置摘要（调试用）
+    settings = get_settings()
 
     print("✅ 配置加载成功")
     print(f"🌍 环境: {settings.app.environment}")

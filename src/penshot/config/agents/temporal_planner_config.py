@@ -13,7 +13,11 @@ See the LICENSE and NOTICE files for details.
 
 from typing import Any
 
-from penshot.config.agents.base_config import BaseConfig
+from penshot.config.agents.base_config import (
+    BaseConfig,
+    get_shared_config,
+    reload_shared_configs,
+)
 from penshot.core.domain.shot_language import ShotLanguage
 from penshot.logger import debug
 
@@ -127,30 +131,25 @@ class TemporalPlannerConfig(BaseConfig):
         }
 
 
-# 创建全局配置实例
-planner_config = TemporalPlannerConfig()
-
-
-def get_planner_config(language: ShotLanguage = None) -> TemporalPlannerConfig:
+# 配置实例按语言缓存，不再维护会被就地改写的模块级单例
+def get_planner_config(
+    language: ShotLanguage | None = None,
+) -> TemporalPlannerConfig:
     """
     获取时序规划配置实例
 
     Args:
-        language: 语言枚举，默认使用系统设置的语言
+        language: 语言枚举，默认使用当前上下文语言；每种语言各自持有实例
 
     Returns:
         TemporalPlannerConfig: 配置实例
     """
-    if language and language.value != planner_config._language:
-        planner_config.set_language(language)
-
-    return planner_config
+    return get_shared_config(TemporalPlannerConfig, language)
 
 
-def reload_configuration() -> TemporalPlannerConfig:
+def reload_configuration() -> None:
     """
-    重新加载配置文件
+    重新加载配置文件（覆盖已缓存的所有语言实例）
     """
-    planner_config.load_configuration()
+    reload_shared_configs(TemporalPlannerConfig)
     debug("配置已重新加载")
-    return planner_config

@@ -19,6 +19,7 @@ from typing import Any, cast
 from langgraph.graph import END
 
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.shot_language import reset_language, set_language
 from penshot.engine.community.engine import CommunityEngine
 from penshot.engine.ports.cache import CachePort, InMemoryCache
 from penshot.engine.ports.harness import (
@@ -119,6 +120,13 @@ class MultiAgentPipeline:
         self.memory_port = memory_port
         self.model_adapter_port = model_adapter_port
         self.cache_port = cache_port
+
+        # 任务级语言先于 Agent 构建生效：工作线程不会继承请求上下文，
+        # 因此由任务配置携带语言，在本线程设置一次即可覆盖后续所有 Agent 构建
+        if self.config.language:
+            set_language(self.config.language)
+        else:
+            reset_language()
 
         # Harness 端口：先解析存储再创建检查点，确保插件实现可接管持久化
         self._checkpoint_store = self._resolve_checkpoint_store(checkpoint_store)
@@ -590,6 +598,11 @@ class MultiAgentPipeline:
             asset_manifest: 可选的下游资产回填清单（asset_id -> asset_ref）
         """
         process_started_at = time.time()
+        # 恢复执行时同样以任务配置为准，避免沿用其他请求残留的语言
+        if config.language:
+            set_language(config.language)
+        else:
+            reset_language()
         self.workflow_logger.log_workflow_start(
             {"task_id": self.task_id, "script_id": self.script_id}
         )

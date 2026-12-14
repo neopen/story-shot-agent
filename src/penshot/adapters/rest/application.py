@@ -16,7 +16,7 @@ from penshot.adapters.neotask import TaskFactory, startup_with_recovery
 from penshot.adapters.rest.dev_proxy import router as proxy_router
 from penshot.adapters.rest.health import router as index_router
 from penshot.adapters.rest.routes import router as rest_router
-from penshot.config.config import settings
+from penshot.config.config import get_settings
 from penshot.harness.context.shot_context import script_id_ctx, user_id_ctx
 from penshot.logger import error
 from penshot.utils.path_utils import PathResolver
@@ -41,7 +41,7 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
 
 async def app_startup():
     """应用启动时创建本地数据目录。"""
-    data_paths = settings.get_data_paths()
+    data_paths = get_settings().get_data_paths()
     output_dir = os.path.join(
         PathResolver.get_project_root(), data_paths["data_output"]
     )

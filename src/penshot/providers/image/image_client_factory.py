@@ -11,7 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/11/05
 """
 
-from penshot.config.config import settings
+from penshot.config.config import get_settings
 from penshot.config.config_models import ImageBaseConfig
 from penshot.logger import warning
 from penshot.providers.image.base_image_client import (
@@ -31,7 +31,7 @@ def get_image_client(
     config: ImageBaseConfig | None = None,
 ) -> BaseImageGenerationClient:
     """按配置构造文生图客户端；未知供应商回退到 Flux"""
-    effective = config or settings.get_image_config()
+    effective = config or get_settings().get_image_config()
     provider = (effective.provider or "flux").lower()
     client_cls = IMAGE_CLIENT_REGISTRY.get(provider)
     if client_cls is None:
@@ -44,7 +44,7 @@ def get_default_image_client() -> BaseImageGenerationClient | None:
     """获取默认可用的文生图客户端；default 不可用时尝试 fallback，均不可用返回 None"""
     for provider in ("default", "fallback"):
         try:
-            client = get_image_client(settings.get_image_config(provider))
+            client = get_image_client(get_settings().get_image_config(provider))
         except Exception as e:  # 配置异常不应阻断主工作流
             warning(f"文生图客户端初始化失败（{provider}）: {e}")
             continue

@@ -13,7 +13,7 @@ See the LICENSE and NOTICE files for details.
 
 from dataclasses import dataclass, field
 
-from penshot.config.config import settings
+from penshot.config.config import get_settings
 from penshot.core.domain.media import AudioModelType, VideoModelType, VideoStyle
 from penshot.providers.client_config import AIConfig
 
@@ -78,6 +78,10 @@ class ShotConfig(AIConfig):
     # 任务级能力要求，元素为 "capability_id" 或 "capability_id@version"
     required_capabilities: list[str] = field(default_factory=list)
 
+    # ======================输出语言
+    # 任务级输出语言（zh/en）；为空表示沿用当前上下文语言，不再依赖全局状态
+    language: str | None = None
+
     # ======================人工干预配置
     auto_continue_on_human_intervention: bool = (
         False  # 是否自动继续（用于自动化测试/无控制台环境）
@@ -88,7 +92,10 @@ class ShotConfig(AIConfig):
 
     # ======================检查点配置
     checkpoint_mode: str = "auto"  # 检查点模式: auto, memory, sqlite
-    checkpoint_dir: str | None = settings.get_data_paths().get("data_checkpoint")
+    # 默认检查点目录在实例化时按当前运行时配置求值，避免导入期固化路径
+    checkpoint_dir: str | None = field(
+        default_factory=lambda: get_settings().get_data_paths().get("data_checkpoint")
+    )
     # 预留字段：当前版本仅支持本地 SQLite，此值会被请求清洗逻辑强制清空
     postgres_uri: str | None = None
     max_checkpoints_per_script: int = (

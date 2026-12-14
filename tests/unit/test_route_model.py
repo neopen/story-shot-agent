@@ -26,7 +26,7 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
-from penshot.config.config import settings
+from penshot.config.config import get_settings
 from penshot.core.constants.schema import PENSHOT_SCHEMA_VERSION
 from penshot.engine.community.workflow.workflow_models import PipelineNode
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
@@ -154,11 +154,11 @@ def test_extract_route_features_marks_character_consistency():
 # 规则匹配与兜底
 # ---------------------------------------------------------------------------
 def test_routing_config_is_loaded_and_models_registered():
-    assert settings.routing.enabled is True
-    assert len(settings.routing.rules) >= 5
-    assert all(
-        get_capability(rule.model) is not None for rule in settings.routing.rules
-    )
+    routing = get_settings().routing
+
+    assert routing.enabled is True
+    assert len(routing.rules) >= 5
+    assert all(get_capability(rule.model) is not None for rule in routing.rules)
 
 
 def test_critical_text_rule_has_highest_priority():
@@ -192,7 +192,7 @@ def test_environmental_sign_and_screen_do_not_route_critical_text():
 
 
 def test_routing_disabled_keeps_source_model(monkeypatch):
-    monkeypatch.setattr(settings.routing, "enabled", False)
+    monkeypatch.setattr(get_settings().routing, "enabled", False)
     instructions = _instructions(_prompt("woman holding a sign, slow pan"))
     packages = adapt_instructions(instructions, "runway_gen4")
 

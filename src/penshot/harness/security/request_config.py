@@ -18,7 +18,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from penshot.config.config import settings
+from penshot.config.config import get_settings
 from penshot.config.config_models import (
     EmbeddingBaseConfig,
     EmbeddingConfig,
@@ -33,7 +33,7 @@ from penshot.config.shot_config import ShotConfig
 def sanitize_shot_config(cfg: ShotConfig | None) -> ShotConfig | None:
     """重置请求传入的宿主机路径与数据库连接配置，防止外部请求覆盖服务端基础设施路径。"""
     if cfg is not None:
-        cfg.checkpoint_dir = settings.get_data_paths().get("data_checkpoint")
+        cfg.checkpoint_dir = get_settings().get_data_paths().get("data_checkpoint")
         cfg.postgres_uri = None
     return cfg
 

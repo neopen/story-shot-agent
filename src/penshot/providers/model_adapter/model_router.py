@@ -9,7 +9,7 @@ from typing import Any
 from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
 )
-from penshot.config.config import settings
+from penshot.config.config import get_settings
 from penshot.config.config_models import RoutingConditionConfig, RoutingRuleConfig
 from penshot.providers.model_adapter.capability_registry import (
     all_capabilities,
@@ -73,7 +73,7 @@ def _condition_matches(
 
 def _select_rule(features: RouteFeatures) -> RoutingRuleConfig | None:
     """按优先级选择第一条命中且模型已注册的规则"""
-    rules = sorted(settings.routing.rules, key=lambda r: (-r.priority, r.name))
+    rules = sorted(get_settings().routing.rules, key=lambda r: (-r.priority, r.name))
     for rule in rules:
         if get_capability(rule.model) is None:
             # 规则引用了未注册模型：跳过，避免产出下游无法消费的路由
@@ -134,7 +134,8 @@ def build_route_plan(
             continue
 
         features = extract_route_features(prompt, contract)
-        rule = _select_rule(features) if settings.routing.enabled else None
+        routing = get_settings().routing
+        rule = _select_rule(features) if routing.enabled else None
 
         target_model = package.target_model
         mode = package.mode
@@ -143,7 +144,7 @@ def build_route_plan(
             mode = RouteMode(rule.mode)
             reason = rule.name
         elif get_capability(target_model) is None:
-            target_model = settings.routing.default_model
+            target_model = routing.default_model
             reason = "fallback_default_model"
         else:
             reason = "fallback_current_model"

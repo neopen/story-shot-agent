@@ -2,7 +2,6 @@
 # 此配置只是默认值，系统优先使用环境变量或命令行参数。
 app:
   name: "Script-to-Shot AI Agent"
-  version: "1.0.0"
   description: "脚本转分镜AI助手"
   environment: "development"
   language: "zh"
@@ -171,82 +170,7 @@ paths:
     uploads: "./tmp/uploads"
     processed: "./tmp/processed"
 
-#################### 缓存配置 #####################
-cache:
-  memory:
-    enabled: true
-    ttl: 300
-    max_size: 1000
-
-  redis:
-    enabled: false
-
-  file:
-    enabled: true
-    directory: "./data/cache"
-    ttl: 86400  # 24小时
-
-  llm_response:
-    ttl: 3600  # 1小时
-    max_items: 1000
-
-  embedding:
-    ttl: 604800  # 7天
-    max_items: 10000
-
-#################### 处理配置 #####################
-processing:
-  max_workers: 4
-  max_concurrent_tasks: 10
-  task_timeout: 300  # 5分钟
-
-  max_retries: 3
-  retry_delay: 5
-  backoff_factor: 2
-
-  batch_size: 10
-  batch_timeout: 30
-
-#################### 上传配置 #####################
-upload:
-  max_file_size: "10MB"
-  allowed_extensions:
-    - ".txt"
-    - ".md"
-    - ".pdf"
-    - ".doc"
-    - ".docx"
-    - ".json"
-  max_files_per_request: 5
-  chunk_size: 1024 * 1024  # 1MB
-
-#################### 监控配置 #####################
-monitoring:
-  health:
-    enabled: true
-    endpoint: "/health"
-    check_interval: 30
-
-  metrics:
-    enabled: false
-
-  tracing:
-    enabled: false
-
-#################### 功能开关 #####################
-features:
-  enable_api: true
-  enable_cli: true
-  enable_webui: false
-  enable_batch_processing: true
-  enable_cache: true
-  enable_validation: true
-  enable_rate_limiting: false
-  enable_auth: false
-
-#################### 开发工具 #####################
-development:
-  enable_hot_reload: true
-  enable_debug_endpoints: true
-  log_level: "DEBUG"
-  profile_requests: false
+#################### 未建模配置 #####################
+# 缓存、并发处理、上传、监控、功能开关等段落已移除：它们此前没有任何模型
+# 接收（extra=ignore 静默丢弃），改了也不生效。新增配置请先在
+# config_models.py 建模型，再回到本文件补键，契约测试会校验两侧一致。

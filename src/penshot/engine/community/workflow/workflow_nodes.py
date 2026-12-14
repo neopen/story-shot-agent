@@ -23,14 +23,6 @@ from penshot.agents.base.repair_outcome import (
     REPAIR_STATUS_REPAIRED,
     manual_fix_entry,
 )
-from penshot.engine.community.retrieval.ingestion_policy import (
-    REASON_BELOW_THRESHOLD,
-    decide_ingestion,
-)
-from penshot.engine.community.retrieval.prompt_template_manager import (
-    PromptTemplateManager,
-)
-from penshot.engine.community.retrieval.recall_status import build_anchor_recall
 from penshot.agents.common.tools.result_storage_tool import create_result_storage
 from penshot.agents.quality_validator.continuity.anchor_recall import (
     build_fragment_anchor_query,
@@ -77,14 +69,25 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
-from penshot.config.config import settings
+from penshot.config.config import get_settings
 from penshot.core.domain.plan_stages import PlanStage
 from penshot.core.domain.tasks import TaskStatus
 from penshot.core.validation import require_valid_film_plan
+from penshot.engine.community.retrieval.ingestion_policy import (
+    REASON_BELOW_THRESHOLD,
+    decide_ingestion,
+)
 from penshot.engine.community.retrieval.memory.memory_manager import MemoryManager
 from penshot.engine.community.retrieval.memory.memory_models import (
     MemoryConfig,
     MemoryLevel,
+)
+from penshot.engine.community.retrieval.prompt_template_manager import (
+    PromptTemplateManager,
+)
+from penshot.engine.community.retrieval.recall_status import build_anchor_recall
+from penshot.engine.community.workflow.human_decision_intervention import (
+    HumanIntervention,
 )
 from penshot.engine.community.workflow.workflow_error_handler import (
     ErrorHandlerMiddleware,
@@ -104,10 +107,6 @@ from penshot.engine.ports.knowledge import (
     KnowledgePort,
     script_namespace,
 )
-from penshot.providers.model_adapter.default_adapter import DefaultModelAdapter
-from penshot.engine.community.workflow.human_decision_intervention import (
-    HumanIntervention,
-)
 from penshot.logger import debug, error, info, warning
 from penshot.plugins import PluginError, PluginRegistry
 from penshot.providers.assets import (
@@ -120,6 +119,7 @@ from penshot.providers.model_adapter import (
     collect_plan_scene_violations,
     resolve_model_name,
 )
+from penshot.providers.model_adapter.default_adapter import DefaultModelAdapter
 from penshot.providers.model_adapter.model_router import build_route_plan
 from penshot.providers.model_adapter.quality_gate import (
     apply_asset_attention_constraints,
@@ -209,11 +209,12 @@ class WorkflowNodes:
         )
 
         # 初始化提示词模板管理器（召回参数统一取自配置，0.4.4 实测校准）
-        prompt_template_config = settings.prompt_templates
+        runtime_settings = get_settings()
+        prompt_template_config = runtime_settings.prompt_templates
         self.knowledge_manager = PromptTemplateManager(
             embedding_model=None,
             script_id=self.script_id,
-            storage_dir=settings.get_data_paths().get("data_knowledge"),
+            storage_dir=runtime_settings.get_data_paths().get("data_knowledge"),
             memory_manager=self._memory,
             min_similarity_score=prompt_template_config.min_similarity_score,
             top_k=prompt_template_config.top_k,
@@ -1450,7 +1451,7 @@ class WorkflowNodes:
             ``(注入的去重提示词列表, anchor_recall 统计)``；统计中的查询数、
             跳过数与检索次数均来自实际执行结果（FR-040/042/043）
         """
-        config = settings.prompt_templates
+        config = get_settings().prompt_templates
         manager = self.knowledge_manager
         fragments = (
             state.domain.fragment_sequence.fragments

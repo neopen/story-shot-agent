@@ -17,6 +17,7 @@ from langchain_core.language_models import BaseLanguageModel
 
 from penshot.providers.base_client import BaseClient
 from penshot.providers.client_config import AIConfig
+from penshot.providers.hf_runtime import configure_hf_runtime
 
 
 class HuggingFaceClient(BaseClient):
@@ -55,6 +56,8 @@ class HuggingFaceClient(BaseClient):
         raise NotImplementedError("HuggingFace LLM model is not implemented yet.")
 
     def llm_embed(self) -> Embeddings:
+        # HuggingFace 依赖进程级环境变量，在真正加载模型前显式初始化
+        configure_hf_runtime()
         return HuggingFaceEmbeddings(**self._get_model_kwargs())
 
     def _get_model_kwargs(self, **kwargs):

@@ -16,7 +16,11 @@ from typing import Any
 
 import yaml
 
-from penshot.config.agents.base_config import BaseConfig
+from penshot.config.agents.base_config import (
+    BaseConfig,
+    get_shared_config,
+    reload_shared_configs,
+)
 from penshot.core.domain.shot_language import ShotLanguage
 from penshot.logger import debug, error
 
@@ -267,23 +271,22 @@ class KeywordConfig(BaseConfig):
         debug("关键词配置已重新加载")
 
 
-# 创建全局配置实例
-keyword_config = KeywordConfig()
-
-
-def get_keyword_config() -> KeywordConfig:
+def get_keyword_config(language: ShotLanguage | None = None) -> KeywordConfig:
     """
     获取关键词配置实例
+
+    Args:
+        language: 语言枚举，默认使用当前上下文语言；每种语言各自持有实例
 
     Returns:
         KeywordConfig: 配置实例
     """
-    return keyword_config
+    return get_shared_config(KeywordConfig, language)
 
 
-def reload_keyword_configuration():
+def reload_keyword_configuration() -> None:
     """
-    重新加载关键词配置文件
+    重新加载关键词配置文件（覆盖已缓存的所有语言实例）
     """
-    keyword_config.load_configuration()
+    reload_shared_configs(KeywordConfig)
     debug("关键词配置已重新加载")

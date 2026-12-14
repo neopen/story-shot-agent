@@ -13,27 +13,38 @@ See the LICENSE and NOTICE files for details.
 
 from abc import abstractmethod
 from pathlib import Path
-from typing import Any
+from threading import RLock
+from typing import Any, TypeVar, cast
 
 import yaml
 
 from penshot.core.domain.shot_language import ShotLanguage, get_language
 from penshot.logger import debug, error, warning
 
+TConfig = TypeVar("TConfig", bound="BaseConfig")
+
+# 按 (配置类, 语言) 缓存的实例表：取代模块级单例，避免一次语言切换污染其他请求
+_config_registry: dict[tuple[type, ShotLanguage], "BaseConfig"] = {}
+_registry_lock = RLock()
+
 
 class BaseConfig:
     """基础配置类"""
 
-    def __init__(self):
-        """初始化基础配置"""
-        # 处理语言参数
-        self._language = get_language()
+    def __init__(self, language: ShotLanguage | None = None):
+        """初始化基础配置
 
-        # 配置文件路径
-        self._set_config_path()
+        Args:
+            language: 显式语言；未指定时取当前上下文语言
+        """
+        # 处理语言参数
+        self._language = language or get_language()
+
+        # 先让子类按语言初始化状态，再据此确定配置文件路径
         self._config_data = {}
+        self._initialize_config(self._language)
+        self._set_config_path()
         # 加载配置
-        self._initialize_config()
         self.load_configuration()
 
     def _set_config_path(self):
@@ -87,8 +98,8 @@ class BaseConfig:
         Args:
             language: 语言，使用Language枚举
         """
-        if language.value != self._language:
-            self._language = language.value
+        if language != self._language:
+            self._language = language
 
             # 更新配置文件路径
             self._set_config_path()
@@ -114,3 +125,32 @@ class BaseConfig:
         except (TypeError, AttributeError):
             # 如果中间某层不是 dict（比如是字符串、列表等），无法继续索引
             return default
+
+
+def get_shared_config(
+    config_cls: type[TConfig], language: ShotLanguage | None = None
+) -> TConfig:
+    """按语言获取配置实例，同一语言只构建一次。
+
+    用按语言缓存的工厂替代模块级单例：单例在语言切换时会被就地改写，
+    并发请求会互相污染，工厂则让不同语言各自持有独立实例。
+    """
+    effective = language or get_language()
+    key = (config_cls, effective)
+    cached = _config_registry.get(key)
+    if cached is not None:
+        return cast(TConfig, cached)
+
+    with _registry_lock:
+        cached = _config_registry.get(key)
+        if cached is None:
+            cached = config_cls(language=effective)
+            _config_registry[key] = cached
+    return cast(TConfig, cached)
+
+
+def reload_shared_configs(config_cls: type[BaseConfig]) -> None:
+    """重新加载该配置类已缓存的所有语言实例。"""
+    for (cached_cls, _), instance in list(_config_registry.items()):
+        if cached_cls is config_cls:
+            instance.load_configuration()

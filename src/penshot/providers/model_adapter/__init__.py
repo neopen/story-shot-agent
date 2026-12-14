@@ -17,6 +17,7 @@ from penshot.providers.model_adapter.capability_registry import (
     list_model_names,
     register_model,
 )
+from penshot.providers.model_adapter.default_adapter import DefaultModelAdapter
 from penshot.providers.model_adapter.first_frame_builder import (
     build_first_frame_prompt,
     build_motion_prompt,
@@ -29,7 +30,6 @@ from penshot.providers.model_adapter.image_to_video import (
     has_critical_text,
     should_use_image_to_video,
 )
-from penshot.providers.model_adapter.default_adapter import DefaultModelAdapter
 from penshot.providers.model_adapter.model_adapter_factory import (
     adapt_instructions,
     get_adapter,
