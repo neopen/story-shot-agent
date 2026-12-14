@@ -113,8 +113,10 @@ def test_lighting_keyword_evidence_marks_extracted():
     assert provenance["mood_keyword"] == "冷白"
     assert provenance["lighting_source"] == "lighting_keyword"
     assert provenance["lighting_keyword"] == "冷白"
+    assert provenance["lighting_origin"] == "explicit_scene_lighting"
     assert provenance["defaults_applied"] == []
-    assert anchor["lighting"] == "diffused lighting"
+    # 显式打光词直接决定照明维度，不再退化为按情绪推断的 diffused lighting
+    assert anchor["lighting"] == "cool white lighting"
     assert anchor["palette"] == "muted colors"
 
 
@@ -159,7 +161,10 @@ def test_extended_candidates_record_field_and_keyword():
 
 
 def test_explicit_atmosphere_outranks_extended_evidence():
-    """固定优先级：全局音频氛围高于环境音与打光词"""
+    """氛围维度固定优先级：全局音频氛围高于环境音与打光词；
+
+    打光维度独立取值：场景显式打光词高于氛围推断，不再由情绪词决定照明。
+    """
     parsed = _parsed_script(
         atmosphere="tense",
         scenes=[
@@ -179,13 +184,17 @@ def test_explicit_atmosphere_outranks_extended_evidence():
     assert evidence.resolved_by == "extracted"
     assert provenance["source"] == "audio_atmosphere"
     assert provenance["resolved_by"] == "extracted"
-    assert provenance["lighting_source"] == "audio_atmosphere"
-    assert provenance["lighting_keyword"] == "tense"
+    assert provenance["lighting_source"] == "lighting_keyword"
+    assert provenance["lighting_keyword"] == "冷白"
+    assert provenance["lighting_origin"] == "explicit_scene_lighting"
     assert provenance["defaults_applied"] == ["palette"]
 
 
 def test_env_sound_outranks_lighting_keyword():
-    """固定优先级：环境音高于场景文本打光词"""
+    """氛围维度固定优先级：环境音高于场景文本打光词；
+
+    打光维度由显式打光词决定，与氛围证据来源互不覆盖。
+    """
     parsed = _parsed_script(
         scenes=[
             _scene(
@@ -202,8 +211,9 @@ def test_env_sound_outranks_lighting_keyword():
     assert evidence.mood == "calm"
     assert evidence.source == "env_sounds"
     assert provenance["source"] == "env_sound"
-    assert provenance["lighting_source"] == "env_sound"
-    assert provenance["lighting_keyword"] == "寂静"
+    assert provenance["lighting_source"] == "lighting_keyword"
+    assert provenance["lighting_keyword"] == "冷白"
+    assert provenance["lighting_origin"] == "explicit_scene_lighting"
 
 
 def test_lighting_keyword_outranks_keyword_scan():
