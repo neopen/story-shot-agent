@@ -32,6 +32,25 @@ class AudioVoiceType(str, Enum):
     CREATIVE = "creative"  # 创意表达
 
 
+class AIAudioDialogueCue(BaseModel):
+    """单条结构化对白：一个片段可以有多个说话人
+
+    ``voice_character`` / ``voice_description`` 只能表达单一说话人，多角色
+    对话必须由本列表承载，下游语音模型按 ``speaker_id`` 分别合成。
+    """
+
+    speaker_id: str = Field(
+        ..., min_length=1, description="说话人ID或角色名（如 char_002 / 陈默）"
+    )
+    text: str = Field(..., min_length=1, description="台词原文")
+    delivery: str | None = Field(
+        default=None, description="表演提示：语气/音色/音量，如“低沉沙哑、克制”"
+    )
+    language: Literal["zh", "en"] | None = Field(
+        default=None, description="台词语言；缺省时跟随片段 dialogue_language"
+    )
+
+
 class AIAudioPrompt(BaseModel):
     """MVP AI音频提示词模型"""
 
@@ -79,6 +98,12 @@ class AIAudioPrompt(BaseModel):
     voice_description: str | None = Field(
         default=None,
         description="音色文字描述。例如：'年轻女性，20岁，温柔清澈，略带俏皮'",
+    )
+
+    dialogue_cues: list[AIAudioDialogueCue] = Field(
+        default_factory=list,
+        description="结构化对白：一句一条并标注 speaker_id；多说话人时必须使用本字段，"
+        "voice_character 仅作为单说话人兼容字段",
     )
 
     # === 语音参数 ===
@@ -231,6 +256,9 @@ class AIAudioPrompt(BaseModel):
                 "emotion": self.emotion,
                 "stability": self.stability,
                 "voice_type": self.voice_type,
+                "dialogue_cues": [
+                    cue.model_dump(exclude_none=True) for cue in self.dialogue_cues
+                ],
                 "scene_context": self.scene_context,
             }
         else:
