@@ -7,6 +7,8 @@ import inspect
 import penshot
 import penshot.plugins
 import penshot.sdk
+from penshot.core.domain.tasks import TaskPriority, TaskStatus
+from penshot.engine.ports.registry import PortName
 
 TOP_LEVEL_EXPORTS = {
     "HttpServer",
@@ -15,6 +17,7 @@ TOP_LEVEL_EXPORTS = {
     "ShotConfig",
     "ShotLanguage",
     "__version__",
+    "create_community_model_adapter",
     "plan",
 }
 
@@ -56,6 +59,42 @@ PLAN_PARAMETERS = {
     "pipeline",
 }
 
+# 1.0 对外任务状态词表：运行态与查询语义都是公开契约，只能追加不能改名
+TASK_STATUS_VALUES = {
+    "pending",
+    "scheduled",
+    "running",
+    "waiting",
+    "success",
+    "failed",
+    "cancelled",
+    "not_found",
+    "timeout",
+    "unknown",
+}
+
+# 1.0 优先级数值对齐 NeoTask，按数值传参的客户端依赖该映射
+TASK_PRIORITY_VALUES = {
+    "CRITICAL": 0,
+    "HIGH": 1,
+    "NORMAL": 2,
+    "LOW": 3,
+}
+
+# 1.0 冻结端口名清单：新增端口必须走 SPI 次版本，不得改名或删除
+FROZEN_PORTS = {
+    "cache",
+    "checkpoint_store",
+    "human_decision",
+    "knowledge",
+    "memory",
+    "model_adapter",
+    "observability_exporter",
+    "planning_engine",
+    "stage_factory",
+    "workflow_factory",
+}
+
 
 def test_top_level_public_exports_remain_available() -> None:
     """1.0 顶层导出只能追加，不能静默移除。"""
@@ -82,3 +121,25 @@ def test_plan_signature_remains_compatible() -> None:
     """``penshot.plan()`` 的关键参数不得在 1.x 中移除或改名。"""
     parameters = inspect.signature(penshot.plan).parameters
     assert PLAN_PARAMETERS <= set(parameters)
+
+
+def test_task_status_vocabulary_is_frozen() -> None:
+    """任务状态词表是外部契约，只能追加。"""
+    assert {status.value for status in TaskStatus} == TASK_STATUS_VALUES
+
+
+def test_task_priority_values_are_frozen() -> None:
+    """优先级数值映射一旦发布不可回退，按数值传参的客户端依赖它。"""
+    assert {member.name: member.value for member in TaskPriority} == (
+        TASK_PRIORITY_VALUES
+    )
+
+
+def test_port_names_are_frozen() -> None:
+    """冻结端口清单决定插件可声明的端口名，新增必须走 SPI 次版本。"""
+    assert {port.value for port in PortName} == FROZEN_PORTS
+
+
+def test_plugin_api_version_is_frozen() -> None:
+    """SPI 主版本在 1.x 期间保持不变。"""
+    assert penshot.plugins.PLUGIN_API_VERSION.split(".")[0] == "1"
