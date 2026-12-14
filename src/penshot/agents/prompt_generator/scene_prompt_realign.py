@@ -246,6 +246,16 @@ def _replace_term(segment: str, term: str, replacement: str) -> str:
     return pattern.sub(substitute, segment)
 
 
+def _is_rewritable_term(term: str) -> bool:
+    """是否允许按地点短语替换
+
+    中文单字地点词（如“家”）没有词边界，直接子串替换会把“居家衣物”
+    改成“居城市公寓客厅衣物”这类病句，因此单字词只参与已知地点判定，
+    不参与改写。
+    """
+    return term.isascii() or len(term) > 1
+
+
 def _first_clause_with_term(text: str, term: str) -> str:
     """定位冲突词所在子句，供陈设阻断与溯源使用"""
     for clause in _split_clauses(text):
@@ -284,6 +294,9 @@ def realign_scene_prompt(
     updated = prompt
 
     for term in _conflict_terms(family):
+        # 单字中文地点词歧义过大，改写会破坏词组（居家 → 居<地点>）
+        if not _is_rewritable_term(term):
+            continue
         # 只处理未被更长地点词覆盖的命中：coffee shop 里的 shop 不应再算一次
         spans = [
             span

@@ -338,3 +338,15 @@ def test_nested_shop_not_flagged_after_coffee_shop_rewritten():
 
     assert result.replaced == [("coffee shop", "restaurant")]
     assert result.conflicts == []
+
+
+def test_single_character_location_word_does_not_break_chinese_words():
+    """单字地点词不得做子串替换：居家衣物不能被改写成病句"""
+    prompt = "露出内搭的居家衣物，窗外雨势渐弱"
+
+    result = realign_scene_prompt(prompt, "城市公寓客厅", fragment_id="frag_007")
+
+    assert result.prompt == prompt
+    assert result.replaced == []
+    assert result.conflicts == []
+    assert "居城市公寓客厅衣物" not in result.prompt
