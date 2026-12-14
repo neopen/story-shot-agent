@@ -28,6 +28,7 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
 )
 from penshot.config.config import get_settings
 from penshot.core.constants.schema import PENSHOT_SCHEMA_VERSION
+from penshot.core.contracts import FilmPlan
 from penshot.engine.community.workflow.workflow_models import PipelineNode
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
@@ -446,9 +447,17 @@ def test_route_model_node_does_not_block_on_failure():
     assert state.execution.current_node == PipelineNode.ROUTE_MODEL
 
 
-def test_schema_version_tracks_package_version():
-    """领域产物 schema 版本必须等于发布版本，避免产物写入过期版本"""
-    assert PENSHOT_SCHEMA_VERSION == penshot.__version__
+def test_schema_version_is_a_fixed_contract_version():
+    """领域产物 schema 版本必须是固定契约版本，不随发行版号漂移"""
+    assert PENSHOT_SCHEMA_VERSION == "1.0"
+    # 发行版号只用于包元数据；rc/final 升级不得改变产物字段
+    assert PENSHOT_SCHEMA_VERSION != penshot.__version__
+
+
+def test_schema_version_matches_shared_contract_major():
+    """产物契约版本与共享契约 schema_version 的主版本必须一致"""
+    shared_major = FilmPlan.model_fields["schema_version"].annotation.__args__[0]
+    assert shared_major.split(".")[0] == PENSHOT_SCHEMA_VERSION.split(".")[0]
 
 
 if __name__ == "__main__":
