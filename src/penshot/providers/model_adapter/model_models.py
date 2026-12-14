@@ -184,7 +184,18 @@ class AdaptedPromptPackage(BaseModel):
     )
     status: str = Field(
         default="ready",
-        description="片段可执行状态：ready=可进入下游渲染，needs_manual_fix=已阻断待人工处理",
+        description="提示词适配状态：ready=提示词已适配，needs_manual_fix=已阻断待人工处理",
+    )
+    prompt_ready: bool = Field(
+        default=True, description="分镜提示词是否已准备完成（不依赖资产是否生成）"
+    )
+    assets_pending: list[str] = Field(
+        default_factory=list,
+        description="尚未就绪的必需资产ID；非空表示可执行但需等待素材生成",
+    )
+    execution_ready: bool = Field(
+        default=True,
+        description="是否满足下游执行条件：提示词就绪且必需资产可用、无人工阻断",
     )
     model_params: dict[str, Any] = Field(
         default_factory=dict, description="模型专属生成参数"
@@ -217,7 +228,16 @@ class RouteDecision(BaseModel):
     )
     status: str = Field(
         default="ready",
-        description="片段可执行状态：ready=可进入下游渲染，needs_manual_fix=已阻断待人工处理",
+        description="片段状态：ready=提示词适配完成，pending_assets=等待必需资产，"
+        "needs_manual_fix=已阻断待人工处理",
+    )
+    prompt_ready: bool = Field(default=True, description="分镜提示词是否已准备完成")
+    assets_pending: list[str] = Field(
+        default_factory=list, description="尚未就绪的必需资产ID"
+    )
+    execution_ready: bool = Field(
+        default=True,
+        description="是否满足下游执行条件：prompt_ready 且 assets_pending 为空且未阻断",
     )
     degraded_assets: list[dict[str, Any]] = Field(
         default_factory=list,
@@ -246,7 +266,8 @@ class RoutePlan(BaseModel):
     )
     blocked_fragments: list[str] = Field(
         default_factory=list,
-        description="已阻断的片段ID：状态非 ready，不得进入下游渲染队列",
+        description="人工阻断的片段ID（needs_manual_fix）；素材待生成不在此列，"
+        "由 decision.execution_ready / assets_pending 表达",
     )
 
     def to_dict(self) -> dict[str, Any]:

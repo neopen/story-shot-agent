@@ -1293,6 +1293,9 @@ class WorkflowNodes:
                 fragment.fragment_id: fragment for fragment in instructions.fragments
             }
             pending_asset_decisions: list[str] = []
+            package_by_id = {
+                package.fragment_id: package for package in adapted_packages
+            }
             for decision in plan.decisions:
                 decision.warnings = list(package_warnings.get(decision.fragment_id, []))
                 decision.status = package_status.get(decision.fragment_id, "ready")
@@ -1318,6 +1321,22 @@ class WorkflowNodes:
                         f"required_assets_pending: {', '.join(pending_required)}"
                     )
                     pending_asset_decisions.append(decision.fragment_id)
+                # 三态拆分：提示词就绪、素材待生成、可执行互不混淆
+                package = package_by_id.get(decision.fragment_id)
+                prompt_ready = (
+                    package.prompt_ready
+                    if package is not None
+                    else decision.status != "needs_manual_fix"
+                )
+                decision.prompt_ready = prompt_ready
+                decision.assets_pending = pending_required
+                decision.execution_ready = (
+                    prompt_ready and not pending_required and decision.status == "ready"
+                )
+                if package is not None:
+                    package.prompt_ready = prompt_ready
+                    package.assets_pending = pending_required
+                    package.execution_ready = decision.execution_ready
             if pending_asset_decisions:
                 warning(
                     f"路由依赖资产尚未生成，已标记 pending_assets: "
@@ -1328,11 +1347,12 @@ class WorkflowNodes:
                     f"服装关键信息不足，已要求降级为剪影/背影: "
                     f"{', '.join(degraded_assets)}"
                 )
-            # P0-1：场景锚定无法唯一匹配的片段必须阻断，不进入下游渲染队列
+            # P0-1：场景锚定无法唯一匹配的片段必须阻断，不进入下游渲染队列；
+            # 素材待生成（pending_assets）属于可执行前的等待状态，不记入人工阻断
             plan.blocked_fragments = [
                 fragment_id
                 for fragment_id, status in package_status.items()
-                if status != "ready"
+                if status not in {"ready", "pending_assets"}
             ]
             if plan.blocked_fragments:
                 warning(

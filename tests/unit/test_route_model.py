@@ -321,6 +321,15 @@ def test_route_model_node_marks_pending_assets_when_required_not_ready():
     decision = state.domain.instructions.route_plan["decisions"][0]
     assert decision["status"] == "pending_assets"
     assert any("required_assets_pending" in warning for warning in decision["warnings"])
+    # P1-3：提示词已就绪、素材待生成、是否可执行三态分离
+    assert decision["prompt_ready"] is True
+    assert decision["assets_pending"] == ["scene_002"]
+    assert decision["execution_ready"] is False
+    assert "frag_001" not in state.domain.instructions.route_plan["blocked_fragments"]
+    package = state.domain.instructions.route_plan["adapted_packages"][0]
+    assert package["prompt_ready"] is True
+    assert package["assets_pending"] == ["scene_002"]
+    assert package["execution_ready"] is False
 
 
 def _scene_route_contract() -> GlobalConsistencyContract:
