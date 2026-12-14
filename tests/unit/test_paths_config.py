@@ -1,4 +1,4 @@
-﻿"""
+"""
 Copyright 2025 neopen (余一叶知秋尽)
 SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
@@ -12,9 +12,9 @@ See the LICENSE and NOTICE files for details.
 import os
 
 from penshot.config.config import get_settings
+from penshot.config.config_models import PathsConfig
 
 settings = get_settings()
-from penshot.config.config_models import PathsConfig
 
 
 def test_paths_config_defaults_are_nested():
