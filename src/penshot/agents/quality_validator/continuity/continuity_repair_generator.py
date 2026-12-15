@@ -112,7 +112,11 @@ class ContinuityRepairGenerator:
                 suggestion = f"{suggestion}；{anchor_hint}"
 
             key = issue.fragment_id or "global"
-            suggestions[key] = suggestions.get(key, []) + [suggestion]
+            # 同一问题会被“场景角色”和“契约场景”两条检查同时报出，
+            # 建议文本相同，去重后再交给修复阶段，避免重复注入同一约束
+            bucket = suggestions.setdefault(key, [])
+            if suggestion not in bucket:
+                bucket.append(suggestion)
 
         return QualityRepairParams(
             fix_needed=True,

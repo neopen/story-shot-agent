@@ -16,13 +16,14 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, SecretStr, field_validator
 
-from penshot.core.domain.media import VideoStyle
 from penshot.core.constants.recall import (
     PROMPT_TEMPLATE_MIN_SIMILARITY,
     PROMPT_TEMPLATE_RECALL_MAX_INJECTED,
     PROMPT_TEMPLATE_RECALL_TOP_K,
 )
+from penshot.core.domain.media import VideoStyle
 from penshot.harness.security.env_refs import resolve_api_key_value
+from penshot.version import __version__
 
 
 class LLMBaseConfig(BaseModel):
@@ -32,7 +33,9 @@ class LLMBaseConfig(BaseModel):
     api_key: SecretStr | None = Field(default=SecretStr(""))
     model_name: str = Field(default="")  # gpt-4o
     timeout: int = Field(default=60, ge=1)
-    seed: int = Field(default=random.randint(1000000, 99999999999), ge=1)
+    seed: int = Field(
+        default_factory=lambda: random.randint(1000000, 99999999999), ge=1
+    )
     response_format: str = Field(default="json_object")
     temperature: float = Field(default=0.1, ge=0.0, le=1.0)
     max_tokens: int = Field(default=4096, ge=128)
@@ -164,7 +167,8 @@ class AppConfig(BaseModel):
     """应用配置"""
 
     name: str = Field(default="Script-to-Shot AI Agent")
-    version: str = Field(default="1.0.0")
+    # 版本号只保留一个事实源：运行时包版本（见 penshot.version）
+    version: str = Field(default_factory=lambda: __version__)
     description: str = Field(default="脚本转分镜AI助手")
     environment: Literal["development", "production"] = Field(default="development")
     language: Literal["zh", "en"] = Field(default="zh")

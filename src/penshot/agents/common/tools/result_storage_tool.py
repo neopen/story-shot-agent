@@ -16,7 +16,7 @@ import os
 from datetime import datetime
 from typing import Any
 
-from penshot.config.config import settings
+from penshot.config.config import get_settings
 from penshot.logger import debug, error, warning
 from penshot.utils.obj_utils import obj_to_dict
 
@@ -36,7 +36,7 @@ class ResultStorage:
         """
         # 延迟导入以避免循环导入
         self.base_output_dir = (
-            base_output_dir or settings.get_data_paths()["data_output"]
+            base_output_dir or get_settings().get_data_paths()["data_output"]
         )
         debug(f"结果存储初始化完成，基础目录: {self.base_output_dir}")
 

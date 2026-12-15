@@ -12,6 +12,9 @@ See the LICENSE and NOTICE files for details.
 """
 
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from enum import Enum
 from typing import Optional
 
@@ -27,7 +30,7 @@ class ShotLanguage(str, Enum):
     EN = "en"  # 英文
 
     @staticmethod
-    def from_string(lang_str: Optional[str]) -> Optional["ShotLanguage"]:
+    def from_string(lang_str: str | None) -> Optional["ShotLanguage"]:
         """
         从字符串转换为Language枚举
         :param lang_str: 语言字符串，支持'zh'或'en'
@@ -46,38 +49,49 @@ class ShotLanguage(str, Enum):
         return ShotLanguage.ZH
 
 
-# 全局语言变量
-_current_language = None
+# 当前上下文的语言；未显式设置时回落到环境默认语言
+_language_context: ContextVar[Optional["ShotLanguage"]] = ContextVar(
+    "penshot_language", default=None
+)
+# 环境默认语言：仅在上下文未设置时作为回落值，不随请求改写
+_env_default_language: Optional["ShotLanguage"] = None
 
 
-def _init_language_from_env() -> None:
-    """
-    从环境变量初始化语言设置
-    :return: 初始化的Language枚举对象
-    """
-    global _current_language
-    if _current_language is None:
-        # 从环境变量获取语言设置
+def _resolve_default_language() -> ShotLanguage:
+    """解析环境默认语言，首次调用时从环境变量 LANGUAGE 初始化"""
+    global _env_default_language
+    if _env_default_language is None:
         try:
             lang_str = os.environ.get("LANGUAGE")
-            _current_language = ShotLanguage.from_string(lang_str) or ShotLanguage.ZH
+            _env_default_language = (
+                ShotLanguage.from_string(lang_str) or ShotLanguage.ZH
+            )
         except Exception as e:
             error(f"初始化语言设置失败，使用默认值{ShotLanguage.ZH.value}：{e}")
+            _env_default_language = ShotLanguage.ZH
+    return _env_default_language
 
 
-def set_language(lang: ShotLanguage) -> bool:
+def set_language(lang: ShotLanguage | str | None) -> bool:
     """
-    设置当前语言
-    :param lang: 语言字符串，支持'zh', 'en', '中文', '英文'
+    设置当前上下文语言
+
+    :param lang: 语言枚举或语言字符串，支持'zh', 'en', '中文', '英文'
     :return: 设置成功返回True，失败返回False
+
+    只写入当前上下文，不改写进程级默认值：并发请求各自持有自己的上下文，
+    不会互相覆盖语言。
     """
-    if lang:
-        global _current_language
-        lang_enum = lang
-        if lang_enum:
-            _current_language = lang_enum
-            return True
-    return False
+    if not lang:
+        return False
+    language = (
+        lang if isinstance(lang, ShotLanguage) else ShotLanguage.from_string(lang)
+    )
+    if language is None:
+        return False
+
+    _language_context.set(language)
+    return True
 
 
 def set_str_language(lang: str) -> bool:
@@ -87,8 +101,15 @@ def set_str_language(lang: str) -> bool:
     :return: 设置成功返回True，失败返回False
     """
     # 请求参数的优先级高于环境变量
-    lang_enum = ShotLanguage.from_string(lang)
-    return set_language(lang_enum) if lang_enum is not None else False
+    return set_language(lang)
+
+
+def reset_language() -> None:
+    """清除当前上下文的语言覆盖，回落到环境默认语言。
+
+    用于复用线程执行新任务前复位，避免上一个任务的语言残留。
+    """
+    _language_context.set(None)
 
 
 def get_language() -> ShotLanguage:
@@ -96,9 +117,30 @@ def get_language() -> ShotLanguage:
     获取当前语言枚举
     :return: 当前语言枚举对象
     """
-    if _current_language is None:
-        _init_language_from_env()
-    return _current_language or ShotLanguage.ZH  # 默认返回中文
+    language = _language_context.get()
+    if language is not None:
+        return language
+    return _resolve_default_language() or ShotLanguage.ZH  # 默认返回中文
+
+
+@contextmanager
+def use_language(lang: ShotLanguage | str | None) -> Iterator[ShotLanguage]:
+    """
+    在上下文内临时切换语言，退出后恢复原值
+
+    :param lang: 语言枚举或语言字符串；非法值回落到进程默认语言
+    """
+    language = (
+        lang if isinstance(lang, ShotLanguage) else ShotLanguage.from_string(lang)
+    )
+    if language is None:
+        language = get_language()
+
+    token = _language_context.set(language)
+    try:
+        yield language
+    finally:
+        _language_context.reset(token)
 
 
 def is_chinese() -> bool:

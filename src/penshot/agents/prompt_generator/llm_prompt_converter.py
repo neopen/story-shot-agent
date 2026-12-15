@@ -20,6 +20,10 @@ from penshot.agents.base.base_llm_agent import BaseLLMAgent
 from penshot.agents.base.base_models import ElementType
 from penshot.agents.prompt_generator.base_prompt_converter import BasePromptConverter
 from penshot.agents.prompt_generator.camera_builder import build_camera_control
+from penshot.agents.prompt_generator.dialogue_cues import (
+    apply_dialogue_cues,
+    build_dialogue_cues,
+)
 from penshot.agents.prompt_generator.prompt_converter_models import (
     AIAudioPrompt,
     AIVideoInstructions,
@@ -649,7 +653,13 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
                 previous_audio_id=self.last_audio_id,
             )
             # 确定性归一为准，不依赖LLM自行遵守台词语言约束（FR-086/FR-087）
-            return normalize_audio_language(audio, dialogue_language)
+            audio = normalize_audio_language(audio, dialogue_language)
+            # 对白归属以剧本元素为准：多说话人写入 dialogue_cues，
+            # 单说话人同步 voice_character，避免 LLM 把不同角色混成一个音色
+            cues = build_dialogue_cues(
+                getattr(self, "parsed_script", None), fragment, dialogue_language
+            )
+            return apply_dialogue_cues(audio, cues)
 
     def _resolve_dialogue_language(self, declared: Any) -> Literal["zh", "en"]:
         """确定台词语言：LLM声明合法时优先，否则采用剧本推断值"""

@@ -16,6 +16,9 @@ from collections.abc import Sequence
 from typing import Any
 
 from penshot.agents.base.prop_usage import mentions_prop
+from penshot.agents.prompt_generator.dialogue_cues import (
+    validate_dialogue_attribution,
+)
 from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
 )
@@ -138,6 +141,20 @@ def _audio_language_warnings(prompt: Any) -> list[str]:
     return []
 
 
+def _audio_dialogue_warnings(prompt: Any) -> list[str]:
+    """对白归属一致性：音频文本的说话人必须与结构化对白一致（P0-2）"""
+    audio = getattr(prompt, "audio", None)
+    cues = list(getattr(audio, "dialogue_cues", None) or [])
+    if not cues:
+        return []
+    return validate_dialogue_attribution(
+        str(getattr(audio, "prompt", "") or ""),
+        cues,
+        main_character=str(getattr(prompt, "main_character", "") or ""),
+        language=str(getattr(audio, "dialogue_language", "") or ""),
+    )
+
+
 def _prop_reference_warnings(
     packages: Sequence[AdaptedPromptPackage],
     plan: AssetPlanDocument | None,
@@ -258,6 +275,7 @@ def apply_quality_gate(
             *_duration_warnings(package, prompt),
             *_critical_text_warnings(package, prompt),
             *_audio_language_warnings(prompt),
+            *_audio_dialogue_warnings(prompt),
         ):
             _append(package, message)
         prompt.requires_special_attention = bool(package.warnings)

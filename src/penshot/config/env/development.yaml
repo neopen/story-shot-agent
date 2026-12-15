@@ -1,6 +1,5 @@
 # 开发环境配置文件
 app:
-  debug: true
   environment: "development"
 
 api:

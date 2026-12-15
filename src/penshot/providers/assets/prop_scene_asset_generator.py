@@ -11,6 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/11/05
 """
 
+import re
 from collections.abc import Sequence
 from typing import Any
 
@@ -35,6 +36,29 @@ SCENE_NEGATIVE_PROMPT = "people, characters, text, watermark, low quality, disto
 
 PROP_MAX_PROMPT_LENGTH = 320
 SCENE_MAX_PROMPT_LENGTH = 400
+
+# 穿戴状态子句：道具静帧只描述物件本身，不能把“裹在林然身上”这类
+# 人物穿戴状态写进道具提示词（穿戴属于角色/场景表现，不属于道具）。
+_WEARING_STATE_RE = re.compile(
+    r"(?:裹|穿|戴|披|挂|系|搭|套)(?:在|于|着)[^，,。；;]{0,12}"
+    r"(?:身上|肩上|肩头|手臂|手腕|颈间|脖子上|头上|手里|手中|怀里)"
+    r"|\b(?:worn|wrapped|draped|held|carried)\s+(?:by|around|over|on)\b[^,;]*",
+    re.IGNORECASE,
+)
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+
+
+def _strip_wearing_state(text: str) -> str:
+    """剔除道具描述中的穿戴状态子句，保留道具本体描述"""
+    value = str(text or "").strip()
+    if not value:
+        return ""
+    separator = "，" if _CJK_RE.search(value) else ", "
+    clauses = [
+        clause.strip() for clause in re.split(r"[，,；;。]", value) if clause.strip()
+    ]
+    kept = [clause for clause in clauses if not _WEARING_STATE_RE.search(clause)]
+    return separator.join(kept) if kept else value
 
 
 def _joined_length(parts: Sequence[str]) -> int:
@@ -134,7 +158,9 @@ def build_prop_specs(
         name = str(getattr(prop, "name", "") or "").strip()
         if not name:
             continue
-        description = str(getattr(prop, "description", "") or "").strip()
+        description = _strip_wearing_state(
+            str(getattr(prop, "description", "") or "").strip()
+        )
         color = str(getattr(prop, "color", "") or "").strip()
         # 颜色已写在描述里时不再重复拼接（FR-052）
         values = [description]

@@ -20,6 +20,10 @@ See the LICENSE and NOTICE files for details.
 CONTINUITY_WINDOW_SCENES: int = 30
 CONTINUITY_WINDOW_OVERLAP: int = 3
 
+# 观察类动作组：任何动作前后都可以“看向/凝视”，不构成动作断裂。
+# 与近义动作组共用同一份词表，避免两处定义漂移。
+_GAZE_GROUP_ZH = frozenset({"看", "看向", "望", "凝视", "注视", "盯着"})
+
 # 近义动作组：同一组内的动词视为同一动作状态，避免“走 -> 步行”被误报。
 # 顺序无关，匹配时组内按词长倒序尝试。
 ACTION_SYNONYM_GROUPS_ZH: tuple[frozenset[str], ...] = (
@@ -33,11 +37,17 @@ ACTION_SYNONYM_GROUPS_ZH: tuple[frozenset[str], ...] = (
     frozenset({"放下", "搁下", "松开"}),
     frozenset({"推", "推开", "推门"}),
     frozenset({"拉", "拉开", "拉门"}),
-    frozenset({"看", "看向", "望", "凝视", "注视", "盯着"}),
+    _GAZE_GROUP_ZH,
 )
 
 ACTION_SYNONYM_GROUPS: dict[str, tuple[frozenset[str], ...]] = {
     "zh": ACTION_SYNONYM_GROUPS_ZH,
+}
+
+ACTION_OBSERVE_GROUPS_ZH: tuple[frozenset[str], ...] = (_GAZE_GROUP_ZH,)
+
+ACTION_OBSERVE_GROUPS: dict[str, tuple[frozenset[str], ...]] = {
+    "zh": ACTION_OBSERVE_GROUPS_ZH,
 }
 
 # 持握类动词：只用于定位道具对象，本身不代表道具发生变化。
@@ -79,6 +89,13 @@ def get_action_synonym_groups(
 ) -> tuple[frozenset[str], ...]:
     """获取指定语言的近义动作组，未配置时回退到默认语言"""
     return ACTION_SYNONYM_GROUPS.get(language, ACTION_SYNONYM_GROUPS_ZH)
+
+
+def get_observe_action_groups(
+    language: str = _DEFAULT_LANGUAGE,
+) -> tuple[frozenset[str], ...]:
+    """获取指定语言的观察类动作组，未配置时回退到默认语言"""
+    return ACTION_OBSERVE_GROUPS.get(language, ACTION_OBSERVE_GROUPS_ZH)
 
 
 def get_holding_verbs(language: str = _DEFAULT_LANGUAGE) -> tuple[str, ...]:

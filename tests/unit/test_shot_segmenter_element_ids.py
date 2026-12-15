@@ -205,6 +205,40 @@ def test_real_main_character_is_kept(segmenter, scene_002):
     assert shots[0].main_character == "张晨"
 
 
+def test_ten_point_scale_confidence_is_normalized(segmenter, scene_002):
+    """LLM 按 10 分制返回置信度时归一化到 0.0-1.0，不得丢弃整批镜头
+
+    penshot_2026-12-15 日志回归：中文提示词示例给出 confidence: 8.8，模型照抄后
+    触发 ShotInfo 的 le=1.0 校验失败，已解析的镜头被整体丢弃。
+    """
+    payload = _shots_json(
+        [
+            {
+                "description": "一",
+                "duration": 2.0,
+                "confidence": 8.8,
+                "element_ids": ["elem_005"],
+            },
+            {
+                "description": "二",
+                "duration": 2.0,
+                "confidence": 9,
+                "element_ids": ["elem_006"],
+            },
+            {
+                "description": "三",
+                "duration": 2.0,
+                "confidence": 0.7,
+                "element_ids": ["elem_007"],
+            },
+        ]
+    )
+
+    shots = segmenter._parse_ai_response(payload, scene_002, 0.0, 0)
+
+    assert [shot.confidence for shot in shots] == pytest.approx([0.88, 0.9, 0.7])
+
+
 def test_scene_prompt_carries_real_element_ids(monkeypatch, segmenter, scene_002):
     """场景提示词必须携带真实元素ID，供LLM原样引用"""
     captured = {}

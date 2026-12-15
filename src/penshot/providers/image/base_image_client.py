@@ -17,7 +17,7 @@ import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-from penshot.config.config import settings
+from penshot.config.config import get_settings
 from penshot.config.config_models import ImageBaseConfig
 from penshot.logger import debug, warning
 from penshot.providers.image.image_models import (
@@ -46,7 +46,7 @@ def resolve_asset_dir(config: ImageBaseConfig) -> str:
     """解析资产落盘目录：显式配置优先，否则落在 data_output/assets"""
     if config.output_dir:
         return config.output_dir
-    data_output = settings.get_data_paths().get("data_output", "./data/output")
+    data_output = get_settings().get_data_paths().get("data_output", "./data/output")
     return os.path.join(data_output, "assets")
 
 

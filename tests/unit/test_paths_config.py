@@ -11,8 +11,10 @@ See the LICENSE and NOTICE files for details.
 
 import os
 
-from penshot.config.config import settings
+from penshot.config.config import get_settings
 from penshot.config.config_models import PathsConfig
+
+settings = get_settings()
 
 
 def test_paths_config_defaults_are_nested():

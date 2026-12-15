@@ -23,14 +23,6 @@ from penshot.agents.base.repair_outcome import (
     REPAIR_STATUS_REPAIRED,
     manual_fix_entry,
 )
-from penshot.engine.community.retrieval.ingestion_policy import (
-    REASON_BELOW_THRESHOLD,
-    decide_ingestion,
-)
-from penshot.engine.community.retrieval.prompt_template_manager import (
-    PromptTemplateManager,
-)
-from penshot.engine.community.retrieval.recall_status import build_anchor_recall
 from penshot.agents.common.tools.result_storage_tool import create_result_storage
 from penshot.agents.quality_validator.continuity.anchor_recall import (
     build_fragment_anchor_query,
@@ -77,14 +69,25 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
-from penshot.config.config import settings
+from penshot.config.config import get_settings
 from penshot.core.domain.plan_stages import PlanStage
 from penshot.core.domain.tasks import TaskStatus
 from penshot.core.validation import require_valid_film_plan
+from penshot.engine.community.retrieval.ingestion_policy import (
+    REASON_BELOW_THRESHOLD,
+    decide_ingestion,
+)
 from penshot.engine.community.retrieval.memory.memory_manager import MemoryManager
 from penshot.engine.community.retrieval.memory.memory_models import (
     MemoryConfig,
     MemoryLevel,
+)
+from penshot.engine.community.retrieval.prompt_template_manager import (
+    PromptTemplateManager,
+)
+from penshot.engine.community.retrieval.recall_status import build_anchor_recall
+from penshot.engine.community.workflow.human_decision_intervention import (
+    HumanIntervention,
 )
 from penshot.engine.community.workflow.workflow_error_handler import (
     ErrorHandlerMiddleware,
@@ -104,10 +107,6 @@ from penshot.engine.ports.knowledge import (
     KnowledgePort,
     script_namespace,
 )
-from penshot.providers.model_adapter.default_adapter import DefaultModelAdapter
-from penshot.engine.community.workflow.human_decision_intervention import (
-    HumanIntervention,
-)
 from penshot.logger import debug, error, info, warning
 from penshot.plugins import PluginError, PluginRegistry
 from penshot.providers.assets import (
@@ -120,6 +119,7 @@ from penshot.providers.model_adapter import (
     collect_plan_scene_violations,
     resolve_model_name,
 )
+from penshot.providers.model_adapter.default_adapter import DefaultModelAdapter
 from penshot.providers.model_adapter.model_router import build_route_plan
 from penshot.providers.model_adapter.quality_gate import (
     apply_asset_attention_constraints,
@@ -209,11 +209,12 @@ class WorkflowNodes:
         )
 
         # 初始化提示词模板管理器（召回参数统一取自配置，0.4.4 实测校准）
-        prompt_template_config = settings.prompt_templates
+        runtime_settings = get_settings()
+        prompt_template_config = runtime_settings.prompt_templates
         self.knowledge_manager = PromptTemplateManager(
             embedding_model=None,
             script_id=self.script_id,
-            storage_dir=settings.get_data_paths().get("data_knowledge"),
+            storage_dir=runtime_settings.get_data_paths().get("data_knowledge"),
             memory_manager=self._memory,
             min_similarity_score=prompt_template_config.min_similarity_score,
             top_k=prompt_template_config.top_k,
@@ -1293,6 +1294,9 @@ class WorkflowNodes:
                 fragment.fragment_id: fragment for fragment in instructions.fragments
             }
             pending_asset_decisions: list[str] = []
+            package_by_id = {
+                package.fragment_id: package for package in adapted_packages
+            }
             for decision in plan.decisions:
                 decision.warnings = list(package_warnings.get(decision.fragment_id, []))
                 decision.status = package_status.get(decision.fragment_id, "ready")
@@ -1318,6 +1322,22 @@ class WorkflowNodes:
                         f"required_assets_pending: {', '.join(pending_required)}"
                     )
                     pending_asset_decisions.append(decision.fragment_id)
+                # 三态拆分：提示词就绪、素材待生成、可执行互不混淆
+                package = package_by_id.get(decision.fragment_id)
+                prompt_ready = (
+                    package.prompt_ready
+                    if package is not None
+                    else decision.status != "needs_manual_fix"
+                )
+                decision.prompt_ready = prompt_ready
+                decision.assets_pending = pending_required
+                decision.execution_ready = (
+                    prompt_ready and not pending_required and decision.status == "ready"
+                )
+                if package is not None:
+                    package.prompt_ready = prompt_ready
+                    package.assets_pending = pending_required
+                    package.execution_ready = decision.execution_ready
             if pending_asset_decisions:
                 warning(
                     f"路由依赖资产尚未生成，已标记 pending_assets: "
@@ -1328,11 +1348,12 @@ class WorkflowNodes:
                     f"服装关键信息不足，已要求降级为剪影/背影: "
                     f"{', '.join(degraded_assets)}"
                 )
-            # P0-1：场景锚定无法唯一匹配的片段必须阻断，不进入下游渲染队列
+            # P0-1：场景锚定无法唯一匹配的片段必须阻断，不进入下游渲染队列；
+            # 素材待生成（pending_assets）属于可执行前的等待状态，不记入人工阻断
             plan.blocked_fragments = [
                 fragment_id
                 for fragment_id, status in package_status.items()
-                if status != "ready"
+                if status not in {"ready", "pending_assets"}
             ]
             if plan.blocked_fragments:
                 warning(
@@ -1430,7 +1451,7 @@ class WorkflowNodes:
             ``(注入的去重提示词列表, anchor_recall 统计)``；统计中的查询数、
             跳过数与检索次数均来自实际执行结果（FR-040/042/043）
         """
-        config = settings.prompt_templates
+        config = get_settings().prompt_templates
         manager = self.knowledge_manager
         fragments = (
             state.domain.fragment_sequence.fragments
@@ -2353,6 +2374,18 @@ class WorkflowNodes:
             if domain.audit_report:
                 quality_gate = domain.audit_report.metadata.get("quality_gate")
             warnings = self._build_output_warnings(snapshot)
+            # 阻断片段在最终产物中显式声明，避免下游把“成功返回”理解成全部可执行
+            blocked_fragments = [
+                str(item.get("fragment_id"))
+                for item in warnings
+                if item.get("type") == "blocked_fragment" and item.get("fragment_id")
+            ]
+            blocked_set = set(blocked_fragments)
+            executable_fragments = [
+                fragment.fragment_id
+                for fragment in domain.film_plan.fragments
+                if fragment.fragment_id not in blocked_set
+            ]
             # 最终输出必须通过共享契约校验，插件增强后的结果同样适用
             require_valid_film_plan(domain.film_plan)
             film_plan = domain.film_plan.model_dump(mode="json", by_alias=True)
@@ -2387,6 +2420,11 @@ class WorkflowNodes:
                     "quality_gate": quality_gate,
                     "domain_schema": "film-plan-v1",
                     "film_plan_revision": domain.film_plan.revision,
+                    "execution_readiness": {
+                        "is_fully_executable": not blocked_fragments,
+                        "executable_fragments": executable_fragments,
+                        "blocked_fragments": blocked_fragments,
+                    },
                 },
                 "created_at": datetime.now().isoformat(),
                 "completed_at": datetime.now().isoformat(),
@@ -3283,13 +3321,17 @@ class WorkflowNodes:
         instructions = state.domain.instructions
         route_plan = getattr(instructions, "route_plan", None) if instructions else None
         if isinstance(route_plan, dict):
+            blocked_reasons = self._blocked_fragment_reasons(route_plan)
             for fragment_id in route_plan.get("blocked_fragments") or []:
                 warnings.append(
                     {
                         "type": "blocked_fragment",
                         "stage": "route_model",
                         "fragment_id": fragment_id,
-                        "reason": "场景锚定无法唯一匹配，片段已阻断，不进入下游渲染队列",
+                        "reason": blocked_reasons.get(
+                            fragment_id,
+                            "场景锚定无法唯一匹配，片段已阻断，不进入下游渲染队列",
+                        ),
                     }
                 )
 
@@ -3308,6 +3350,31 @@ class WorkflowNodes:
                 }
             )
         return warnings
+
+    @staticmethod
+    def _blocked_fragment_reasons(route_plan: dict[str, Any]) -> dict[str, str]:
+        """从路由决策中取每个阻断片段的真实原因（地点冲突/场景锚定）
+
+        阻断只发生在路由阶段，原因写在决策的 warnings 里；最终输出必须带上
+        具体原因，避免下游只看到“已阻断”而无法人工修正。
+
+        Args:
+            route_plan: 序列化后的路由计划
+
+        Returns:
+            dict[str, str]: 片段ID -> 阻断原因
+        """
+        reasons: dict[str, str] = {}
+        for decision in route_plan.get("decisions") or []:
+            if not isinstance(decision, dict):
+                continue
+            fragment_id = str(decision.get("fragment_id") or "")
+            warnings = [
+                str(message) for message in (decision.get("warnings") or []) if message
+            ]
+            if fragment_id and warnings:
+                reasons[fragment_id] = "；".join(warnings[:2])
+        return reasons
 
     def _recheck_prompt_score(
         self, state: WorkflowState, result: QualityAuditReport

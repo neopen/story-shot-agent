@@ -164,10 +164,10 @@ class QualityRepairParams(BaseModel):
             self.issue_codes.append(code_str)
 
     def add_suggestion(self, key: str, suggestion: str) -> None:
-        """添加修复建议"""
-        if key not in self.suggestions:
-            self.suggestions[key] = []
-        self.suggestions[key].append(suggestion)
+        """添加修复建议（同一键下相同建议只保留一份）"""
+        bucket = self.suggestions.setdefault(key, [])
+        if suggestion not in bucket:
+            bucket.append(suggestion)
 
     def get_issue_type_objects(self) -> list[Any]:
         """获取原始问题类型对象（需要外部转换）"""

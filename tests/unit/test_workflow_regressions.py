@@ -363,3 +363,47 @@ def test_decide_after_audit_repairs_moderate_issues_with_auto_strategy():
     result = decision.decide_after_audit(state)
 
     assert result == PipelineState.NEEDS_REPAIR
+
+
+def test_decide_after_audit_manual_only_wins_over_loop_limit():
+    """最后一轮审计只剩人工项时不得因循环上限误判为需要人工"""
+    decision = PipelineDecision()
+    state = WorkflowState.from_raw_script("测试剧本")
+    # 让本轮成为允许的最后一轮：再次进入即触发节点循环上限
+    state.execution.node_current_loops[PipelineNode.AUDIT_QUALITY] = 2
+    state.domain.audit_report = QualityAuditReport(
+        status=AuditStatus.MODERATE_ISSUES,
+        score=85.0,
+        violations=[_moderate_violation("character_not_in_shots")],
+        metadata={
+            "requires_manual_fix": [
+                {
+                    "stage": "分镜生成",
+                    "issue_code": "character_not_in_shots",
+                    "fragment_id": "",
+                    "reason": "修复器无对应策略",
+                }
+            ]
+        },
+    )
+
+    result = decision.decide_after_audit(state)
+
+    assert result == PipelineState.VALID
+
+
+def test_decide_after_audit_auto_fixable_still_blocked_by_loop_limit():
+    """仍有可自动修复项时，循环上限照常生效"""
+    decision = PipelineDecision()
+    state = WorkflowState.from_raw_script("测试剧本")
+    state.execution.node_current_loops[PipelineNode.AUDIT_QUALITY] = 2
+    state.domain.audit_report = QualityAuditReport(
+        status=AuditStatus.MODERATE_ISSUES,
+        score=85.0,
+        violations=[_moderate_violation("shot_repetitive")],
+        metadata={},
+    )
+
+    result = decision.decide_after_audit(state)
+
+    assert result == PipelineState.FAILED

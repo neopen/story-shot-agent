@@ -133,8 +133,10 @@ class WorkflowMemory:
             # 4. 长期记忆知识存储（成功模式）
             self.store_long_term_memory(stage_key, result, stats, timestamp)
 
+            # 统计摘要按完整 JSON 记录：截断字符串会产出非法 JSON，无法被日志消费方解析
             info(
-                f"阶段记忆保存完成: {stage_key}, 统计摘要: {json.dumps(stats, ensure_ascii=False, default=str)[:200]}"
+                f"阶段记忆保存完成: {stage_key}, 统计摘要: "
+                f"{json.dumps(stats, ensure_ascii=False, default=str)}"
             )
 
         except Exception as e:

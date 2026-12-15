@@ -29,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).parent / "src"))
 
 from penshot.adapters.rest.bootstrap import AppBaseEnv
 from penshot.adapters.rest.server import run_rest_server
-from penshot.config.config import settings
+from penshot.config.config import get_settings
 from penshot.logger import debug, error, get_logging_manager, info, warning
 from penshot.utils.log_utils import print_log_exception
 
@@ -67,7 +67,7 @@ class PenShotApp(AppBaseEnv):
             args = parser.parse_args()
 
             # 从配置中获取API服务器参数，设置合理的默认值
-            api_config = settings.api
+            api_config = get_settings().api
             host = args.host if args.host else api_config.host  # 默认监听所有网络接口
             port = args.port if args.port else api_config.port  # 默认端口8000
             reload = api_config.reload  # 调试模式下启用热重载

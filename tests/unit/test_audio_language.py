@@ -205,10 +205,10 @@ def test_normalize_returns_copy_without_mutating_input():
 
 
 def test_normalize_does_not_introduce_dialogue_cues():
-    """FR-084：0.4.5 不引入 dialogue_cues 结构"""
+    """语言归一不凭空构造对白：dialogue_cues 只能来自剧本对白元素"""
     result = normalize_audio_language(_audio("喂"), "zh")
 
-    assert "dialogue_cues" not in result.model_dump()
+    assert result.dialogue_cues == []
 
 
 # ===================== 视频提示词台词语言归一（FR-086 延伸） =====================

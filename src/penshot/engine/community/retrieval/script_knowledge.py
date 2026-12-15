@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from penshot.agents.script_parser.rule_parser import RuleParserEngine
-from penshot.config.config import settings
+from penshot.config.config import get_settings
 from penshot.engine.community.retrieval.lexical import rank_documents
 from penshot.logger import debug, info, warning
 
@@ -57,7 +57,9 @@ class ScriptKnowledgeBase:
         self.storage_dir = (
             Path(storage_dir)
             if storage_dir
-            else Path(settings.get_data_paths().get("data_knowledge", "data/knowledge"))
+            else Path(
+                get_settings().get_data_paths().get("data_knowledge", "data/knowledge")
+            )
             / "script_kb"
         )
         self._current_script_id = script_id

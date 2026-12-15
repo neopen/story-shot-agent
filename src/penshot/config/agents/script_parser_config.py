@@ -17,7 +17,11 @@ from typing import Any, ClassVar
 
 import yaml
 
-from penshot.config.agents.base_config import BaseConfig
+from penshot.config.agents.base_config import (
+    BaseConfig,
+    get_shared_config,
+    reload_shared_configs,
+)
 from penshot.core.domain.shot_language import ShotLanguage
 from penshot.logger import debug, error, warning
 
@@ -835,8 +839,8 @@ class ScriptParserConfig(BaseConfig):
         Returns:
             包含所有解析模式和关键词的字典
         """
-        # 获取全局配置实例
-        temp_instance = script_parser_config
+        # 获取当前语言对应的配置实例
+        temp_instance = get_script_parser_config()
 
         # 默认配置
         default_config = {
@@ -1151,5 +1155,19 @@ class ScriptParserConfig(BaseConfig):
         return None
 
 
-# 创建配置实例供外部使用
-script_parser_config = ScriptParserConfig()
+# 配置实例按语言缓存，避免模块级单例在语言切换时被就地改写
+def get_script_parser_config(
+    language: ShotLanguage | None = None,
+) -> ScriptParserConfig:
+    """获取剧本解析配置实例
+
+    Args:
+        language: 语言枚举，默认使用当前上下文语言；每种语言各自持有实例
+    """
+    return get_shared_config(ScriptParserConfig, language)
+
+
+def reload_script_parser_configuration() -> None:
+    """重新加载剧本解析配置（覆盖已缓存的所有语言实例）"""
+    reload_shared_configs(ScriptParserConfig)
+    debug("剧本解析配置已重新加载")

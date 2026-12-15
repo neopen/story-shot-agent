@@ -7,23 +7,23 @@ import shutil
 from datetime import datetime
 from typing import Any
 
-from penshot.engine.community.retrieval.ingestion_policy import AUDIT_STATUS_UNKNOWN
-from penshot.engine.community.retrieval.recall_status import (
-    RecallFacts,
-    derive_status,
-    summarize_scores,
-)
 from penshot.core.constants.recall import (
     MAX_METADATA_LENGTH,
     PROMPT_TEMPLATE_METADATA_TYPE,
 )
 from penshot.core.constants.schema import PENSHOT_SCHEMA_VERSION
+from penshot.engine.community.retrieval.ingestion_policy import AUDIT_STATUS_UNKNOWN
 from penshot.engine.community.retrieval.lexical import rank_documents
 from penshot.engine.community.retrieval.memory.memory_manager import MemoryManager
 from penshot.engine.community.retrieval.memory.memory_models import MemoryLevel
 from penshot.engine.community.retrieval.metadata_policy import (
     PROMPT_TEMPLATE_METADATA_POLICY,
     MetadataPolicy,
+)
+from penshot.engine.community.retrieval.recall_status import (
+    RecallFacts,
+    derive_status,
+    summarize_scores,
 )
 from penshot.engine.community.retrieval.script_knowledge import ScriptKnowledgeBase
 from penshot.logger import debug, warning

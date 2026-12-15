@@ -24,7 +24,7 @@ from penshot.adapters.neotask.init import get_task_factory
 from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.media import VideoStyle
 from penshot.core.domain.plan_stages import PlanStage
-from penshot.core.domain.shot_language import ShotLanguage, set_language
+from penshot.core.domain.shot_language import ShotLanguage
 from penshot.core.domain.tasks import (
     ProcessingStatus,
     TaskResponse,
@@ -298,8 +298,7 @@ def generate_storyboard(
         if request.script_id:
             script_id_ctx.set(request.script_id)
 
-        # 设置语言
-        set_language(request.language)
+        # 语言随任务配置传给工作流，不再改写进程级语言状态
 
         # 提交任务到工厂
         script_id, task_id = factory.submit(
@@ -402,8 +401,6 @@ def batch_process_scripts(
             {"batch_id": batch_id, "script_count": len(request.scripts)},
         )
 
-        set_language(request.language)
-
         # 限制批量大小
         max_batch_size = 50
         if len(request.scripts) > max_batch_size:
@@ -462,8 +459,6 @@ async def batch_process_scripts_sync(
         log_with_context(
             "INFO", "接收到同步批量处理请求", {"script_count": len(request.scripts)}
         )
-
-        set_language(request.language)
 
         # 限制批量大小（同步模式限制更小）
         max_batch_size = 20

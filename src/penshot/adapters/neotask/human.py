@@ -17,7 +17,6 @@
 from __future__ import annotations
 
 import queue
-import sys
 import threading
 import time
 from typing import Any, ClassVar
@@ -27,6 +26,7 @@ from neotask.core.signal import TaskSuspended
 
 from penshot.engine.ports.human import HumanApprovalRequired
 from penshot.logger import info, warning
+from penshot.utils.console_input import read_console_line
 
 #: 人工审批使用的稳定等待键，外部 signal 不区分具体阶段
 APPROVAL_SIGNAL = "human_approval"
@@ -114,7 +114,7 @@ class ConsoleApprovalBridge:
 
             self._print_prompt(task_id, context)
             try:
-                line = sys.stdin.readline()
+                line = read_console_line()
             except Exception as exc:  # 输入流异常时不再阻塞后续审批
                 warning(f"控制台人工审批读取失败，请改用 REST 审批: {exc}")
                 self._stopped = True

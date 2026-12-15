@@ -12,6 +12,7 @@ See the LICENSE and NOTICE files for details.
 """
 
 from pathlib import Path
+from threading import RLock
 from typing import Any
 
 import yaml
@@ -161,4 +162,42 @@ class PromptManager:
         return self.get_prompt(name)
 
 
-prompt_manager = PromptManager(version=prompts.__version__, language=get_language())
+# 按语言缓存的模板管理器：导入期不再快照语言，改为调用时按当前语言取实例
+_managers: dict[tuple[str, ShotLanguage], PromptManager] = {}
+_managers_lock = RLock()
+
+
+def get_prompt_manager(
+    language: ShotLanguage | str | None = None,
+    version: str | None = None,
+) -> PromptManager:
+    """获取提示词模板管理器。
+
+    按 (版本, 语言) 缓存实例，避免导入期把语言固定成当时的全局值；调用方
+    传入语言时优先使用该语言，否则读取当前上下文语言。
+    """
+    effective_version = version or prompts.__version__
+    effective_language = _coerce_language(language)
+    key = (effective_version, effective_language)
+
+    manager = _managers.get(key)
+    if manager is not None:
+        return manager
+
+    with _managers_lock:
+        manager = _managers.get(key)
+        if manager is None:
+            manager = PromptManager(
+                version=effective_version, language=effective_language
+            )
+            _managers[key] = manager
+    return manager
+
+
+def _coerce_language(language: ShotLanguage | str | None) -> ShotLanguage:
+    """把外部语言参数收敛为枚举，缺省时取当前上下文语言"""
+    if isinstance(language, ShotLanguage):
+        return language
+    if isinstance(language, str):
+        return ShotLanguage.from_string(language) or ShotLanguage.ZH
+    return get_language()

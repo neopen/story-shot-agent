@@ -17,7 +17,7 @@ from penshot.agents.script_parser.script_parser_models import EmotionType
 from penshot.config.agents.keyword_config import get_keyword_config
 from penshot.config.agents.script_parser_config import (
     ScriptParserConfig,
-    script_parser_config,
+    get_script_parser_config,
 )
 
 # 配置分类名 -> EmotionType 的映射，用于把配置中的中文分类统一成英文情绪值
@@ -51,7 +51,7 @@ def ensure_rule_config_loaded() -> None:
     global _config_guarded
     if _config_guarded:
         return
-    script_parser_config.load_configuration()
+    get_script_parser_config().load_configuration()
     _config_guarded = True
 
 
@@ -75,6 +75,7 @@ class RuleVocabulary:
 
     def __init__(self) -> None:
         ensure_rule_config_loaded()
+        self._script_config = get_script_parser_config()
         self._keyword_config = get_keyword_config()
 
     def _script_rule(self, key: str, default: Any) -> Any:
@@ -87,30 +88,29 @@ class RuleVocabulary:
     @property
     def scene_start_patterns(self) -> list[str]:
         """场景标题起始模式"""
-        patterns = script_parser_config.get_value("scene_recognition.start_patterns")
+        patterns = self._script_config.get_value("scene_recognition.start_patterns")
         return patterns or ScriptParserConfig.DEFAULT_SCENE_PATTERNS
 
     @property
     def scene_transition_patterns(self) -> list[str]:
         """转场模式"""
         return (
-            script_parser_config.get_value("scene_recognition.transition_patterns")
-            or []
+            self._script_config.get_value("scene_recognition.transition_patterns") or []
         )
 
     @property
     def scene_end_patterns(self) -> list[str]:
         """剧本结束标记模式"""
-        return script_parser_config.get_value("scene_recognition.end_patterns") or []
+        return self._script_config.get_value("scene_recognition.end_patterns") or []
 
     @property
     def dialogue_patterns(self) -> list[str]:
         """对话识别模式，直接引语与间接引语合并"""
         direct = (
-            script_parser_config.get_value("dialogue_recognition.direct_patterns") or []
+            self._script_config.get_value("dialogue_recognition.direct_patterns") or []
         )
         indirect = (
-            script_parser_config.get_value("dialogue_recognition.indirect_patterns")
+            self._script_config.get_value("dialogue_recognition.indirect_patterns")
             or []
         )
         return (direct + indirect) or list(ScriptParserConfig.DEFAULT_DIALOGUE_PATTERNS)
@@ -118,14 +118,14 @@ class RuleVocabulary:
     @property
     def character_name_patterns(self) -> list[str]:
         """角色名模式"""
-        patterns = script_parser_config.get_value("character_recognition.name_patterns")
+        patterns = self._script_config.get_value("character_recognition.name_patterns")
         return patterns or [ScriptParserConfig.DEFAULT_DIALOGUE_PATTERNS[0]]
 
     @property
     def common_titles(self) -> list[str]:
         """常见称谓，用于角色名归一化"""
         return (
-            script_parser_config.get_value("character_recognition.common_titles") or []
+            self._script_config.get_value("character_recognition.common_titles") or []
         )
 
     # ---------------------------- 场景属性词表 ----------------------------
@@ -137,7 +137,7 @@ class RuleVocabulary:
     @property
     def location_keywords(self) -> dict[str, str]:
         """地点词 -> 标准化地点"""
-        configured = script_parser_config.get_value("location_keywords") or {}
+        configured = self._script_config.get_value("location_keywords") or {}
         return configured or ScriptParserConfig.DEFAULT_LOCATION_KEYWORDS
 
     @property
@@ -222,7 +222,7 @@ class RuleVocabulary:
     def prop_appearance_markers(self) -> list[str]:
         """道具出现标记"""
         return (
-            script_parser_config.get_value("prop_tracking_rules.appearance_markers")
+            self._script_config.get_value("prop_tracking_rules.appearance_markers")
             or []
         )
 
@@ -230,7 +230,7 @@ class RuleVocabulary:
     def prop_disappearance_markers(self) -> list[str]:
         """道具消失标记"""
         return (
-            script_parser_config.get_value("prop_tracking_rules.disappearance_markers")
+            self._script_config.get_value("prop_tracking_rules.disappearance_markers")
             or []
         )
 
@@ -238,7 +238,7 @@ class RuleVocabulary:
     def prop_state_change_markers(self) -> list[str]:
         """道具状态变化标记"""
         return (
-            script_parser_config.get_value("prop_tracking_rules.state_change_markers")
+            self._script_config.get_value("prop_tracking_rules.state_change_markers")
             or []
         )
 
@@ -246,9 +246,9 @@ class RuleVocabulary:
     @property
     def emotion_keywords(self) -> dict[str, list[str]]:
         """EmotionType 值 -> 情绪词表"""
-        keywords = script_parser_config.get_value("emotion_recognition.keywords") or {}
+        keywords = self._script_config.get_value("emotion_recognition.keywords") or {}
         expressions = (
-            script_parser_config.get_value("emotion_recognition.emotion_expressions")
+            self._script_config.get_value("emotion_recognition.emotion_expressions")
             or {}
         )
         configured = _merge_keywords(keywords, expressions)

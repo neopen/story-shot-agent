@@ -24,11 +24,13 @@ from penshot.core.constants.appearance import (
     ACCESSORY_KEYWORDS,
     ACCESSORY_ONLY_KEYWORDS,
     BODY_KEYWORDS,
+    CARRIED_ITEM_KEYWORDS,
     EXCLUDE_KEYWORDS,
     FACE_KEYWORDS,
     GARMENT_NOUNS,
     HAIR_KEYWORDS,
     STATE_KEYWORDS,
+    TEMPORARY_WEAR_KEYWORDS,
 )
 
 APPEARANCE_FIELDS = (
@@ -319,12 +321,62 @@ def _enrich_garment(
     return f"{prefix}{remainder}"
 
 
-def _join_color_material(colors: Sequence[str], materials: Sequence[str]) -> str:
-    """缺少 description 时用结构化颜色/材质兜底，按语言选择拼接方式"""
-    parts = [*colors, *materials[:1]]
-    if not parts:
+def _join_style_garment(
+    style: Any, colors: Sequence[str], materials: Sequence[str]
+) -> str:
+    """用「款式（必须含服装名词）+ 颜色 + 材质」兜底拼装服装描述
+
+    ``character_outfits.description`` 缺失有效服装子句时，``color`` / ``material``
+    可能描述的是临时披盖物（如毛毯）。只有 ``style`` 本身是服装（西装/校服等）
+    时才允许兜底，避免把颜色与材质拼成没有服装类型的无意义文本。
+    """
+    style_text = str(style or "").strip()
+    if not style_text or not contains_keyword(style_text, GARMENT_NOUNS):
         return ""
-    return " ".join(parts) if all(part.isascii() for part in parts) else "".join(parts)
+    if style_text.isascii():
+        return " ".join([*colors, *materials[:1], style_text]).strip()
+    return f"{''.join(colors)}{materials[0] if materials else ''}{style_text}"
+
+
+def is_temporary_wear_clause(clause: str) -> bool:
+    """是否为临时披盖物子句（毛毯/披肩等）
+
+    只有子句不含具体服装名词时才判定为临时穿戴物；``毛毯配外套`` 这类
+    同时包含服装的描述仍按服装处理。
+    """
+    value = normalize_clause(clause)
+    if not value or contains_keyword(value, GARMENT_NOUNS):
+        return False
+    return contains_keyword(value, TEMPORARY_WEAR_KEYWORDS)
+
+
+def is_carried_item_clause(clause: str) -> bool:
+    """是否为人物携带物子句（手机/包/相机等）
+
+    携带物既不是人物固有服装，也不是配饰锚点；含服装名词的混合子句仍保留。
+    """
+    value = normalize_clause(clause)
+    if not value or contains_keyword(value, GARMENT_NOUNS):
+        return False
+    return contains_keyword(value, CARRIED_ITEM_KEYWORDS)
+
+
+def extract_temporary_wear(text: str) -> list[str]:
+    """提取临时穿戴物子句，供资产元数据追溯
+
+    返回值只用于记录“人物身上披盖了什么道具”，不得写入服装锚点或参与
+    服装完整性判定。
+    """
+    clauses: list[str] = []
+    for raw in split_clauses(text):
+        clause = normalize_clause(raw)
+        if not clause or contains_keyword(clause, EXCLUDE_KEYWORDS):
+            continue
+        if not is_temporary_wear_clause(clause):
+            continue
+        if clause not in clauses:
+            clauses.append(clause)
+    return clauses
 
 
 def extract_appearance_from_outfit(
@@ -351,6 +403,9 @@ def extract_appearance_from_outfit(
         clause = normalize_clause(raw)
         if not clause or contains_keyword(clause, EXCLUDE_KEYWORDS):
             continue
+        # 临时披盖物与携带物不进入服装/配饰锚点（毛毯不是“服装类型”）
+        if is_temporary_wear_clause(clause) or is_carried_item_clause(clause):
+            continue
         has_accessory = contains_keyword(clause, ACCESSORY_KEYWORDS)
         if not is_appearance_clause(clause) and not has_accessory:
             continue
@@ -367,8 +422,11 @@ def extract_appearance_from_outfit(
         separator.join(garment_clauses + residual_clauses)
     )
     if not clothing:
-        # 缺少 description 时退回结构化颜色 + 材质，仍不拼凑无意义文本
-        clothing = normalize_clothing_value(_join_color_material(colors, materials))
+        # 没有服装子句时只有款式本身是服装才兜底；颜色/材质可能来自临时披盖物，
+        # 不能单独拼成“灰褐色羊毛”这种没有服装类型的伪描述。
+        clothing = normalize_clothing_value(
+            _join_style_garment(outfit.get("style"), colors, materials)
+        )
     if clothing:
         anchors["clothing"] = (
             truncate_at_clause_boundary(clothing, max_length)
@@ -399,6 +457,9 @@ def extract_appearance_from_text(
     for raw in split_clauses(description):
         clause = normalize_clause(raw)
         if not clause or contains_keyword(clause, EXCLUDE_KEYWORDS):
+            continue
+        # 临时披盖物与携带物不是人物外观：毛毯、手机等不能进入服装/配饰锚点
+        if is_temporary_wear_clause(clause) or is_carried_item_clause(clause):
             continue
 
         _collect_age_anchor(anchors, clause)

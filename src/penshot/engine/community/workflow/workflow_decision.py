@@ -28,6 +28,7 @@ from penshot.agents.quality_validator.continuity.contract_validator import (
 )
 from penshot.agents.quality_validator.quality_auditor_models import (
     AuditStatus,
+    QualityAuditReport,
     SeverityLevel,
 )
 from penshot.engine.community.workflow.workflow_logger import (
@@ -547,11 +548,17 @@ class PipelineDecision:
             PipelineState: 决策结果
         """
         # 审计结果必须按当前报告重新决策；上游修复后旧结论不能短路路由
+        report = state.domain.audit_report
+
+        # 本轮只剩“已登记人工项”时说明没有可自动修复的问题；
+        # 该判定必须先于循环上限，否则最后一轮会被误判超限而转入人工。
+        manual_only = self._audit_issues_all_manualized(report)
+
         # 检查节点循环限制
         loop_decision, loop_reason = self._check_and_increment_node_loop(
             state, PipelineNode.AUDIT_QUALITY
         )
-        if loop_decision != PipelineState.SUCCESS:
+        if loop_decision != PipelineState.SUCCESS and not manual_only:
             state.errors.error_messages.append(
                 f"质量审查节点循环检查失败: {loop_reason}"
             )
@@ -561,8 +568,6 @@ class PipelineDecision:
         can_retry, retry_reason = self._can_retry_stage(
             state, PipelineNode.AUDIT_QUALITY
         )
-
-        report = state.domain.audit_report
 
         # 检查审计报告是否存在
         if not report:
@@ -599,6 +604,16 @@ class PipelineDecision:
         info(
             f"审计报告详细: 状态={report.status.value}, 分数={report.score}%, 通过={passed_checks}/{total_checks}"
         )
+
+        # 已如实标记人工项的中度问题不重复触发修复，避免耗尽审计循环后转人工超时
+        if manual_only:
+            unrepaired = [
+                v for v in report.violations if v.severity == SeverityLevel.MODERATE
+            ]
+            warning(
+                f"发现{len(unrepaired)}个不可自动修复的质量问题，已标记人工项，继续执行"
+            )
+            return PipelineState.VALID
 
         # 修复：即使状态是 FAILED，如果分数足够高，也可以继续
         if report.status == AuditStatus.FAILED:
@@ -658,31 +673,6 @@ class PipelineDecision:
                     f"质量审查发现 {warning_count} 个警告，可以继续但建议关注。"
                     f"问题类型: {critical_summary}"
                 )
-
-            # 与连续性检查同口径：本轮修复已如实标记“无自动策略”的中度问题
-            # 不再反复触发修复，避免同一问题耗尽审计循环后转入人工并最终超时
-            if report.status == AuditStatus.MODERATE_ISSUES:
-                manual_codes = {
-                    str(item.get("issue_code") or "")
-                    for item in (
-                        (getattr(report, "metadata", {}) or {}).get(
-                            "requires_manual_fix"
-                        )
-                        or []
-                    )
-                    if isinstance(item, dict)
-                }
-                unresolved = [
-                    v for v in violations if v.severity == SeverityLevel.MODERATE
-                ]
-                if unresolved and all(
-                    (v.issue_code or "") in manual_codes for v in unresolved
-                ):
-                    warning(
-                        f"发现{len(unresolved)}个不可自动修复的质量问题，"
-                        "已标记人工项，继续执行"
-                    )
-                    return PipelineState.VALID
 
         # 审计状态到决策状态的映射
         decision_map = {
@@ -1410,6 +1400,34 @@ class PipelineDecision:
         return (
             PipelineState.SUCCESS,
             f"节点 {stage_node.value} 循环正常 ({current_loops + 1}/{max_loops})",
+        )
+
+    def _audit_issues_all_manualized(self, report: QualityAuditReport | None) -> bool:
+        """判断本轮审计是否只剩已登记的人工项
+
+        修复器无法自动处理的问题会写入 ``metadata.requires_manual_fix``。
+        当所有待处理的中度问题都已在其中如实登记时，本轮不存在可自动修复
+        的问题，应直接放行，而不是继续消耗审计循环次数。
+
+        Args:
+            report: 当前审计报告，可能为空
+
+        Returns:
+            bool: 全部待处理中度问题均已登记人工项时为 True
+        """
+        if report is None or report.status != AuditStatus.MODERATE_ISSUES:
+            return False
+        metadata = getattr(report, "metadata", {}) or {}
+        manual_codes = {
+            str(item.get("issue_code") or "")
+            for item in (metadata.get("requires_manual_fix") or [])
+            if isinstance(item, dict)
+        }
+        unresolved = [
+            v for v in report.violations if v.severity == SeverityLevel.MODERATE
+        ]
+        return bool(unresolved) and all(
+            (v.issue_code or "") in manual_codes for v in unresolved
         )
 
     def _classify_continuity_issues(self, issues):

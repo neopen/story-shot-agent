@@ -12,6 +12,7 @@ from penshot.agents.quality_validator.continuity.appearance_anchors import (
     contains_keyword,
     extract_appearance_anchors,
     extract_appearance_from_text,
+    extract_temporary_wear,
     is_appearance_clause,
     merge_appearance_anchors,
     normalize_clothing_value,
@@ -336,3 +337,42 @@ def test_parser_falls_back_to_free_text_without_outfit():
     assert clothing == "素色外套，肩头微湿"
     for banned in ("神情", "焦急", "手持", "湿漉"):
         assert banned not in clothing
+
+
+def test_temporary_blanket_is_not_character_clothing():
+    """P0-1：临时披盖的毛毯不是人物固有服装，颜色/材质不得拼成伪服装"""
+    description = "年轻女性，裹着旧羊毛毯蜷在沙发里，眼眶泛红含泪"
+    outfit = {
+        "description": "居家状态，裹着旧羊毛毯，内搭未明确描述，整体为居家状态。",
+        "color": "灰褐色（羊毛毯主色）",
+        "style": "居家休闲",
+        "material": "羊毛",
+    }
+
+    anchors = extract_appearance_anchors(description, outfit)
+
+    assert "clothing" not in anchors
+    assert extract_temporary_wear(outfit["description"]) == ["裹着旧羊毛毯"]
+
+
+def test_carried_items_do_not_become_clothing_or_accessories():
+    """P0-1：人物携带物（手机/相册）不得进入服装或配饰锚点"""
+    outfit = {
+        "description": "黑色手机，深棕色旧相册，穿着灰色毛衣",
+        "color": "黑色",
+        "style": "居家休闲",
+        "material": "羊毛",
+    }
+
+    anchors = extract_appearance_anchors("", outfit)
+
+    assert anchors["clothing"] == "灰色毛衣"
+    assert "手机" not in anchors["clothing"]
+    assert "相册" not in anchors.get("accessories", "")
+
+
+def test_character_role_word_is_not_clothing_state():
+    """“男性声音角色”中的“色”不能命中服装状态词"""
+    anchors = extract_appearance_from_text("男性声音角色，未露面，声音低沉克制")
+
+    assert "clothing" not in anchors

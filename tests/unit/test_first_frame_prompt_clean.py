@@ -118,7 +118,7 @@ def test_keeps_usable_empty_station_description():
 
 
 def test_strips_compound_prefix_and_keeps_quoted_dialogue_intact():
-    """复合镜头前缀可剥离；台词不再进入静态首帧，由 motion_prompt 承载"""
+    """复合镜头前缀可剥离；台词归音频字段，视觉首帧与动作提示都不含台词"""
     description = (
         "中景转全景：林晚最终迈步走上列车。"
         "管理员语气平淡地问道：“姑娘，末班车了，上不上？”"
@@ -132,10 +132,12 @@ def test_strips_compound_prefix_and_keeps_quoted_dialogue_intact():
     assert "镜头" not in first_frame
     assert "迈步" not in first_frame
     assert "上不上？" not in first_frame
+    assert "问道" not in first_frame
 
     motion = build_motion_prompt(_prompt(), fragment)
     assert "林晚最终迈步走上列车" in motion
-    assert "上不上？”" in motion
+    assert "上不上？" not in motion
+    assert "管理员" not in motion
 
 
 def test_camera_move_only_description_falls_back_to_empty_scene():

@@ -26,8 +26,9 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
-from penshot.config.config import settings
+from penshot.config.config import get_settings
 from penshot.core.constants.schema import PENSHOT_SCHEMA_VERSION
+from penshot.core.contracts import FilmPlan
 from penshot.engine.community.workflow.workflow_models import PipelineNode
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
@@ -154,11 +155,11 @@ def test_extract_route_features_marks_character_consistency():
 # 规则匹配与兜底
 # ---------------------------------------------------------------------------
 def test_routing_config_is_loaded_and_models_registered():
-    assert settings.routing.enabled is True
-    assert len(settings.routing.rules) >= 5
-    assert all(
-        get_capability(rule.model) is not None for rule in settings.routing.rules
-    )
+    routing = get_settings().routing
+
+    assert routing.enabled is True
+    assert len(routing.rules) >= 5
+    assert all(get_capability(rule.model) is not None for rule in routing.rules)
 
 
 def test_critical_text_rule_has_highest_priority():
@@ -192,7 +193,7 @@ def test_environmental_sign_and_screen_do_not_route_critical_text():
 
 
 def test_routing_disabled_keeps_source_model(monkeypatch):
-    monkeypatch.setattr(settings.routing, "enabled", False)
+    monkeypatch.setattr(get_settings().routing, "enabled", False)
     instructions = _instructions(_prompt("woman holding a sign, slow pan"))
     packages = adapt_instructions(instructions, "runway_gen4")
 
@@ -321,6 +322,15 @@ def test_route_model_node_marks_pending_assets_when_required_not_ready():
     decision = state.domain.instructions.route_plan["decisions"][0]
     assert decision["status"] == "pending_assets"
     assert any("required_assets_pending" in warning for warning in decision["warnings"])
+    # P1-3：提示词已就绪、素材待生成、是否可执行三态分离
+    assert decision["prompt_ready"] is True
+    assert decision["assets_pending"] == ["scene_002"]
+    assert decision["execution_ready"] is False
+    assert "frag_001" not in state.domain.instructions.route_plan["blocked_fragments"]
+    package = state.domain.instructions.route_plan["adapted_packages"][0]
+    assert package["prompt_ready"] is True
+    assert package["assets_pending"] == ["scene_002"]
+    assert package["execution_ready"] is False
 
 
 def _scene_route_contract() -> GlobalConsistencyContract:
@@ -437,9 +447,17 @@ def test_route_model_node_does_not_block_on_failure():
     assert state.execution.current_node == PipelineNode.ROUTE_MODEL
 
 
-def test_schema_version_tracks_package_version():
-    """领域产物 schema 版本必须等于发布版本，避免产物写入过期版本"""
-    assert PENSHOT_SCHEMA_VERSION == penshot.__version__
+def test_schema_version_is_a_fixed_contract_version():
+    """领域产物 schema 版本必须是固定契约版本，不随发行版号漂移"""
+    assert PENSHOT_SCHEMA_VERSION == "1.0"
+    # 发行版号只用于包元数据；rc/final 升级不得改变产物字段
+    assert PENSHOT_SCHEMA_VERSION != penshot.__version__
+
+
+def test_schema_version_matches_shared_contract_major():
+    """产物契约版本与共享契约 schema_version 的主版本必须一致"""
+    shared_major = FilmPlan.model_fields["schema_version"].annotation.__args__[0]
+    assert shared_major.split(".")[0] == PENSHOT_SCHEMA_VERSION.split(".")[0]
 
 
 if __name__ == "__main__":

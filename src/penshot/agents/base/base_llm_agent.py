@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from penshot.agents.base.base_agent import BaseAgent
-from penshot.agents.common.prompts.prompt_load_manager import prompt_manager
+from penshot.agents.common.prompts.prompt_load_manager import get_prompt_manager
 from penshot.agents.common.tools.json_parser_tool import parse_json_response
 from penshot.agents.script_parser.script_parser_models import (
     GlobalMetadata,
@@ -37,7 +37,8 @@ class BaseLLMAgent(BaseAgent):
 
     def _get_prompt_template(self, key_name) -> str:
         """创建LLM提示词模板"""
-        return prompt_manager.get_name_prompt(key_name)
+        # 调用时按当前上下文语言取模板管理器，避免导入期语言快照
+        return get_prompt_manager().get_name_prompt(key_name)
 
     # ===================== 抽象方法（子类实现） =====================
     @abstractmethod

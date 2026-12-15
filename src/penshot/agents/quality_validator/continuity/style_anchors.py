@@ -250,6 +250,17 @@ LIGHTING_KEYWORDS: dict[str, str] = {
     "阳光": "fresh",
 }
 
+# 场景打光词 -> 打光维度取值：打光是画面维度的显式证据，优先级高于
+# 题材默认打光；情绪词（孤独/压抑等）不得直接决定照明方式。
+LIGHTING_DIMENSION_KEYWORDS: dict[str, str] = {
+    "冷白": "cool white lighting",
+    "昏暗": "low-key lighting",
+    "刺眼": "harsh high-contrast lighting",
+    "暖黄": "warm amber lighting",
+    "霓虹": "neon lighting",
+    "阳光": "natural sunlight",
+}
+
 # provenance.source 固定枚举；声明顺序即来源优先级（FR-091）
 EVIDENCE_SOURCES: tuple[str, ...] = (
     "field_priority",
@@ -454,6 +465,22 @@ def collect_lighting_evidence(parsed_script: Any) -> MoodEvidence:
     return evidence
 
 
+def collect_explicit_lighting(parsed_script: Any) -> tuple[str, str]:
+    """采集场景文本中的显式打光取值，返回 ``(lighting_value, keyword)``
+
+    打光词是照明维度的直接证据（如“昏暗” → ``low-key lighting``），优先级
+    高于题材默认打光；未命中时返回空串，由题材/氛围/默认值决定。
+    """
+    if parsed_script is None:
+        return "", ""
+    for scene in getattr(parsed_script, "scenes", []) or []:
+        text = _scene_lighting_text(scene)
+        for keyword, value in LIGHTING_DIMENSION_KEYWORDS.items():
+            if keyword in text:
+                return value, keyword
+    return "", ""
+
+
 def _append_env_sound_candidates(evidence: MoodEvidence, parsed_script: Any) -> None:
     """扫描场景环境音描述，命中氛围词时追加候选（FR-091）"""
     for scene in getattr(parsed_script, "scenes", []) or []:
@@ -630,10 +657,16 @@ def collect_mood_evidence(parsed_script: Any) -> MoodEvidence:
 
 
 def _resolve_style_dimensions(
-    genre: str, mood_evidence: MoodEvidence
+    genre: str, mood_evidence: MoodEvidence, explicit_lighting: str = ""
 ) -> StyleDimensions:
-    """合并题材维度与氛围维度：题材优先，氛围只填补空缺（FR-022）"""
+    """合并题材、显式打光与氛围维度
+
+    优先级：显式打光词 > 题材维度 > 氛围维度补空缺。氛围维度只补充题材未
+    声明的维度，且不允许覆盖场景中明确写出的照明方式。
+    """
     dimensions = resolve_genre_dimensions(genre)
+    if explicit_lighting:
+        dimensions.lighting = explicit_lighting
     atmosphere = ATMOSPHERE_DIMENSIONS.get(mood_evidence.mood, {})
     for name, value in atmosphere.items():
         if not getattr(dimensions, name):
@@ -675,20 +708,34 @@ def _lighting_provenance(
     genre_evidence: GenreEvidence,
     mood_evidence: MoodEvidence,
     defaults_applied: list[str],
-) -> tuple[str, str | None]:
-    """定位最终 lighting 维度的证据来源与原始词（FR-088/FR-091）"""
+    explicit_lighting_keyword: str = "",
+) -> tuple[str, str | None, str]:
+    """定位最终 lighting 维度的证据来源、原始词与来源类型（FR-088/FR-091）
+
+    Returns:
+        ``(source, keyword, origin)``；``origin`` 区分打光来自场景打光词、
+        题材默认维度还是氛围维度，避免把情绪词误标为照明依据。
+    """
+    if explicit_lighting_keyword:
+        return "lighting_keyword", explicit_lighting_keyword, "explicit_scene_lighting"
     if "lighting" in defaults_applied:
-        return "default_fallback", None
+        return "default_fallback", None, "default"
     if genre_evidence.genre:
-        return "field_priority", genre_evidence.keyword or None
+        # 题材默认打光：只有显式元数据题材才记 field_priority 与题材关键词；
+        # 弱证据（音频氛围/关键词扫描）只保留来源字段，不把情绪词当打光依据。
+        if genre_evidence.source.startswith("metadata."):
+            return "field_priority", genre_evidence.keyword or None, "genre_dimensions"
+        source = _MOOD_SOURCE_LABELS.get(genre_evidence.source) or "keyword_scan"
+        return source, None, "genre_dimensions"
     source = _provenance_source(genre_evidence, mood_evidence) or "default_fallback"
-    return source, mood_evidence.keyword or None
+    return source, mood_evidence.keyword or None, "mood_dimensions"
 
 
 def _build_provenance(
     genre_evidence: GenreEvidence,
     mood_evidence: MoodEvidence,
     defaults_applied: list[str] | None = None,
+    explicit_lighting_keyword: str = "",
 ) -> dict[str, Any]:
     """组装 FR-029/FR-088/FR-091 provenance；``discarded`` 由渲染层消解冲突时补充"""
     applied = list(defaults_applied or [])
@@ -705,8 +752,8 @@ def _build_provenance(
         if genre_evidence.genre or mood_evidence.mood
         else "default_fallback"
     )
-    lighting_source, lighting_keyword = _lighting_provenance(
-        genre_evidence, mood_evidence, applied
+    lighting_source, lighting_keyword, lighting_origin = _lighting_provenance(
+        genre_evidence, mood_evidence, applied, explicit_lighting_keyword
     )
 
     return {
@@ -721,6 +768,7 @@ def _build_provenance(
         "source": _provenance_source(genre_evidence, mood_evidence),
         "lighting_source": lighting_source,
         "lighting_keyword": lighting_keyword,
+        "lighting_origin": lighting_origin,
         "resolved_by": resolved_by,
         "defaults_applied": applied,
         "discarded": [],
@@ -751,7 +799,12 @@ def infer_style_anchor_with_provenance(
 
     genre_evidence = collect_genre_evidence(parsed_script)
     mood_evidence = collect_mood_evidence(parsed_script)
-    dimensions = _resolve_style_dimensions(genre_evidence.genre, mood_evidence)
+    explicit_lighting, explicit_lighting_keyword = collect_explicit_lighting(
+        parsed_script
+    )
+    dimensions = _resolve_style_dimensions(
+        genre_evidence.genre, mood_evidence, explicit_lighting
+    )
     defaults_applied = _apply_default_dimensions(dimensions)
 
     metadata = getattr(parsed_script, "metadata", None)
@@ -767,7 +820,12 @@ def infer_style_anchor_with_provenance(
     }
     if description and len(description) < _MAX_DESCRIPTION_LENGTH:
         anchor["description"] = description
-    return anchor, _build_provenance(genre_evidence, mood_evidence, defaults_applied)
+    return anchor, _build_provenance(
+        genre_evidence,
+        mood_evidence,
+        defaults_applied,
+        explicit_lighting_keyword,
+    )
 
 
 def infer_style_anchor(parsed_script: Any) -> dict[str, str]:

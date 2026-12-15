@@ -84,15 +84,20 @@ class TaskFactory:
         self,
         config: ShotConfig | None,
         required_capabilities: Iterable[CapabilityRequirement | str] | None,
+        language: ShotLanguage | str | None = None,
     ) -> ShotConfig:
-        """解析任务配置；显式能力要求写入配置副本，不污染调用方对象。"""
+        """解析任务配置；显式能力要求与语言写入配置副本，不污染调用方对象。"""
         task_config = config or self.default_config
+        changes: dict[str, Any] = {}
         if required_capabilities is not None:
-            task_config = replace(
-                task_config,
-                required_capabilities=list(requirement_labels(required_capabilities)),
+            changes["required_capabilities"] = list(
+                requirement_labels(required_capabilities)
             )
-        return task_config
+        # 语言随任务配置一起传递，工作线程据此设置上下文，不依赖进程全局状态
+        language_value = getattr(language, "value", language)
+        if language_value:
+            changes["language"] = str(language_value)
+        return replace(task_config, **changes) if changes else task_config
 
     def _negotiate_required_capabilities(self, config: Any) -> None:
         """协商任务配置中的必需能力；缺失时在提交或恢复阶段失败。"""
@@ -154,7 +159,7 @@ class TaskFactory:
         ``required_capabilities`` 为空时使用配置中已有的能力要求；
         提交前完成协商，缺失能力直接失败，不进入任务队列。
         """
-        task_config = self._task_config(config, required_capabilities)
+        task_config = self._task_config(config, required_capabilities, language)
         self._negotiate_required_capabilities(task_config)
         script_id, task_id = self.processor.submit(
             script=script,

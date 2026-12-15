@@ -19,6 +19,7 @@ from typing import Any, cast
 from langgraph.graph import END
 
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.shot_language import reset_language, set_language
 from penshot.engine.community.engine import CommunityEngine
 from penshot.engine.ports.cache import CachePort, InMemoryCache
 from penshot.engine.ports.harness import (
@@ -119,6 +120,13 @@ class MultiAgentPipeline:
         self.memory_port = memory_port
         self.model_adapter_port = model_adapter_port
         self.cache_port = cache_port
+
+        # 任务级语言先于 Agent 构建生效：工作线程不会继承请求上下文，
+        # 因此由任务配置携带语言，在本线程设置一次即可覆盖后续所有 Agent 构建
+        if self.config.language:
+            set_language(self.config.language)
+        else:
+            reset_language()
 
         # Harness 端口：先解析存储再创建检查点，确保插件实现可接管持久化
         self._checkpoint_store = self._resolve_checkpoint_store(checkpoint_store)
@@ -590,6 +598,11 @@ class MultiAgentPipeline:
             asset_manifest: 可选的下游资产回填清单（asset_id -> asset_ref）
         """
         process_started_at = time.time()
+        # 恢复执行时同样以任务配置为准，避免沿用其他请求残留的语言
+        if config.language:
+            set_language(config.language)
+        else:
+            reset_language()
         self.workflow_logger.log_workflow_start(
             {"task_id": self.task_id, "script_id": self.script_id}
         )
@@ -664,7 +677,9 @@ class MultiAgentPipeline:
 
             self._log_workflow_metrics(final_result)
             self.workflow_logger.log_workflow_end(
-                True, time.time() - process_started_at
+                True,
+                time.time()
+                - self._resolve_started_at(final_result, process_started_at),
             )
 
             return final_result
@@ -959,6 +974,26 @@ class MultiAgentPipeline:
         except Exception as e:
             error(f"验证最终输出时出错: {e!s}")
 
+    @staticmethod
+    def _resolve_started_at(result: dict[str, Any], fallback: float) -> float:
+        """解析工作流真实开始时间
+
+        人工审批恢复执行时会新建处理流程，直接用本次进程的开始时间会把
+        ``workflow_end`` 的 duration 压缩成最后一次 resume 的耗时；检查点里
+        保留了原始 ``workflow_start_time``，优先使用它。
+
+        Args:
+            result: 工作流结果，可能带 ``workflow_started_at``
+            fallback: 本次执行开始时间
+
+        Returns:
+            float: 用于计算耗时的开始时间
+        """
+        started_at = result.get("workflow_started_at")
+        if isinstance(started_at, (int, float)) and 0 < started_at <= fallback:
+            return float(started_at)
+        return fallback
+
     def _log_workflow_metrics(self, result: dict[str, Any]) -> None:
         """导出结果级指标：审计得分与状态。
 
@@ -1049,6 +1084,7 @@ class MultiAgentPipeline:
                 "processing_stats": processing_stats,
                 "task_id": initial_state.input.task_id,
                 "workflow_status": "completed" if success else "failed",
+                "workflow_started_at": execution.get("workflow_start_time"),
             }
 
         except Exception as e:

@@ -67,6 +67,28 @@ _AUDIO_ONLY_KEYWORDS = (
     "announcement",
 )
 
+# 台词与配音描述：视觉提示词只承载画面，台词由 audio.dialogue_cues 承担
+_DIALOGUE_QUOTE_RE = re.compile(r"[「『“\"][^」』”\"]*[」』”\"]")
+_SPEECH_VERB_RE = re.compile(
+    r"(?:说道?|问道?|喊道?|低语|呢喃|念白|"
+    r"\bsays?\b|\bsaid\b|\basks?\b|\bspeaks?\b|\bwhispers?\b|\breplies?\b)",
+    re.IGNORECASE,
+)
+# 纯音频描述：声音/嗓音开头，或“听筒中传来…声音”“…三个字”这类台词说明
+_AUDIO_CLAUSE_RE = re.compile(
+    r"^(?:声音|嗓音|语气|语调|台词|旁白|画外)"
+    r"|(?:听筒|话筒|电话那头|画外音|旁白|台词|配音)"
+    r"|(?:传来|响起|飘来)[^，,。；;]{0,20}(?:声音|男声|女声|嗓音|台词)"
+    r"|[两三四五六七八九十几]个字"
+)
+
+# 无动作片段的行为提示：避免 motion_prompt 整段复制静态画面描述
+STATIC_MOTION_PROMPT_ZH = "静态构图，主体保持不动，仅保留环境的自然细微变化"
+STATIC_MOTION_PROMPT_EN = (
+    "static composition, subject holds still, only subtle environmental motion"
+)
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+
 # 视觉名词提示：清洗后整段不含角色、场景地点或这些词时视为“无视觉内容”
 _VISUAL_NOUNS = (
     "人",
@@ -636,14 +658,28 @@ def _split_clauses(text: str) -> list[str]:
     return clauses
 
 
+def _is_audio_clause(clause: str) -> bool:
+    """子句是否只描述台词/人声，不适合进入视觉提示词"""
+    if _AUDIO_CLAUSE_RE.search(clause):
+        return True
+    return bool(_DIALOGUE_QUOTE_RE.search(clause) and _SPEECH_VERB_RE.search(clause))
+
+
+def _has_visual_signal(clause: str) -> bool:
+    """子句是否仍包含可入画的视觉对象（用于丢弃音频子句的后续说明）"""
+    return any(noun in clause.lower() for noun in _VISUAL_NOUNS)
+
+
 def _clean_visual_clauses(text: str) -> list[str]:
     """清洗片段动作文本并按子句返回，只保留可入画的视觉内容（FR-080/081）
 
     处理顺序：剔除 ``action:`` 标签 -> 按子句切分 -> 剥离中文镜头前缀 ->
-    丢弃音频/画外子句与含“镜头”的运镜描述。
+    丢弃音频/画外子句与含“镜头/拍摄”的运镜描述 -> 丢弃紧跟音频子句且不含
+    视觉对象的表演说明（如“声音沙哑”“三个字带着颤抖”）。
     """
     cleaned = _ACTION_LABEL_RE.sub(" ", _STYLE_PREFIX_PATTERN.sub("", str(text or "")))
     clauses: list[str] = []
+    audio_context = False
     for clause in _split_clauses(cleaned):
         clause = _SHOT_PREFIX_RE.sub("", clause.strip())
         clause = clause.strip(_CLAUSE_TRIM_CHARS)
@@ -651,10 +687,18 @@ def _clean_visual_clauses(text: str) -> list[str]:
             continue
         lowered = clause.lower()
         if any(keyword in lowered for keyword in _AUDIO_ONLY_KEYWORDS):
+            audio_context = True
             continue
-        # “固定镜头”“镜头越过肩膀”等属于运镜描述，景别已由 shot_phrase 表达
-        if "镜头" in clause:
+        # “固定镜头”“镜头越过肩膀”“从肩后拍摄”属于运镜描述，景别已由 shot_phrase 表达
+        if any(keyword in clause for keyword in ("镜头", "拍摄", "机位")):
             continue
+        if _is_audio_clause(clause):
+            audio_context = True
+            continue
+        # 音频子句后的语气/情绪补充通常仍在描述人声，不含视觉对象时一并丢弃
+        if audio_context and not _has_visual_signal(clause):
+            continue
+        audio_context = False
         clauses.append(clause)
     return clauses
 
@@ -709,7 +753,8 @@ def split_static_motion(text: str) -> tuple[str, str]:
 
     静态截面只保留第一个动作线索之前的子句；若首句即动作，静态部分为空，
     由调用方用景别/角色/场景构成首帧。没有动作线索时整段都视为静态，
-    同时作为动作描述回退，避免图生视频缺少可动内容。
+    ``motion_text`` 返回空串，由 :func:`build_motion_prompt` 生成简短的
+    静态行为提示，避免动作字段整段复制静态画面描述。
 
     Returns:
         ``(static_text, motion_text)``，均为逗号拼接的清洗后子句
@@ -724,7 +769,7 @@ def split_static_motion(text: str) -> tuple[str, str]:
     static_text = ", ".join(
         clause for clause in clauses[:index] if not _is_negated_motion_clause(clause)
     )
-    motion_text = ", ".join(clauses[index:]) if index < len(clauses) else static_text
+    motion_text = ", ".join(clauses[index:]) if index < len(clauses) else ""
     return static_text, motion_text
 
 
@@ -740,7 +785,8 @@ def build_motion_prompt(
     """构建图生视频的动作驱动提示词（P0-2）
 
     与 ``image_prompt`` 互斥：首帧只保留动作开始前的静态截面，动作序列改由
-    本字段承载，供下游在首帧之后驱动画面。
+    本字段承载，供下游在首帧之后驱动画面。片段没有可识别动作时返回简短的
+    静态行为提示，不再复制整段静态画面描述。
     """
     if prompt is None and fragment is None:
         return ""
@@ -749,8 +795,14 @@ def build_motion_prompt(
         if prompt is not None
         else _attr(fragment, "description")
     )
-    _, motion = split_static_motion(raw)
-    return motion
+    _, motion = split_static_motion(raw or "")
+    if motion:
+        return motion
+    if not str(raw or "").strip():
+        return ""
+    return (
+        STATIC_MOTION_PROMPT_ZH if _CJK_RE.search(str(raw)) else STATIC_MOTION_PROMPT_EN
+    )
 
 
 def build_first_frame_prompt(
