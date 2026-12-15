@@ -14,7 +14,10 @@ See the LICENSE and NOTICE files for details.
 import re
 from typing import Any
 
-from penshot.core.constants.character import NON_CHARACTER_NAMES
+from penshot.core.constants.character import (
+    NON_CHARACTER_NAMES,
+    NON_ENTITY_CHARACTER_KEYWORDS,
+)
 
 # 复合角色字段的常见分隔符（中英文逗号、顿号、斜杠、竖线、分号）
 _SEPARATOR_PATTERN = re.compile(r"[,，、/|;；]+")
@@ -60,3 +63,24 @@ def split_character_names(value: Any) -> list[str]:
 def optional_character_name(value: Any) -> str | None:
     """同 `normalize_character_name`，但空值返回 None，适配 Optional 字段"""
     return normalize_character_name(value) or None
+
+
+def is_non_entity_character(value: Any) -> bool:
+    """判断角色名是否只是非实体描述
+
+    剧本中「沙发上的人影」「画外音」「人群」这类写法会被当成台词说话人，
+    但它们没有实体外观：既无法安排镜头，也不应生成人物三视图。命中词表
+    `NON_ENTITY_CHARACTER_KEYWORDS` 即视为非实体角色。
+
+    Args:
+        value: 原始角色名
+
+    Returns:
+        bool: 是非实体描述时为 True
+    """
+    if not isinstance(value, str):
+        return False
+    text = value.strip().casefold()
+    if not text:
+        return False
+    return any(keyword in text for keyword in NON_ENTITY_CHARACTER_KEYWORDS)

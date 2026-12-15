@@ -972,6 +972,30 @@ def test_voice_only_character_has_no_character_sheet():
     assert all("陈默" not in spec.image_prompt for spec in specs)
 
 
+def test_non_entity_character_has_no_character_sheet():
+    """非实体描述（沙发的人影等）没有可固定外观，不生成三视图资产"""
+    parsed = _wardrobe_script(
+        characters=[
+            SimpleNamespace(
+                name="林然", description="年轻女性", role="主角", key_traits=[]
+            ),
+            SimpleNamespace(
+                name="沙发上的人影",
+                description="蜷在沙发角落的人影",
+                role="配角",
+                key_traits=[],
+            ),
+        ],
+        outfits=[],
+    )
+    contract = build_contract_from_parsed(parsed, script_id="s1")
+
+    specs = build_character_sheet_specs(parsed, contract)
+
+    assert [spec.owner_name for spec in specs] == ["林然"]
+    assert all("人影" not in spec.image_prompt for spec in specs)
+
+
 def test_blanket_is_recorded_as_temporary_wear_not_outfit():
     """P0-1：毛毯归类为临时穿戴物，不触发服装缺失降级"""
     parsed = _wardrobe_script(

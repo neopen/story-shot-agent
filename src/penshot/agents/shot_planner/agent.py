@@ -17,6 +17,7 @@ from typing import Any, cast
 from penshot.agents.base.base_models import AgentMode, ElementType
 from penshot.agents.base.base_repairable_agent import BaseRepairableAgent
 from penshot.agents.base.character_names import (
+    is_non_entity_character,
     normalize_character_name,
     split_character_names,
 )
@@ -462,7 +463,12 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
                 characters_in_shots.add(element.character)
 
         if structured_script.characters:
-            expected_chars = {c.name for c in structured_script.characters}
+            # 非实体描述（人影/画外音/人群等）无法安排镜头，不参与覆盖判定
+            expected_chars = {
+                c.name
+                for c in structured_script.characters
+                if not is_non_entity_character(c.name)
+            }
             missing_chars = expected_chars - characters_in_shots
             if missing_chars:
                 issues.append(

@@ -16,6 +16,7 @@ import time
 
 from penshot.agents.base.base_models import AgentMode, ElementType, ScriptType
 from penshot.agents.base.base_repairable_agent import BaseRepairableAgent
+from penshot.agents.base.character_names import is_non_entity_character
 from penshot.agents.base.repair_outcome import record_repair_outcome
 from penshot.agents.quality_validator.continuity.consistency_contract import (
     CharacterContract,
@@ -153,6 +154,11 @@ def build_contract_from_parsed(
     for char in getattr(parsed_script, "characters", []) or []:
         name = getattr(char, "name", None)
         if not name:
+            continue
+        if is_non_entity_character(name):
+            # 非实体描述仍登记为契约角色（避免镜头侧被判为未知角色），
+            # 但不提取外观锚点，也没有可固定的视觉形象
+            contract.characters.setdefault(name, CharacterContract(name=name))
             continue
         description = getattr(char, "description", None) or ""
         outfit = outfit_index.get(name)

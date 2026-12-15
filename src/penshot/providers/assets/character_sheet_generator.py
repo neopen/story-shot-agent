@@ -15,6 +15,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from penshot.agents.base.character_names import is_non_entity_character
 from penshot.agents.quality_validator.continuity.appearance_anchors import (
     APPEARANCE_FIELDS,
     contains_keyword,
@@ -599,6 +600,10 @@ def build_character_sheet_specs(
     for index, name in enumerate(names, start=1):
         if voice_only.get(name):
             debug(f"纯声音角色不生成三视图资产: {name}")
+            continue
+        if is_non_entity_character(name):
+            # 「沙发上的人影」这类非实体描述没有可固定的外观
+            debug(f"非实体角色不生成三视图资产: {name}")
             continue
         anchors = _appearance_anchors(parsed_script, contract, name)
         outfit = _outfit_record(parsed_script, name)

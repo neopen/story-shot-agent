@@ -118,3 +118,52 @@ VOICE_ONLY_CHARACTER_KEYWORDS_EN = frozenset(
 VOICE_ONLY_CHARACTER_KEYWORDS = (
     VOICE_ONLY_CHARACTER_KEYWORDS_ZH | VOICE_ONLY_CHARACTER_KEYWORDS_EN
 )
+
+# 非实体角色描述：剧本里「沙发上的人影」「画外音」「人群」这类写法会被解析器
+# 当成角色名。它们没有实体外观，不应要求镜头覆盖，也不应生成外观锚点。
+# 采用子串匹配（人名通常不会包含这些词），用于 `is_non_entity_character`。
+NON_ENTITY_CHARACTER_KEYWORDS_ZH = frozenset(
+    {
+        "人影",
+        "身影",
+        "背影",
+        "剪影",
+        "轮廓",
+        "声音",
+        "画外音",
+        "旁白",
+        "画外",
+        "某人",
+        "众人",
+        "人群",
+        "路人",
+        "围观",
+        "群众",
+        "脚步声",
+        "敲门声",
+        "电话铃声",
+        "一只手",
+        "一双手",
+    }
+)
+
+NON_ENTITY_CHARACTER_KEYWORDS_EN = frozenset(
+    {
+        "shadow",
+        "silhouette",
+        "figure in",
+        "voice",
+        "voiceover",
+        "narration",
+        "off-screen",
+        "someone",
+        "crowd",
+        "passerby",
+        "footsteps",
+        "knock",
+    }
+)
+
+NON_ENTITY_CHARACTER_KEYWORDS = (
+    NON_ENTITY_CHARACTER_KEYWORDS_ZH | NON_ENTITY_CHARACTER_KEYWORDS_EN
+)

@@ -20,11 +20,18 @@ from re import Pattern
 from typing import Any
 
 from penshot.agents.base.base_models import ElementType
-from penshot.core.constants.appearance import COLOR_KEYWORDS, MAIN_GARMENT_KEYWORDS
+from penshot.agents.base.character_names import is_non_entity_character
+from penshot.core.constants.appearance import (
+    COLOR_FAMILIES,
+    COLOR_GENERIC_KEYWORDS,
+    COLOR_KEYWORDS,
+    MAIN_GARMENT_KEYWORDS,
+)
 from penshot.core.constants.continuity import (
     CONTINUITY_WINDOW_SCENES,
     get_action_synonym_groups,
     get_holding_verbs,
+    get_observe_action_groups,
     get_prop_object_pattern_template,
 )
 from penshot.core.domain.workflow_vocabulary import PipelineNode
@@ -74,6 +81,18 @@ def _canonical_action(text: str, language: str = "zh") -> str | None:
                 if not _is_negated(text, match.start()):
                     return "|".join(sorted(group))
     return None
+
+
+@lru_cache(maxsize=8)
+def _observe_action_keys(language: str = "zh") -> frozenset[str]:
+    """观察类动作的归一标识集合
+
+    观察（看向/凝视）与任何动作都相容：走 -> 看 -> 走 属于正常叙事推进，
+    不能判为动作断裂。返回归一后的组标识，便于与 `_canonical_action` 对齐。
+    """
+    return frozenset(
+        "|".join(sorted(group)) for group in get_observe_action_groups(language)
+    )
 
 
 def _extract_prop_objects(text: str, language: str = "zh") -> list[str]:
@@ -135,8 +154,41 @@ def _main_garment_signature(text: str) -> set[str]:
 
 
 def _color_signature(text: str) -> set[str]:
-    """提取片段中出现的颜色词，用于同款服装的配色漂移检测"""
-    return {keyword for keyword in COLOR_KEYWORDS if contains_keyword(text, (keyword,))}
+    """提取片段中出现的颜色（归一到颜色族），用于同款服装的配色漂移检测"""
+    return {
+        COLOR_FAMILIES.get(keyword, keyword)
+        for keyword in COLOR_KEYWORDS
+        if contains_keyword(text, (keyword,))
+    }
+
+
+#: 片段中颜色词超过该数量时说明是罗列/泛指（含负面提示），不代表确定的服装配色
+_COLOR_DRIFT_MAX_COLORS = 2
+
+
+def _colors_conflict(current: set[str], previous: set[str]) -> bool:
+    """判断两组颜色是否真的构成配色漂移
+
+    同族颜色（蓝/blue）、任一侧为泛指色（深色/彩色）都不算冲突；
+    只有两侧都是具体且完全不相交的颜色时才算漂移。
+
+    Args:
+        current: 当前片段的颜色族集合
+        previous: 上次记录的服装颜色族集合
+
+    Returns:
+        bool: 构成配色漂移时为 True
+    """
+    if not current or not previous:
+        return False
+    if current & previous:
+        return False
+    if current & COLOR_GENERIC_KEYWORDS or previous & COLOR_GENERIC_KEYWORDS:
+        return False
+    return (
+        len(current) <= _COLOR_DRIFT_MAX_COLORS
+        and len(previous) <= _COLOR_DRIFT_MAX_COLORS
+    )
 
 
 class ContinuityGuardianChecker:
@@ -256,6 +308,9 @@ class ContinuityGuardianChecker:
                     scene_characters.add(elem.character)
 
             for char in scene_characters:
+                # 非实体描述（人影/画外音/人群等）无法安排镜头，不作为缺失角色
+                if is_non_entity_character(char):
+                    continue
                 # 去重：避免重复报告同一角色在同一场景的问题
                 char_scene_key = f"{char}_{scene.id}"
                 if char_scene_key in processed_character_scene:
@@ -322,16 +377,14 @@ class ContinuityGuardianChecker:
             if issue:
                 result.add_issue(issue)
 
-        # 同一件服装的配色漂移：服装词重叠但颜色集合完全不相交
+        # 同一件服装的配色漂移：服装词重叠但颜色族完全不相交
         colors = _color_signature(prompt)
-        previous_colors = self._last_color.get(character)
+        previous_colors = self._last_color.get(character) or set()
         if (
-            colors
-            and previous_colors
-            and garments
+            garments
             and previous
             and garments & previous
-            and not colors & previous_colors
+            and _colors_conflict(colors, previous_colors)
         ):
             issue = self._create_issue(
                 issue_type=ContinuityIssueType.COLOR_INCONSISTENT,
@@ -441,6 +494,7 @@ class ContinuityGuardianChecker:
 
         previous_shot = None
         previous_action: str | None = None
+        observe_keys = _observe_action_keys()
 
         for i, shot in enumerate(shot_sequence.shots):
             # 注意：不复用场景检查的 _processed_shots，否则动作检查会被整体跳过
@@ -455,6 +509,9 @@ class ContinuityGuardianChecker:
                 and previous_shot is not None
                 and previous_shot.main_character == shot.main_character
                 and current_action != previous_action
+                # 观察类动作与任何动作相容（走 -> 看 -> 走 不是断裂）
+                and current_action not in observe_keys
+                and previous_action not in observe_keys
             ):
                 # 去重：避免重复报告相同的动作变化
                 action_key = f"{shot.main_character}_{previous_action}_{current_action}"
@@ -647,12 +704,20 @@ class ContinuityGuardianChecker:
         # 角色当前持有道具；放下/交出/撞倒后清空，不做“持有道具变化”比较
         held_prop: dict[str, str] = {}
         held_scene: dict[str, str] = {}
+        # 角色出场节拍：只有相邻两次出场之间的持有道具变化才算断裂，
+        # 隔了其他描写（提着餐盒 -> 查看尸体 -> 掏出手机）属于正常叙事推进
+        character_beats: dict[str, int] = {}
+        held_beat: dict[str, int] = {}
         seen_prop_changes: set[str] = set()
 
         for scene in parsed_script.scenes:
             for elem in scene.elements:
                 if not elem.character:
                     continue
+                character_beats[elem.character] = (
+                    character_beats.get(elem.character, 0) + 1
+                )
+                current_beat = character_beats[elem.character]
                 # 台词中提到的道具是话题（“这书是你的？”），不代表角色持有
                 elem_type = getattr(elem, "type", None)
                 if str(getattr(elem_type, "value", elem_type) or "") == (
@@ -673,6 +738,7 @@ class ContinuityGuardianChecker:
                 if current_held and _is_released(content, current_held):
                     held_prop.pop(elem.character, None)
                     held_scene.pop(elem.character, None)
+                    held_beat.pop(elem.character, None)
                 for obj in objects:
                     # 道具在元素内被明确放下/交出/脱下/撞倒：不再持有，不算道具变化
                     if _is_released(content, obj):
@@ -680,9 +746,13 @@ class ContinuityGuardianChecker:
                         if held and _shares_object_token(held, obj):
                             held_prop.pop(elem.character, None)
                             held_scene.pop(elem.character, None)
+                            held_beat.pop(elem.character, None)
                         continue
                     previous = held_prop.get(elem.character)
-                    if previous and not _same_object(previous, obj):
+                    # 仅比较相邻出场节拍；间隔出场说明中间发生了其他动作，
+                    # 道具可能已更换（提着餐盒 -> 查看尸体 -> 掏出手机）
+                    adjacent = held_beat.get(elem.character) == current_beat - 1
+                    if previous and adjacent and not _same_object(previous, obj):
                         change_key = f"{elem.character}_{previous}_{obj}"
                         if change_key not in seen_prop_changes:
                             seen_prop_changes.add(change_key)
@@ -703,6 +773,7 @@ class ContinuityGuardianChecker:
                                 result.add_issue(issue)
                     held_prop[elem.character] = obj
                     held_scene[elem.character] = scene.id
+                    held_beat[elem.character] = current_beat
 
     def check_with_contract(
         self, context: dict[str, Any], contract: GlobalConsistencyContract
@@ -1070,10 +1141,14 @@ class ContinuityGuardianChecker:
         for scene_num, scene_contract in contract.scenes.items():
             scene_key = f"scene_{scene_num:03d}"
             if scene_key in scene_characters:
-                missing_chars = (
-                    set(scene_contract.characters_in_scene)
-                    - scene_characters[scene_key]
-                )
+                missing_chars = {
+                    name
+                    for name in (
+                        set(scene_contract.characters_in_scene)
+                        - scene_characters[scene_key]
+                    )
+                    if not is_non_entity_character(name)
+                }
                 if missing_chars:
                     missing_key = (
                         f"{scene_key}_missing_{','.join(sorted(missing_chars))}"

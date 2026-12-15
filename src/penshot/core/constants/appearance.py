@@ -370,6 +370,67 @@ COLOR_KEYWORDS_EN = frozenset(
 
 COLOR_KEYWORDS = COLOR_KEYWORDS_ZH | COLOR_KEYWORDS_EN
 
+# 颜色族：把中英文同义/近义颜色归一，避免「蓝 -> blue」这类同色改写被当成配色漂移。
+# 未列出的颜色词以自身作为族名；泛指色（深色/浅色/彩色等）视为通配，不构成冲突。
+COLOR_FAMILIES: dict[str, str] = {
+    "红": "red",
+    "crimson": "red",
+    "scarlet": "red",
+    "橙": "orange",
+    "orange": "orange",
+    "黄": "yellow",
+    "yellow": "yellow",
+    "绿": "green",
+    "green": "green",
+    "青": "cyan",
+    "cyan": "cyan",
+    "teal": "cyan",
+    "turquoise": "cyan",
+    "蓝": "blue",
+    "藏青": "blue",
+    "blue": "blue",
+    "navy": "blue",
+    "indigo": "blue",
+    "紫": "purple",
+    "purple": "purple",
+    "violet": "purple",
+    "lavender": "purple",
+    "magenta": "purple",
+    "黑": "black",
+    "black": "black",
+    "白": "white",
+    "米白": "white",
+    "white": "white",
+    "ivory": "white",
+    "cream": "white",
+    "灰": "gray",
+    "gray": "gray",
+    "grey": "gray",
+    "棕": "brown",
+    "褐": "brown",
+    "brown": "brown",
+    "tan": "brown",
+    "maroon": "brown",
+    "burgundy": "brown",
+    "粉": "pink",
+    "pink": "pink",
+    "米色": "beige",
+    "卡其": "beige",
+    "beige": "beige",
+    "khaki": "beige",
+    "银色": "silver",
+    "silver": "silver",
+    "金色": "gold",
+    "gold": "gold",
+    "golden": "gold",
+    "彩色": "colorful",
+}
+
+# 泛指色：描述“深浅/色调”而非具体颜色，与任何颜色都不构成漂移
+COLOR_GENERIC_KEYWORDS = frozenset(
+    {"深色", "浅色", "暗色", "亮色", "素色", "彩色", "colorful"}
+)
+
 # 材质词：用于判断服装描述是否包含材质要素（0.4.5 服装完整性）
 MATERIAL_KEYWORDS_ZH = frozenset(
     {
