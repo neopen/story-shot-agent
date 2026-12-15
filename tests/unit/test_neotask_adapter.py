@@ -579,7 +579,9 @@ def test_console_approval_bridge_signals_waiting_task(monkeypatch):
         sent.append((task_id, payload))
         return True
 
-    monkeypatch.setattr("sys.stdin.readline", lambda: "2\n")
+    monkeypatch.setattr(
+        "penshot.adapters.neotask.human.read_console_line", lambda: "2\n"
+    )
     bridge = ConsoleApprovalBridge(fake_signal)
     bridge.register("TSK1", {"task_id": "TSK1", "stage": "HUMAN_INTERVENTION"})
 

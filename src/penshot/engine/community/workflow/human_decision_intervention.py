@@ -20,6 +20,7 @@ from typing import Any, ClassVar
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 from penshot.harness.human.human_decision_converter import HumanDecisionConverter
 from penshot.logger import error, info, warning
+from penshot.utils.console_input import read_console_line
 
 
 @dataclass
@@ -125,24 +126,8 @@ class ConsoleInputHandler:
     def _input_thread(self):
         """输入采集线程"""
         try:
-            # 使用 sys.stdin.readline() 替代 input()，并处理编码问题
-            import sys
-
-            try:
-                # 尝试读取输入
-                line = sys.stdin.readline()
-                if line:
-                    # 处理可能的编码问题
-                    if isinstance(line, bytes):
-                        raw_input = line.decode("utf-8", errors="replace").strip()
-                    else:
-                        raw_input = line.strip()
-                else:
-                    raw_input = ""
-            except (UnicodeDecodeError, OSError) as e:
-                # 处理编码错误或输入流关闭的情况
-                warning(f"输入编码错误: {e!s}")
-                raw_input = ""
+            # 统一走控制台读取工具，兼容 Windows 的 UTF-16/本地编码输出
+            raw_input = read_console_line().strip()
 
             with self._lock:
                 if raw_input.isdigit():
