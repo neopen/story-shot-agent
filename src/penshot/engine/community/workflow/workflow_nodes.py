@@ -2374,6 +2374,18 @@ class WorkflowNodes:
             if domain.audit_report:
                 quality_gate = domain.audit_report.metadata.get("quality_gate")
             warnings = self._build_output_warnings(snapshot)
+            # 阻断片段在最终产物中显式声明，避免下游把“成功返回”理解成全部可执行
+            blocked_fragments = [
+                str(item.get("fragment_id"))
+                for item in warnings
+                if item.get("type") == "blocked_fragment" and item.get("fragment_id")
+            ]
+            blocked_set = set(blocked_fragments)
+            executable_fragments = [
+                fragment.fragment_id
+                for fragment in domain.film_plan.fragments
+                if fragment.fragment_id not in blocked_set
+            ]
             # 最终输出必须通过共享契约校验，插件增强后的结果同样适用
             require_valid_film_plan(domain.film_plan)
             film_plan = domain.film_plan.model_dump(mode="json", by_alias=True)
@@ -2408,6 +2420,11 @@ class WorkflowNodes:
                     "quality_gate": quality_gate,
                     "domain_schema": "film-plan-v1",
                     "film_plan_revision": domain.film_plan.revision,
+                    "execution_readiness": {
+                        "is_fully_executable": not blocked_fragments,
+                        "executable_fragments": executable_fragments,
+                        "blocked_fragments": blocked_fragments,
+                    },
                 },
                 "created_at": datetime.now().isoformat(),
                 "completed_at": datetime.now().isoformat(),
@@ -3304,13 +3321,17 @@ class WorkflowNodes:
         instructions = state.domain.instructions
         route_plan = getattr(instructions, "route_plan", None) if instructions else None
         if isinstance(route_plan, dict):
+            blocked_reasons = self._blocked_fragment_reasons(route_plan)
             for fragment_id in route_plan.get("blocked_fragments") or []:
                 warnings.append(
                     {
                         "type": "blocked_fragment",
                         "stage": "route_model",
                         "fragment_id": fragment_id,
-                        "reason": "场景锚定无法唯一匹配，片段已阻断，不进入下游渲染队列",
+                        "reason": blocked_reasons.get(
+                            fragment_id,
+                            "场景锚定无法唯一匹配，片段已阻断，不进入下游渲染队列",
+                        ),
                     }
                 )
 
@@ -3329,6 +3350,31 @@ class WorkflowNodes:
                 }
             )
         return warnings
+
+    @staticmethod
+    def _blocked_fragment_reasons(route_plan: dict[str, Any]) -> dict[str, str]:
+        """从路由决策中取每个阻断片段的真实原因（地点冲突/场景锚定）
+
+        阻断只发生在路由阶段，原因写在决策的 warnings 里；最终输出必须带上
+        具体原因，避免下游只看到“已阻断”而无法人工修正。
+
+        Args:
+            route_plan: 序列化后的路由计划
+
+        Returns:
+            dict[str, str]: 片段ID -> 阻断原因
+        """
+        reasons: dict[str, str] = {}
+        for decision in route_plan.get("decisions") or []:
+            if not isinstance(decision, dict):
+                continue
+            fragment_id = str(decision.get("fragment_id") or "")
+            warnings = [
+                str(message) for message in (decision.get("warnings") or []) if message
+            ]
+            if fragment_id and warnings:
+                reasons[fragment_id] = "；".join(warnings[:2])
+        return reasons
 
     def _recheck_prompt_score(
         self, state: WorkflowState, result: QualityAuditReport

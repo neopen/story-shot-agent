@@ -87,6 +87,27 @@ def test_below_threshold_writes_quality_gate_metadata():
     assert gate["ingestion_allowed"] is False
 
 
+def _output_nodes() -> WorkflowNodes:
+    """构造只用于生成输出节点的最小节点集合"""
+    nodes = object.__new__(WorkflowNodes)
+    nodes._update_task_progress = lambda *args, **kwargs: None
+    nodes._complete_stage = lambda *args, **kwargs: None
+    nodes.output_writer = SimpleNamespace(save_all_reports=lambda state: None)
+    nodes._memory = SimpleNamespace(clear_script=lambda *args, **kwargs: None)
+    for agent in (
+        "script_parser",
+        "shot_segmenter",
+        "video_splitter",
+        "prompt_converter",
+    ):
+        setattr(
+            nodes,
+            agent,
+            SimpleNamespace(clear_all_state=lambda: None),
+        )
+    return nodes
+
+
 def test_generate_output_writes_gate_and_manual_warnings():
     """最终输出顶层 warnings 覆盖质量门、人工项与阻断片段"""
     state = _state()
@@ -110,22 +131,7 @@ def test_generate_output_writes_gate_and_manual_warnings():
         }
     )
 
-    nodes = object.__new__(WorkflowNodes)
-    nodes._update_task_progress = lambda *args, **kwargs: None
-    nodes._complete_stage = lambda *args, **kwargs: None
-    nodes.output_writer = SimpleNamespace(save_all_reports=lambda state: None)
-    nodes._memory = SimpleNamespace(clear_script=lambda *args, **kwargs: None)
-    for agent in (
-        "script_parser",
-        "shot_segmenter",
-        "video_splitter",
-        "prompt_converter",
-    ):
-        setattr(
-            nodes,
-            agent,
-            SimpleNamespace(clear_all_state=lambda: None),
-        )
+    nodes = _output_nodes()
 
     # 本用例只验证质量门与警告投影，不构造完整片段链路；
     # 清空尚未绑定片段的提示词，保持 FilmPlan 契约自洽。
@@ -156,3 +162,30 @@ def test_generate_output_writes_gate_and_manual_warnings():
     )
     assert gate_warning["reason"] == "本结果未达入库标准，仅供预览"
     assert output["status"] == "completed"
+    readiness = output["metadata"]["execution_readiness"]
+    assert readiness["is_fully_executable"] is False
+    assert readiness["blocked_fragments"] == ["frag_004"]
+    assert "frag_004" not in readiness["executable_fragments"]
+
+
+def test_blocked_fragment_warning_keeps_route_reason():
+    """阻断片段必须带上路由阶段的真实原因，便于人工按计划场景修正"""
+    state = _state()
+    state.domain.instructions.route_plan = {
+        "blocked_fragments": ["frag_007"],
+        "decisions": [
+            {
+                "fragment_id": "frag_007",
+                "warnings": [
+                    "地点冲突未解决，片段已阻断: frag_007（客厅；计划地点=老式居民楼楼道（六楼））"
+                ],
+            }
+        ],
+    }
+    nodes = object.__new__(WorkflowNodes)
+
+    warnings = nodes._build_output_warnings(state)
+
+    warning = next(item for item in warnings if item.get("type") == "blocked_fragment")
+    assert warning["fragment_id"] == "frag_007"
+    assert "地点冲突未解决" in warning["reason"]

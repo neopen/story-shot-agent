@@ -677,7 +677,9 @@ class MultiAgentPipeline:
 
             self._log_workflow_metrics(final_result)
             self.workflow_logger.log_workflow_end(
-                True, time.time() - process_started_at
+                True,
+                time.time()
+                - self._resolve_started_at(final_result, process_started_at),
             )
 
             return final_result
@@ -972,6 +974,26 @@ class MultiAgentPipeline:
         except Exception as e:
             error(f"验证最终输出时出错: {e!s}")
 
+    @staticmethod
+    def _resolve_started_at(result: dict[str, Any], fallback: float) -> float:
+        """解析工作流真实开始时间
+
+        人工审批恢复执行时会新建处理流程，直接用本次进程的开始时间会把
+        ``workflow_end`` 的 duration 压缩成最后一次 resume 的耗时；检查点里
+        保留了原始 ``workflow_start_time``，优先使用它。
+
+        Args:
+            result: 工作流结果，可能带 ``workflow_started_at``
+            fallback: 本次执行开始时间
+
+        Returns:
+            float: 用于计算耗时的开始时间
+        """
+        started_at = result.get("workflow_started_at")
+        if isinstance(started_at, (int, float)) and 0 < started_at <= fallback:
+            return float(started_at)
+        return fallback
+
     def _log_workflow_metrics(self, result: dict[str, Any]) -> None:
         """导出结果级指标：审计得分与状态。
 
@@ -1062,6 +1084,7 @@ class MultiAgentPipeline:
                 "processing_stats": processing_stats,
                 "task_id": initial_state.input.task_id,
                 "workflow_status": "completed" if success else "failed",
+                "workflow_started_at": execution.get("workflow_start_time"),
             }
 
         except Exception as e:
