@@ -37,6 +37,21 @@ from penshot.logger import debug, error, info, warning
 from penshot.utils.log_utils import print_log_exception
 
 
+def _normalize_confidence(value: Any, default: float = 0.8) -> float:
+    """把 LLM 返回的置信度收敛到 0.0-1.0 区间
+
+    提示词要求 0.0-1.0，但模型偶尔按 10 分制输出（如 8.8、9.0）。若原样交给
+    ShotInfo 会触发 le=1.0 校验失败，导致整批镜头被丢弃；因此在解析边界统一换算。
+    """
+    try:
+        confidence = float(value)
+    except (TypeError, ValueError):
+        return default
+    if confidence > 1.0:
+        confidence = confidence / 10.0 if confidence <= 10.0 else 1.0
+    return min(1.0, max(0.0, confidence))
+
+
 class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
     """基于LLM的分镜拆分器"""
 
@@ -288,7 +303,7 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
                     element_ids=self._normalize_element_ids(
                         scene, shot_data.get("element_ids", []), element_id_mode
                     ),
-                    confidence=shot_data.get("confidence", 0.8),
+                    confidence=_normalize_confidence(shot_data.get("confidence", 0.8)),
                 )
 
                 shots.append(shot)

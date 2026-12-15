@@ -1,9 +1,10 @@
-version: "1.4"
+version: "1.5"
 changelog: |
   - 2026-03-18: 规范化提示词，添加错误处理、镜头类型、完整示例和相关规则
   - 2026-03-27: 添加修复参数，通过修复建议和问题修复问题
   - 2026-03-30: 添加 history_hint 参数，支持记忆功能的 历史上下文提示
   - 2026-11-10: 元素列表携带真实元素ID，约束 element_ids 全剧唯一、不得按场景重新编号
+  - 2026-12-15: 修正完整示例中的置信度取值（由 10 分制改为 0.0-1.0），避免模型照示例输出 8.8 触发校验失败
 
 
 shot_segmenter_system:
@@ -158,7 +159,7 @@ shot_segmenter_user:
             "shot_type": "wide_shot",
             "main_character": "林小雨",
             "emotion": "anxious",
-            "confidence": 8.8,
+            "confidence": 0.9,
             "element_ids": ["elem_001"]
           }},
           {{
@@ -168,7 +169,7 @@ shot_segmenter_user:
             "shot_type": "close_up",
             "main_character": "林小雨",
             "emotion": "sad",
-            "confidence": 8.5,
+            "confidence": 0.85,
             "element_ids": ["elem_002"]
           }}
         ]
