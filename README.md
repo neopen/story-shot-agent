@@ -82,111 +82,99 @@ ____  _____ _   _ ____  _  _  ___  _____
 
 ```mermaid
 flowchart TB
-    subgraph ENTRY["① 接入层 · adapters"]
+    subgraph ACCESS["接入层 · adapters / sdk"]
         direction LR
-        SDK[["Python SDK<br/>penshot.plan()"]]
-        CLI["CLI<br/>breakdown · serve"]
-        RESTSRV["REST API<br/>提交任务 · 查询结果"]
-        MCPSRV["MCP Server<br/>工具化调用"]
-        PLUGIN["Plugin SPI<br/>FilmPlan before / after"]
+        SDK(["Python SDK<br/>penshot.plan() · Client"])
+        CLI["CLI<br/>breakdown · serve-rest · serve"]
+        REST["REST API<br/>/plan · /result/{task_id}"]
+        MCP["MCP Server<br/>工具化调用"]
+        SPI[["Plugin SPI<br/>FilmPlan before / after"]]
     end
 
-    subgraph APP["② 应用与运行时 · engine"]
+    subgraph ORCH["编排与运行时 · engine"]
         direction LR
-        USE["CreateShotPlan<br/>统一规划用例"]
-        FACTORY["TaskFactory<br/>异步任务装配"]
-        RUNTIME["CommunityRuntime<br/>默认能力装配"]
-        NATIVE["NativePipeline<br/>原生快速路径"]
-        LG["LangGraph Workflow<br/>默认编排 · 回滚 · 检查点"]
-        POOL["NeoTask TaskPool<br/>队列 · 重试 · 恢复"]
+        USE["CreateShotPlan<br/>规划用例 · Policy 映射"]
+        RUNTIME["CommunityRuntime<br/>默认装配 · 端口解析"]
+        LG["WorkflowOrchestrator<br/>LangGraph 默认编排"]
+        NATIVE["NativeCommunityPipeline<br/>窗口规划快速路径"]
+        TASK["NeoTask 适配<br/>队列 · 并发 · 重试 · 恢复"]
+        STAGE["StageRunner<br/>单阶段执行"]
     end
 
-    subgraph PIPE["③ 规划流水线 · agents"]
+    subgraph GOV["执行治理 · harness"]
         direction LR
-        A1["script_parser<br/>场景 / 角色 / 对白 / 动作"]
-        A2["shot_planner<br/>镜头与时长"]
-        A3["storyboard_generator<br/>≤ 5 秒片段"]
-        A4["prompt_generator<br/>画面 / 负面 / 音频"]
-        A5["quality_validator<br/>规则 + 可选 LLM 门禁"]
-        A6["continuity<br/>角色 · 场景 · 道具 · 光线"]
-        A1 --> A2 --> A3 --> A4 --> A5 --> A6
+        CTX["Context<br/>结构化索引 · 模板召回"]
+        HUMAN["Human Intervention<br/>审批暂停 / 恢复"]
+        SEC["Security<br/>SSRF 防护 · 请求级配置"]
     end
 
-    subgraph GOV["④ 上下文与治理 · harness"]
+    subgraph CAP["可插拔能力 · providers / ports"]
         direction LR
-        H1["Context<br/>结构化索引 · 模板召回"]
-        H2["Human Intervention<br/>暂停 / 恢复审批"]
-        H3["Security<br/>SSRF · 输入防护"]
+        LLM["LLM 客户端<br/>OpenAI · DeepSeek · 通义 · Ollama"]
+        KB["知识检索<br/>本地词法 · 模板召回"]
+        MEM["Memory<br/>短期工作层 · 社区 NoOp"]
+        CACHE["LLM Cache<br/>自适应缓存 · 内存 / 文件"]
+        MODEL["ModelRouter<br/>模型路由 · 资产适配"]
     end
 
-    subgraph CONTRACT["⑤ 契约层 · core"]
+    subgraph PIPE["规划流水线 · agents"]
         direction LR
-        K1[("共享契约快照<br/>0.2.0")] --> K2["Pydantic 绑定"] --> K3["Schema 校验"] --> K4["生产语义校验"]
+        P1["script_parser<br/>场景 · 角色 · 对白 · 动作"]
+        P2["shot_planner<br/>镜头 · 时长 · 分镜"]
+        P3["storyboard_generator<br/>≤5 秒片段 · 对白归属"]
+        P4["prompt_generator<br/>画面 · 负面 · 音频"]
+        P5["quality_validator<br/>规则门禁 · LLM 审查"]
+        P6["continuity<br/>角色 · 场景 · 道具 · 光线"]
     end
 
-    subgraph CAP["⑥ 可插拔能力 · providers / ports"]
+    subgraph CONTRACT["契约与领域 · core"]
         direction LR
-        C1["LLM"]
-        C2["Knowledge / Retrieval"]
-        C3["Memory（社区 NoOp）"]
-        C4["Cache"]
-        C5["Model / Asset Adapter"]
+        SNAP[("共享契约快照<br/>pinned 0.2.0")]
+        BIND["Pydantic 绑定<br/>JSON alias 序列化"]
+        VALID["Schema + 生产语义校验"]
+        DOMAIN["domain<br/>PlanningPolicy · PlanStage"]
+        PLAN[["FilmPlan<br/>唯一序列化聚合"]]
     end
 
-    subgraph OUT["⑦ 输出"]
-        direction LR
-        O1[["FilmPlan<br/>唯一序列化聚合"]]
-        O2["资产提示词"]
-        O3["视频 / 音频 / 剪辑"]
-    end
+    DOWN["资产提示词 · 下游视频 / 音频 / 剪辑"]:::external
 
     SDK --> USE
     CLI --> USE
-    RESTSRV --> FACTORY
-    MCPSRV --> FACTORY
-    USE --> RUNTIME --> LG --> A1
-    USE -. "窗口规划 / pipeline=native" .-> NATIVE
-    NATIVE -.-> A1
-    FACTORY --> POOL --> LG
-    H1 -.-> A1
-    H2 -.-> A5
-    H3 -.-> RESTSRV
-    A6 --> K3 --> K4 --> O1
-    C1 -.-> A2
-    C2 -.-> H1
-    C3 -.-> A4
-    C4 -.-> C1
-    C5 -.-> A4
-    PLUGIN -.-> O1
-    O1 --> O2
-    O1 --> O3
+    REST --> TASK
+    MCP --> TASK
+    LG --> P1
+    NATIVE -.-> P1
+    RUNTIME -.-> CTX
+    RUNTIME -.-> LLM
+    CTX -.-> P1
+    LLM -.-> P1
+    P6 --> VALID
+    PLAN --> DOWN
 
     classDef entry fill:#EEF2FF,stroke:#6366F1,color:#1E1B4B,stroke-width:1.4px
-    classDef app fill:#E0F2FE,stroke:#0284C7,color:#0C4A6E,stroke-width:1.4px
-    classDef pipe fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.4px
+    classDef orch fill:#E0F2FE,stroke:#0284C7,color:#0C4A6E,stroke-width:1.4px
     classDef gov fill:#FFF7ED,stroke:#EA580C,color:#7C2D12,stroke-width:1.4px
-    classDef contract fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.4px
     classDef cap fill:#FDF2F8,stroke:#DB2777,color:#831843,stroke-width:1.4px
-    classDef out fill:#F8FAFC,stroke:#475569,color:#0F172A,stroke-width:1.4px
+    classDef pipe fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.4px
+    classDef contract fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.4px
+    classDef external fill:#FFFFFF,stroke:#94A3B8,color:#475569,stroke-dasharray:5 3
 
-    class SDK,CLI,RESTSRV,MCPSRV,PLUGIN entry
-    class USE,FACTORY,RUNTIME,NATIVE,LG,POOL app
-    class A1,A2,A3,A4,A5,A6 pipe
-    class H1,H2,H3 gov
-    class K1,K2,K3,K4 contract
-    class C1,C2,C3,C4,C5 cap
-    class O1,O2,O3 out
+    class SDK,CLI,REST,MCP,SPI entry
+    class USE,RUNTIME,LG,NATIVE,TASK,STAGE orch
+    class CTX,HUMAN,SEC gov
+    class LLM,KB,MEM,CACHE,MODEL cap
+    class P1,P2,P3,P4,P5,P6 pipe
+    class SNAP,BIND,VALID,DOMAIN,PLAN contract
 
-    style ENTRY fill:#F8FAFF,stroke:#C7D2FE,stroke-width:1px
-    style APP fill:#F0F9FF,stroke:#BAE6FD,stroke-width:1px
-    style PIPE fill:#F0FDF4,stroke:#A7F3D0,stroke-width:1px
+    style ACCESS fill:#F8FAFF,stroke:#C7D2FE,stroke-width:1px
+    style ORCH fill:#F0F9FF,stroke:#BAE6FD,stroke-width:1px
     style GOV fill:#FFFBF5,stroke:#FED7AA,stroke-width:1px
-    style CONTRACT fill:#FAF8FF,stroke:#DDD6FE,stroke-width:1px
     style CAP fill:#FDF4FA,stroke:#FBCFE8,stroke-width:1px
-    style OUT fill:#F8FAFC,stroke:#CBD5E1,stroke-width:1px
+    style PIPE fill:#F0FDF4,stroke:#A7F3D0,stroke-width:1px
+    style CONTRACT fill:#FAF8FF,stroke:#DDD6FE,stroke-width:1px
 ```
 
-> 实线为必需路径，虚线为可选、委托或外部边界。同步入口默认走 LangGraph 完整编排，窗口规划与跨轮连续性上下文走 Native 快速路径；异步入口经 NeoTask 调度，最终都返回同一份 `FilmPlan`。
+> 实线为主链路，虚线为上下文 / 能力注入与可选路径。同步入口默认经 `WorkflowOrchestrator` 走 LangGraph 完整编排，窗口规划与跨轮连续性上下文走 `NativeCommunityPipeline`；异步入口经 NeoTask 适配调度，最终都通过 Schema 与生产语义校验并返回同一份 `FilmPlan`。
 
 ### 默认规划流水线
 
@@ -224,7 +212,7 @@ flowchart LR
 | 业务智能体 | `agents/` | 剧本解析、镜头规划、片段切分、Prompt 生成、质量与连续性 |
 | 可插拔能力 | `providers/` | LLM、知识、记忆、缓存、资产与模型适配 |
 | 执行治理 | `harness/` | 上下文、人工介入、安全策略 |
-| 接入适配 | `adapters/` | SDK、CLI、REST、MCP、NeoTask 任务执行 |
+| 接入适配 | `adapters/`、`sdk/` | Python SDK、CLI、REST、MCP、NeoTask 任务执行 |
 | 扩展 SPI | `plugins/` | FilmPlan `before` / `after` 增强与能力声明 |
 
 - **同步路径**：`penshot.plan()` 默认使用 LangGraph 完整编排；窗口规划或跨轮连续性上下文自动使用 Native 快速路径，也可显式传 `pipeline="native"`。

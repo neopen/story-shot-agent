@@ -82,111 +82,99 @@ ____  _____ _   _ ____  _  _  ___  _____
 
 ```mermaid
 flowchart TB
-    subgraph ENTRY["① Access layer · adapters"]
+    subgraph ACCESS["Access layer · adapters / sdk"]
         direction LR
-        SDK[["Python SDK<br/>penshot.plan()"]]
-        CLI["CLI<br/>breakdown · serve"]
-        RESTSRV["REST API<br/>submit · result"]
-        MCPSRV["MCP Server<br/>tool calls"]
-        PLUGIN["Plugin SPI<br/>FilmPlan before / after"]
+        SDK(["Python SDK<br/>penshot.plan() · Client"])
+        CLI["CLI<br/>breakdown · serve-rest · serve"]
+        REST["REST API<br/>/plan · /result/{task_id}"]
+        MCP["MCP Server<br/>tool-style invocation"]
+        SPI[["Plugin SPI<br/>FilmPlan before / after"]]
     end
 
-    subgraph APP["② Application & runtime · engine"]
+    subgraph ORCH["Orchestration & runtime · engine"]
         direction LR
-        USE["CreateShotPlan<br/>planning use case"]
-        FACTORY["TaskFactory<br/>async task assembly"]
-        RUNTIME["CommunityRuntime<br/>default wiring"]
-        NATIVE["NativePipeline<br/>fast path"]
-        LG["LangGraph Workflow<br/>default orchestration · rollback · checkpoints"]
-        POOL["NeoTask TaskPool<br/>queue · retry · recovery"]
+        USE["CreateShotPlan<br/>planning use case · Policy mapping"]
+        RUNTIME["CommunityRuntime<br/>default wiring · port resolution"]
+        LG["WorkflowOrchestrator<br/>LangGraph default orchestration"]
+        NATIVE["NativeCommunityPipeline<br/>window-planning fast path"]
+        TASK["NeoTask 适配<br/>queue · concurrency · retry · recovery"]
+        STAGE["StageRunner<br/>single-stage execution"]
     end
 
-    subgraph PIPE["③ Planning pipeline · agents"]
+    subgraph GOV["Execution governance · harness"]
         direction LR
-        A1["script_parser<br/>scenes / characters / dialogue / actions"]
-        A2["shot_planner<br/>shots & durations"]
-        A3["storyboard_generator<br/>fragments ≤ 5s"]
-        A4["prompt_generator<br/>visual / negative / audio"]
-        A5["quality_validator<br/>rules + optional LLM gate"]
-        A6["continuity<br/>character · scene · prop · lighting"]
-        A1 --> A2 --> A3 --> A4 --> A5 --> A6
+        CTX["Context<br/>structured index · template recall"]
+        HUMAN["Human Intervention<br/>pause / resume approval"]
+        SEC["Security<br/>SSRF guard · request-scoped config"]
     end
 
-    subgraph GOV["④ Context & governance · harness"]
+    subgraph CAP["Pluggable capabilities · providers / ports"]
         direction LR
-        H1["Context<br/>structured index · template recall"]
-        H2["Human Intervention<br/>pause / resume approval"]
-        H3["Security<br/>SSRF · input guards"]
+        LLM["LLM 客户端<br/>OpenAI · DeepSeek · Qwen · Ollama"]
+        KB["知识检索<br/>local lexical · template recall"]
+        MEM["Memory<br/>short-term working layer · Community NoOp"]
+        CACHE["LLM Cache<br/>adaptive cache · memory / file"]
+        MODEL["ModelRouter<br/>model routing · asset adapter"]
     end
 
-    subgraph CONTRACT["⑤ Contract layer · core"]
+    subgraph PIPE["Planning pipeline · agents"]
         direction LR
-        K1[("Shared contract snapshot<br/>0.2.0")] --> K2["Pydantic bindings"] --> K3["Schema validation"] --> K4["Production semantics"]
+        P1["script_parser<br/>scenes · characters · dialogue · actions"]
+        P2["shot_planner<br/>shots · durations · breakdown"]
+        P3["storyboard_generator<br/>≤5s fragments · dialogue attribution"]
+        P4["prompt_generator<br/>visual · negative · audio"]
+        P5["quality_validator<br/>rule gate · LLM audit"]
+        P6["continuity<br/>character · scene · prop · lighting"]
     end
 
-    subgraph CAP["⑥ Pluggable capabilities · providers / ports"]
+    subgraph CONTRACT["Contracts & domain · core"]
         direction LR
-        C1["LLM"]
-        C2["Knowledge / Retrieval"]
-        C3["Memory (Community NoOp)"]
-        C4["Cache"]
-        C5["Model / Asset Adapter"]
+        SNAP[("Shared contract snapshot<br/>pinned 0.2.0")]
+        BIND["Pydantic 绑定<br/>JSON alias serialization"]
+        VALID["Schema + production semantics"]
+        DOMAIN["domain<br/>PlanningPolicy · PlanStage"]
+        PLAN[["FilmPlan<br/>single serialized aggregate"]]
     end
 
-    subgraph OUT["⑦ Output"]
-        direction LR
-        O1[["FilmPlan<br/>single serialized aggregate"]]
-        O2["Asset prompts"]
-        O3["Video / audio / editing"]
-    end
+    DOWN["Asset prompts · downstream video / audio / editing"]:::external
 
     SDK --> USE
     CLI --> USE
-    RESTSRV --> FACTORY
-    MCPSRV --> FACTORY
-    USE --> RUNTIME --> LG --> A1
-    USE -. "window planning / pipeline=native" .-> NATIVE
-    NATIVE -.-> A1
-    FACTORY --> POOL --> LG
-    H1 -.-> A1
-    H2 -.-> A5
-    H3 -.-> RESTSRV
-    A6 --> K3 --> K4 --> O1
-    C1 -.-> A2
-    C2 -.-> H1
-    C3 -.-> A4
-    C4 -.-> C1
-    C5 -.-> A4
-    PLUGIN -.-> O1
-    O1 --> O2
-    O1 --> O3
+    REST --> TASK
+    MCP --> TASK
+    LG --> P1
+    NATIVE -.-> P1
+    RUNTIME -.-> CTX
+    RUNTIME -.-> LLM
+    CTX -.-> P1
+    LLM -.-> P1
+    P6 --> VALID
+    PLAN --> DOWN
 
     classDef entry fill:#EEF2FF,stroke:#6366F1,color:#1E1B4B,stroke-width:1.4px
-    classDef app fill:#E0F2FE,stroke:#0284C7,color:#0C4A6E,stroke-width:1.4px
-    classDef pipe fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.4px
+    classDef orch fill:#E0F2FE,stroke:#0284C7,color:#0C4A6E,stroke-width:1.4px
     classDef gov fill:#FFF7ED,stroke:#EA580C,color:#7C2D12,stroke-width:1.4px
-    classDef contract fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.4px
     classDef cap fill:#FDF2F8,stroke:#DB2777,color:#831843,stroke-width:1.4px
-    classDef out fill:#F8FAFC,stroke:#475569,color:#0F172A,stroke-width:1.4px
+    classDef pipe fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.4px
+    classDef contract fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.4px
+    classDef external fill:#FFFFFF,stroke:#94A3B8,color:#475569,stroke-dasharray:5 3
 
-    class SDK,CLI,RESTSRV,MCPSRV,PLUGIN entry
-    class USE,FACTORY,RUNTIME,NATIVE,LG,POOL app
-    class A1,A2,A3,A4,A5,A6 pipe
-    class H1,H2,H3 gov
-    class K1,K2,K3,K4 contract
-    class C1,C2,C3,C4,C5 cap
-    class O1,O2,O3 out
+    class SDK,CLI,REST,MCP,SPI entry
+    class USE,RUNTIME,LG,NATIVE,TASK,STAGE orch
+    class CTX,HUMAN,SEC gov
+    class LLM,KB,MEM,CACHE,MODEL cap
+    class P1,P2,P3,P4,P5,P6 pipe
+    class SNAP,BIND,VALID,DOMAIN,PLAN contract
 
-    style ENTRY fill:#F8FAFF,stroke:#C7D2FE,stroke-width:1px
-    style APP fill:#F0F9FF,stroke:#BAE6FD,stroke-width:1px
-    style PIPE fill:#F0FDF4,stroke:#A7F3D0,stroke-width:1px
+    style ACCESS fill:#F8FAFF,stroke:#C7D2FE,stroke-width:1px
+    style ORCH fill:#F0F9FF,stroke:#BAE6FD,stroke-width:1px
     style GOV fill:#FFFBF5,stroke:#FED7AA,stroke-width:1px
-    style CONTRACT fill:#FAF8FF,stroke:#DDD6FE,stroke-width:1px
     style CAP fill:#FDF4FA,stroke:#FBCFE8,stroke-width:1px
-    style OUT fill:#F8FAFC,stroke:#CBD5E1,stroke-width:1px
+    style PIPE fill:#F0FDF4,stroke:#A7F3D0,stroke-width:1px
+    style CONTRACT fill:#FAF8FF,stroke:#DDD6FE,stroke-width:1px
 ```
 
-> Solid edges mark required paths; dashed edges mark optional, delegated, or external boundaries. The synchronous entry uses the full LangGraph workflow by default, while window planning and cross-run continuity use the Native fast path; async entries are scheduled by NeoTask. Every path returns the same `FilmPlan`.
+> Solid edges mark the main path; dashed edges mark context/capability injection and optional routes. The synchronous entry runs the full LangGraph workflow via `WorkflowOrchestrator`; window planning and cross-run continuity use `NativeCommunityPipeline`. Async entries are scheduled by the NeoTask adapter. Every path passes schema and production semantic validation and returns the same `FilmPlan`.
 
 ### Default planning pipeline
 
