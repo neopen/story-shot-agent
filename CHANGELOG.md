@@ -7,6 +7,14 @@
 
 ---
 
+## [1.0.1-rc.2](https://github.com/neopen/story-shot-agent/compare/v1.0.0-rc.2...v1.0.1-rc.2) (2026-12-16)
+
+
+### 📝 Documentation (文档更新)
+
+* **release:** 补全 1.0.0-rc.2 发布说明 ([#123](https://github.com/neopen/story-shot-agent/issues/123)) ([c42ad5a](https://github.com/neopen/story-shot-agent/commit/c42ad5abcb6e79393461913c86f26cc0a89df25a))
+* 文档优化 ([#126](https://github.com/neopen/story-shot-agent/issues/126)) ([abb2152](https://github.com/neopen/story-shot-agent/commit/abb21522dde4335d1cd0f8e2990b46b9a9445fbd))
+
 ## [1.0.0-rc.2](https://github.com/neopen/story-shot-agent/compare/v1.0.0-rc.1...v1.0.0-rc.2) (2026-12-15)
 
 
