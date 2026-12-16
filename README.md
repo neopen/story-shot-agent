@@ -82,99 +82,126 @@ ____  _____ _   _ ____  _  _  ___  _____
 
 ```mermaid
 flowchart TB
-    subgraph Entry[接入层]
+    subgraph ACCESS["接入层 · adapters / sdk"]
         direction LR
-        E1[Python SDK]
-        E2[CLI]
-        E3[REST API]
-        E4[MCP]
-        E5[Plugin SPI]
+        SDK(["Python SDK<br/>penshot.plan() · Client"])
+        CLI["CLI<br/>breakdown · serve-rest · serve"]
+        REST["REST API<br/>/plan · /result/{task_id}"]
+        MCP["MCP Server<br/>工具化调用"]
+        SPI[["Plugin SPI<br/>FilmPlan before / after"]]
     end
 
-    subgraph App[应用用例]
+    subgraph ORCH["编排与运行时 · engine"]
         direction LR
-        U1[penshot.plan]
-        U2[TaskFactory]
-        U3[CreateShotPlan]
-        U4[ExecutionPort]
+        USE["CreateShotPlan<br/>规划用例 · Policy 映射"]
+        RUNTIME["CommunityRuntime<br/>默认装配 · 端口解析"]
+        LG["WorkflowOrchestrator<br/>LangGraph 默认编排"]
+        NATIVE["NativeCommunityPipeline<br/>窗口规划快速路径"]
+        TASK["NeoTask 适配<br/>队列 · 并发 · 重试 · 恢复"]
+        STAGE["StageRunner<br/>单阶段执行"]
     end
 
-    subgraph Runtime[运行时]
+    subgraph GOV["执行治理 · harness"]
         direction LR
-        R1[CommunityRuntime]
-        R2[NativeCommunityPipeline]
-        R3[NeoTask TaskPool]
-        R4[LangGraph Workflow]
+        CTX["Context<br/>结构化索引 · 模板召回"]
+        HUMAN["Human Intervention<br/>审批暂停 / 恢复"]
+        SEC["Security<br/>SSRF 防护 · 请求级配置"]
     end
 
-    subgraph Pipeline[规划流水线]
+    subgraph CAP["可插拔能力 · providers / ports"]
         direction LR
-        P1[规范化] --> P2[解析] --> P3[上下文] --> P4[镜头] --> P5[片段] --> P6[Prompt] --> P7[质量 / 连续性]
+        LLM["LLM 客户端<br/>OpenAI · DeepSeek · 通义 · Ollama"]
+        KB["知识检索<br/>本地词法 · 模板召回"]
+        MEM["Memory<br/>短期工作层 · 社区 NoOp"]
+        CACHE["LLM Cache<br/>自适应缓存 · 内存 / 文件"]
+        MODEL["ModelRouter<br/>模型路由 · 资产适配"]
     end
 
-    subgraph Contract[契约层]
+    subgraph PIPE["规划流水线 · agents"]
         direction LR
-        K1[共享契约快照] --> K2[Pydantic 绑定] --> K3[Schema 校验] --> K4[生产语义校验]
+        P1["script_parser<br/>场景 · 角色 · 对白 · 动作"]
+        P2["shot_planner<br/>镜头 · 时长 · 分镜"]
+        P3["storyboard_generator<br/>≤5 秒片段 · 对白归属"]
+        P4["prompt_generator<br/>画面 · 负面 · 音频"]
+        P5["quality_validator<br/>规则门禁 · LLM 审查"]
+        P6["continuity<br/>角色 · 场景 · 道具 · 光线"]
     end
 
-    subgraph Capability[可插拔能力]
+    subgraph CONTRACT["契约与领域 · core"]
         direction LR
-        C1[LLM]
-        C2[Knowledge]
-        C3[Memory]
-        C4[Cache]
-        C5[Model Adapter]
+        SNAP[("共享契约快照<br/>pinned 0.2.0")]
+        BIND["Pydantic 绑定<br/>JSON alias 序列化"]
+        VALID["Schema + 生产语义校验"]
+        DOMAIN["domain<br/>PlanningPolicy · PlanStage"]
+        PLAN[["FilmPlan<br/>唯一序列化聚合"]]
     end
 
-    subgraph Harness[执行治理]
-        direction LR
-        H1[Context]
-        H2[Human Intervention]
-        H3[Security / SSRF]
-    end
+    DOWN["资产提示词 · 下游视频 / 音频 / 剪辑"]:::external
 
-    subgraph Output[输出与下游]
-        direction LR
-        O1[FilmPlan]
-        O1 --> O2[资产提示词]
-        O1 --> O3[视频 / 音频 / 剪辑]
-    end
+    SDK --> USE
+    CLI --> USE
+    REST --> TASK
+    MCP --> TASK
+    LG --> P1
+    NATIVE -.-> P1
+    RUNTIME -.-> CTX
+    RUNTIME -.-> LLM
+    CTX -.-> P1
+    LLM -.-> P1
+    P6 --> VALID
+    PLAN --> DOWN
 
-    E1 --> U1
-    E2 --> U1
-    E3 --> U2
-    E4 --> U2
-    E5 -.-> O1
-    U1 --> U3
-    U2 --> U4
-    U3 --> R1 --> R2 --> P1
-    U4 --> R3 --> R4 --> P1
-    P7 --> K3 --> K4 --> O1
-    C1 -.-> P2
-    C2 -.-> P3
-    C3 -.-> P6
-    C4 -.-> C1
-    C5 -.-> P6
-    H1 -.-> P3
-    H2 -.-> P7
-    H3 -.-> E3
+    classDef entry fill:#EEF2FF,stroke:#6366F1,color:#1E1B4B,stroke-width:1.4px
+    classDef orch fill:#E0F2FE,stroke:#0284C7,color:#0C4A6E,stroke-width:1.4px
+    classDef gov fill:#FFF7ED,stroke:#EA580C,color:#7C2D12,stroke-width:1.4px
+    classDef cap fill:#FDF2F8,stroke:#DB2777,color:#831843,stroke-width:1.4px
+    classDef pipe fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.4px
+    classDef contract fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.4px
+    classDef external fill:#FFFFFF,stroke:#94A3B8,color:#475569,stroke-dasharray:5 3
+
+    class SDK,CLI,REST,MCP,SPI entry
+    class USE,RUNTIME,LG,NATIVE,TASK,STAGE orch
+    class CTX,HUMAN,SEC gov
+    class LLM,KB,MEM,CACHE,MODEL cap
+    class P1,P2,P3,P4,P5,P6 pipe
+    class SNAP,BIND,VALID,DOMAIN,PLAN contract
+
+    style ACCESS fill:#F8FAFF,stroke:#C7D2FE,stroke-width:1px
+    style ORCH fill:#F0F9FF,stroke:#BAE6FD,stroke-width:1px
+    style GOV fill:#FFFBF5,stroke:#FED7AA,stroke-width:1px
+    style CAP fill:#FDF4FA,stroke:#FBCFE8,stroke-width:1px
+    style PIPE fill:#F0FDF4,stroke:#A7F3D0,stroke-width:1px
+    style CONTRACT fill:#FAF8FF,stroke:#DDD6FE,stroke-width:1px
 ```
+
+> 实线为主链路，虚线为上下文 / 能力注入与可选路径。同步入口默认经 `WorkflowOrchestrator` 走 LangGraph 完整编排，窗口规划与跨轮连续性上下文走 `NativeCommunityPipeline`；异步入口经 NeoTask 适配调度，最终都通过 Schema 与生产语义校验并返回同一份 `FilmPlan`。
 
 ### 默认规划流水线
 
 ```mermaid
 flowchart LR
-    A[规范化剧本] --> B[script_parser<br/>场景 / 角色 / 对白 / 动作]
-    B --> C[Context Builder<br/>结构化索引与模板召回]
-    C --> D[shot_planner<br/>镜头与时长]
-    D --> E[storyboard_generator<br/>≤ 5 秒片段]
-    E --> F[prompt_generator<br/>画面 / 负面 / 音频提示词]
-    F --> G[quality_validator<br/>规则与可选 LLM 质量门禁]
-    G --> H[continuity<br/>角色 / 场景 / 风格 / 道具 / 光线]
-    H --> I[FilmPlan 组装]
-    I --> J[契约校验]
-    J --> K[FilmPlan]
+    A["规范化剧本"]:::io --> B["script_parser<br/>场景 / 角色 / 对白 / 动作"]:::agent
+    B --> C["Context Builder<br/>结构化索引 · 模板召回"]:::gov
+    C --> D["shot_planner<br/>镜头与时长"]:::agent
+    D --> E["storyboard_generator<br/>≤ 5 秒片段"]:::agent
+    E --> F["prompt_generator<br/>画面 / 负面 / 音频"]:::agent
+    F --> G["quality_validator<br/>规则门禁<br/>+ 可选 LLM 审查"]:::gate
+    G --> H["continuity<br/>角色 / 场景 / 风格<br/>道具 / 光线"]:::gate
+    H --> I["FilmPlan 组装"]:::io
+    I --> J["Schema + 生产语义校验"]:::contract
+    J --> K[["FilmPlan"]]:::out
+
+    classDef io fill:#F8FAFC,stroke:#475569,color:#0F172A,stroke-width:1.4px
+    classDef agent fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.4px
+    classDef gov fill:#FFF7ED,stroke:#EA580C,color:#7C2D12,stroke-width:1.4px
+    classDef gate fill:#FEF2F2,stroke:#DC2626,color:#7F1D1D,stroke-width:1.4px
+    classDef contract fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.4px
+    classDef out fill:#EEF2FF,stroke:#6366F1,color:#1E1B4B,stroke-width:1.4px
+
+    linkStyle default stroke:#94A3B8,stroke-width:1.4px
 ```
+
+> 任一阶段失败都会进入节点级回滚与重试；质量门禁与连续性问题按严重度决定放行、自动修复或转人工审批。
 
 ### 分层职责
 
@@ -185,7 +212,7 @@ flowchart LR
 | 业务智能体 | `agents/` | 剧本解析、镜头规划、片段切分、Prompt 生成、质量与连续性 |
 | 可插拔能力 | `providers/` | LLM、知识、记忆、缓存、资产与模型适配 |
 | 执行治理 | `harness/` | 上下文、人工介入、安全策略 |
-| 接入适配 | `adapters/` | SDK、CLI、REST、MCP、NeoTask 任务执行 |
+| 接入适配 | `adapters/`、`sdk/` | Python SDK、CLI、REST、MCP、NeoTask 任务执行 |
 | 扩展 SPI | `plugins/` | FilmPlan `before` / `after` 增强与能力声明 |
 
 - **同步路径**：`penshot.plan()` 默认使用 LangGraph 完整编排；窗口规划或跨轮连续性上下文自动使用 Native 快速路径，也可显式传 `pipeline="native"`。
@@ -513,13 +540,14 @@ python -m pytest
 - 再分发时需保留版权声明、许可证文本与 NOTICE 文件。
 - 许可证不授予商标使用权。
 
-[Apache-2.0](LICENSE) © 2025 neopen (余一叶知秋尽)
+[Apache-2.0](LICENSE) © 2025-2026 neopen (余一叶知秋尽)
 
 ## 联系方式
 
 - GitHub：<https://github.com/neopen/story-shot-agent>
-- 邮箱：neopen.dev@gmail.com
+- 官网：https://shot.helpenx.com/
 - 文档：<https://shot.helpenx.com/docs/latest/>
+- 邮箱：neopen.dev@gmail.com
 - 博客：<https://pengline.cn/>
 - 星阵万象：<https://helpenx.com/>
 

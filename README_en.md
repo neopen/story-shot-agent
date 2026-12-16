@@ -82,99 +82,126 @@ ____  _____ _   _ ____  _  _  ___  _____
 
 ```mermaid
 flowchart TB
-    subgraph Entry[Access layer]
+    subgraph ACCESS["Access layer · adapters / sdk"]
         direction LR
-        E1[Python SDK]
-        E2[CLI]
-        E3[REST API]
-        E4[MCP]
-        E5[Plugin SPI]
+        SDK(["Python SDK<br/>penshot.plan() · Client"])
+        CLI["CLI<br/>breakdown · serve-rest · serve"]
+        REST["REST API<br/>/plan · /result/{task_id}"]
+        MCP["MCP Server<br/>tool-style invocation"]
+        SPI[["Plugin SPI<br/>FilmPlan before / after"]]
     end
 
-    subgraph App[Application use cases]
+    subgraph ORCH["Orchestration & runtime · engine"]
         direction LR
-        U1[penshot.plan]
-        U2[TaskFactory]
-        U3[CreateShotPlan]
-        U4[ExecutionPort]
+        USE["CreateShotPlan<br/>planning use case · Policy mapping"]
+        RUNTIME["CommunityRuntime<br/>default wiring · port resolution"]
+        LG["WorkflowOrchestrator<br/>LangGraph default orchestration"]
+        NATIVE["NativeCommunityPipeline<br/>window-planning fast path"]
+        TASK["NeoTask 适配<br/>queue · concurrency · retry · recovery"]
+        STAGE["StageRunner<br/>single-stage execution"]
     end
 
-    subgraph Runtime[Runtime]
+    subgraph GOV["Execution governance · harness"]
         direction LR
-        R1[CommunityRuntime]
-        R2[NativeCommunityPipeline]
-        R3[NeoTask TaskPool]
-        R4[LangGraph Workflow]
+        CTX["Context<br/>structured index · template recall"]
+        HUMAN["Human Intervention<br/>pause / resume approval"]
+        SEC["Security<br/>SSRF guard · request-scoped config"]
     end
 
-    subgraph Pipeline[Planning pipeline]
+    subgraph CAP["Pluggable capabilities · providers / ports"]
         direction LR
-        P1[Normalize] --> P2[Parse] --> P3[Context] --> P4[Shots] --> P5[Fragments] --> P6[Prompt] --> P7[Quality / Continuity]
+        LLM["LLM 客户端<br/>OpenAI · DeepSeek · Qwen · Ollama"]
+        KB["知识检索<br/>local lexical · template recall"]
+        MEM["Memory<br/>short-term working layer · Community NoOp"]
+        CACHE["LLM Cache<br/>adaptive cache · memory / file"]
+        MODEL["ModelRouter<br/>model routing · asset adapter"]
     end
 
-    subgraph Contract[Contract layer]
+    subgraph PIPE["Planning pipeline · agents"]
         direction LR
-        K1[Shared contract snapshot] --> K2[Pydantic bindings] --> K3[Schema validation] --> K4[Production semantics]
+        P1["script_parser<br/>scenes · characters · dialogue · actions"]
+        P2["shot_planner<br/>shots · durations · breakdown"]
+        P3["storyboard_generator<br/>≤5s fragments · dialogue attribution"]
+        P4["prompt_generator<br/>visual · negative · audio"]
+        P5["quality_validator<br/>rule gate · LLM audit"]
+        P6["continuity<br/>character · scene · prop · lighting"]
     end
 
-    subgraph Capability[Pluggable capabilities]
+    subgraph CONTRACT["Contracts & domain · core"]
         direction LR
-        C1[LLM]
-        C2[Knowledge]
-        C3[Memory]
-        C4[Cache]
-        C5[Model Adapter]
+        SNAP[("Shared contract snapshot<br/>pinned 0.2.0")]
+        BIND["Pydantic 绑定<br/>JSON alias serialization"]
+        VALID["Schema + production semantics"]
+        DOMAIN["domain<br/>PlanningPolicy · PlanStage"]
+        PLAN[["FilmPlan<br/>single serialized aggregate"]]
     end
 
-    subgraph Harness[Execution governance]
-        direction LR
-        H1[Context]
-        H2[Human Intervention]
-        H3[Security / SSRF]
-    end
+    DOWN["Asset prompts · downstream video / audio / editing"]:::external
 
-    subgraph Output[Output and downstream]
-        direction LR
-        O1[FilmPlan]
-        O1 --> O2[Asset prompts]
-        O1 --> O3[Video / Audio / Editing]
-    end
+    SDK --> USE
+    CLI --> USE
+    REST --> TASK
+    MCP --> TASK
+    LG --> P1
+    NATIVE -.-> P1
+    RUNTIME -.-> CTX
+    RUNTIME -.-> LLM
+    CTX -.-> P1
+    LLM -.-> P1
+    P6 --> VALID
+    PLAN --> DOWN
 
-    E1 --> U1
-    E2 --> U1
-    E3 --> U2
-    E4 --> U2
-    E5 -.-> O1
-    U1 --> U3
-    U2 --> U4
-    U3 --> R1 --> R2 --> P1
-    U4 --> R3 --> R4 --> P1
-    P7 --> K3 --> K4 --> O1
-    C1 -.-> P2
-    C2 -.-> P3
-    C3 -.-> P6
-    C4 -.-> C1
-    C5 -.-> P6
-    H1 -.-> P3
-    H2 -.-> P7
-    H3 -.-> E3
+    classDef entry fill:#EEF2FF,stroke:#6366F1,color:#1E1B4B,stroke-width:1.4px
+    classDef orch fill:#E0F2FE,stroke:#0284C7,color:#0C4A6E,stroke-width:1.4px
+    classDef gov fill:#FFF7ED,stroke:#EA580C,color:#7C2D12,stroke-width:1.4px
+    classDef cap fill:#FDF2F8,stroke:#DB2777,color:#831843,stroke-width:1.4px
+    classDef pipe fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.4px
+    classDef contract fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.4px
+    classDef external fill:#FFFFFF,stroke:#94A3B8,color:#475569,stroke-dasharray:5 3
+
+    class SDK,CLI,REST,MCP,SPI entry
+    class USE,RUNTIME,LG,NATIVE,TASK,STAGE orch
+    class CTX,HUMAN,SEC gov
+    class LLM,KB,MEM,CACHE,MODEL cap
+    class P1,P2,P3,P4,P5,P6 pipe
+    class SNAP,BIND,VALID,DOMAIN,PLAN contract
+
+    style ACCESS fill:#F8FAFF,stroke:#C7D2FE,stroke-width:1px
+    style ORCH fill:#F0F9FF,stroke:#BAE6FD,stroke-width:1px
+    style GOV fill:#FFFBF5,stroke:#FED7AA,stroke-width:1px
+    style CAP fill:#FDF4FA,stroke:#FBCFE8,stroke-width:1px
+    style PIPE fill:#F0FDF4,stroke:#A7F3D0,stroke-width:1px
+    style CONTRACT fill:#FAF8FF,stroke:#DDD6FE,stroke-width:1px
 ```
+
+> Solid edges mark the main path; dashed edges mark context/capability injection and optional routes. The synchronous entry runs the full LangGraph workflow via `WorkflowOrchestrator`; window planning and cross-run continuity use `NativeCommunityPipeline`. Async entries are scheduled by the NeoTask adapter. Every path passes schema and production semantic validation and returns the same `FilmPlan`.
 
 ### Default planning pipeline
 
 ```mermaid
 flowchart LR
-    A[Normalized script] --> B[script_parser<br/>scenes / characters / dialogue / actions]
-    B --> C[Context Builder<br/>structured index and template recall]
-    C --> D[shot_planner<br/>shots and durations]
-    D --> E[storyboard_generator<br/>fragments up to 5 seconds]
-    E --> F[prompt_generator<br/>visual / negative / audio prompts]
-    F --> G[quality_validator<br/>rule-based and optional LLM gate]
-    G --> H[continuity<br/>character / scene / style / prop / lighting]
-    H --> I[FilmPlan assembly]
-    I --> J[Contract validation]
-    J --> K[FilmPlan]
+    A["Normalized script"]:::io --> B["script_parser<br/>scenes / characters / dialogue / actions"]:::agent
+    B --> C["Context Builder<br/>structured index · template recall"]:::gov
+    C --> D["shot_planner<br/>shots & durations"]:::agent
+    D --> E["storyboard_generator<br/>fragments ≤ 5s"]:::agent
+    E --> F["prompt_generator<br/>visual / negative / audio"]:::agent
+    F --> G["quality_validator<br/>rule gate<br/>+ optional LLM audit"]:::gate
+    G --> H["continuity<br/>character / scene / style<br/>prop / lighting"]:::gate
+    H --> I["FilmPlan assembly"]:::io
+    I --> J["Schema + production semantic validation"]:::contract
+    J --> K[["FilmPlan"]]:::out
+
+    classDef io fill:#F8FAFC,stroke:#475569,color:#0F172A,stroke-width:1.4px
+    classDef agent fill:#ECFDF5,stroke:#059669,color:#064E3B,stroke-width:1.4px
+    classDef gov fill:#FFF7ED,stroke:#EA580C,color:#7C2D12,stroke-width:1.4px
+    classDef gate fill:#FEF2F2,stroke:#DC2626,color:#7F1D1D,stroke-width:1.4px
+    classDef contract fill:#F5F3FF,stroke:#7C3AED,color:#4C1D95,stroke-width:1.4px
+    classDef out fill:#EEF2FF,stroke:#6366F1,color:#1E1B4B,stroke-width:1.4px
+
+    linkStyle default stroke:#94A3B8,stroke-width:1.4px
 ```
+
+> A failed stage triggers node-level rollback and retry; quality and continuity issues are released, auto-repaired, or escalated to human approval depending on severity.
 
 ### Layer responsibilities
 
