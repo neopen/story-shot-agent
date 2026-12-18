@@ -6,7 +6,7 @@ from typing import Any
 
 from penshot.adapters.neotask.factory import TaskFactory
 from penshot.config.shot_config import ShotConfig
-from penshot.core.domain.tasks import TaskResponse, TaskStatus
+from penshot.core.domain.tasks import TaskQueryStatus, TaskResponse
 
 
 class _FakeProcessor:
@@ -152,7 +152,7 @@ def test_task_response_defaults_to_unknown_status() -> None:
     response = TaskResponse(
         task_id="TSK-1",
         success=False,
-        status=TaskStatus.UNKNOWN,
+        status=TaskQueryStatus.UNKNOWN,
     )
 
     assert response.to_dict()["status"] == "unknown"

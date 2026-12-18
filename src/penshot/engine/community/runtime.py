@@ -7,7 +7,7 @@ import hashlib
 from collections.abc import Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from penshot.config.shot_config import ShotConfig
@@ -345,6 +345,23 @@ class CommunityRuntime:
     def capability_resolution(self) -> tuple[CapabilityResolution, ...]:
         """本次运行时协商出的能力提供者。"""
         return self._capability_resolution
+
+    def agent_definition(self) -> dict[str, Any]:
+        """返回经共享契约校验的 PenShot Agent Definition。"""
+        from penshot.core.contracts.penshot import build_agent_definition
+
+        return build_agent_definition(edition="community")
+
+    def capability_advertisement(
+        self, *, advertisement_version: int = 1
+    ) -> dict[str, Any]:
+        """返回仅包含业务能力的共享契约能力声明。"""
+        from penshot.core.contracts.penshot import build_capability_advertisement
+
+        return build_capability_advertisement(
+            edition="community",
+            advertisement_version=advertisement_version,
+        )
 
     # ------------------------------------------------------------------
     # 公共 API

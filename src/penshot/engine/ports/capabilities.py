@@ -2,6 +2,14 @@
 
 Community 以 ``CapabilitySpec`` 声明基础能力，插件通过清单声明增强能力。
 协商优先级固定为：插件提供 > 社区基础实现；显式版本要求按精确版本匹配。
+
+命名空间约定（见共享契约 ``capability-registry-spec.md``）：
+
+- 平台调度可见的业务能力使用 ``<业务资源域>.<能力动作>``（如 ``script.analysis``）；
+- 社区内部阶段能力使用内部分类域（``analyzer`` / ``converter`` / ``prompt`` /
+  ``evaluator`` 等），不直接对外宣告或参与平台调度。
+
+业务能力目录定义在 ``penshot.core.contracts.penshot``，避免与共享契约漂移。
 """
 
 from __future__ import annotations
@@ -10,6 +18,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal, Protocol, runtime_checkable
 
+from penshot.core.contracts.penshot import (
+    COMMUNITY_BUSINESS_CAPABILITIES,
+    PROFESSIONAL_BUSINESS_CAPABILITIES,
+)
 from penshot.engine.ports.stage import StageName
 
 
@@ -23,31 +35,32 @@ class CapabilitySpec:
     stage: StageName | None = None
 
 
+# 内部分类域的阶段能力，仅用于社区工作流与插件协商。
 COMMUNITY_CAPABILITIES: tuple[CapabilitySpec, ...] = (
     CapabilitySpec(
-        "script.parse.basic", "1.0", "剧本解析基础能力", StageName.SCRIPT_PARSER
+        "analyzer.script", "1.0.0", "剧本解析基础能力", StageName.SCRIPT_PARSER
     ),
     CapabilitySpec(
-        "story.analyze.basic", "1.0", "分镜规划基础能力", StageName.SHOT_SEGMENTER
+        "analyzer.shot", "1.0.0", "分镜规划基础能力", StageName.SHOT_SEGMENTER
     ),
     CapabilitySpec(
-        "storyboard.generate.basic",
-        "1.0",
+        "converter.fragment",
+        "1.0.0",
         "视频片段分割基础能力",
         StageName.VIDEO_SPLITTER,
     ),
     CapabilitySpec(
-        "prompt.optimize.basic",
-        "1.0",
+        "prompt.generate",
+        "1.0.0",
         "提示词转换基础能力",
         StageName.PROMPT_CONVERTER,
     ),
     CapabilitySpec(
-        "quality.audit.basic", "1.0", "规则质量审查基础能力", StageName.QUALITY_AUDITOR
+        "evaluator.quality", "1.0.0", "规则质量审查基础能力", StageName.QUALITY_AUDITOR
     ),
     CapabilitySpec(
-        "continuity.check.basic",
-        "1.0",
+        "evaluator.continuity",
+        "1.0.0",
         "连续性与一致性检查基础能力",
         StageName.CONTINUITY_CHECKER,
     ),
@@ -55,6 +68,29 @@ COMMUNITY_CAPABILITIES: tuple[CapabilitySpec, ...] = (
 
 COMMUNITY_CAPABILITY_IDS: frozenset[str] = frozenset(
     spec.capability_id for spec in COMMUNITY_CAPABILITIES
+)
+
+
+def _business_capability_specs(
+    catalog: Iterable[dict[str, str]],
+) -> tuple[CapabilitySpec, ...]:
+    """把共享契约业务能力目录转换为能力声明对象。"""
+    return tuple(
+        CapabilitySpec(
+            capability_id=item["capability_type"],
+            version=item["capability_version"],
+            description=item.get("display_name", item["capability_type"]),
+        )
+        for item in catalog
+    )
+
+
+# 对外宣告与平台调度使用的业务能力（无内部阶段绑定）。
+COMMUNITY_BUSINESS_CAPABILITY_SPECS: tuple[CapabilitySpec, ...] = (
+    _business_capability_specs(COMMUNITY_BUSINESS_CAPABILITIES)
+)
+PROFESSIONAL_BUSINESS_CAPABILITY_SPECS: tuple[CapabilitySpec, ...] = (
+    _business_capability_specs(PROFESSIONAL_BUSINESS_CAPABILITIES)
 )
 
 
@@ -219,8 +255,10 @@ def negotiate_capabilities(
 
 
 __all__ = [
+    "COMMUNITY_BUSINESS_CAPABILITY_SPECS",
     "COMMUNITY_CAPABILITIES",
     "COMMUNITY_CAPABILITY_IDS",
+    "PROFESSIONAL_BUSINESS_CAPABILITY_SPECS",
     "CapabilityNegotiationError",
     "CapabilityRequirement",
     "CapabilityResolution",
