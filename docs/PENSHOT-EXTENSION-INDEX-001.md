@@ -88,12 +88,14 @@ Last updated: 2026-12-09
 
 | 能力 ID | 版本 | 对应 Stage |
 |---|---|---|
-| `script.parse.basic` | 1.0 | `script_parser` |
-| `story.analyze.basic` | 1.0 | `shot_segmenter` |
-| `storyboard.generate.basic` | 1.0 | `video_splitter` |
-| `prompt.optimize.basic` | 1.0 | `prompt_converter` |
-| `quality.audit.basic` | 1.0 | `quality_auditor` |
-| `continuity.check.basic` | 1.0 | `continuity_checker` |
+| `analyzer.script` | 1.0.0 | `script_parser` |
+| `analyzer.shot` | 1.0.0 | `shot_segmenter` |
+| `converter.fragment` | 1.0.0 | `video_splitter` |
+| `prompt.generate` | 1.0.0 | `prompt_converter` |
+| `evaluator.quality` | 1.0.0 | `quality_auditor` |
+| `evaluator.continuity` | 1.0.0 | `continuity_checker` |
+
+对外平台调度只宣告业务能力（`script.analysis`、`storyboard.generation`、`video.prompt`），由共享契约 `capability-advertisement` 校验；以上阶段能力属于内部分类命名空间，不直接宣告或参与平台调度。
 
 规则：
 

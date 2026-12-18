@@ -129,7 +129,7 @@ flowchart TB
 
     subgraph CONTRACT["契约与领域 · core"]
         direction LR
-        SNAP[("共享契约快照<br/>pinned 0.2.0")]
+        SNAP[("共享契约快照<br/>pinned 0.4.0")]
         BIND["Pydantic 绑定<br/>JSON alias 序列化"]
         VALID["Schema + 生产语义校验"]
         DOMAIN["domain<br/>PlanningPolicy · PlanStage"]

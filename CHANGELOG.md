@@ -48,7 +48,18 @@
 - LangChain、NeoTask、Redis 和 FastAPI 改为可选依赖；LangGraph 作为核心依赖
   与同步默认编排路径。
 - 异步任务统一收敛到 NeoTask，移除第二套任务状态机与仓储。
-- 共享契约快照升级到 `0.2.0`，`FilmPlan` 仍为唯一序列化领域聚合。
+- 共享契约快照升级到 `0.4.0`（移除废弃的 `continuity-report` Schema，`fragment.duration_seconds` 增加 5 秒上界，`prompt_type` 收敛为闭集枚举），`FilmPlan` 仍为唯一序列化领域聚合。
+- 运行时接入共享契约：`core.contracts` 提供 Agent Definition、能力声明、PenShot 任务输入输出、
+  Agent Result、Execution Result、统一错误与人工介入对象的装配和校验；任务输入在提交前按契约校验。
+- 对外能力声明切换到业务能力命名（`script.analysis`、`storyboard.generation`、`video.prompt`），
+  内部阶段能力迁移到内部分类命名空间并采用语义化版本。
+- 任务优先级入口支持共享契约 0–100 与命名级别（`CRITICAL=10`、`HIGH=35`、`NORMAL=50`、
+  `LOW=85`），按区间映射为 NeoTask 0–3。
+- REST 与 HTTP MCP 错误响应统一输出共享契约错误对象；任务响应、SDK 与失败 Execution Result
+  携带规范错误信息。
+- 人工审批上下文生成共享契约 `HumanInteraction`，REST 审批与控制台审批信号附带
+  `HumanInteractionSubmission`。
+- 成功任务输出附带共享契约 `Agent Result` 与 `Execution Result`，精简 `data` 仅用于展示兼容。
 - 架构范围收敛到 1.0 实际能力：仅承诺 Sequential Pipeline，
   `Supervisor / Workers`、并行专家评审与 `Debate / Consensus` 列为 1.x 方向。
 - SDK、CLI、REST、MCP 文档统一到 Community 定位与 `FilmPlan` 输出契约。
@@ -56,7 +67,9 @@
 
 ### Breaking
 
-- 任务状态 `processing` 改为 `running` / `waiting`，任务优先级数值对齐 NeoTask。
+- 任务状态切换为共享契约 `TaskState` 规范大写词表（`PENDING`、`SCHEDULED`、`RUNNING`、
+  `WAITING`、`PAUSED`、`SUCCEEDED`、`FAILED`、`CANCELLED`）；`not_found`、`timeout`、`unknown`
+  作为查询语义保留在 `TaskQueryStatus`。任务优先级数值对齐 NeoTask。
 - 移除 `TaskManager`、`TaskRepository`、`WorkflowRegistry` 与旧任务生命周期服务。
 - 旧 `penshot.domain`、`penshot.ports`、`penshot.contracts` 等导入路径不再保留 shim。
 
