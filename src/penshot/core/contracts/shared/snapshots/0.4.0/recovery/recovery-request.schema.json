@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/recovery/recovery-request.schema.json",
+  "title": "恢复请求",
+  "description": "执行面发现无法自行收敛时向控制面发起的恢复请求；控制面是恢复决策的唯一权威。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "request_id",
+    "execution_id",
+    "node_execution_id",
+    "reason",
+    "requested_at"
+  ],
+  "properties": {
+    "request_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "node_execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "assignment_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "worker_instance_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "reason": {
+      "type": "string",
+      "enum": [
+        "WORKER_UNREACHABLE",
+        "LEASE_EXPIRED",
+        "ASSIGNMENT_TIMEOUT",
+        "EXECUTION_TIMEOUT",
+        "CHECKPOINT_UNAVAILABLE",
+        "MANUAL",
+        "OTHER"
+      ]
+    },
+    "message": {
+      "type": "string",
+      "maxLength": 2048
+    },
+    "checkpoint_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "observed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "requested_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  }
+}

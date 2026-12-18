@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/recovery/checkpoint-acknowledgement.schema.json",
+  "title": "检查点确认",
+  "description": "控制面对执行面检查点上报的确认；拒绝时必须给出稳定错误。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "report_id",
+    "checkpoint_id",
+    "execution_id",
+    "status",
+    "acknowledged_at"
+  ],
+  "properties": {
+    "report_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "checkpoint_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "assignment_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "fencing_token": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "ACCEPTED",
+        "REJECTED"
+      ]
+    },
+    "error": {
+      "$ref": "../error/error.schema.json"
+    },
+    "acknowledged_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "REJECTED"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "error"
+        ]
+      }
+    }
+  ]
+}

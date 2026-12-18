@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/recovery/checkpoint-recovery-context.schema.json",
+  "title": "检查点恢复上下文",
+  "description": "控制面重排检查点任务时下发的最近检查点引用；执行面据此恢复状态，控制面不复制检查点内容。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "checkpoint_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json",
+      "description": "产生该检查点的上一代执行标识。"
+    },
+    "assignment_id": {
+      "$ref": "../common/identifier.schema.json",
+      "description": "产生该检查点的上一代授权标识。"
+    },
+    "fencing_token": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "产生该检查点时的授权代际。"
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "state_version": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "resource": {
+      "$ref": "../resource/resource-reference.schema.json"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "checkpoint_id",
+    "execution_id",
+    "assignment_id",
+    "fencing_token",
+    "sequence",
+    "state_version",
+    "resource",
+    "created_at"
+  ]
+}

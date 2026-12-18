@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/recovery/recovery-decision.schema.json",
+  "title": "恢复决策",
+  "description": "控制面对恢复请求的最终决策；重试或重排必须带新的授权代际。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "decision_id",
+    "request_id",
+    "execution_id",
+    "node_execution_id",
+    "decision",
+    "decided_at"
+  ],
+  "properties": {
+    "decision_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "request_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "node_execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "decision": {
+      "type": "string",
+      "enum": [
+        "RETRY",
+        "REQUEUE",
+        "FAIL",
+        "MANUAL",
+        "ABORT"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "maxLength": 2048
+    },
+    "checkpoint_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "new_assignment_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "new_fencing_token": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "decided_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "decision": {
+            "enum": [
+              "RETRY",
+              "REQUEUE"
+            ]
+          }
+        },
+        "required": [
+          "decision"
+        ]
+      },
+      "then": {
+        "required": [
+          "new_assignment_id",
+          "new_fencing_token"
+        ]
+      }
+    }
+  ]
+}

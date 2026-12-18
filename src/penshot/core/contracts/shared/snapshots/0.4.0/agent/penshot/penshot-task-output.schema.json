@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/agent/penshot/penshot-task-output.schema.json",
+  "title": "PenShot 任务输出",
+  "description": "PenShot 任务输出契约。Agent Result.result_data 与 Execution Result.result_data 的领域载荷直接为经 Schema 与生产语义校验的 FilmPlan，不包裹第二份并行聚合。",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "../../production/film-plan.schema.json"
+    }
+  ]
+}
