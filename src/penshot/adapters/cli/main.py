@@ -194,7 +194,7 @@ def wait_for_task_with_progress(
             print(f"\r{bar} {progress:.1f}%", end="", flush=True)
             last_progress = progress
 
-        if status == "completed" or status == TaskStatus.SUCCESS:
+        if status in {"SUCCEEDED", TaskStatus.SUCCEEDED}:
             print()  # 换行
             print_success(
                 f"任务完成！耗时: {format_duration(time.time() - start_time)}"
@@ -202,13 +202,13 @@ def wait_for_task_with_progress(
             result = agent.get_task_result(task_id)
             return {"success": True, "result": result}
 
-        if status == "failed" or status == TaskStatus.FAILED:
+        if status in {"FAILED", TaskStatus.FAILED}:
             print()  # 换行
             error_msg = task.get("error", "未知错误")
             print_error(f"任务失败: {error_msg}")
             return {"success": False, "error": error_msg}
 
-        if status == "cancelled" or status == TaskStatus.CANCELLED:
+        if status in {"CANCELLED", TaskStatus.CANCELLED}:
             print()  # 换行
             print_warning("任务已取消")
             return {"success": False, "error": "任务已取消"}
@@ -325,16 +325,23 @@ def cmd_status(args):
     if updated_at:
         print(f"更新时间: {updated_at}")
 
-    if status in ["failed", TaskStatus.FAILED]:
+    if status in {"FAILED", TaskStatus.FAILED}:
         error_msg = task.get("error")
         if error_msg:
             print_error(f"错误: {error_msg}")
 
-    if status in ["completed", TaskStatus.SUCCESS]:
+    if status in {"SUCCEEDED", TaskStatus.SUCCEEDED}:
         print_success("任务已完成")
-    elif status in ["running", "waiting", TaskStatus.RUNNING, TaskStatus.WAITING]:
+    elif status in {
+        "RUNNING",
+        "WAITING",
+        "PAUSED",
+        TaskStatus.RUNNING,
+        TaskStatus.WAITING,
+        TaskStatus.PAUSED,
+    }:
         print_info("任务处理中")
-    elif status in ["pending", TaskStatus.PENDING]:
+    elif status in {"PENDING", "SCHEDULED", TaskStatus.PENDING, TaskStatus.SCHEDULED}:
         print_info("任务等待中")
 
 

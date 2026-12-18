@@ -20,6 +20,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, field_validator
 
+from penshot.adapters.neotask.human import attach_approval_submission
 from penshot.adapters.neotask.init import get_task_factory
 from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.media import VideoStyle
@@ -27,6 +28,7 @@ from penshot.core.domain.plan_stages import PlanStage
 from penshot.core.domain.shot_language import ShotLanguage
 from penshot.core.domain.tasks import (
     ProcessingStatus,
+    TaskQueryStatus,
     TaskResponse,
     TaskStatus,
 )
@@ -74,6 +76,7 @@ class ApprovalRequest(BaseModel):
     intervention_id: str | None = Field(
         default=None, description="人工干预标识，用于阻止旧响应覆盖新干预"
     )
+    comment: str | None = Field(default=None, description="人工审批意见（可选）")
     response_type: str | None = Field(
         default=None, description="简化协议响应类型，等价于 decision"
     )
@@ -97,6 +100,9 @@ class ApprovalStatusResponse(BaseModel):
     status: str
     signal: str | None = None
     context: dict[str, Any] = Field(default_factory=dict)
+    interaction: dict[str, Any] | None = Field(
+        default=None, description="共享契约 HumanInteraction 对象"
+    )
 
 
 class ApprovalSubmitResponse(BaseModel):
@@ -178,13 +184,54 @@ class ProcessResult(BaseModel):
 
     task_id: str
     script_id: str | None = None
-    status: TaskStatus = Field(..., description="success | failed")
+    status: TaskStatus = Field(
+        ..., description="任务状态（共享契约 TaskState 规范词表）"
+    )
     success: bool = False
     data: dict[str, Any] | None = None
     message: str | None = None
+    error_info: dict[str, Any] | None = Field(
+        default=None, description="共享契约错误对象（失败时）"
+    )
+    agent_result: dict[str, Any] | None = Field(
+        default=None, description="共享契约 Agent Result（成功时）"
+    )
+    execution_result: dict[str, Any] | None = Field(
+        default=None, description="共享契约 Execution Result"
+    )
     processing_time_ms: int | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     completed_at: datetime | None = None
+
+
+class ErrorClassificationResponse(BaseModel):
+    """共享契约错误分类。"""
+
+    error_category: str
+    severity: str
+    retryable: bool
+    retry_after_ms: int | None = None
+
+
+class ErrorModelResponse(BaseModel):
+    """共享契约错误对象。"""
+
+    error_code: str
+    error_category: str
+    message: str
+    occurred_at: str
+    classification: ErrorClassificationResponse
+    context: dict[str, Any] | None = None
+    details: dict[str, Any] | None = None
+    cause: dict[str, Any] | None = None
+
+
+class ErrorResponse(BaseModel):
+    """REST 统一错误响应。"""
+
+    error: ErrorModelResponse
+    status_code: int
+    path: str | None = None
 
 
 class BatchProcessResult(BaseModel):
@@ -248,7 +295,15 @@ class BatchProcessRequest(BaseModel):
 # 初始化组件
 # ============================================================================
 
-router = APIRouter(prefix="/api/v1", tags=["Penshot"])
+router = APIRouter(
+    prefix="/api/v1",
+    tags=["Penshot"],
+    responses={
+        400: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
+        500: {"model": ErrorResponse},
+    },
+)
 
 
 def resolve_task_factory(request: Request) -> Any:
@@ -363,7 +418,7 @@ async def generate_storyboard_sync(request: SyncProcessRequest):
             task_id=outcome.task_id,
             script_id=outcome.script_id,
             success=True,
-            status=TaskStatus.SUCCESS,
+            status=TaskStatus.SUCCEEDED,
             data=outcome.data,
             processing_time_ms=outcome.processing_time_ms,
             created_at=now,
@@ -484,7 +539,7 @@ async def batch_process_scripts_sync(
                 task_id=r.task_id,
                 script_id="",
                 success=r.success,
-                status=TaskStatus.SUCCESS if r.success else TaskStatus.FAILED,
+                status=TaskStatus.SUCCEEDED if r.success else TaskStatus.FAILED,
                 data=r.data,
                 message=r.error if not r.success else None,
                 processing_time_ms=r.processing_time_ms,
@@ -529,7 +584,7 @@ def get_batch_status(batch_id: str, factory: Any = Depends(resolve_task_factory)
             batch_statuses.append(
                 ProcessingStatus(
                     task_id=task.get("task_id"),
-                    status=task.get("status", TaskStatus.UNKNOWN),
+                    status=task.get("status", TaskQueryStatus.UNKNOWN),
                     stage=task.get("stage"),
                     progress=task.get("progress"),
                     created_at=task.get("created_at"),
@@ -540,7 +595,7 @@ def get_batch_status(batch_id: str, factory: Any = Depends(resolve_task_factory)
 
     # 统计状态
     total = len(batch_statuses)
-    success = sum(1 for s in batch_statuses if s.status == TaskStatus.SUCCESS)
+    success = sum(1 for s in batch_statuses if s.status == TaskStatus.SUCCEEDED)
     failed = sum(1 for s in batch_statuses if s.status == TaskStatus.FAILED)
     processing = sum(
         1
@@ -583,8 +638,8 @@ def get_batch_result(batch_id: str, factory: Any = Depends(resolve_task_factory)
             results.append(
                 TaskResponse(
                     task_id=task.get("task_id"),
-                    success=task.get("status") == TaskStatus.SUCCESS,
-                    status=task.get("status", TaskStatus.UNKNOWN),
+                    success=task.get("status") == TaskStatus.SUCCEEDED,
+                    status=task.get("status", TaskQueryStatus.UNKNOWN),
                     data=task.get("result", {}).get("data"),
                     error=task.get("error"),
                     processing_time_ms=None,
@@ -699,6 +754,9 @@ def get_task_result(task_id: str, factory: Any = Depends(resolve_task_factory)):
         status=result.status,
         data=result.data,
         message=message,
+        error_info=result.error_info,
+        agent_result=result.agent_result,
+        execution_result=result.execution_result,
         processing_time_ms=result.processing_time_ms,
         created_at=result.created_at,
         completed_at=result.completed_at,
@@ -745,7 +803,12 @@ def get_task_approval(task_id: str, factory: Any = Depends(resolve_task_factory)
             status_code=status.HTTP_404_NOT_FOUND, detail=f"任务不存在: {task_id}"
         )
     approval = factory.get_pending_approval(task_id)
-    if not approval or task_status.status is not TaskStatus.WAITING:
+    interaction = approval.get("interaction") if isinstance(approval, dict) else None
+    expired = (
+        isinstance(interaction, dict)
+        and interaction.get("interaction_status") == "EXPIRED"
+    )
+    if not approval or (task_status.status is not TaskStatus.WAITING and not expired):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"任务当前不在等待人工审批: {task_id}",
@@ -755,6 +818,7 @@ def get_task_approval(task_id: str, factory: Any = Depends(resolve_task_factory)
         status=task_status.status.value,
         signal=approval.get("signal"),
         context=approval.get("context") or {},
+        interaction=interaction if isinstance(interaction, dict) else None,
     )
 
 
@@ -797,6 +861,16 @@ def approve_task(
         payload["decision"] = "APPROVE"
     if expected_intervention:
         payload.setdefault("intervention_id", expected_intervention)
+    attach_approval_submission(
+        payload,
+        task_id=task_id,
+        interaction=(
+            approval.get("interaction")
+            if isinstance(approval.get("interaction"), dict)
+            else None
+        ),
+        context=approval.get("context") or {},
+    )
     accepted = factory.signal(task_id, payload)
     if not accepted:
         raise HTTPException(

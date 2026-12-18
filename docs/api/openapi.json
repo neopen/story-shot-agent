@@ -1,0 +1,2937 @@
+{
+  "components": {
+    "schemas": {
+      "ApprovalRequest": {
+        "description": "人工审批请求。\n\n既支持社区版简化协议（intervention_id/response_type/response_payload），\n也兼容历史字段（decision/asset_edits/raw_input）。",
+        "properties": {
+          "asset_edits": {
+            "description": "资产提示词编辑记录",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Asset Edits",
+            "type": "array"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "人工审批意见（可选）",
+            "title": "Comment"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "审批决策：CONTINUE/APPROVE/RETRY/REPAIR/ESCALATE/ABORT/EDIT_ASSET",
+            "title": "Decision"
+          },
+          "intervention_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "人工干预标识，用于阻止旧响应覆盖新干预",
+            "title": "Intervention Id"
+          },
+          "raw_input": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "原始输入，仅用于审计",
+            "title": "Raw Input"
+          },
+          "response_payload": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "简化协议响应载荷",
+            "title": "Response Payload"
+          },
+          "response_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "简化协议响应类型，等价于 decision",
+            "title": "Response Type"
+          }
+        },
+        "title": "ApprovalRequest",
+        "type": "object"
+      },
+      "ApprovalStatusResponse": {
+        "description": "人工审批上下文响应",
+        "properties": {
+          "context": {
+            "additionalProperties": true,
+            "title": "Context",
+            "type": "object"
+          },
+          "interaction": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "共享契约 HumanInteraction 对象",
+            "title": "Interaction"
+          },
+          "signal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signal"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "status"
+        ],
+        "title": "ApprovalStatusResponse",
+        "type": "object"
+      },
+      "ApprovalSubmitResponse": {
+        "description": "人工审批提交响应",
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "boolean"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "accepted",
+          "message"
+        ],
+        "title": "ApprovalSubmitResponse",
+        "type": "object"
+      },
+      "BatchProcessRequest": {
+        "description": "批量处理请求模型（API 输入）",
+        "properties": {
+          "asset_manifests": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "与 scripts 按下标对应的资产回填清单，可选（允许某条为 null）",
+            "title": "Asset Manifests"
+          },
+          "batch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "config": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config"
+          },
+          "language": {
+            "$ref": "#/components/schemas/ShotLanguage",
+            "default": "zh",
+            "description": "剧本语言，例如 \"zh\" 或 \"en\""
+          },
+          "scripts": {
+            "description": "剧本列表",
+            "items": {
+              "type": "string"
+            },
+            "title": "Scripts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "scripts"
+        ],
+        "title": "BatchProcessRequest",
+        "type": "object"
+      },
+      "BatchProcessResult": {
+        "description": "批量处理结果模型（API 输出）",
+        "properties": {
+          "batch_id": {
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "failed_tasks": {
+            "title": "Failed Tasks",
+            "type": "integer"
+          },
+          "pending_tasks": {
+            "title": "Pending Tasks",
+            "type": "integer"
+          },
+          "processing_tasks": {
+            "title": "Processing Tasks",
+            "type": "integer"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ProcessingStatus"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "success_tasks": {
+            "title": "Success Tasks",
+            "type": "integer"
+          },
+          "total_tasks": {
+            "title": "Total Tasks",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batch_id",
+          "total_tasks",
+          "success_tasks",
+          "failed_tasks",
+          "pending_tasks",
+          "processing_tasks"
+        ],
+        "title": "BatchProcessResult",
+        "type": "object"
+      },
+      "CancelTaskResponse": {
+        "description": "取消任务响应",
+        "properties": {
+          "cancelled_at": {
+            "format": "date-time",
+            "title": "Cancelled At",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "status",
+          "message",
+          "cancelled_at"
+        ],
+        "title": "CancelTaskResponse",
+        "type": "object"
+      },
+      "EmbeddingBaseConfig": {
+        "description": "嵌入模型提供商配置",
+        "properties": {
+          "api_key": {
+            "anyOf": [
+              {
+                "format": "password",
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "",
+            "title": "Api Key"
+          },
+          "base_url": {
+            "default": "",
+            "title": "Base Url",
+            "type": "string"
+          },
+          "device": {
+            "default": "gpu",
+            "title": "Device",
+            "type": "string"
+          },
+          "dimensions": {
+            "default": 1536,
+            "minimum": 1.0,
+            "title": "Dimensions",
+            "type": "integer"
+          },
+          "max_retries": {
+            "default": 3,
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Max Retries",
+            "type": "integer"
+          },
+          "model_name": {
+            "default": "text-embedding-3-small",
+            "title": "Model Name",
+            "type": "string"
+          },
+          "normalize_embeddings": {
+            "default": true,
+            "title": "Normalize Embeddings",
+            "type": "boolean"
+          },
+          "timeout": {
+            "default": 60,
+            "minimum": 1.0,
+            "title": "Timeout",
+            "type": "integer"
+          }
+        },
+        "title": "EmbeddingBaseConfig",
+        "type": "object"
+      },
+      "ErrorClassificationResponse": {
+        "description": "共享契约错误分类。",
+        "properties": {
+          "error_category": {
+            "title": "Error Category",
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry After Ms"
+          },
+          "retryable": {
+            "title": "Retryable",
+            "type": "boolean"
+          },
+          "severity": {
+            "title": "Severity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error_category",
+          "severity",
+          "retryable"
+        ],
+        "title": "ErrorClassificationResponse",
+        "type": "object"
+      },
+      "ErrorModelResponse": {
+        "description": "共享契约错误对象。",
+        "properties": {
+          "cause": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause"
+          },
+          "classification": {
+            "$ref": "#/components/schemas/ErrorClassificationResponse"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details"
+          },
+          "error_category": {
+            "title": "Error Category",
+            "type": "string"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "occurred_at": {
+            "title": "Occurred At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error_code",
+          "error_category",
+          "message",
+          "occurred_at",
+          "classification"
+        ],
+        "title": "ErrorModelResponse",
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "description": "REST 统一错误响应。",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorModelResponse"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "status_code": {
+            "title": "Status Code",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "error",
+          "status_code"
+        ],
+        "title": "ErrorResponse",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "LLMBaseConfig": {
+        "description": "LLM提供商配置",
+        "properties": {
+          "api_key": {
+            "anyOf": [
+              {
+                "format": "password",
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "",
+            "title": "Api Key"
+          },
+          "base_url": {
+            "default": "",
+            "title": "Base Url",
+            "type": "string"
+          },
+          "enable_thinking": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": false,
+            "title": "Enable Thinking"
+          },
+          "max_retries": {
+            "default": 3,
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Max Retries",
+            "type": "integer"
+          },
+          "max_tokens": {
+            "default": 4096,
+            "minimum": 128.0,
+            "title": "Max Tokens",
+            "type": "integer"
+          },
+          "model_name": {
+            "default": "",
+            "title": "Model Name",
+            "type": "string"
+          },
+          "response_format": {
+            "default": "json_object",
+            "title": "Response Format",
+            "type": "string"
+          },
+          "retry_delay": {
+            "default": 1,
+            "maximum": 60.0,
+            "minimum": 0.0,
+            "title": "Retry Delay",
+            "type": "integer"
+          },
+          "seed": {
+            "minimum": 1.0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "temperature": {
+            "default": 0.1,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Temperature",
+            "type": "number"
+          },
+          "timeout": {
+            "default": 60,
+            "minimum": 1.0,
+            "title": "Timeout",
+            "type": "integer"
+          }
+        },
+        "title": "LLMBaseConfig",
+        "type": "object"
+      },
+      "ProcessRequest": {
+        "description": "处理请求数据模型（用于 API 输入）\n\nNotes:\n- `config` 使用通用字典以保证可序列化并与内部 dataclass 互操作。\n- `script_id` 使用生成器作为默认值。",
+        "properties": {
+          "asset_manifest": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下游回填的资产清单（asset_id -> asset_ref），可选",
+            "title": "Asset Manifest"
+          },
+          "callback_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "回调URL，处理完成后通知（可选）",
+            "title": "Callback Url"
+          },
+          "config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShotConfig"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "处理配置（序列化形式）"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShotLanguage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "zh",
+            "description": "剧本语言，例如 \"zh\" 或 \"en\""
+          },
+          "script": {
+            "description": "原始剧本文本",
+            "minLength": 1,
+            "title": "Script",
+            "type": "string"
+          },
+          "script_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "剧本ID：如果是属于同一个剧本的不同请求，可以使用相同的ID，否则就是不同（可选）",
+            "title": "Script Id"
+          },
+          "style": {
+            "$ref": "#/components/schemas/VideoStyle",
+            "default": "realistic",
+            "description": "视频风格",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "script"
+        ],
+        "title": "ProcessRequest",
+        "type": "object"
+      },
+      "ProcessResult": {
+        "description": "处理结果响应模型（用于回调和最终响应）",
+        "properties": {
+          "agent_result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "共享契约 Agent Result（成功时）",
+            "title": "Agent Result"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "error_info": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "共享契约错误对象（失败时）",
+            "title": "Error Info"
+          },
+          "execution_result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "共享契约 Execution Result",
+            "title": "Execution Result"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "processing_time_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processing Time Ms"
+          },
+          "script_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Script Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TaskStatus",
+            "description": "任务状态（共享契约 TaskState 规范词表）"
+          },
+          "success": {
+            "default": false,
+            "title": "Success",
+            "type": "boolean"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "status"
+        ],
+        "title": "ProcessResult",
+        "type": "object"
+      },
+      "ProcessingStatus": {
+        "description": "处理状态响应模型（用于轮询/状态接口）。",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "current_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Stage"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "estimated_time_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "预估剩余时间（秒）",
+            "title": "Estimated Time Remaining"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "进度百分比",
+            "title": "Progress"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "当前处理阶段代码",
+            "title": "Stage"
+          },
+          "stage_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "阶段名称",
+            "title": "Stage Name"
+          },
+          "stages_progress": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "各阶段进度详情",
+            "title": "Stages Progress"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskStatus"
+              },
+              {
+                "$ref": "#/components/schemas/TaskQueryStatus"
+              }
+            ],
+            "description": "任务状态",
+            "title": "Status"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "status"
+        ],
+        "title": "ProcessingStatus",
+        "type": "object"
+      },
+      "PublicConfigResponse": {
+        "description": "对外公开的脱敏默认配置响应（排除本地路径、数据库连接串与内部客户端密钥对象）",
+        "properties": {
+          "ai_splitter_enabled": {
+            "default": true,
+            "title": "Ai Splitter Enabled",
+            "type": "boolean"
+          },
+          "always_enhance": {
+            "default": true,
+            "title": "Always Enhance",
+            "type": "boolean"
+          },
+          "audio_model": {
+            "default": "",
+            "title": "Audio Model",
+            "type": "string"
+          },
+          "auto_continue_on_human_intervention": {
+            "default": false,
+            "title": "Auto Continue On Human Intervention",
+            "type": "boolean"
+          },
+          "cache_mode": {
+            "default": "strict",
+            "title": "Cache Mode",
+            "type": "string"
+          },
+          "cache_only_for": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Only For"
+          },
+          "cache_ttl_seconds": {
+            "default": 300,
+            "title": "Cache Ttl Seconds",
+            "type": "integer"
+          },
+          "checkpoint_mode": {
+            "default": "auto",
+            "title": "Checkpoint Mode",
+            "type": "string"
+          },
+          "default_negative_prompt": {
+            "default": "",
+            "title": "Default Negative Prompt",
+            "type": "string"
+          },
+          "default_shot_duration": {
+            "default": 3.0,
+            "title": "Default Shot Duration",
+            "type": "number"
+          },
+          "default_style": {
+            "default": "",
+            "title": "Default Style",
+            "type": "string"
+          },
+          "duration_split_threshold": {
+            "default": 5.5,
+            "title": "Duration Split Threshold",
+            "type": "number"
+          },
+          "enable_enhance": {
+            "default": true,
+            "title": "Enable Enhance",
+            "type": "boolean"
+          },
+          "enable_llm": {
+            "default": true,
+            "title": "Enable Llm",
+            "type": "boolean"
+          },
+          "enable_llm_cache": {
+            "default": false,
+            "title": "Enable Llm Cache",
+            "type": "boolean"
+          },
+          "global_loop_exceeded": {
+            "default": false,
+            "title": "Global Loop Exceeded",
+            "type": "boolean"
+          },
+          "human_intervention_mode": {
+            "default": "interactive",
+            "title": "Human Intervention Mode",
+            "type": "string"
+          },
+          "human_intervention_timeout": {
+            "default": 300,
+            "title": "Human Intervention Timeout",
+            "type": "integer"
+          },
+          "llm_confidence": {
+            "default": 0.6,
+            "title": "Llm Confidence",
+            "type": "number"
+          },
+          "loop_warning_issued": {
+            "default": false,
+            "title": "Loop Warning Issued",
+            "type": "boolean"
+          },
+          "max_checkpoints_per_script": {
+            "default": 10,
+            "title": "Max Checkpoints Per Script",
+            "type": "integer"
+          },
+          "max_fragment_duration": {
+            "default": 5.0,
+            "title": "Max Fragment Duration",
+            "type": "number"
+          },
+          "max_prompt_length": {
+            "default": 200,
+            "title": "Max Prompt Length",
+            "type": "integer"
+          },
+          "max_shot_duration": {
+            "default": 60.0,
+            "title": "Max Shot Duration",
+            "type": "number"
+          },
+          "max_total_loops": {
+            "default": 20,
+            "title": "Max Total Loops",
+            "type": "integer"
+          },
+          "min_fragment_duration": {
+            "default": 1.0,
+            "title": "Min Fragment Duration",
+            "type": "number"
+          },
+          "min_prompt_length": {
+            "default": 20,
+            "title": "Min Prompt Length",
+            "type": "integer"
+          },
+          "min_shot_duration": {
+            "default": 1.0,
+            "title": "Min Shot Duration",
+            "type": "number"
+          },
+          "prompt_length_max_threshold": {
+            "default": 220,
+            "title": "Prompt Length Max Threshold",
+            "type": "integer"
+          },
+          "prompt_length_min_threshold": {
+            "default": 10,
+            "title": "Prompt Length Min Threshold",
+            "type": "integer"
+          },
+          "split_strategy": {
+            "default": "simple",
+            "title": "Split Strategy",
+            "type": "string"
+          },
+          "use_local_rules": {
+            "default": false,
+            "title": "Use Local Rules",
+            "type": "boolean"
+          },
+          "video_model": {
+            "default": "",
+            "title": "Video Model",
+            "type": "string"
+          },
+          "video_seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Seed"
+          },
+          "workflow_timeout": {
+            "default": 1800,
+            "title": "Workflow Timeout",
+            "type": "integer"
+          }
+        },
+        "title": "PublicConfigResponse",
+        "type": "object"
+      },
+      "ShotConfig": {
+        "description": "用户请求的参数",
+        "properties": {
+          "ai_splitter_enabled": {
+            "default": true,
+            "title": "Ai Splitter Enabled",
+            "type": "boolean"
+          },
+          "always_enhance": {
+            "default": true,
+            "title": "Always Enhance",
+            "type": "boolean"
+          },
+          "audio_model": {
+            "default": "XTTSv2",
+            "title": "Audio Model",
+            "type": "string"
+          },
+          "auto_continue_on_human_intervention": {
+            "default": false,
+            "title": "Auto Continue On Human Intervention",
+            "type": "boolean"
+          },
+          "cache_mode": {
+            "default": "strict",
+            "title": "Cache Mode",
+            "type": "string"
+          },
+          "cache_only_for": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Only For"
+          },
+          "cache_ttl_seconds": {
+            "default": 300,
+            "title": "Cache Ttl Seconds",
+            "type": "integer"
+          },
+          "checkpoint_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkpoint Dir"
+          },
+          "checkpoint_mode": {
+            "default": "auto",
+            "title": "Checkpoint Mode",
+            "type": "string"
+          },
+          "cinematic_knowledge": {
+            "default": true,
+            "title": "Cinematic Knowledge",
+            "type": "boolean"
+          },
+          "default_negative_prompt": {
+            "default": "blurry, distorted, low quality, cartoonish, bad anatomy",
+            "title": "Default Negative Prompt",
+            "type": "string"
+          },
+          "default_shot_duration": {
+            "default": 3.0,
+            "title": "Default Shot Duration",
+            "type": "number"
+          },
+          "default_style": {
+            "default": "cinematic",
+            "title": "Default Style",
+            "type": "string"
+          },
+          "duration_split_threshold": {
+            "default": 5.5,
+            "title": "Duration Split Threshold",
+            "type": "number"
+          },
+          "embed": {
+            "$ref": "#/components/schemas/EmbeddingBaseConfig"
+          },
+          "enable_enhance": {
+            "default": true,
+            "title": "Enable Enhance",
+            "type": "boolean"
+          },
+          "enable_llm": {
+            "default": true,
+            "title": "Enable Llm",
+            "type": "boolean"
+          },
+          "enable_llm_cache": {
+            "default": false,
+            "title": "Enable Llm Cache",
+            "type": "boolean"
+          },
+          "global_loop_exceeded": {
+            "default": false,
+            "title": "Global Loop Exceeded",
+            "type": "boolean"
+          },
+          "human_intervention_mode": {
+            "default": "interactive",
+            "title": "Human Intervention Mode",
+            "type": "string"
+          },
+          "human_intervention_timeout": {
+            "default": 300,
+            "title": "Human Intervention Timeout",
+            "type": "integer"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "llm": {
+            "$ref": "#/components/schemas/LLMBaseConfig"
+          },
+          "llm_confidence": {
+            "default": 0.6,
+            "title": "Llm Confidence",
+            "type": "number"
+          },
+          "loop_warning_issued": {
+            "default": false,
+            "title": "Loop Warning Issued",
+            "type": "boolean"
+          },
+          "max_checkpoints_per_script": {
+            "default": 10,
+            "title": "Max Checkpoints Per Script",
+            "type": "integer"
+          },
+          "max_fragment_duration": {
+            "default": 5.0,
+            "title": "Max Fragment Duration",
+            "type": "number"
+          },
+          "max_prompt_length": {
+            "default": 200,
+            "title": "Max Prompt Length",
+            "type": "integer"
+          },
+          "max_shot_duration": {
+            "default": 60.0,
+            "title": "Max Shot Duration",
+            "type": "number"
+          },
+          "max_total_loops": {
+            "default": 20,
+            "title": "Max Total Loops",
+            "type": "integer"
+          },
+          "min_fragment_duration": {
+            "default": 1.0,
+            "title": "Min Fragment Duration",
+            "type": "number"
+          },
+          "min_prompt_length": {
+            "default": 20,
+            "title": "Min Prompt Length",
+            "type": "integer"
+          },
+          "min_shot_duration": {
+            "default": 1.0,
+            "title": "Min Shot Duration",
+            "type": "number"
+          },
+          "pacing_principles": {
+            "default": true,
+            "title": "Pacing Principles",
+            "type": "boolean"
+          },
+          "postgres_uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postgres Uri"
+          },
+          "prompt_length_max_threshold": {
+            "default": 220,
+            "title": "Prompt Length Max Threshold",
+            "type": "integer"
+          },
+          "prompt_length_min_threshold": {
+            "default": 10,
+            "title": "Prompt Length Min Threshold",
+            "type": "integer"
+          },
+          "required_capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Capabilities",
+            "type": "array"
+          },
+          "split_strategy": {
+            "default": "simple",
+            "title": "Split Strategy",
+            "type": "string"
+          },
+          "use_local_rules": {
+            "default": false,
+            "title": "Use Local Rules",
+            "type": "boolean"
+          },
+          "video_model": {
+            "default": "runway_gen2",
+            "title": "Video Model",
+            "type": "string"
+          },
+          "video_seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Seed"
+          },
+          "workflow_timeout": {
+            "default": 1800,
+            "title": "Workflow Timeout",
+            "type": "integer"
+          }
+        },
+        "title": "ShotConfig",
+        "type": "object"
+      },
+      "ShotLanguage": {
+        "description": "语言枚举类，统一管理语言标识",
+        "enum": [
+          "zh",
+          "en"
+        ],
+        "title": "ShotLanguage",
+        "type": "string"
+      },
+      "SyncProcessRequest": {
+        "description": "同步处理请求",
+        "properties": {
+          "asset_manifest": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "下游回填的资产清单（asset_id -> asset_ref），可选",
+            "title": "Asset Manifest"
+          },
+          "config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShotConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "language": {
+            "$ref": "#/components/schemas/ShotLanguage",
+            "default": "zh"
+          },
+          "script": {
+            "title": "Script",
+            "type": "string"
+          },
+          "script_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Script Id"
+          },
+          "timeout": {
+            "default": 300,
+            "title": "Timeout",
+            "type": "number"
+          }
+        },
+        "required": [
+          "script"
+        ],
+        "title": "SyncProcessRequest",
+        "type": "object"
+      },
+      "TaskListResponse": {
+        "description": "任务列表响应",
+        "properties": {
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "tasks": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Tasks",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tasks",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "TaskListResponse",
+        "type": "object"
+      },
+      "TaskQueryStatus": {
+        "description": "API 查询与等待结果语义，不属于 TaskState 任务状态。",
+        "enum": [
+          "not_found",
+          "timeout",
+          "unknown"
+        ],
+        "title": "TaskQueryStatus",
+        "type": "string"
+      },
+      "TaskStatus": {
+        "description": "任务状态（共享契约 TaskState 规范词表）。\n\n对外 REST/MCP 直接使用规范大写状态，不保留小写兼容值。",
+        "enum": [
+          "PENDING",
+          "SCHEDULED",
+          "RUNNING",
+          "WAITING",
+          "PAUSED",
+          "SUCCEEDED",
+          "FAILED",
+          "CANCELLED"
+        ],
+        "title": "TaskStatus",
+        "type": "string"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "VideoStyle": {
+        "description": "视频风格/场景枚举（适用于背景声）。",
+        "enum": [
+          "realistic",
+          "anime",
+          "cinematic",
+          "cartoon",
+          "stylized",
+          "ambient"
+        ],
+        "title": "VideoStyle",
+        "type": "string"
+      }
+    }
+  },
+  "info": {
+    "description": "一个能够将剧本智能拆分为短视频脚本单元的API服务",
+    "title": "剧本分镜智能体服务",
+    "version": "<penshot_version>"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/": {
+      "get": {
+        "description": "根路径，提供API信息",
+        "operationId": "read_root__get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Root",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/api/v1/batch/result/{batch_id}": {
+      "get": {
+        "description": "获取批量任务结果\n\n- **batch_id**: 批量任务ID",
+        "operationId": "get_batch_result_api_v1_batch_result__batch_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Batch Result",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/api/v1/batch/status/{batch_id}": {
+      "get": {
+        "description": "获取批量任务状态\n\n- **batch_id**: 批量任务ID",
+        "operationId": "get_batch_status_api_v1_batch_status__batch_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchProcessResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Batch Status",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/api/v1/config": {
+      "get": {
+        "description": "获取默认配置（脱敏后公开配置）",
+        "operationId": "get_default_config_api_v1_config_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicConfigResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Default Config",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "description": "健康检查",
+        "operationId": "health_check_api_v1_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Health Check",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/api/v1/languages": {
+      "get": {
+        "description": "获取支持的语言列表",
+        "operationId": "get_supported_languages_api_v1_languages_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Supported Languages",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/api/v1/pending-tasks": {
+      "get": {
+        "description": "获取所有未完成的任务\n\n- **max_age_hours**: 最大任务年龄（小时），默认2小时\n- **include_older**: 是否包含超过时间范围的任务，默认False",
+        "operationId": "get_pending_tasks_api_v1_pending_tasks_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "max_age_hours",
+            "required": false,
+            "schema": {
+              "default": 2,
+              "title": "Max Age Hours",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_older",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Older",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Pending Tasks",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/api/v1/queue/status": {
+      "get": {
+        "description": "获取队列状态\n\n返回当前任务队列的详细信息",
+        "operationId": "get_queue_status_api_v1_queue_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Queue Status",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/api/v1/recover-tasks": {
+      "post": {
+        "description": "手动触发任务恢复\n\n- **max_age_hours**: 恢复多少小时内的任务，默认2小时",
+        "operationId": "recover_tasks_api_v1_recover_tasks_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "max_age_hours",
+            "required": false,
+            "schema": {
+              "default": 2,
+              "title": "Max Age Hours",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Recover Tasks",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/api/v1/result/{task_id}": {
+      "get": {
+        "description": "获取任务结果\n\n- **task_id**: 任务ID",
+        "operationId": "get_task_result_api_v1_result__task_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Task Result",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/api/v1/stats": {
+      "get": {
+        "description": "获取处理器统计信息\n\n返回任务处理的统计信息",
+        "operationId": "get_stats_api_v1_stats_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Stats",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/api/v1/status/{task_id}": {
+      "get": {
+        "description": "获取任务状态（增强版）\n\n- **task_id**: 任务ID",
+        "operationId": "get_task_status_api_v1_status__task_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessingStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Task Status",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/api/v1/storyboard": {
+      "post": {
+        "description": "分镜生成接口（异步）\n\n提交剧本进行分镜生成，立即返回任务ID\n\n- **script**: 剧本文本内容\n- **task_id**: 可选，自定义任务ID\n- **language**: 输出语言 (zh/en)\n- **config**: 可选配置参数\n- **callback_url**: 回调URL（可选）",
+        "operationId": "generate_storyboard_api_v1_storyboard_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProcessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Generate Storyboard",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/api/v1/storyboard/batch": {
+      "post": {
+        "description": "批量处理多个剧本（异步）",
+        "operationId": "batch_process_scripts_api_v1_storyboard_batch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchProcessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchProcessResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Batch Process Scripts",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/api/v1/storyboard/batch/sync": {
+      "post": {
+        "description": "批量处理多个剧本（同步，等待全部完成）",
+        "operationId": "batch_process_scripts_sync_api_v1_storyboard_batch_sync_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchProcessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProcessResult"
+                  },
+                  "title": "Response Batch Process Scripts Sync Api V1 Storyboard Batch Sync Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Batch Process Scripts Sync",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/api/v1/storyboard/sync": {
+      "post": {
+        "description": "同步分镜生成接口\n\n等待任务完成后返回结果",
+        "operationId": "generate_storyboard_sync_api_v1_storyboard_sync_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncProcessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Generate Storyboard Sync",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/api/v1/task/{task_id}": {
+      "delete": {
+        "description": "取消任务\n\n- **task_id**: 任务ID",
+        "operationId": "cancel_task_api_v1_task__task_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelTaskResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Cancel Task",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/api/v1/task/{task_id}/approval": {
+      "get": {
+        "description": "读取任务当前的人工审批上下文。",
+        "operationId": "get_task_approval_api_v1_task__task_id__approval_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalStatusResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Task Approval",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/api/v1/task/{task_id}/approve": {
+      "post": {
+        "description": "提交人工审批结果并唤醒等待中的任务。",
+        "operationId": "approve_task_api_v1_task__task_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalSubmitResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Approve Task",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/api/v1/tasks": {
+      "get": {
+        "description": "列出任务列表\n\n- **limit**: 返回数量限制（1-100）\n- **offset**: 分页偏移量",
+        "operationId": "list_tasks_api_v1_tasks_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "List Tasks",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/config/styles": {
+      "get": {
+        "description": "获取支持的视频风格列表",
+        "operationId": "get_supported_styles_config_styles_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Supported Styles",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "description": "健康检查接口",
+        "operationId": "health_check_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health Check",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    }
+  }
+}
