@@ -19,11 +19,19 @@ from __future__ import annotations
 import queue
 import threading
 import time
+import uuid
 from typing import Any, ClassVar
 
 from neotask import save_checkpoint_sync, wait_for_signal_sync
+from neotask.contracts import (
+    build_human_interaction as _build_human_interaction,
+)
+from neotask.contracts import (
+    build_human_interaction_submission as _build_human_interaction_submission,
+)
 from neotask.core.signal import TaskSuspended
 
+from penshot.core.contracts.penshot import PENSHOT_AGENT_ID
 from penshot.engine.ports.human import HumanApprovalRequired
 from penshot.logger import info, warning
 from penshot.utils.console_input import read_console_line
@@ -33,6 +41,86 @@ APPROVAL_SIGNAL = "human_approval"
 
 #: 审批上下文在 NeoTask checkpoint 中的类型标记
 APPROVAL_CHECKPOINT_TYPE = "human_approval"
+
+
+def build_approval_interaction(context: dict[str, Any]) -> dict[str, Any]:
+    """把 PenShot 审批上下文映射为共享契约 HumanInteraction。"""
+    task_id = str(context.get("task_id") or "task")
+    interaction_id = str(
+        context.get("interaction_id")
+        or context.get("intervention_id")
+        or f"hi-{task_id}"
+    )
+    execution_id = str(context.get("execution_id") or f"execution-{task_id}")
+    assignment_id = str(context.get("assignment_id") or task_id)
+    parts = ["PenShot 工作流等待人工审批"]
+    if context.get("stage"):
+        parts.append(f"当前阶段: {context['stage']}")
+    if context.get("audit_status"):
+        parts.append(f"审计状态: {context['audit_status']}")
+    if context.get("continuity_issues"):
+        parts.append(f"连续性问题: {context['continuity_issues']} 个")
+    prompt = "；".join(parts)
+    interaction = _build_human_interaction(
+        interaction_id=interaction_id,
+        execution_id=execution_id,
+        assignment_id=assignment_id,
+        prompt=prompt,
+        interaction_type="APPROVAL",
+        deadline_at=context.get("deadline_at"),
+        requested_by={"actor_id": PENSHOT_AGENT_ID, "actor_type": "AGENT"},
+        trace_context=(
+            context.get("trace_context")
+            if isinstance(context.get("trace_context"), dict)
+            else None
+        ),
+    )
+    if context.get("requested_at"):
+        interaction["requested_at"] = str(context["requested_at"])
+    return interaction
+
+
+def build_approval_submission(
+    interaction_id: str,
+    payload: dict[str, Any],
+    *,
+    submitted_by: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """把审批决策载荷封装为共享契约 HumanInteractionSubmission。"""
+    return _build_human_interaction_submission(
+        interaction_id=interaction_id,
+        submission_id=f"submission-{uuid.uuid4().hex[:12]}",
+        submission_type="APPROVAL",
+        payload=dict(payload),
+        submitted_by=submitted_by,
+    )
+
+
+def attach_approval_submission(
+    payload: dict[str, Any],
+    *,
+    task_id: str,
+    interaction: dict[str, Any] | None = None,
+    context: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """给审批信号载荷附上规范 Submission，保持原有业务字段不变。"""
+    if isinstance(interaction, dict) and interaction.get("interaction_id"):
+        interaction_id = str(interaction["interaction_id"])
+    else:
+        interaction_id = str(
+            build_approval_interaction({**(context or {}), "task_id": task_id})[
+                "interaction_id"
+            ]
+        )
+    base_payload = {
+        key: value
+        for key, value in payload.items()
+        if key != "human_interaction_submission"
+    }
+    payload["human_interaction_submission"] = build_approval_submission(
+        interaction_id, base_payload
+    )
+    return payload
 
 
 class ConsoleApprovalBridge:
@@ -130,7 +218,7 @@ class ConsoleApprovalBridge:
                 return
 
             decision, raw_input = self._parse_input(line)
-            accepted = self._signal_with_retry(task_id, decision, raw_input)
+            accepted = self._signal_with_retry(task_id, decision, raw_input, context)
             if accepted:
                 info(f"控制台人工审批已提交: task_id={task_id}, decision={decision}")
             else:
@@ -140,18 +228,26 @@ class ConsoleApprovalBridge:
                 )
 
     def _signal_with_retry(
-        self, task_id: str, decision: str, raw_input: str, attempts: int = 20
+        self,
+        task_id: str,
+        decision: str,
+        raw_input: str,
+        context: dict[str, Any] | None = None,
+        attempts: int = 20,
     ) -> bool:
         """把决策送回任务；任务尚未真正进入 waiting 时短暂重试
 
         提示是在暂停前打印的，操作者可能抢在任务转为 waiting 之前输入，
         此时 ``signal`` 会被拒绝，需要等任务状态落定后重试。
         """
-        payload = {
+        payload: dict[str, Any] = {
             "decision": decision,
             "raw_input": raw_input,
             "source": "console",
         }
+        attach_approval_submission(
+            payload, task_id=task_id, context=context or {"task_id": task_id}
+        )
         for attempt in range(attempts):
             try:
                 if self._signal(task_id, payload):
@@ -228,12 +324,14 @@ class NeoTaskHumanDecisionPort:
 
     def request_decision(self, context: dict[str, Any]) -> dict[str, Any]:
         """等待外部审批信号；首次调用会暂停任务。"""
-        # 审批上下文写入 checkpoint，便于外部查询“在等什么”
+        interaction = build_approval_interaction(context)
+        # 审批上下文与规范 HumanInteraction 写入 checkpoint，便于外部查询“在等什么”
         save_checkpoint_sync(
             {
                 "type": APPROVAL_CHECKPOINT_TYPE,
                 "signal": APPROVAL_SIGNAL,
                 "context": context,
+                "human_interaction": interaction,
             }
         )
         task_id = str(context.get("task_id") or "")
@@ -257,4 +355,7 @@ __all__ = [
     "APPROVAL_SIGNAL",
     "ConsoleApprovalBridge",
     "NeoTaskHumanDecisionPort",
+    "attach_approval_submission",
+    "build_approval_interaction",
+    "build_approval_submission",
 ]
