@@ -107,7 +107,7 @@ rest = [
 
 # Redis 后端：任务状态与检查点的可选持久化实现
 redis = [
-    "redis>=4.5",
+    "redis>=8.1.0",
 ]
 
 # 开发工具链：测试、静态检查、类型检查与全部可选运行时依赖
@@ -131,7 +131,7 @@ dev = [
     "langgraph>=1.1.4",
     "langgraph-checkpoint-sqlite",
     "neotask>=1.4.2,<2",
-    "redis>=4.5",
+    "redis>=8.1.0",
     "dashscope>=1.0.0",
 ]
 
@@ -155,7 +155,7 @@ full = [
     "langgraph>=1.1.4",
     "langgraph-checkpoint-sqlite",
     "neotask>=1.4.2,<2",
-    "redis>=4.5",
+    "redis>=8.1.0",
     "dashscope>=1.0.0",
 ]
 
