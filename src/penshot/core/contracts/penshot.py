@@ -10,6 +10,7 @@ from collections.abc import Iterable, Mapping
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+
 def validate_contract(payload: Any, schema: str) -> list[str]:
     """延迟导入通用校验入口，避免 contracts 与 validation 包循环导入。"""
     from penshot.core.validation import validate_contract as _validate_contract
@@ -114,7 +115,8 @@ def _as_dict(value: Any, field_name: str) -> dict[str, Any]:
     if isinstance(value, Mapping):
         return dict(value)
     if hasattr(value, "model_dump"):
-        return value.model_dump(mode="python", exclude_none=True)
+        dumped: dict[str, Any] = value.model_dump(mode="python", exclude_none=True)
+        return dumped
     raise TypeError(f"{field_name} 必须是映射或 Pydantic 模型")
 
 
@@ -180,6 +182,7 @@ def build_capability_advertisement(
     if edition not in {"community", "professional"}:
         raise ValueError(f"不支持的 edition: {edition}")
     reported = reported_at or _utc_now()
+    expires: datetime | str
     if expires_at is None:
         base_time = (
             datetime.fromisoformat(reported.replace("Z", "+00:00"))

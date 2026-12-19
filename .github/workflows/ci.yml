@@ -74,7 +74,7 @@ jobs:
       - name: Checkout shared contracts
         uses: actions/checkout@v4
         with:
-          repository: HelpenX/helpenx-shared-contracts
+          repository: neotems/helpenx-community-contracts
           ref: v0.4.0
           path: contracts-upstream
 
