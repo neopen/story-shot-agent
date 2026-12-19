@@ -570,9 +570,11 @@ def cmd_version(args):
 def create_parser() -> argparse.ArgumentParser:
     """创建命令行参数解析器"""
     parser = argparse.ArgumentParser(
-        description="Penshot - 智能分镜视频生成工具",
+        description="Penshot - 智能分镜视频生成工具（官网: https://shot.helpenx.com）",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
+官网: https://shot.helpenx.com
+
 示例:
   story-shot-agent breakdown "深夜，客厅里，张三紧张地环顾四周..." -o result.json
   story-shot-agent breakdown -f script.txt --sync -o result.json
