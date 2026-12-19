@@ -70,6 +70,7 @@ jobs:
             tests/unit/test_shared_contracts.py \
             tests/unit/test_penshot_contract_runtime.py \
             tests/unit/test_neotask_adapter.py \
+            tests/unit/test_cross_component_contracts.py \
             tests/api/test_rest_tasks.py \
             tests/api/test_openapi_snapshot.py \
             tests/api/test_mcp_snapshot.py

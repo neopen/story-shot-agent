@@ -225,6 +225,12 @@ async def test_business_failure_uses_native_failed_state(factory):
     assert validate_contract(result.error_info, "error/error.schema.json") == []
     assert result.execution_result is not None
     assert result.execution_result["result_status"] == "FAILED"
+    assert (
+        validate_contract(
+            result.execution_result, "execution/execution-result.schema.json"
+        )
+        == []
+    )
     assert await asyncio.to_thread(callback_event.wait, 2)
     assert len(callbacks) == 1
     assert callbacks[0].error == "quality gate failed"
@@ -254,11 +260,20 @@ async def test_success_result_includes_contract_outputs(factory):
     assert result.agent_result["agent"]["agent_id"] == "penshot"
     assert result.agent_result["result_type"] == "storyboard.generation"
     assert result.agent_result["result_data"]["schema"] == film_plan["schema"]
+    assert (
+        validate_contract(result.agent_result, "agent/agent-result.schema.json") == []
+    )
     assert result.execution_result is not None
     assert result.execution_result["result_status"] == "SUCCEEDED"
     assert (
         result.execution_result["result_data"]["film_plan"]["schema"]
         == film_plan["schema"]
+    )
+    assert (
+        validate_contract(
+            result.execution_result, "execution/execution-result.schema.json"
+        )
+        == []
     )
 
 
