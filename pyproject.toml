@@ -94,7 +94,7 @@ workflow = [
 
 # 异步任务：由 NeoTask 托管队列、并发、批次、超时、重试与检查点恢复
 task = [
-    "neotask>=1.4.2,<2",
+    "neotask>=1.12.0,<2",
 ]
 
 # REST 服务：FastAPI/uvicorn 适配层与异步任务入口
@@ -102,7 +102,7 @@ rest = [
     "fastapi>=0.104.0",
     "uvicorn[standard]>=0.24.0",
     # REST 路由在模块级装配任务工厂，缺少 NeoTask 会导致 serve-rest 启动失败
-    "neotask>=1.4.2,<2",
+    "neotask>=1.12.0,<2",
 ]
 
 # Redis 后端：任务状态与检查点的可选持久化实现
@@ -130,7 +130,7 @@ dev = [
     "langchain-ollama>=1.0.0",
     "langgraph>=1.1.4",
     "langgraph-checkpoint-sqlite",
-    "neotask>=1.4.2,<2",
+    "neotask>=1.12.0,<2",
     "redis>=4.5",
     "dashscope>=1.0.0",
 ]
@@ -154,7 +154,7 @@ full = [
     "langchain-ollama>=1.0.0",
     "langgraph>=1.1.4",
     "langgraph-checkpoint-sqlite",
-    "neotask>=1.4.2,<2",
+    "neotask>=1.12.0,<2",
     "redis>=4.5",
     "dashscope>=1.0.0",
 ]

@@ -17,6 +17,7 @@ from penshot.adapters.rest.dev_proxy import router as proxy_router
 from penshot.adapters.rest.health import router as index_router
 from penshot.adapters.rest.routes import router as rest_router
 from penshot.config.config import get_settings
+from penshot.core.contracts.errors import error_from_exception, error_from_http_status
 from penshot.harness.context.shot_context import script_id_ctx, user_id_ctx
 from penshot.logger import error
 from penshot.utils.path_utils import PathResolver
@@ -123,12 +124,22 @@ def create_app(task_factory: TaskFactory | None = None) -> FastAPI:
 
     @application.exception_handler(HTTPException)
     async def http_exception_handler(request: Request, exc: HTTPException):
-        """全局 HTTP 异常处理器。"""
+        """全局 HTTP 异常处理器，输出共享契约规范错误对象。"""
         error(f"[ERROR] HTTPException: {exc.status_code} - {exc.detail}")
+        message = (
+            exc.detail
+            if isinstance(exc.detail, str)
+            else str(exc.detail or "Request failed")
+        )
+        error_object = error_from_http_status(
+            exc.status_code,
+            message,
+            operation=f"{request.method} {request.url.path}",
+        )
         return JSONResponse(
             status_code=exc.status_code,
             content={
-                "error": exc.detail,
+                "error": error_object,
                 "status_code": exc.status_code,
                 "path": request.url.path,
             },
@@ -136,14 +147,17 @@ def create_app(task_factory: TaskFactory | None = None) -> FastAPI:
 
     @application.exception_handler(Exception)
     async def general_exception_handler(request: Request, exc: Exception):
-        """全局未处理异常处理器。"""
+        """全局未处理异常处理器，输出共享契约规范错误对象。"""
         error(f"[ERROR] Unhandled exception: {exc!s}")
         traceback.print_exc()
+        error_object = error_from_exception(
+            exc, operation=f"{request.method} {request.url.path}"
+        )
         return JSONResponse(
             status_code=500,
             content={
-                "error": "Internal server error",
-                "detail": str(exc),
+                "error": error_object,
+                "status_code": 500,
                 "path": request.url.path,
             },
         )

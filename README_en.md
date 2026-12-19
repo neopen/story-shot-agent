@@ -129,7 +129,7 @@ flowchart TB
 
     subgraph CONTRACT["Contracts & domain · core"]
         direction LR
-        SNAP[("Shared contract snapshot<br/>pinned 0.2.0")]
+        SNAP[("Shared contract snapshot<br/>pinned 0.4.0")]
         BIND["Pydantic 绑定<br/>JSON alias serialization"]
         VALID["Schema + production semantics"]
         DOMAIN["domain<br/>PlanningPolicy · PlanStage"]

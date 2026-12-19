@@ -78,10 +78,10 @@ def test_submit_persists_community_requirement() -> None:
     """提交时把能力要求写入任务配置副本，不污染默认配置。"""
     factory = _factory()
 
-    factory.submit("剧本", required_capabilities=["script.parse.basic"])
+    factory.submit("剧本", required_capabilities=["analyzer.script"])
 
     submitted = factory.processor.calls[0]["config"]
-    assert submitted.required_capabilities == ["script.parse.basic"]
+    assert submitted.required_capabilities == ["analyzer.script"]
     assert submitted is not factory.default_config
     assert factory.default_config.required_capabilities == []
 
@@ -92,11 +92,11 @@ def test_submit_persists_versioned_requirement() -> None:
 
     factory.submit(
         "剧本",
-        required_capabilities=[CapabilityRequirement("script.parse.basic", "1.0")],
+        required_capabilities=[CapabilityRequirement("analyzer.script", "1.0.0")],
     )
 
     assert factory.processor.calls[0]["config"].required_capabilities == [
-        "script.parse.basic@1.0"
+        "analyzer.script@1.0.0"
     ]
 
 
@@ -123,15 +123,13 @@ def test_submit_validates_requirements_from_config() -> None:
 
 def test_submit_accepts_plugin_capability() -> None:
     """异步任务可以使用插件注册的能力。"""
-    registry = PluginRegistry().register(
-        _CapabilityPlugin("prompt.optimize.basic", "2.0")
-    )
+    registry = PluginRegistry().register(_CapabilityPlugin("prompt.generate", "2.0"))
     factory = _factory(registry)
 
-    factory.submit("剧本", required_capabilities=["prompt.optimize.basic@2.0"])
+    factory.submit("剧本", required_capabilities=["prompt.generate@2.0"])
 
     assert factory.processor.calls[0]["config"].required_capabilities == [
-        "prompt.optimize.basic@2.0"
+        "prompt.generate@2.0"
     ]
 
 
@@ -148,9 +146,9 @@ def test_task_config_round_trip_preserves_requirements() -> None:
     """任务配置序列化与恢复后仍保留能力要求。"""
     config = ShotConfig(
         enable_llm=False,
-        required_capabilities=["script.parse.basic@1.0"],
+        required_capabilities=["analyzer.script@1.0.0"],
     )
 
     restored = dict_to_obj(obj_to_dict(config), ShotConfig)
 
-    assert restored.required_capabilities == ["script.parse.basic@1.0"]
+    assert restored.required_capabilities == ["analyzer.script@1.0.0"]

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/execution/execution-inventory-entry.schema.json",
+  "title": "执行状态清单条目",
+  "description": "执行面本地持有的单个执行快照，用于核对授权、代际与终态结果是否已回传。",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "assignment_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "fencing_token": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "RUNNING",
+        "PAUSED",
+        "WAITING",
+        "SUCCEEDED",
+        "FAILED",
+        "CANCELLED"
+      ],
+      "description": "执行面本地观测到的状态；终态表示结果可能尚未被控制面确认。"
+    },
+    "checkpoint_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "message": {
+      "type": "string",
+      "maxLength": 2048
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "task_id",
+    "execution_id",
+    "assignment_id",
+    "fencing_token",
+    "state"
+  ]
+}

@@ -96,7 +96,7 @@ result = agent.wait_for_result(task_id, timeout=300)
 
 - Python 包版本遵循语义化版本。
 - `FilmPlan` Schema 版本与 Python 包版本分离。
-- 共享契约以离线快照形式携带，当前基线为 `0.2.0`；来源版本与 commit 记录在 `core/contracts/shared/_source.py`。
+- 共享契约以离线快照形式携带，当前基线为 `0.4.0`；来源版本与 commit 记录在 `core/contracts/shared/_source.py`。
 - 异步任务由 NeoTask 统一管理；同步入口 `penshot.plan()` 不依赖 NeoTask。
 - Plugin SPI 单独维护兼容范围。
 - Community 公共 API 的破坏性变更必须有明确版本号和弃用周期。

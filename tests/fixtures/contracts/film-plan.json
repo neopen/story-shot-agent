@@ -126,7 +126,7 @@
       "target_type": "video",
       "target_id": "fragment_001",
       "content": "wide shot, late night apartment, woman wrapped in a blanket, subtle screen light",
-      "prompt_type": "video_generation",
+      "prompt_type": "video",
       "language": "en",
       "negative_prompt": "bright lighting, cartoon style, blurry details"
     },
@@ -135,7 +135,7 @@
       "target_type": "video",
       "target_id": "fragment_002",
       "content": "wide shot, phone screen lights up, woman looks toward the phone, cinematic realism",
-      "prompt_type": "video_generation",
+      "prompt_type": "video",
       "language": "en"
     }
   ],

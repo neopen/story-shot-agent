@@ -190,6 +190,9 @@ class PenshotFunction:
                             status=task_response.status,
                             data=task_response.data,
                             error=task_response.error,
+                            error_info=task_response.error_info,
+                            agent_result=task_response.agent_result,
+                            execution_result=task_response.execution_result,
                             processing_time_ms=task_response.processing_time_ms,
                         )
                         callback(user_result)
@@ -226,6 +229,9 @@ class PenshotFunction:
             status=task_response.status,
             data=task_response.data,  # 直接是业务数据
             error=task_response.error,
+            error_info=task_response.error_info,
+            agent_result=task_response.agent_result,
+            execution_result=task_response.execution_result,
             processing_time_ms=task_response.processing_time_ms,
         )
 
@@ -295,6 +301,9 @@ class PenshotFunction:
             status=result.status,
             data=result.data,
             error=result.error,
+            error_info=result.error_info,
+            agent_result=result.agent_result,
+            execution_result=result.execution_result,
             processing_time_ms=result.processing_time_ms,
         )
 
@@ -326,6 +335,9 @@ class PenshotFunction:
             status=task_response.status,
             data=task_response.data,
             error=task_response.error,
+            error_info=task_response.error_info,
+            agent_result=task_response.agent_result,
+            execution_result=task_response.execution_result,
             processing_time_ms=task_response.processing_time_ms,
         )
 
@@ -353,6 +365,9 @@ class PenshotFunction:
             status=result.status,
             data=result.data,
             error=result.error,
+            error_info=result.error_info,
+            agent_result=result.agent_result,
+            execution_result=result.execution_result,
             processing_time_ms=result.processing_time_ms,
         )
 
@@ -401,6 +416,9 @@ class PenshotFunction:
                 status=r.status,
                 data=r.data,  # 直接是业务数据
                 error=r.error,
+                error_info=r.error_info,
+                agent_result=r.agent_result,
+                execution_result=r.execution_result,
                 processing_time_ms=r.processing_time_ms,
             )
             for r in results
@@ -436,6 +454,9 @@ class PenshotFunction:
                 status=r.status,
                 data=r.data,  # 直接是业务数据
                 error=r.error,
+                error_info=r.error_info,
+                agent_result=r.agent_result,
+                execution_result=r.execution_result,
                 processing_time_ms=r.processing_time_ms,
             )
             for r in results

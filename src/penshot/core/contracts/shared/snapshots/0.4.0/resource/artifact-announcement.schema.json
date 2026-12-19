@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.helpenx.com/schemas/resource/artifact-announcement.schema.json",
+  "title": "产物公告",
+  "description": "执行面在成功结果之外增量公告产物引用；不得携带资源内容或访问凭据。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "announcement_id",
+    "execution_id",
+    "task_id",
+    "artifacts",
+    "announced_at"
+  ],
+  "properties": {
+    "announcement_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "execution_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "task_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "workflow_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "workflow_run_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "node_id": {
+      "$ref": "../common/identifier.schema.json"
+    },
+    "artifacts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "resource-artifact.schema.json"
+      }
+    },
+    "announced_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "trace_context": {
+      "$ref": "../common/correlation-context.schema.json"
+    }
+  }
+}

@@ -12,7 +12,7 @@ Native 快速路径用于窗口规划与显式快速执行。
 - Python `>=3.10`，Pydantic v2，LangGraph 核心依赖。
 - NeoTask 只在 `penshot[task]` 中安装，异步任务由 NeoTask 管理。
 - `helpenx-shared-contracts` 快照位于 `core/contracts/shared/snapshots/`，
-  当前基线 `0.2.0`。
+  当前基线 `0.4.0`。
 - 专业版 `penshot_pro` 在独立仓库，只依赖社区公共包与 SPI。
 
 ## 命令
