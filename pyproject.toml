@@ -112,7 +112,7 @@ redis = [
 
 # 开发工具链：测试、静态检查、类型检查与全部可选运行时依赖
 dev = [
-    "pytest>=7.4.0",
+    "pytest>=9.2.0",
     "pytest-asyncio>=0.21.0",
     "pytest-cov>=5.0.0",
     "ruff==0.9.10",
