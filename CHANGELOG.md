@@ -48,11 +48,14 @@
 - LangChain、NeoTask、Redis 和 FastAPI 改为可选依赖；LangGraph 作为核心依赖
   与同步默认编排路径。
 - 异步任务统一收敛到 NeoTask，移除第二套任务状态机与仓储。
+- 异步任务适配切换为 `neotask.contracts.HelpenXContractAdapter`，移除本地状态/优先级映射，`batch_id` 改用 NeoTask 原生字段，审批等待超时映射为 `EXPIRED`；NeoTask 依赖下界提升至 `1.12.0`。
 - 共享契约快照升级到 `0.4.0`（移除废弃的 `continuity-report` Schema，`fragment.duration_seconds` 增加 5 秒上界，`prompt_type` 收敛为闭集枚举），`FilmPlan` 仍为唯一序列化领域聚合。
 - 运行时接入共享契约：`core.contracts` 提供 Agent Definition、能力声明、PenShot 任务输入输出、
   Agent Result、Execution Result、统一错误与人工介入对象的装配和校验；任务输入在提交前按契约校验。
 - 对外能力声明切换到业务能力命名（`script.analysis`、`storyboard.generation`、`video.prompt`），
   内部阶段能力迁移到内部分类命名空间并采用语义化版本。
+- CI 新增共享契约一致性任务与发布门禁，下载并校验 `helpenx-community-contracts` `v0.4.0`
+  发布资产，增加 NeoFlow 派发文档、NeoTask 适配层与 PenShot 输入输出的跨组件契约回归。
 - 任务优先级入口支持共享契约 0–100 与命名级别（`CRITICAL=10`、`HIGH=35`、`NORMAL=50`、
   `LOW=85`），按区间映射为 NeoTask 0–3。
 - REST 与 HTTP MCP 错误响应统一输出共享契约错误对象；任务响应、SDK 与失败 Execution Result
