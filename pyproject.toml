@@ -77,7 +77,7 @@ dependencies = [
 # LLM 接入：OpenAI、DeepSeek、通义千问（DashScope）、Ollama 等模型客户端
 llm = [
     "httpx>=0.25.0",
-    "requests>=2.31.0",
+    "requests>=2.34.2",
     "aiohttp>=3.9.0",
     "langchain>=1.2.14",
     "langchain-community",
@@ -120,7 +120,7 @@ dev = [
     "types-jsonschema>=4.23.0",
     "pre-commit>=3.5.0",
     "httpx>=0.25.0",
-    "requests>=2.31.0",
+    "requests>=2.34.2",
     "aiohttp>=3.9.0",
     "fastapi>=0.104.0",
     "uvicorn[standard]>=0.24.0",
@@ -144,7 +144,7 @@ codegen = [
 # 全量运行时：llm + workflow + task + rest + redis 的合集，便于部署与联调
 full = [
     "httpx>=0.25.0",
-    "requests>=2.31.0",
+    "requests>=2.34.2",
     "aiohttp>=3.9.0",
     "fastapi>=0.104.0",
     "uvicorn[standard]>=0.24.0",
