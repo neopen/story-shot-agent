@@ -82,7 +82,7 @@ llm = [
     "langchain>=1.2.14",
     "langchain-community",
     "langchain-openai>=1.0.0",
-    "langchain-ollama>=1.0.0",
+    "langchain-ollama>=1.1.0",
     "dashscope>=1.0.0",
 ]
 
@@ -127,7 +127,7 @@ dev = [
     "langchain>=1.2.14",
     "langchain-community",
     "langchain-openai>=1.0.0",
-    "langchain-ollama>=1.0.0",
+    "langchain-ollama>=1.1.0",
     "langgraph>=1.1.4",
     "langgraph-checkpoint-sqlite",
     "neotask>=1.4.2,<2",
@@ -151,7 +151,7 @@ full = [
     "langchain>=1.2.14",
     "langchain-community",
     "langchain-openai>=1.0.0",
-    "langchain-ollama>=1.0.0",
+    "langchain-ollama>=1.1.0",
     "langgraph>=1.1.4",
     "langgraph-checkpoint-sqlite",
     "neotask>=1.4.2,<2",
