@@ -31,12 +31,15 @@ jobs:
         with:
           ref: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
 
-      - name: Checkout shared contracts
-        uses: actions/checkout@v4
-        with:
-          repository: neotems/helpenx-community-contracts
-          ref: v0.4.0
-          path: contracts-upstream
+      # 上游契约仓库为 SHA-256 对象格式，actions/checkout 的 git 客户端无法拉取；
+      # 改为下载 v0.4.0 Release 资产并校验 SHA256SUMS
+      - name: Download shared contracts
+        run: |
+          curl -fsSL "https://github.com/neotems/helpenx-community-contracts/releases/download/v0.4.0/helpenx-community-contracts-0.4.0.zip" -o /tmp/contracts.zip
+          unzip -q /tmp/contracts.zip -d /tmp/contracts-release
+          cd /tmp/contracts-release/helpenx-community-contracts-0.4.0
+          sha256sum -c SHA256SUMS
+          mv /tmp/contracts-release/helpenx-community-contracts-0.4.0 "$GITHUB_WORKSPACE/contracts-upstream"
 
       - name: Set up Python
         uses: actions/setup-python@v5
