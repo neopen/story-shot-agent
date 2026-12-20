@@ -25,11 +25,11 @@ See the LICENSE and NOTICE files for details.
 @GitHub: https://github.com/neopen/story-shot-agent
 @Time: 2026/01
 """
-from pathlib import Path  # noqa: E402
-from typing import Any, Optional  # noqa: E402
+from pathlib import Path
+from typing import Any
 
-from pydantic import BaseModel, Field, SecretStr, field_validator  # noqa: E402
-from pydantic_settings import (  # noqa: E402
+from pydantic import BaseModel, Field, SecretStr, field_validator
+from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
     SettingsConfigDict,
@@ -103,7 +103,7 @@ class LLMConfigSpec(BaseModel):
     """LLM主配置"""
 
     default: LLMProviderConfigSpec = Field(default_factory=LLMProviderConfigSpec)
-    fallback: Optional[LLMProviderConfigSpec] = Field(
+    fallback: LLMProviderConfigSpec | None = Field(
         default_factory=LLMProviderConfigSpec
     )
 

@@ -13,6 +13,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from penshot.agents.quality_validator.continuity.appearance_anchors import (
+    contains_keyword,
+)
+from penshot.core.constants.appearance import MATERIAL_KEYWORDS
 from penshot.providers.assets.asset_generator_agent import backfill_outfits
 from penshot.providers.assets.asset_models import (
     AssetPlanDocument,
@@ -26,10 +30,6 @@ from penshot.providers.assets.character_sheet_generator import (
     _missing_outfit_fields,
     backfill_character_outfits,
 )
-from penshot.agents.quality_validator.continuity.appearance_anchors import (
-    contains_keyword,
-)
-from penshot.core.constants.appearance import MATERIAL_KEYWORDS
 
 NEW_MATERIAL_WORDS = ["布料", "面料", "化纤", "织物", "制服布料"]
 

@@ -7,15 +7,15 @@ from pathlib import Path
 
 import yaml
 
+from penshot.agents.common.prompts.prompt_load_manager import PromptManager
 from penshot.core.constants.recall import MAX_METADATA_LENGTH
+from penshot.core.domain.shot_language import ShotLanguage
 from penshot.engine.community.retrieval.metadata_policy import (
     PROMPT_TEMPLATE_METADATA_POLICY,
 )
-from penshot.agents.common.prompts.prompt_load_manager import PromptManager
 from penshot.engine.community.retrieval.prompt_template_manager import (
     PromptTemplateManager,
 )
-from penshot.core.domain.shot_language import ShotLanguage
 
 _TEMPLATE_ROOT = (
     Path(__file__).resolve().parents[2]

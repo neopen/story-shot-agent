@@ -124,10 +124,10 @@ def test_process_with_contract_fills_contract(monkeypatch):
 
 def test_build_character_anchor_suffix():
     """契约中角色外观锚点生成统一的英文标签后缀"""
+    from penshot.agents.prompt_generator.agent import PromptConverterAgent
     from penshot.agents.quality_validator.continuity.consistency_contract import (
         CharacterContract,
     )
-    from penshot.agents.prompt_generator.agent import PromptConverterAgent
 
     contract = GlobalConsistencyContract(script_id="s1", task_id="t1")
     character = CharacterContract(name="小明")
@@ -144,10 +144,10 @@ def test_apply_character_anchors():
     """按片段主角色将契约外观锚点注入 prompt，无锚点角色不注入"""
     from types import SimpleNamespace
 
+    from penshot.agents.prompt_generator.agent import PromptConverterAgent
     from penshot.agents.quality_validator.continuity.consistency_contract import (
         CharacterContract,
     )
-    from penshot.agents.prompt_generator.agent import PromptConverterAgent
 
     agent = object.__new__(PromptConverterAgent)
     contract = GlobalConsistencyContract(script_id="s1", task_id="t1")

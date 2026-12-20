@@ -8,6 +8,10 @@ import base64
 import logging
 from types import SimpleNamespace
 
+from penshot.agents.quality_validator.continuity.consistency_contract import (
+    GlobalConsistencyContract,
+)
+from penshot.agents.script_parser.agent import build_contract_from_parsed
 from penshot.config.config_models import ImageBaseConfig
 from penshot.providers.assets import (
     ASSET_SCHEMA_VERSION,
@@ -21,15 +25,9 @@ from penshot.providers.assets import (
     build_character_sheet_specs,
     build_prop_specs,
     build_scene_specs,
-)
-from penshot.providers.assets import (
     character_sheet_generator,
     prop_scene_asset_generator,
 )
-from penshot.agents.quality_validator.continuity.consistency_contract import (
-    GlobalConsistencyContract,
-)
-from penshot.agents.script_parser.agent import build_contract_from_parsed
 from penshot.providers.image import (
     BaseImageGenerationClient,
     ImageGenerationRequest,

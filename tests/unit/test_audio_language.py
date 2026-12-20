@@ -5,7 +5,6 @@
 """
 
 from types import SimpleNamespace
-from typing import Optional
 
 from penshot.agents.prompt_generator.llm_prompt_converter import (
     LLMPromptConverter,
@@ -37,7 +36,7 @@ def _audio(
     prompt: str,
     *,
     voice_type: str = "character_dialogue",
-    voice_description: Optional[str] = None,
+    voice_description: str | None = None,
     emotion: str = "neutral",
 ) -> AIAudioPrompt:
     return AIAudioPrompt(

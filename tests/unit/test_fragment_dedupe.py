@@ -11,8 +11,6 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/11/13
 """
 
-from typing import List, Optional, Tuple
-
 from penshot.agents.shot_planner.estimator.action_nodes import (
     extract_action_nodes,
 )
@@ -62,10 +60,10 @@ def make_fragment(
     description: str,
     *,
     duration: float = 3.0,
-    shot_type: Optional[str] = "wide_shot",
-    element_ids: Optional[List[str]] = None,
-    continuity_notes: Optional[dict] = None,
-    metadata: Optional[dict] = None,
+    shot_type: str | None = "wide_shot",
+    element_ids: list[str] | None = None,
+    continuity_notes: dict | None = None,
+    metadata: dict | None = None,
 ) -> VideoFragment:
     """构造测试用片段"""
     return VideoFragment(
@@ -84,7 +82,7 @@ def make_shot(
     shot_id: str,
     scene_id: str,
     *,
-    main_character: Optional[str] = "林晚",
+    main_character: str | None = "林晚",
     shot_type: ShotType = ShotType.WIDE_SHOT,
     description: str = "测试镜头",
 ) -> ShotInfo:
@@ -329,7 +327,7 @@ EIGHT_NODE_TEXT = "林晚低头，抬头，转身，迈步，攥紧纸条，叹�
 
 def make_pair(
     text: str, *, duration: float = 3.0
-) -> Tuple[VideoFragment, VideoFragment, ShotInfo]:
+) -> tuple[VideoFragment, VideoFragment, ShotInfo]:
     """构造同镜头的一对疑似重复片段"""
     previous = make_fragment("frag_001", "shot_001", text, duration=duration)
     current = make_fragment("frag_002", "shot_001", text, duration=duration)
@@ -440,7 +438,7 @@ SPLITTER = RuleVideoSplitter(ShotConfig())
 
 
 def make_sequence(
-    fragments: List[VideoFragment],
+    fragments: list[VideoFragment],
     shot_count: int,
 ) -> FragmentSequence:
     """构造片段序列"""

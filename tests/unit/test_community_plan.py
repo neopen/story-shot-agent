@@ -6,14 +6,14 @@ import json
 from pathlib import Path
 
 import penshot
-from penshot.core.contracts import FilmPlan
-from penshot.engine.community.pipeline import apply_continuity_result
 from penshot.agents.quality_validator.continuity.continuity_guardian_models import (
     ContinuityCheckResult,
     ContinuityIssue,
     ContinuityIssueType,
     ContinuitySeverity,
 )
+from penshot.core.contracts import FilmPlan
+from penshot.engine.community.pipeline import apply_continuity_result
 from penshot.plugins import (
     FilmPlanEnhancer,
     Plugin,

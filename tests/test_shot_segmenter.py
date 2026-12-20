@@ -16,9 +16,9 @@ import logging
 from penshot.agents.base.base_models import ElementType
 from penshot.agents.script_parser.script_parser_models import (
     BaseElement,
-    SceneInfo,
     CharacterInfo,
     ParsedScript,
+    SceneInfo,
 )
 from penshot.agents.shot_planner.rule_shot_segmenter import RuleShotSegmenter
 

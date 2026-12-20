@@ -172,19 +172,20 @@ class TestWorkflowOrchestratorIntegration:
 
     def test_simple_workflow_execution(self, orchestrator):
         """测试简单工作流执行"""
+        from typing import Any
+
         from langgraph.graph import END
-        from typing import Dict, Any
 
         # 定义节点函数
-        def start_node(state: Dict[str, Any]) -> Dict[str, Any]:
+        def start_node(state: dict[str, Any]) -> dict[str, Any]:
             state["step"] = "start"
             return state
 
-        def middle_node(state: Dict[str, Any]) -> Dict[str, Any]:
+        def middle_node(state: dict[str, Any]) -> dict[str, Any]:
             state["step"] = "middle"
             return state
 
-        def end_node(state: Dict[str, Any]) -> Dict[str, Any]:
+        def end_node(state: dict[str, Any]) -> dict[str, Any]:
             state["step"] = "end"
             return state
 
@@ -195,7 +196,7 @@ class TestWorkflowOrchestratorIntegration:
         orchestrator.add_edge("start", "middle")
         orchestrator.add_edge("middle", "end")
         orchestrator.add_edge("end", END)
-        orchestrator.build(state_schema=Dict[str, Any])
+        orchestrator.build(state_schema=dict[str, Any])
 
         # 执行工作流
         input_state = {"initial": "data"}
@@ -206,23 +207,24 @@ class TestWorkflowOrchestratorIntegration:
 
     def test_conditional_edge_workflow(self, orchestrator):
         """测试条件边工作流"""
+        from typing import Any
+
         from langgraph.graph import END
-        from typing import Dict, Any
 
         # 定义节点函数
-        def check_node(state: Dict[str, Any]) -> Dict[str, Any]:
+        def check_node(state: dict[str, Any]) -> dict[str, Any]:
             return state
 
-        def success_node(state: Dict[str, Any]) -> Dict[str, Any]:
+        def success_node(state: dict[str, Any]) -> dict[str, Any]:
             state["result"] = "success"
             return state
 
-        def failure_node(state: Dict[str, Any]) -> Dict[str, Any]:
+        def failure_node(state: dict[str, Any]) -> dict[str, Any]:
             state["result"] = "failure"
             return state
 
         # 定义条件函数
-        def check_condition(state: Dict[str, Any]) -> bool:
+        def check_condition(state: dict[str, Any]) -> bool:
             return state.get("value", 0) > 5
 
         # 构建工作流，使用字典作为状态模式
@@ -234,7 +236,7 @@ class TestWorkflowOrchestratorIntegration:
         )
         orchestrator.add_edge("success", END)
         orchestrator.add_edge("failure", END)
-        orchestrator.build(state_schema=Dict[str, Any])
+        orchestrator.build(state_schema=dict[str, Any])
 
         # 测试成功路径
         result1 = orchestrator.run({"value": 10})
@@ -246,8 +248,9 @@ class TestWorkflowOrchestratorIntegration:
 
     def test_conditional_edge_routes_by_node_name(self, orchestrator):
         """条件边支持以节点名作为返回值（连续性修复动态路由依赖）"""
+        from typing import Any
+
         from langgraph.graph import END
-        from typing import Dict, Any
 
         def start_node(state):
             return {**state, "target": PipelineNode.SEGMENT_SHOT.value}
@@ -271,7 +274,7 @@ class TestWorkflowOrchestratorIntegration:
         )
         orchestrator.add_edge(PipelineNode.SEGMENT_SHOT.value, END)
         orchestrator.add_edge("fallback", END)
-        orchestrator.build(state_schema=Dict[str, Any])
+        orchestrator.build(state_schema=dict[str, Any])
 
         result = orchestrator.run({})
 

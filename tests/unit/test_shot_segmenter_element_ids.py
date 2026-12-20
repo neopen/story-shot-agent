@@ -7,7 +7,6 @@
 """
 
 import json
-from typing import List
 
 import pytest
 
@@ -51,7 +50,7 @@ def segmenter() -> LLMShotSegmenter:
     return LLMShotSegmenter(llm_client=None, config=ShotConfig())
 
 
-def _shots_json(shots: List[dict]) -> str:
+def _shots_json(shots: list[dict]) -> str:
     return json.dumps(shots, ensure_ascii=False)
 
 

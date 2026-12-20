@@ -9,6 +9,7 @@ See the LICENSE and NOTICE files for details.
 """
 
 import os
+
 import pytest
 from pydantic import SecretStr
 
@@ -39,10 +40,9 @@ def test_trusted_context_lifecycle_and_nesting():
 
     assert is_trusted_env_expansion_active() is False
 
-    with pytest.raises(RuntimeError):
-        with trusted_env_expansion():
-            assert is_trusted_env_expansion_active() is True
-            raise RuntimeError("boom")
+    with pytest.raises(RuntimeError), trusted_env_expansion():
+        assert is_trusted_env_expansion_active() is True
+        raise RuntimeError("boom")
 
     assert is_trusted_env_expansion_active() is False
 

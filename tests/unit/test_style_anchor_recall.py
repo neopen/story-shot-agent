@@ -11,6 +11,10 @@
 
 from types import SimpleNamespace
 
+from penshot.agents.prompt_generator.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
 from penshot.agents.quality_validator.continuity.anchor_recall import (
     build_fragment_anchor_query,
     build_issue_anchor_query,
@@ -23,10 +27,6 @@ from penshot.agents.quality_validator.continuity.style_anchors import (
     build_style_prefix,
     infer_style_anchor,
     infer_style_anchor_with_provenance,
-)
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
 )
 from penshot.agents.shot_planner.shot_segmenter_models import (
     ShotInfo,

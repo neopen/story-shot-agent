@@ -271,7 +271,7 @@ def main():
         print("4. 您可以直接编辑配置文件来添加或修改关键词和映射关系")
 
     except Exception as e:
-        print(f"运行示例时出错: {str(e)}")
+        print(f"运行示例时出错: {e!s}")
 
 
 if __name__ == "__main__":

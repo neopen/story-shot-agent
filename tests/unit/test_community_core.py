@@ -1,6 +1,10 @@
-from penshot.engine.execution import CreateShotPlan, Stage, run_stages
-from penshot.engine.execution import InlineExecutionAdapter
 from penshot.core.domain import PlanningPolicy, PlanningRequest
+from penshot.engine.execution import (
+    CreateShotPlan,
+    InlineExecutionAdapter,
+    Stage,
+    run_stages,
+)
 
 
 def test_planning_policy_rejects_invalid_duration_range():

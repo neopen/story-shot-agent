@@ -3,11 +3,11 @@
 from types import SimpleNamespace
 
 from penshot.agents.base.base_models import ElementType
+from penshot.agents.shot_planner.agent import ShotSegmenterAgent
 from penshot.agents.shot_planner.shot_segmenter_models import (
     ShotInfo,
     ShotSequence,
 )
-from penshot.agents.shot_planner.agent import ShotSegmenterAgent
 from penshot.config.shot_config import ShotConfig
 
 

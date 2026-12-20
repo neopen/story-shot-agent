@@ -9,6 +9,14 @@
 
 from types import SimpleNamespace
 
+from penshot.agents.base.repair_outcome import (
+    REPAIR_STATUS_MANUAL,
+    REPAIR_STATUS_NO_ACTION,
+    REPAIR_STATUS_PARTIAL,
+    REPAIR_STATUS_REPAIRED,
+    record_repair_outcome,
+    select_repair_status,
+)
 from penshot.agents.prompt_generator.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
@@ -20,14 +28,6 @@ from penshot.agents.quality_validator.quality_auditor_models import (
     QualityAuditReport,
     QualityRepairParams,
     SeverityLevel,
-)
-from penshot.agents.base.repair_outcome import (
-    REPAIR_STATUS_MANUAL,
-    REPAIR_STATUS_NO_ACTION,
-    REPAIR_STATUS_PARTIAL,
-    REPAIR_STATUS_REPAIRED,
-    record_repair_outcome,
-    select_repair_status,
 )
 from penshot.engine.community.workflow.workflow_models import PipelineNode
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes

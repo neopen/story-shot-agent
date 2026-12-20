@@ -29,9 +29,6 @@ from penshot.agents.quality_validator.quality_auditor_models import (
     BasicViolation,
     QualityAuditReport,
 )
-from penshot.engine.community.workflow.workflow_memory import WorkflowMemory
-from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
-from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 from penshot.core.constants.schema import PENSHOT_SCHEMA_VERSION
 from penshot.engine.community.retrieval.ingestion_policy import (
     AUDIT_STATUS_UNKNOWN,
@@ -47,6 +44,9 @@ from penshot.engine.community.retrieval.ingestion_policy import (
 from penshot.engine.community.retrieval.prompt_template_manager import (
     PromptTemplateManager,
 )
+from penshot.engine.community.workflow.workflow_memory import WorkflowMemory
+from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
 # ---------------------------------------------------------------------------
 # 策略判定（FR-045 / AC-043D）

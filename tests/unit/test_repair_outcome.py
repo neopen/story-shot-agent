@@ -6,12 +6,6 @@
 
 from types import SimpleNamespace
 
-from penshot.agents.prompt_generator.camera_builder import (
-    repair_motion_conflict,
-)
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    CameraMotion,
-)
 from penshot.agents.base.repair_outcome import (
     REPAIR_STATUS_MANUAL,
     REPAIR_STATUS_NO_ACTION,
@@ -19,6 +13,12 @@ from penshot.agents.base.repair_outcome import (
     REPAIR_STATUS_PARTIAL,
     REPAIR_STATUS_REPAIRED,
     record_repair_outcome,
+)
+from penshot.agents.prompt_generator.camera_builder import (
+    repair_motion_conflict,
+)
+from penshot.agents.prompt_generator.prompt_converter_models import (
+    CameraMotion,
 )
 
 
