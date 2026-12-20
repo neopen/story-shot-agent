@@ -42,6 +42,20 @@ APPROVAL_SIGNAL = "human_approval"
 #: 审批上下文在 NeoTask checkpoint 中的类型标记
 APPROVAL_CHECKPOINT_TYPE = "human_approval"
 
+#: 启动恢复探测信号键：用于触发等待审批任务从检查点重新执行，
+#: 不是真实审批决策，端口收到后必须继续等待人工信号。
+APPROVAL_RESUME_PROBE_KEY = "__penshot_resume__"
+
+
+def build_approval_resume_probe() -> dict[str, bool]:
+    """构造用于重启恢复的探测信号。"""
+    return {APPROVAL_RESUME_PROBE_KEY: True}
+
+
+def is_approval_resume_probe(payload: Any) -> bool:
+    """判断信号是否为启动恢复探测信号。"""
+    return isinstance(payload, dict) and payload.get(APPROVAL_RESUME_PROBE_KEY) is True
+
 
 def build_approval_interaction(context: dict[str, Any]) -> dict[str, Any]:
     """把 PenShot 审批上下文映射为共享契约 HumanInteraction。"""
@@ -343,6 +357,11 @@ class NeoTaskHumanDecisionPort:
             self._console_bridge.register(task_id, context)
         try:
             payload = wait_for_signal_sync(APPROVAL_SIGNAL, self._timeout)
+            if is_approval_resume_probe(payload):
+                # 重启恢复探测信号只用于让任务从 checkpoint 回到审批节点，
+                # 消费后重新挂起等待真正的人工决策。
+                info(f"任务 {task_id} 已从检查点恢复，重新等待人工审批")
+                payload = wait_for_signal_sync(APPROVAL_SIGNAL, self._timeout)
         except TaskSuspended as exc:
             raise HumanApprovalRequired(exc.signal) from None
         if isinstance(payload, dict):
@@ -352,10 +371,13 @@ class NeoTaskHumanDecisionPort:
 
 __all__ = [
     "APPROVAL_CHECKPOINT_TYPE",
+    "APPROVAL_RESUME_PROBE_KEY",
     "APPROVAL_SIGNAL",
     "ConsoleApprovalBridge",
     "NeoTaskHumanDecisionPort",
     "attach_approval_submission",
     "build_approval_interaction",
+    "build_approval_resume_probe",
     "build_approval_submission",
+    "is_approval_resume_probe",
 ]

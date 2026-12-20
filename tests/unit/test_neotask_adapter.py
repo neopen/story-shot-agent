@@ -646,6 +646,86 @@ async def test_human_approval_pauses_and_resumes(factory):
     assert instance.processor.signal_task(task_id, {"decision": "ABORT"}) is False
 
 
+async def test_recover_waiting_approval_resumes_and_waits_again(factory):
+    """启动恢复探测让待审批任务重放并从检查点重新进入等待，不被当作审批决策"""
+    instance, _ = factory
+    instance.processor._workflow_factory = lambda script_id, task_id, config: (
+        _ApprovalWorkflow(task_id)
+    )
+
+    _, task_id = instance.submit("approval-recover")
+    status = await asyncio.to_thread(
+        _wait_status, instance, task_id, TaskStatus.WAITING
+    )
+    assert status.status is TaskStatus.WAITING
+    assert [task["task_id"] for task in instance.get_waiting_approval_tasks()] == [
+        task_id
+    ]
+
+    assert instance.recover_waiting_approval_tasks() == 1
+
+    deadline = time.time() + 5
+    waiting_again = False
+    while time.time() < deadline:
+        native = instance.processor.pool.get_task(task_id)
+        data = json.loads(native.get("data") or "{}")
+        signal = data.get("__signal__") or {}
+        if (
+            instance.get_status(task_id).status is TaskStatus.WAITING
+            and signal.get("sequence") == 2
+        ):
+            waiting_again = True
+            break
+        await asyncio.sleep(0.02)
+    assert waiting_again is True
+    approval = instance.get_pending_approval(task_id)
+    assert approval is not None
+    assert approval["interaction"]["interaction_status"] == "PENDING"
+
+    assert instance.signal(task_id, {"decision": "APPROVE"}) is True
+    result = await instance.wait_for_result_async(task_id, timeout=5)
+    assert result.success is True
+    assert result.data == {"decision": "APPROVE"}
+
+
+async def test_startup_with_recovery_restores_waiting_approval(monkeypatch):
+    """应用启动钩子应同时恢复待执行与待审批任务"""
+    from penshot.adapters.neotask import init as neotask_init
+
+    class _FakeFactory:
+        def __init__(self):
+            self.calls: list[str] = []
+
+        def get_pending_tasks(self, max_age_hours=2):
+            return []
+
+        def recover_pending_tasks(self, max_age_hours=2):
+            self.calls.append("pending")
+            return 0
+
+        def get_waiting_approval_tasks(self, max_age_hours=2):
+            return [
+                {
+                    "task_id": "TSK1",
+                    "status": "waiting",
+                    "stage": "HUMAN_INTERVENTION",
+                }
+            ]
+
+        def recover_waiting_approval_tasks(self, max_age_hours=2):
+            self.calls.append("waiting")
+            return 1
+
+        def get_queue_status(self):
+            return {"queue_length": 0, "active_tasks": 0}
+
+    fake = _FakeFactory()
+    monkeypatch.setattr(neotask_init, "task_factory", None)
+    await neotask_init.startup_with_recovery(fake)
+
+    assert fake.calls == ["waiting"]
+
+
 async def test_human_approval_waiting_timeout_marks_interaction_expired(factory):
     """等待人工审批超时后，任务失败且 HumanInteraction 标记为 EXPIRED。"""
     instance, _ = factory

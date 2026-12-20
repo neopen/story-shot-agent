@@ -254,6 +254,12 @@ class TaskFactory:
         """读取未完成任务。"""
         return self.processor.get_pending_tasks(max_age_hours=max_age_hours)
 
+    def get_waiting_approval_tasks(
+        self, max_age_hours: int = 2
+    ) -> list[dict[str, Any]]:
+        """读取等待人工审批的任务。"""
+        return self.processor.get_waiting_approval_tasks(max_age_hours=max_age_hours)
+
     def get_tasks_by_batch(self, batch_id: str) -> list[dict[str, Any]]:
         """按批次读取任务。"""
         return self.processor.get_tasks_by_batch(batch_id)
@@ -437,6 +443,13 @@ class TaskFactory:
         """恢复年龄范围内的 PENDING 任务。"""
         recovered_ids = self.processor.recover_pending_tasks(max_age_hours)
         info(f"已恢复 {len(recovered_ids)} 个任务（{max_age_hours}小时内）")
+        return len(recovered_ids)
+
+    def recover_waiting_approval_tasks(self, max_age_hours: int = 2) -> int:
+        """恢复等待人工审批的任务，使其从检查点重新进入审批节点。"""
+        recovered_ids = self.processor.recover_waiting_approval_tasks(max_age_hours)
+        if recovered_ids:
+            info(f"已恢复 {len(recovered_ids)} 个待审批任务（{max_age_hours}小时内）")
         return len(recovered_ids)
 
     async def shutdown(self, wait_for_completion: bool = True, timeout: float = 30):

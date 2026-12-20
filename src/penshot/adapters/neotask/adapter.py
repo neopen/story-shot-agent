@@ -39,7 +39,11 @@ from neotask.contracts import (
 )
 from neotask.core.signal import TaskSuspended
 
-from penshot.adapters.neotask.human import build_approval_interaction
+from penshot.adapters.neotask.human import (
+    APPROVAL_CHECKPOINT_TYPE,
+    build_approval_interaction,
+    build_approval_resume_probe,
+)
 from penshot.config.shot_config import ShotConfig
 from penshot.core.contracts.errors import (
     build_contract_error,
@@ -838,6 +842,44 @@ class NeoTaskAdapter:
                 break
             offset += len(batch)
         return tasks
+
+    def get_waiting_approval_tasks(
+        self, max_age_hours: int = 2
+    ) -> list[dict[str, Any]]:
+        """返回年龄范围内处于 WAITING 且检查点为人工审批的任务。"""
+        cutoff = datetime.now(timezone.utc).timestamp() - max_age_hours * 3600
+        tasks: list[dict[str, Any]] = []
+        offset = 0
+        while True:
+            batch = self.pool.list_tasks(
+                status=NeoTaskStatus.WAITING, limit=100, offset=offset
+            )
+            for task in batch:
+                created_at = _parse_datetime(task.get("created_at"))
+                if created_at is not None and created_at.timestamp() < cutoff:
+                    continue
+                checkpoint = self.pool.load_checkpoint(task["task_id"])
+                if (
+                    not isinstance(checkpoint, dict)
+                    or checkpoint.get("type") != APPROVAL_CHECKPOINT_TYPE
+                ):
+                    continue
+                tasks.append(self._merge_native(task))
+            if len(batch) < 100:
+                break
+            offset += len(batch)
+        return tasks
+
+    def recover_waiting_approval_tasks(self, max_age_hours: int = 2) -> list[str]:
+        """恢复等待人工审批的任务：发送恢复探测让工作流从检查点重新执行。"""
+        recovered: list[str] = []
+        for task in self.get_waiting_approval_tasks(max_age_hours):
+            task_id = task["task_id"]
+            if self.pool.signal(task_id, build_approval_resume_probe()):
+                recovered.append(task_id)
+        if recovered:
+            info(f"NeoTask 已恢复 {len(recovered)} 个待审批任务")
+        return recovered
 
     def wait_for_result(self, task_id: str, timeout: float = 300) -> TaskResponse:
         """同步等待任务终态。"""
