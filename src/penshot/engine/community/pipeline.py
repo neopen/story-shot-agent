@@ -6,9 +6,7 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Mapping
-from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
 from penshot.agents.quality_validator.continuity.continuity_guardian_models import (
@@ -28,6 +26,7 @@ from penshot.engine.community.workflow.workflow_film_plan import (
 from penshot.engine.ports.knowledge import script_namespace
 from penshot.engine.ports.memory import NoOpMemory
 from penshot.logger import warning
+from penshot.utils.async_utils import run_coroutine_sync
 
 from .continuity import build_continuity_state, build_cross_window_issues
 from .engine import CommunityEngine
@@ -226,12 +225,7 @@ def _enhance_sync(
 ) -> FilmPlan:
     """在同步上下文中执行插件增强。"""
     coro = registry.enhance_film_plan(plan, phase, task_id=task_id, script_id=script_id)
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        return asyncio.run(coro)
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        return pool.submit(asyncio.run, coro).result()
+    return run_coroutine_sync(coro)
 
 
 class NativeCommunityPipeline:

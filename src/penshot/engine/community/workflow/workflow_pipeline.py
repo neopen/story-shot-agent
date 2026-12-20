@@ -31,7 +31,7 @@ from penshot.engine.ports.human import HumanApprovalRequired
 from penshot.engine.ports.registry import PortName, resolve_port
 from penshot.logger import debug, error, info, warning
 from penshot.plugins import PluginRegistry
-from penshot.providers.client_factory import set_llm_cache
+from penshot.providers.client_factory import set_llm_cache, use_llm_cache
 from penshot.utils.log_utils import print_log_exception
 from penshot.utils.obj_utils import to_dict
 
@@ -590,6 +590,18 @@ class MultiAgentPipeline:
         config: ShotConfig,
         asset_manifest: dict[str, Any] | None = None,
     ) -> dict:
+        """在任务级 LLM 缓存上下文中执行完整工作流。"""
+        with use_llm_cache(self._cache):
+            return await self._run_process(
+                raw_script, config, asset_manifest=asset_manifest
+            )
+
+    async def _run_process(
+        self,
+        raw_script: str,
+        config: ShotConfig,
+        asset_manifest: dict[str, Any] | None = None,
+    ) -> dict:
         """执行完整的工作流
 
         Args:
@@ -746,6 +758,8 @@ class MultiAgentPipeline:
         try:
             if isinstance(state, dict):
                 state_dict = state
+            elif hasattr(state, "model_dump"):
+                state_dict = state.model_dump()
             elif hasattr(state, "dict"):
                 state_dict = state.dict()
             elif hasattr(state, "__dict__"):
@@ -1022,6 +1036,8 @@ class MultiAgentPipeline:
         try:
             if isinstance(raw_state, dict):
                 state_dict = raw_state
+            elif hasattr(raw_state, "model_dump"):
+                state_dict = raw_state.model_dump()
             elif hasattr(raw_state, "dict"):
                 state_dict = raw_state.dict()
             elif hasattr(raw_state, "__dict__"):
