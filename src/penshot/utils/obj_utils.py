@@ -24,6 +24,8 @@ from typing import (
     get_type_hints,
 )
 
+from penshot.core.constants.security import SECRET_MASK
+
 
 class JSONObject:
     def __init__(self, data):
@@ -60,10 +62,6 @@ except ImportError:
 
         def get_secret_value(self):
             return self._value
-
-
-# 敏感字段（SecretStr）序列化掩码：任何落库、日志、任务记录中只出现该占位符
-SECRET_MASK = "**********"
 
 
 # ================================== obj 转 dict ==================================

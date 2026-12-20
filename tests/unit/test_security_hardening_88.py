@@ -34,7 +34,7 @@ from penshot.config.config_models import (
     LLMBaseConfig,
 )
 from penshot.config.shot_config import ShotConfig
-from penshot.harness.security.env_refs import trusted_env_expansion
+from penshot.core.security.env_refs import trusted_env_expansion
 from penshot.harness.security.ssrf import (
     resolve_and_pin_callback_target,
     validate_callback_url,

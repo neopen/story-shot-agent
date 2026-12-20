@@ -180,6 +180,7 @@ def test_config_does_not_import_runtime_implementations():
         "penshot.agents",
         "penshot.engine",
         "penshot.adapters",
+        "penshot.harness",
         "penshot.sdk",
         "penshot.plugins",
     }

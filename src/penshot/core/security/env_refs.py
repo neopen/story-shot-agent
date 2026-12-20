@@ -20,7 +20,7 @@ from typing import Any
 
 from pydantic import SecretStr
 
-from penshot.utils.obj_utils import SECRET_MASK
+from penshot.core.constants.security import SECRET_MASK
 
 _ALLOW_ENV_EXPANSION: ContextVar[bool] = ContextVar(
     "_ALLOW_ENV_EXPANSION", default=False
