@@ -20,13 +20,13 @@ from unittest.mock import patch
 
 import pytest
 
-from penshot.adapters.rest.routes import (
+from penshot.adapters.rest.schemas import (
     BatchProcessRequest,
     ProcessRequest,
     PublicConfigResponse,
     SyncProcessRequest,
-    get_default_config,
 )
+from penshot.adapters.rest.system_routes import get_default_config
 from penshot.config.config import get_settings
 from penshot.config.config_models import (
     EmbeddingBaseConfig,

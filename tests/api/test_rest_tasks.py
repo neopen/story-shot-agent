@@ -6,6 +6,7 @@ from unittest.mock import Mock
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from penshot.adapters.rest import dependencies as rest_deps
 from penshot.adapters.rest import routes as rest_api
 from penshot.adapters.rest.application import create_app
 from penshot.core.domain.tasks import (
@@ -16,7 +17,7 @@ from penshot.core.domain.tasks import (
 
 
 def _client(factory, monkeypatch):
-    monkeypatch.setattr(rest_api, "get_task_factory", lambda: factory)
+    monkeypatch.setattr(rest_deps, "get_task_factory", lambda: factory)
     app = FastAPI()
     app.include_router(rest_api.router)
     return TestClient(app)

@@ -20,7 +20,7 @@ import pytest
 from pydantic import ValidationError
 
 from penshot.adapters.neotask.factory import TaskFactory
-from penshot.adapters.rest.routes import (
+from penshot.adapters.rest.schemas import (
     BatchProcessRequest,
     ProcessRequest,
     SyncProcessRequest,
