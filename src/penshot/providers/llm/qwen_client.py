@@ -118,9 +118,16 @@ class QwenClient(BaseClient):
         debug(f"QwenClient -> OpenAI 兼容接口: {base_url}")
         # Qwen3 等模型默认开启思考模式，会占用大量 max_tokens 导致正文被截断；
         # 配置 enable_thinking=false 时通过 extra_body 下发关闭开关
-        extra_body = None
+        # langchain-openai 会把 max_tokens 重命名为 max_completion_tokens，
+        # 部分私有 MaaS / 兼容网关只识别旧字段 max_tokens 而回退默认 4096，
+        # 因此在 extra_body 中显式补发 legacy max_tokens。
+        extra_body: dict[str, object] = {}
+        if self.llm_config.max_tokens is not None:
+            extra_body["max_tokens"] = self.llm_config.max_tokens
         if self.llm_config.enable_thinking is not None:
-            extra_body = {"enable_thinking": bool(self.llm_config.enable_thinking)}
+            extra_body["enable_thinking"] = bool(self.llm_config.enable_thinking)
+        if not extra_body:
+            extra_body = None
         return ChatOpenAI(
             model=self.model_name,
             base_url=base_url,
