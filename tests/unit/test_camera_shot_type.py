@@ -7,8 +7,8 @@
 
 import pytest
 
-from penshot.agents.prompt_generator import camera_builder
-from penshot.agents.prompt_generator.camera_builder import (
+from penshot.core.domain import camera_builder
+from penshot.core.domain.camera_builder import (
     build_camera_control,
     check_motion_consistency,
     detect_motion_from_text,
@@ -17,7 +17,7 @@ from penshot.agents.prompt_generator.camera_builder import (
 from penshot.agents.prompt_generator.template_prompt_converter import (
     TemplatePromptConverter,
 )
-from penshot.agents.shot_planner.shot_segmenter_models import ShotType
+from penshot.core.domain.shot_models import ShotType
 from penshot.agents.storyboard_generator.video_splitter_models import VideoFragment
 from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.prompt_converter_models import CameraMotion

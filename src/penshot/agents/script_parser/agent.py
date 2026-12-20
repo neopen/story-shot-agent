@@ -17,12 +17,6 @@ import time
 from penshot.agents.base.base_models import AgentMode
 from penshot.agents.base.base_repairable_agent import BaseRepairableAgent
 from penshot.agents.base.repair_outcome import record_repair_outcome
-from penshot.agents.quality_validator.quality_auditor_models import (
-    BasicViolation,
-    IssueType,
-    RuleType,
-    SeverityLevel,
-)
 from penshot.agents.script_parser.llm_script_parser import LLMScriptParser
 from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.character_names import is_non_entity_character
@@ -30,6 +24,12 @@ from penshot.core.domain.consistency_contract import (
     CharacterContract,
     GlobalConsistencyContract,
     SceneContract,
+)
+from penshot.core.domain.quality_models import (
+    BasicViolation,
+    IssueType,
+    RuleType,
+    SeverityLevel,
 )
 from penshot.core.domain.script_models import (
     CharacterInfo,

@@ -4,7 +4,7 @@ SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
-@FileName: quality_auditor_enum.py
+@FileName: quality_enums.py
 @Description: 质量审查枚举
 @Author: neopen
 @GitHub: https://github.com/neopen/story-shot-agent

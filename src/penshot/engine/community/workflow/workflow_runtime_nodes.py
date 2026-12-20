@@ -11,11 +11,11 @@ from penshot.agents.quality_validator.continuity.contract_validator import (
     validate_fragment_sequence,
     validate_shot_sequence,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.plan_stages import PlanStage
+from penshot.core.domain.quality_models import (
     AuditStatus,
     QualityAuditReport,
 )
-from penshot.core.domain.plan_stages import PlanStage
 from penshot.core.domain.tasks import TaskStatus
 from penshot.core.validation import require_valid_film_plan
 from penshot.engine.community.retrieval.ingestion_policy import (

@@ -19,11 +19,6 @@ from typing import Any
 from penshot.agents.base.base_models import AgentMode, parse_model_name
 from penshot.agents.base.base_repairable_agent import BaseRepairableAgent
 from penshot.agents.base.repair_outcome import record_repair_outcome
-from penshot.agents.prompt_generator.camera_builder import (
-    normalize_instructions_shot_phrases,
-    normalize_prompt_shot_phrase,
-    repair_motion_conflict,
-)
 from penshot.agents.prompt_generator.prompt_converter_factory import (
     PromptConverterFactory,
 )
@@ -35,20 +30,25 @@ from penshot.agents.prompt_generator.style_prompt_repair import (
     repair_prompt_styles,
     repair_style_from_codes,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
-    BasicViolation,
-    IssueType,
-    RuleType,
-    SeverityLevel,
-)
 from penshot.agents.storyboard_generator.video_splitter_models import FragmentSequence
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.camera_builder import (
+    normalize_instructions_shot_phrases,
+    normalize_prompt_shot_phrase,
+    repair_motion_conflict,
+)
 from penshot.core.domain.consistency_contract import (
     GlobalConsistencyContract,
 )
 from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
+)
+from penshot.core.domain.quality_models import (
+    BasicViolation,
+    IssueType,
+    RuleType,
+    SeverityLevel,
 )
 from penshot.core.domain.script_models import ParsedScript
 from penshot.core.domain.style_anchors import (

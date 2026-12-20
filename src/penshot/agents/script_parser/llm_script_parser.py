@@ -16,12 +16,12 @@ from typing import Any
 
 from penshot.agents.base.base_llm_agent import BaseLLMAgent
 from penshot.agents.common.tools.json_parser_tool import parse_json_response
-from penshot.agents.quality_validator.quality_auditor_models import (
-    QualityRepairParams,
-)
 from penshot.agents.script_parser.base_script_parser import BaseScriptParser
 from penshot.agents.script_parser.scene_metadata import fill_scene_metadata
 from penshot.config.ai_config import AIConfig
+from penshot.core.domain.quality_models import (
+    QualityRepairParams,
+)
 from penshot.core.domain.script_models import ParsedScript, ScriptType
 from penshot.logger import debug, error, warning
 

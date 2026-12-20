@@ -17,11 +17,13 @@ from typing import Any
 
 import penshot.agents.shot_planner.estimator.estimator_factory as estimator_factory_module
 import penshot.engine.community.workflow.workflow_nodes as workflow_nodes_module
-from penshot.agents.common.tools.action_duration_tool import ActionDurationEstimatorTool
+from penshot.agents.shot_planner.estimator.action_duration_tool import (
+    ActionDurationEstimatorTool,
+)
 from penshot.agents.shot_planner.estimator.estimator_factory import (
     DurationEstimatorFactory,
 )
-from penshot.agents.shot_planner.shot_segmenter_models import (
+from penshot.core.domain.shot_models import (
     ShotInfo,
     ShotSequence,
     ShotType,

@@ -17,7 +17,7 @@ from abc import abstractmethod
 from typing import Any, Generic
 
 from penshot.agents.base.base_agent import BaseAgent, K, T
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     BasicViolation,
     QualityRepairParams,
 )

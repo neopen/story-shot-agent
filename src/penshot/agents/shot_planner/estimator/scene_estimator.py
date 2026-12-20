@@ -12,8 +12,8 @@ See the LICENSE and NOTICE files for details.
 """
 
 from penshot.agents.shot_planner.estimator.base_estimator import BaseDurationEstimator
-from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo, ShotType
 from penshot.core.domain.script_models import EmotionType, ParsedScript
+from penshot.core.domain.shot_models import ShotInfo, ShotType
 from penshot.logger import debug
 
 

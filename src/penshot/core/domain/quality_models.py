@@ -4,7 +4,7 @@ SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
-@FileName: quality_auditor_models.py
+@FileName: quality_models.py
 @Description: 质量审核模型
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
@@ -17,7 +17,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from penshot.agents.quality_validator.quality_auditor_enum import (
+from penshot.core.domain.quality_enums import (
     AuditStatus,
     IssueType,
     RuleType,
@@ -143,9 +143,13 @@ class QualityRepairParams(BaseModel):
 
     fragments: list[str] = Field(default_factory=list, description="对应的片段ID集合")
 
-    suggestions: dict[str, list[str]] = Field(default=None, description="修复建议")
+    suggestions: dict[str, list[str]] | None = Field(
+        default=None, description="修复建议"
+    )
 
-    severity_summary: dict[str, int] = Field(default=None, description="严重程度摘要")
+    severity_summary: dict[str, int] | None = Field(
+        default=None, description="严重程度摘要"
+    )
 
     def add_issue_type(self, issue_type: Any) -> None:
         """添加问题类型（自动转换为字符串）"""
@@ -165,6 +169,8 @@ class QualityRepairParams(BaseModel):
 
     def add_suggestion(self, key: str, suggestion: str) -> None:
         """添加修复建议（同一键下相同建议只保留一份）"""
+        if self.suggestions is None:
+            self.suggestions = {}
         bucket = self.suggestions.setdefault(key, [])
         if suggestion not in bucket:
             bucket.append(suggestion)
@@ -248,13 +254,15 @@ class QualityAuditReport(BaseModel):
         description="修复后评分；未执行任何修复时与 detection_score 一致",
     )
 
-    detailed_analysis: dict[str, Any] = Field(default=None, description="详细分析报告")
+    detailed_analysis: dict[str, Any] | None = Field(
+        default=None, description="详细分析报告"
+    )
 
-    issues_source: dict[PipelineNode, list[BasicViolation]] = Field(
+    issues_source: dict[PipelineNode, list[BasicViolation]] | None = Field(
         default=None, description="问题来源"
     )
 
-    repair_params: dict[PipelineNode, QualityRepairParams] = Field(
+    repair_params: dict[PipelineNode, QualityRepairParams] | None = Field(
         default=None, description="修复参数"
     )
 
@@ -274,7 +282,7 @@ class QualityAuditReport(BaseModel):
 
         base_score = 100.0
         for v in self.violations:
-            severity = v.severity
+            severity: Any = v.severity
             if hasattr(severity, "value"):
                 severity = severity.value
             penalty = severity_weights.get(str(severity).lower(), 5)
@@ -302,7 +310,7 @@ class QualityAuditReport(BaseModel):
         if not hasattr(self, "stats"):
             return False
         severity_str = severity.value if hasattr(severity, "value") else str(severity)
-        return self.stats.get(severity_str, 0) > 0
+        return int(self.stats.get(severity_str, 0)) > 0
 
 
 @dataclass

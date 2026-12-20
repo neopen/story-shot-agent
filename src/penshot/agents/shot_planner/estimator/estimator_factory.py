@@ -22,12 +22,12 @@ from penshot.agents.shot_planner.estimator.dialogue_estimator import (
     DialogueDurationEstimator,
 )
 from penshot.agents.shot_planner.estimator.scene_estimator import SceneDurationEstimator
-from penshot.agents.shot_planner.shot_segmenter_models import (
+from penshot.core.domain.script_models import ParsedScript
+from penshot.core.domain.shot_models import (
     ShotInfo,
     ShotSequence,
     ShotType,
 )
-from penshot.core.domain.script_models import ParsedScript
 from penshot.logger import debug, error, info, warning
 from penshot.utils.log_utils import print_log_exception
 

@@ -15,7 +15,7 @@ from penshot.agents.quality_validator.agent import (
 from penshot.agents.quality_validator.llm_quality_auditor import (
     LLMQualityAuditor,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     AuditStatus,
     BasicViolation,
     IssueType,
@@ -26,7 +26,7 @@ from penshot.agents.quality_validator.rule_quality_auditor import (
     RuleQualityAuditor,
 )
 from penshot.agents.shot_planner.agent import ShotSegmenterAgent
-from penshot.agents.shot_planner.shot_segmenter_models import (
+from penshot.core.domain.shot_models import (
     ShotInfo,
     ShotSequence,
 )

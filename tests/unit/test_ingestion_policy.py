@@ -16,12 +16,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from penshot.agents.quality_validator.quality_auditor_enum import (
+from penshot.core.domain.quality_enums import (
     AuditStatus,
     IssueType,
     SeverityLevel,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     BasicViolation,
     QualityAuditReport,
 )

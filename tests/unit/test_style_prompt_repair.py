@@ -15,7 +15,7 @@ from penshot.agents.prompt_generator.style_prompt_repair import (
     repair_prompt_styles,
     repair_style_from_codes,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     BasicViolation,
     IssueType,
 )

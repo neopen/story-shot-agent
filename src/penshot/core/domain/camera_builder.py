@@ -13,16 +13,24 @@ POV、极特写等特殊视角（FR-031）。
 开头的景别短语，只改景别措辞、不动构图与运动描述（FR-104/105）。
 """
 
+import logging
 import re
 from functools import lru_cache
 from typing import Any
 
-from penshot.agents.shot_planner.shot_segmenter_models import ShotType
 from penshot.core.domain.prompt_converter_models import (
     CameraControl,
     CameraMotion,
 )
-from penshot.logger import warning
+from penshot.core.domain.shot_models import ShotType
+
+_logger = logging.getLogger(__name__)
+
+
+def warning(message: str) -> None:
+    """发出告警日志（保留模块级入口，供测试替换）。"""
+    _logger.warning(message)
+
 
 DEFAULT_SHOT_TYPE = ShotType.MEDIUM_SHOT.value
 

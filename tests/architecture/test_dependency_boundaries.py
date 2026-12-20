@@ -205,6 +205,40 @@ def test_schema_layer_is_independent_of_contracts_and_validation():
             assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
 
 
+AGENT_LAYERS = (
+    "common",
+    "base",
+    "script_parser",
+    "shot_planner",
+    "storyboard_generator",
+    "prompt_generator",
+    "quality_validator",
+)
+
+
+def test_agents_cross_package_dependencies_follow_layered_order():
+    """agents 子包按流水线分层，只允许依赖更低层子包，禁止反向依赖或循环。"""
+    ranks = {name: index for index, name in enumerate(AGENT_LAYERS)}
+    agents_root = SOURCE_ROOT / "agents"
+    for path in agents_root.rglob("*.py"):
+        relative = path.relative_to(agents_root)
+        if len(relative.parts) < 2:
+            continue
+        source_pkg = relative.parts[0]
+        assert source_pkg in ranks, f"未登记的 agents 子包: {source_pkg}"
+        for imported in _import_roots(path):
+            if not imported.startswith("penshot.agents."):
+                continue
+            destination_pkg = imported.removeprefix("penshot.agents.").split(".")[0]
+            if destination_pkg == source_pkg:
+                continue
+            assert destination_pkg in ranks, f"未登记的 agents 子包: {destination_pkg}"
+            assert ranks[destination_pkg] < ranks[source_pkg], (
+                f"{path} 违反阶段依赖顺序: "
+                f"agents.{source_pkg} -> agents.{destination_pkg}"
+            )
+
+
 def test_community_runtime_does_not_import_agent_frameworks_or_entry_layers():
     """社区版默认运行时不得依赖 LangGraph、任务队列或 API 装配层。
 

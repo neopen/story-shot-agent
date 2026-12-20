@@ -13,7 +13,7 @@ See the LICENSE and NOTICE files for details.
 
 from typing import Any
 
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     QualityRepairParams,
     SeverityLevel,
 )

@@ -6,7 +6,7 @@
 """
 
 from penshot.agents.prompt_generator.agent import PromptConverterAgent
-from penshot.agents.prompt_generator.camera_builder import (
+from penshot.core.domain.camera_builder import (
     SHOT_PHRASE_MAP,
     build_camera_control,
     detect_shot_type_from_text,
@@ -16,7 +16,7 @@ from penshot.agents.prompt_generator.camera_builder import (
 from penshot.agents.prompt_generator.template_prompt_converter import (
     TemplatePromptConverter,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     BasicViolation,
     RuleType,
     SeverityLevel,

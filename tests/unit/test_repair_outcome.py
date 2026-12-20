@@ -14,7 +14,7 @@ from penshot.agents.base.repair_outcome import (
     REPAIR_STATUS_REPAIRED,
     record_repair_outcome,
 )
-from penshot.agents.prompt_generator.camera_builder import (
+from penshot.core.domain.camera_builder import (
     repair_motion_conflict,
 )
 from penshot.core.domain.prompt_converter_models import (

@@ -13,10 +13,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     QualityAuditReport,
 )
-from penshot.agents.shot_planner.shot_segmenter_models import (
+from penshot.core.domain.shot_models import (
     ShotInfo,
     ShotSequence,
     ShotType,

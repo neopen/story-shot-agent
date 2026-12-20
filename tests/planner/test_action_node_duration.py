@@ -11,7 +11,7 @@ from penshot.agents.shot_planner.estimator.action_nodes import (
     count_action_nodes,
     count_dialogue_chars,
 )
-from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo
+from penshot.core.domain.shot_models import ShotInfo
 from penshot.core.domain.script_models import (
     BaseElement,
     ElementType,

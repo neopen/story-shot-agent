@@ -17,21 +17,21 @@ from typing import Any
 
 from penshot.agents.base.base_llm_agent import BaseLLMAgent
 from penshot.agents.common.tools.json_parser_tool import JsonResponseParser
-from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
 from penshot.agents.shot_planner.base_shot_segmenter import BaseShotSegmenter
 from penshot.agents.shot_planner.rule_shot_segmenter import RuleShotSegmenter
-from penshot.agents.shot_planner.shot_segmenter_models import (
-    ShotInfo,
-    ShotSequence,
-    ShotType,
-)
 from penshot.agents.shot_planner.transition_shots import insert_transition_shots
 from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.character_names import optional_character_name
+from penshot.core.domain.quality_models import QualityRepairParams
 from penshot.core.domain.script_models import (
     GlobalMetadata,
     ParsedScript,
     SceneInfo,
+)
+from penshot.core.domain.shot_models import (
+    ShotInfo,
+    ShotSequence,
+    ShotType,
 )
 from penshot.logger import debug, error, info, warning
 from penshot.utils.log_utils import print_log_exception

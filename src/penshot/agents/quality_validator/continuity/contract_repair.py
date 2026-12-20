@@ -16,13 +16,13 @@ from typing import Any
 from penshot.agents.quality_validator.continuity.anchor_recall import (
     _scene_num_from_id,
 )
-from penshot.agents.quality_validator.quality_auditor_enum import SeverityLevel
-from penshot.agents.quality_validator.quality_auditor_models import (
-    QualityRepairParams,
-)
 from penshot.core.domain.character_names import normalize_character_name
 from penshot.core.domain.consistency_contract import (
     CharacterContract,
+)
+from penshot.core.domain.quality_enums import SeverityLevel
+from penshot.core.domain.quality_models import (
+    QualityRepairParams,
 )
 from penshot.core.domain.style_anchors import build_style_prefix
 from penshot.core.domain.workflow_vocabulary import PipelineNode

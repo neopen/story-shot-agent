@@ -11,7 +11,9 @@ See the LICENSE and NOTICE files for details.
 @Time: 2025/12/18
 """
 
-from penshot.agents.common.tools.action_duration_tool import ActionDurationEstimatorTool
+from penshot.agents.shot_planner.estimator.action_duration_tool import (
+    ActionDurationEstimatorTool,
+)
 
 
 def test_time_annotations():

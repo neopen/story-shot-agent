@@ -12,7 +12,7 @@ from penshot.agents.quality_validator.continuity.continuity_guardian_models impo
 from penshot.agents.quality_validator.continuity.continuity_repair_generator import (
     ContinuityRepairGenerator,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     QualityRepairParams,
 )
 from penshot.agents.storyboard_generator.llm_video_splitter import LLMVideoSplitter

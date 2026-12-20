@@ -6,7 +6,7 @@
 ``route_plan`` 产物形状构造，不重复实现 usage 回填。
 """
 
-from penshot.agents.quality_validator.quality_auditor_models import SeverityLevel
+from penshot.core.domain.quality_models import SeverityLevel
 from penshot.agents.quality_validator.rule_quality_auditor import (
     RuleQualityAuditor,
 )

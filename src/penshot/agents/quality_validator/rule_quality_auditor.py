@@ -15,24 +15,24 @@ from collections.abc import Mapping
 from typing import Any
 
 from penshot.agents.base.base_models import parse_model_name
-from penshot.agents.prompt_generator.camera_builder import (
-    check_motion_consistency,
-    detect_shot_type_from_text,
-)
 from penshot.agents.quality_validator.base_quality_auditor import BaseQualityAuditor
-from penshot.agents.quality_validator.quality_auditor_models import (
-    IssueType,
-    QualityAuditReport,
-    RuleType,
-    SeverityLevel,
-)
 from penshot.config.shot_config import ShotConfig
 from penshot.core.constants.appearance import EXCLUDE_KEYWORDS
 from penshot.core.domain.appearance_anchors import (
     classify_anchor_domains,
     contains_keyword,
 )
+from penshot.core.domain.camera_builder import (
+    check_motion_consistency,
+    detect_shot_type_from_text,
+)
 from penshot.core.domain.prompt_converter_models import AIVideoInstructions
+from penshot.core.domain.quality_models import (
+    IssueType,
+    QualityAuditReport,
+    RuleType,
+    SeverityLevel,
+)
 from penshot.core.domain.style_anchors import (
     LIGHTING_FAMILY_MARKERS,
 )

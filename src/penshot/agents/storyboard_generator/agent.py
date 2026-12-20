@@ -16,13 +16,6 @@ import time
 from penshot.agents.base.base_models import AgentMode
 from penshot.agents.base.base_repairable_agent import BaseRepairableAgent
 from penshot.agents.base.repair_outcome import record_repair_outcome
-from penshot.agents.quality_validator.quality_auditor_enum import IssueType
-from penshot.agents.quality_validator.quality_auditor_models import (
-    BasicViolation,
-    RuleType,
-    SeverityLevel,
-)
-from penshot.agents.shot_planner.shot_segmenter_models import ShotSequence
 from penshot.agents.storyboard_generator.video_splitter_factory import (
     VideoSplitterFactory,
 )
@@ -31,7 +24,14 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     VideoFragment,
 )
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.quality_enums import IssueType
+from penshot.core.domain.quality_models import (
+    BasicViolation,
+    RuleType,
+    SeverityLevel,
+)
 from penshot.core.domain.script_models import ParsedScript
+from penshot.core.domain.shot_models import ShotSequence
 from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import debug, error, info
 from penshot.utils.log_utils import print_log_exception

@@ -17,11 +17,11 @@ from penshot.agents.quality_validator.continuity.continuity_guardian_models impo
 from penshot.agents.quality_validator.llm_quality_auditor import (
     LLMQualityAuditor,
 )
-from penshot.agents.quality_validator.quality_auditor_enum import (
+from penshot.core.domain.quality_enums import (
     AuditStatus,
     IssueType,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     BasicViolation,
     QualityAuditReport,
     SeverityLevel,

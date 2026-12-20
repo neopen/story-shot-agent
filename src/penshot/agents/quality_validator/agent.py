@@ -18,7 +18,10 @@ from penshot.agents.base.base_models import AgentMode
 from penshot.agents.quality_validator.quality_auditor_factory import (
     QualityAuditorFactory,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.agents.quality_validator.rule_quality_auditor import RuleQualityAuditor
+from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.prompt_converter_models import AIVideoInstructions
+from penshot.core.domain.quality_models import (
     AuditStatus,
     BasicViolation,
     IssueType,
@@ -27,9 +30,6 @@ from penshot.agents.quality_validator.quality_auditor_models import (
     RepairHistory,
     SeverityLevel,
 )
-from penshot.agents.quality_validator.rule_quality_auditor import RuleQualityAuditor
-from penshot.config.shot_config import ShotConfig
-from penshot.core.domain.prompt_converter_models import AIVideoInstructions
 from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import debug, error, info
 from penshot.utils.log_utils import print_log_exception

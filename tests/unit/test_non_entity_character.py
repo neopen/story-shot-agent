@@ -14,7 +14,7 @@ from penshot.agents.quality_validator.continuity.continuity_guardian_models impo
     ContinuityIssueType,
 )
 from penshot.agents.shot_planner.agent import ShotSegmenterAgent
-from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo, ShotSequence
+from penshot.core.domain.shot_models import ShotInfo, ShotSequence
 from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.character_names import is_non_entity_character
 from penshot.core.domain.script_models import ElementType

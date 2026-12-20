@@ -21,10 +21,10 @@ from penshot.agents.quality_validator.continuity.contract_repair import (
     merge_repair_params,
     resolve_script_character_violations,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.plan_stages import PlanStage
+from penshot.core.domain.quality_models import (
     QualityRepairParams,
 )
-from penshot.core.domain.plan_stages import PlanStage
 from penshot.engine.community.workflow.workflow_models import AgentStage, PipelineNode
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 from penshot.logger import debug, error, info, warning

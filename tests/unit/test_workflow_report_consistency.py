@@ -8,7 +8,7 @@ import threading
 from pathlib import Path
 
 from penshot.agents.common.tools.result_storage_tool import ResultStorage
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     AuditStatus,
     QualityAuditReport,
 )

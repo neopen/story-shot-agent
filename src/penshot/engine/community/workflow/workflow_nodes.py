@@ -27,13 +27,13 @@ from penshot.agents.quality_validator.continuity.continuity_repair_generator imp
 from penshot.agents.quality_validator.continuity.prompt_style_guardian import (
     PromptStyleGuardian,
 )
-from penshot.agents.shot_planner.shot_segmenter_models import ShotSequence
 from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
 from penshot.config.config import get_settings
 from penshot.core.domain.plan_stages import PlanStage
+from penshot.core.domain.shot_models import ShotSequence
 from penshot.core.domain.tasks import TaskStatus
 from penshot.engine.community.retrieval.memory.memory_manager import MemoryManager
 from penshot.engine.community.retrieval.memory.memory_models import (

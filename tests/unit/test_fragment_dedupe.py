@@ -14,7 +14,7 @@ See the LICENSE and NOTICE files for details.
 from penshot.agents.shot_planner.estimator.action_nodes import (
     extract_action_nodes,
 )
-from penshot.agents.shot_planner.shot_segmenter_models import (
+from penshot.core.domain.shot_models import (
     ShotInfo,
     ShotSequence,
     ShotType,

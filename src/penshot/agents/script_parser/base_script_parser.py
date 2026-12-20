@@ -16,7 +16,7 @@ from datetime import datetime
 from typing import Any
 
 from penshot.agents.common.tools.script_assessor_tool import ComplexityAssessor
-from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
+from penshot.core.domain.quality_models import QualityRepairParams
 from penshot.core.domain.script_models import (
     BaseElement,
     CharacterInfo,

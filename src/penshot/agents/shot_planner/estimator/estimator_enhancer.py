@@ -19,12 +19,12 @@ from penshot.agents.shot_planner.estimator.estimator_models import (
     CorrectionReason,
     CorrectionRecord,
 )
-from penshot.agents.shot_planner.shot_segmenter_models import (
+from penshot.core.domain.script_models import EmotionType, ParsedScript
+from penshot.core.domain.shot_models import (
     ShotInfo,
     ShotSequence,
     ShotType,
 )
-from penshot.core.domain.script_models import EmotionType, ParsedScript
 from penshot.logger import debug, info
 
 

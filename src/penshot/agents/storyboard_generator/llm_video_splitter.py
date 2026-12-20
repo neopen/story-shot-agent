@@ -17,8 +17,6 @@ from typing import Any
 
 from penshot.agents.base.base_llm_agent import BaseLLMAgent
 from penshot.agents.base.base_models import AgentMode
-from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
-from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo, ShotSequence
 from penshot.agents.storyboard_generator.base_video_splitter import BaseVideoSplitter
 from penshot.agents.storyboard_generator.rule_video_splitter import RuleVideoSplitter
 from penshot.agents.storyboard_generator.video_splitter_models import (
@@ -26,7 +24,9 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     VideoFragment,
 )
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.quality_models import QualityRepairParams
 from penshot.core.domain.script_models import ParsedScript
+from penshot.core.domain.shot_models import ShotInfo, ShotSequence
 from penshot.logger import debug, error, info, warning
 from penshot.utils.log_utils import print_log_exception
 

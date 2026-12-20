@@ -7,7 +7,7 @@
 from types import SimpleNamespace
 
 from penshot.agents.base.repair_outcome import REPAIR_STATUS_NO_ACTION
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     AuditStatus,
     BasicViolation,
     IssueType,

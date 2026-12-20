@@ -3,7 +3,7 @@
 from types import SimpleNamespace
 
 from penshot.agents.shot_planner.agent import ShotSegmenterAgent
-from penshot.agents.shot_planner.shot_segmenter_models import (
+from penshot.core.domain.shot_models import (
     ShotInfo,
     ShotSequence,
 )

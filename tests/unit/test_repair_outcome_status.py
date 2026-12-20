@@ -17,7 +17,7 @@ from penshot.agents.base.repair_outcome import (
     record_repair_outcome,
     select_repair_status,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     AuditStatus,
     BasicViolation,
     IssueType,

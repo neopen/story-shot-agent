@@ -7,8 +7,8 @@
 import pytest
 
 import penshot
-from penshot.agents.prompt_generator.camera_builder import build_camera_control
-from penshot.agents.shot_planner.shot_segmenter_models import (
+from penshot.core.domain.camera_builder import build_camera_control
+from penshot.core.domain.shot_models import (
     ShotInfo,
     ShotSequence,
 )

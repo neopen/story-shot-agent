@@ -27,10 +27,10 @@ from penshot.agents.quality_validator.continuity.contract_repair import (
     resolve_script_character_violations,
     split_script_character_violations,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     QualityRepairParams,
 )
-from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo
+from penshot.core.domain.shot_models import ShotInfo
 from penshot.core.domain.consistency_contract import (
     AssetContract,
     GlobalConsistencyContract,

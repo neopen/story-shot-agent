@@ -18,10 +18,10 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from penshot.agents.quality_validator.quality_auditor_models import IssueType
 from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
 )
+from penshot.core.domain.quality_models import IssueType
 from penshot.core.domain.style_anchors import (
     DEFAULT_STYLE_DIMENSIONS,
     GENRE_DIMENSIONS,

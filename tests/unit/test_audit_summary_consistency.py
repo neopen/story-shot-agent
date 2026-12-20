@@ -5,7 +5,7 @@
 """
 
 from penshot.agents.quality_validator.agent import QualityAuditorAgent
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     AuditStatus,
     QualityAuditReport,
 )
