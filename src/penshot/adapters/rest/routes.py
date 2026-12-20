@@ -386,7 +386,7 @@ def generate_storyboard(
         error(f"分镜生成失败: {e!s}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"内部服务器错误: {e!s}",
+            detail="内部服务器错误",
         )
 
 
@@ -431,7 +431,8 @@ async def generate_storyboard_sync(request: SyncProcessRequest):
         print_log_exception()
         error(f"同步分镜生成失败: {e!s}")
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e)
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="内部服务器错误",
         )
 
 
@@ -499,7 +500,7 @@ def batch_process_scripts(
         error(f"批量处理创建失败: {e!s}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"批量处理创建失败: {e!s}",
+            detail="批量处理创建失败",
         )
 
 
@@ -556,7 +557,7 @@ async def batch_process_scripts_sync(
         error(f"同步批量处理失败: {e!s}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"同步批量处理失败: {e!s}",
+            detail="同步批量处理失败",
         )
 
 

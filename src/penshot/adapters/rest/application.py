@@ -17,7 +17,7 @@ from penshot.adapters.rest.dev_proxy import router as proxy_router
 from penshot.adapters.rest.health import router as index_router
 from penshot.adapters.rest.routes import router as rest_router
 from penshot.config.config import get_settings
-from penshot.core.contracts.errors import error_from_exception, error_from_http_status
+from penshot.core.contracts.errors import error_from_http_status
 from penshot.harness.context.shot_context import script_id_ctx, user_id_ctx
 from penshot.logger import error
 from penshot.utils.path_utils import PathResolver
@@ -94,20 +94,20 @@ def create_app(task_factory: TaskFactory | None = None) -> FastAPI:
     )
     application.state.task_factory = task_factory
 
-    # 生产环境应限制为特定域名
-    cors_config = os.environ.get("APP_CORS", "")
-    if cors_config != "":
-        if cors_config == "1":
-            cors_config = ["http://localhost:8000", "*"]
-        else:
-            cors_config = cors_config.split(";")
+    # CORS 来源统一从 Settings（PENSHOT_API__CORS_ORIGINS）读取；
+    # APP_CORS 仅作为显式覆盖。通配来源不携带凭证，避免任意站点读取用户会话。
+    cors_env = os.environ.get("APP_CORS", "").strip()
+    if cors_env:
+        cors_origins = (
+            ["http://localhost:8000", "*"] if cors_env == "1" else cors_env.split(";")
+        )
     else:
-        cors_config = ["*"]
+        cors_origins = list(get_settings().api.cors_origins)
 
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=cors_config,
-        allow_credentials=True,
+        allow_origins=cors_origins,
+        allow_credentials="*" not in cors_origins,
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -126,11 +126,13 @@ def create_app(task_factory: TaskFactory | None = None) -> FastAPI:
     async def http_exception_handler(request: Request, exc: HTTPException):
         """全局 HTTP 异常处理器，输出共享契约规范错误对象。"""
         error(f"[ERROR] HTTPException: {exc.status_code} - {exc.detail}")
-        message = (
-            exc.detail
-            if isinstance(exc.detail, str)
-            else str(exc.detail or "Request failed")
-        )
+        if exc.status_code >= 500:
+            # 5xx 响应不向客户端泄漏内部异常文本，详细原因已写入服务端日志
+            message = "内部服务器错误"
+        elif isinstance(exc.detail, str):
+            message = exc.detail
+        else:
+            message = str(exc.detail or "Request failed")
         error_object = error_from_http_status(
             exc.status_code,
             message,
@@ -150,8 +152,8 @@ def create_app(task_factory: TaskFactory | None = None) -> FastAPI:
         """全局未处理异常处理器，输出共享契约规范错误对象。"""
         error(f"[ERROR] Unhandled exception: {exc!s}")
         traceback.print_exc()
-        error_object = error_from_exception(
-            exc, operation=f"{request.method} {request.url.path}"
+        error_object = error_from_http_status(
+            500, "内部服务器错误", operation=f"{request.method} {request.url.path}"
         )
         return JSONResponse(
             status_code=500,

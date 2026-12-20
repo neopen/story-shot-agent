@@ -48,11 +48,11 @@ async def http_exception_handler(request: Request, exc: HTTPException):
     )
 
 
-# 添加 CORS 支持
+# 添加 CORS 支持：通配来源下禁止携带凭证，避免任意站点读取本地会话
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
