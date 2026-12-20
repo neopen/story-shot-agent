@@ -15,6 +15,7 @@ from penshot.agents.script_parser.base_script_parser import BaseScriptParser
 from penshot.agents.script_parser.rule_parser.element_builder import ElementBuilder
 from penshot.core.domain.script_models import (
     BaseElement,
+    CharacterType,
     ElementType,
     GlobalMetadata,
     ParsedScript,
@@ -63,6 +64,63 @@ def test_llm_element_builder_preserves_prop_object():
     )
 
     assert element.prop_object == "钥匙"
+
+
+def test_llm_unknown_character_type_falls_back_to_default():
+    parser = _ConcreteParser()
+
+    script = parser._build_parsed_script(
+        {
+            "characters": [
+                {
+                    "name": "林小雨",
+                    "gender": "女",
+                    "role": "主角",
+                    "type": "student",
+                }
+            ]
+        }
+    )
+
+    assert script.characters[0].type == CharacterType.DEFAULT
+
+
+def test_llm_character_type_normalizes_case_and_whitespace():
+    parser = _ConcreteParser()
+
+    script = parser._build_parsed_script(
+        {
+            "characters": [
+                {
+                    "name": "林小雨",
+                    "gender": "女",
+                    "role": "主角",
+                    "type": " Adult ",
+                }
+            ]
+        }
+    )
+
+    assert script.characters[0].type == CharacterType.ADULT
+
+
+def test_llm_empty_character_type_defaults_without_error():
+    parser = _ConcreteParser()
+
+    script = parser._build_parsed_script(
+        {
+            "characters": [
+                {
+                    "name": "林小雨",
+                    "gender": "女",
+                    "role": "主角",
+                    "type": "",
+                }
+            ]
+        }
+    )
+
+    assert script.characters[0].type == CharacterType.DEFAULT
 
 
 def test_bind_prop_objects_backfills_from_key_props():

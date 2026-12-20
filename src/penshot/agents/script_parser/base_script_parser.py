@@ -165,13 +165,34 @@ class BaseScriptParser(ABC):
                 if matched:
                     element.prop_object = matched
 
+    @staticmethod
+    def _normalize_character_type(
+        raw_type: Any, character_name: str | None = None
+    ) -> CharacterType:
+        """将 LLM 输出的角色类型归一化为 CharacterType，非法值回退为 default。"""
+        if isinstance(raw_type, CharacterType):
+            return raw_type
+        if isinstance(raw_type, str):
+            normalized = raw_type.strip().lower()
+            if normalized:
+                try:
+                    return CharacterType(normalized)
+                except ValueError:
+                    pass
+        if raw_type not in (None, ""):
+            name_hint = f"角色 {character_name} 的" if character_name else "角色"
+            warning(f"{name_hint}类型 '{raw_type}' 无效，回退为 default")
+        return CharacterType.DEFAULT
+
     def _build_character_data(self, data: dict[str, Any]) -> list[CharacterInfo]:
         """构建角色对象"""
         return [
             CharacterInfo(
                 name=char_data["name"],
                 gender=char_data["gender"],
-                type=CharacterType(char_data.get("type", "default")),
+                type=self._normalize_character_type(
+                    char_data.get("type", "default"), char_data.get("name")
+                ),
                 role=char_data["role"],
                 description=char_data.get("description"),
                 key_traits=char_data.get("key_traits", []),
