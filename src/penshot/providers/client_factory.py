@@ -15,7 +15,9 @@ from __future__ import annotations
 
 import json
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any
 
 from penshot.engine.ports.cache import CachePort, make_cache_key
@@ -240,21 +242,30 @@ def _fill_default_config(config: AIConfig, **kwargs) -> AIConfig:
     return config
 
 
-_LLM_CACHE_PORT: CachePort | None = None
-_LLM_CACHE_LOCK = threading.Lock()
+# 按执行上下文绑定缓存端口，避免多个并发任务/运行时互相覆盖进程级全局状态
+_LLM_CACHE_PORT: ContextVar[CachePort | None] = ContextVar(
+    "penshot_llm_cache", default=None
+)
 
 
 def set_llm_cache(port: CachePort | None) -> None:
-    """设置 LLM 调用的缓存端口；传 None 则关闭缓存。"""
-    global _LLM_CACHE_PORT
-    with _LLM_CACHE_LOCK:
-        _LLM_CACHE_PORT = port
+    """在当前执行上下文设置 LLM 调用的缓存端口；传 None 则关闭缓存。"""
+    _LLM_CACHE_PORT.set(port)
+
+
+@contextmanager
+def use_llm_cache(port: CachePort | None) -> Iterator[None]:
+    """在上下文内临时绑定 LLM 缓存端口，退出后恢复原绑定。"""
+    token = _LLM_CACHE_PORT.set(port)
+    try:
+        yield
+    finally:
+        _LLM_CACHE_PORT.reset(token)
 
 
 def clear_llm_cache() -> None:
-    """清空当前 LLM 缓存的 default 命名空间。"""
-    with _LLM_CACHE_LOCK:
-        port = _LLM_CACHE_PORT
+    """清空当前 LLM 缓存端口的 llm 命名空间。"""
+    port = _LLM_CACHE_PORT.get()
     if port is not None:
         try:
             port.clear(namespace="llm")
@@ -293,8 +304,7 @@ def llm_chat_complete_with_metadata(
     未命中时调 LLM.invoke，成功后写入缓存（TTL 来自 kwargs.cache_ttl_seconds）。
     """
     cache_key: str | None = None
-    with _LLM_CACHE_LOCK:
-        port = _LLM_CACHE_PORT
+    port = _LLM_CACHE_PORT.get()
     if port is not None:
         cache_key = _compute_llm_cache_key(llm, messages, **kwargs)
         cached = port.get(cache_key, namespace="llm")
