@@ -13,9 +13,9 @@ See the LICENSE and NOTICE files for details.
 
 from dataclasses import dataclass, field
 
+from penshot.config.ai_config import AIConfig
 from penshot.config.config import get_settings
 from penshot.core.domain.media import AudioModelType, VideoModelType, VideoStyle
-from penshot.providers.client_config import AIConfig
 
 
 @dataclass

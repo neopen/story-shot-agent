@@ -31,7 +31,12 @@ from penshot.engine.ports.human import HumanApprovalRequired
 from penshot.engine.ports.registry import PortName, resolve_port
 from penshot.logger import debug, error, info, warning
 from penshot.plugins import PluginRegistry
-from penshot.providers.client_factory import set_llm_cache, use_llm_cache
+from penshot.providers.client_factory import (
+    get_default_llm,
+    get_llm_client,
+    set_llm_cache,
+    use_llm_cache,
+)
 from penshot.utils.log_utils import print_log_exception
 from penshot.utils.obj_utils import to_dict
 
@@ -149,7 +154,11 @@ class MultiAgentPipeline:
         )
         set_llm_cache(self._cache)
 
-        self.llm = self.config.get_llm_by_config()
+        self.llm = (
+            get_llm_client(self.config)
+            if self.config.has_llm_config()
+            else get_default_llm()
+        )
         # 统一观测入口：节点耗时、重试、审计指标都写入同一任务日志
         self.workflow_logger = get_workflow_logger(self.task_id, self.script_id)
         # 所有结构化日志同时转发给插件可观测性导出器

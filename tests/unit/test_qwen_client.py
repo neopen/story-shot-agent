@@ -13,8 +13,8 @@ from langchain_community.chat_models import ChatTongyi
 from langchain_community.embeddings import DashScopeEmbeddings
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 
+from penshot.config.ai_config import AIConfig
 from penshot.config.config_models import EmbeddingBaseConfig, LLMBaseConfig
-from penshot.providers.client_config import AIConfig
 from penshot.providers.embedding_compat import DimensionFallbackEmbeddings
 from penshot.providers.llm.qwen_client import QwenClient
 

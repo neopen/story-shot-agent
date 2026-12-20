@@ -15,8 +15,8 @@ from langchain_community.embeddings import HuggingFaceEmbeddings
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseLanguageModel
 
+from penshot.config.ai_config import AIConfig
 from penshot.providers.base_client import BaseClient
-from penshot.providers.client_config import AIConfig
 from penshot.providers.hf_runtime import configure_hf_runtime
 
 

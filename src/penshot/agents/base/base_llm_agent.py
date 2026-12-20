@@ -24,7 +24,7 @@ from penshot.agents.script_parser.script_parser_models import (
     GlobalMetadata,
     ParsedScript,
 )
-from penshot.providers.client_config import AIConfig
+from penshot.config.ai_config import AIConfig
 
 
 class BaseLLMAgent(BaseAgent):

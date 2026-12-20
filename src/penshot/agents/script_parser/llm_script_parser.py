@@ -23,8 +23,8 @@ from penshot.agents.quality_validator.quality_auditor_models import (
 from penshot.agents.script_parser.base_script_parser import BaseScriptParser
 from penshot.agents.script_parser.scene_metadata import fill_scene_metadata
 from penshot.agents.script_parser.script_parser_models import ParsedScript
+from penshot.config.ai_config import AIConfig
 from penshot.logger import debug, error, warning
-from penshot.providers.client_config import AIConfig
 
 
 class LLMScriptParser(BaseScriptParser, BaseLLMAgent):

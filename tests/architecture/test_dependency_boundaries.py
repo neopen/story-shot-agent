@@ -21,11 +21,14 @@ FORBIDDEN_IMPORTS = {
 # core 与 engine.ports。
 INNER_LAYER_FORBIDDEN = {
     "core": {
+        "penshot.config",
         "penshot.engine",
         "penshot.agents",
+        "penshot.logger",
         "penshot.providers",
         "penshot.harness",
         "penshot.plugins",
+        "penshot.utils",
     },
     "engine/execution": {
         "penshot.engine.community",
@@ -153,6 +156,21 @@ def test_harness_context_does_not_import_web_frameworks_or_adapters():
         "penshot.app",
     }
     for path in (SOURCE_ROOT / "harness" / "context").rglob("*.py"):
+        for imported in _import_roots(path):
+            assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
+
+
+def test_config_does_not_import_runtime_implementations():
+    """配置属于高层模块，不得反向依赖 providers、agents、engine 等实现层。"""
+    forbidden = {
+        "penshot.providers",
+        "penshot.agents",
+        "penshot.engine",
+        "penshot.adapters",
+        "penshot.sdk",
+        "penshot.plugins",
+    }
+    for path in (SOURCE_ROOT / "config").rglob("*.py"):
         for imported in _import_roots(path):
             assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
 
