@@ -345,7 +345,7 @@ class QualityAuditorAgent:
                 stage_stats[record.stage]["common_issues"][issue] += 1
 
         # 计算成功率
-        for stage, stat in stage_stats.items():
+        for stat in stage_stats.values():
             total = stat["total"]
             if total > 0:
                 stat["success_rate"] = stat["success"] / total

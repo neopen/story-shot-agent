@@ -171,15 +171,11 @@ class RuleShotSegmenter(BaseShotSegmenter):
             return True
 
         # 规则3：对话后紧跟简短动作 -> 合并（如果动作是对话的延续）
-        if (
+        return (
             elem1.type == ElementType.DIALOGUE
             and elem2.type == ElementType.ACTION
             and elem2.duration < 3.0
-        ):
-            return True
-
-        # 默认不合并
-        return False
+        )
 
     def _determine_group_shot_type(self, group: list[BaseElement]) -> ShotType:
         """确定镜头类型（基于组内元素）"""

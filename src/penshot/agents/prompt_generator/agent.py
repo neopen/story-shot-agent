@@ -776,9 +776,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
 
                 # 移除末尾的截断标记
                 original_prompt = prompt.prompt
-                cleaned_prompt = (
-                    original_prompt.rstrip("...").rstrip("…").rstrip(".").strip()
-                )
+                cleaned_prompt = original_prompt.rstrip(".").rstrip("…").strip()
 
                 # 检查是否还有不完整的标点
                 if cleaned_prompt and cleaned_prompt[-1] in [

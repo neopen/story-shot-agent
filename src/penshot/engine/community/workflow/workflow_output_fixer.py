@@ -243,6 +243,8 @@ class WorkflowOutputFixer:
             # 转换为字典以便处理
             if isinstance(final_state, dict):
                 state_dict = final_state
+            elif hasattr(final_state, "model_dump"):
+                state_dict = final_state.model_dump()
             elif hasattr(final_state, "dict"):
                 state_dict = final_state.dict()
             elif hasattr(final_state, "__dict__"):

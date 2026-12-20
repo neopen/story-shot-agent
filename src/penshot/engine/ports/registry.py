@@ -30,7 +30,6 @@ from penshot.engine.ports.planning import PlanningEngine
 from penshot.engine.ports.stage import StageFactoryPort
 from penshot.engine.ports.task import WorkflowFactoryPort
 
-
 SPI_VERSION = "1.0"
 
 

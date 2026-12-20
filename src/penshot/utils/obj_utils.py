@@ -71,9 +71,14 @@ SECRET_MASK = "**********"
 def to_dict(obj):
     if isinstance(obj, dict):
         return obj
-    elif hasattr(obj, "dict"):
-        return obj.dict()
-    elif hasattr(obj, "__dict__"):
+    model_dump = getattr(obj, "model_dump", None)
+    if callable(model_dump):
+        return model_dump()
+    # 兼容 Pydantic v1 对象
+    legacy_dict = getattr(obj, "dict", None)
+    if callable(legacy_dict):
+        return legacy_dict()
+    if hasattr(obj, "__dict__"):
         return obj.__dict__
     return {}
 

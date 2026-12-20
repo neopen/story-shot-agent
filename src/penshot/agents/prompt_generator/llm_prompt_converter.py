@@ -270,7 +270,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
         """修复截断提示词"""
         for prompt in instructions.fragments:
             if prompt.prompt.endswith("...") or prompt.prompt.endswith("…"):
-                prompt.prompt = prompt.prompt.rstrip("...").rstrip("…")
+                prompt.prompt = prompt.prompt.rstrip(".").rstrip("…")
                 info(f"修复截断提示词: {prompt.fragment_id}")
         return instructions
 
@@ -570,11 +570,11 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
         for scene in self.parsed_script.scenes:
             for elem in scene.elements:
                 if elem.id in element_ids and elem.audio_context:
-                    element_audios.append(elem.audio_context.dict())
+                    element_audios.append(elem.audio_context.model_dump())
 
         # 构建完整的音频上下文
         context = {
-            "scene_audio": scene_audio.dict() if scene_audio else {},
+            "scene_audio": scene_audio.model_dump() if scene_audio else {},
             "element_audios": element_audios,
             "element_ids": element_ids,
             "global_atmosphere": self.global_metadata.audio_atmosphere
