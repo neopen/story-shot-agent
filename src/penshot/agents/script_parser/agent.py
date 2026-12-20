@@ -14,7 +14,7 @@ See the LICENSE and NOTICE files for details.
 import re
 import time
 
-from penshot.agents.base.base_models import AgentMode, ElementType, ScriptType
+from penshot.agents.base.base_models import AgentMode
 from penshot.agents.base.base_repairable_agent import BaseRepairableAgent
 from penshot.agents.base.repair_outcome import record_repair_outcome
 from penshot.agents.quality_validator.quality_auditor_models import (
@@ -31,6 +31,14 @@ from penshot.core.domain.consistency_contract import (
     GlobalConsistencyContract,
     SceneContract,
 )
+from penshot.core.domain.script_models import (
+    CharacterInfo,
+    CharacterType,
+    ElementType,
+    ParsedScript,
+    SceneInfo,
+    ScriptType,
+)
 from penshot.core.domain.style_anchors import (
     infer_style_anchor_with_provenance,
 )
@@ -38,12 +46,6 @@ from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import debug, info, warning
 
 from .rule_script_parser import RuleScriptParser
-from .script_parser_models import (
-    CharacterInfo,
-    CharacterType,
-    ParsedScript,
-    SceneInfo,
-)
 
 
 def _scene_number(scene: SceneInfo, fallback: int) -> int:

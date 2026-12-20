@@ -19,7 +19,6 @@ from itertools import pairwise
 from re import Pattern
 from typing import Any
 
-from penshot.agents.base.base_models import ElementType
 from penshot.core.constants.appearance import (
     COLOR_FAMILIES,
     COLOR_GENERIC_KEYWORDS,
@@ -36,6 +35,7 @@ from penshot.core.constants.continuity import (
 from penshot.core.domain.appearance_anchors import contains_keyword
 from penshot.core.domain.character_names import is_non_entity_character
 from penshot.core.domain.consistency_contract import GlobalConsistencyContract
+from penshot.core.domain.script_models import ElementType
 from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import info
 

@@ -26,11 +26,11 @@ from penshot.agents.quality_validator.quality_auditor_models import (
     QualityAuditReport,
     SeverityLevel,
 )
-from penshot.agents.script_parser.script_parser_models import ParsedScript
 from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.prompt_converter_models import (
     AIVideoPrompt,
 )
+from penshot.core.domain.script_models import ParsedScript
 from penshot.engine.community.retrieval.memory.memory_models import MemoryLevel
 from penshot.engine.community.workflow.workflow_decision import PipelineDecision
 from penshot.engine.community.workflow.workflow_memory import (

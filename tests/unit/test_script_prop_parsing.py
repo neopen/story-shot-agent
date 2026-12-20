@@ -3,7 +3,6 @@
 import logging
 from types import SimpleNamespace
 
-from penshot.agents.base.base_models import ElementType
 from penshot.agents.quality_validator.continuity.continuity_guardian_checker import (
     ContinuityGuardianChecker,
 )
@@ -14,8 +13,9 @@ from penshot.agents.quality_validator.continuity.continuity_guardian_models impo
 from penshot.agents.script_parser.agent import build_contract_from_parsed
 from penshot.agents.script_parser.base_script_parser import BaseScriptParser
 from penshot.agents.script_parser.rule_parser.element_builder import ElementBuilder
-from penshot.agents.script_parser.script_parser_models import (
+from penshot.core.domain.script_models import (
     BaseElement,
+    ElementType,
     GlobalMetadata,
     ParsedScript,
     PropItem,

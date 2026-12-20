@@ -13,7 +13,6 @@ See the LICENSE and NOTICE files for details.
 
 from collections.abc import Sequence
 
-from penshot.agents.base.base_models import ElementType
 from penshot.agents.script_parser.rule_parser.config_vocabulary import (
     RuleVocabulary,
 )
@@ -22,8 +21,9 @@ from penshot.agents.script_parser.rule_parser.rule_models import (
     SceneDraft,
 )
 from penshot.agents.script_parser.rule_parser.text_helpers import char_count
-from penshot.agents.script_parser.script_parser_models import (
+from penshot.core.domain.script_models import (
     BaseElement,
+    ElementType,
     EmotionType,
 )
 

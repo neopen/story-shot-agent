@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from penshot.agents.script_parser.script_parser_models import (
+from penshot.core.domain.script_models import (
     EnvironmentSound,
     SceneAudioContext,
 )

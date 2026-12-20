@@ -32,7 +32,7 @@ from penshot.agents.script_parser.rule_parser.text_helpers import (
     clean_text,
     find_nearest_subject,
 )
-from penshot.agents.script_parser.script_parser_models import ElementType
+from penshot.core.domain.script_models import ElementType
 
 # 首个场景标题之前的内容成为开场场景的最低动作文本长度
 _PREAMBLE_MIN_CHARS = 20

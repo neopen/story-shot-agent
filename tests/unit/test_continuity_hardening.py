@@ -7,7 +7,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from penshot.agents.base.base_models import ElementType
 from penshot.agents.prompt_generator.agent import PromptConverterAgent
 from penshot.agents.quality_validator.continuity.continuity_guardian_checker import (
     ContinuityGuardianChecker,
@@ -26,7 +25,6 @@ from penshot.agents.quality_validator.continuity.prompt_style_guardian import (
     PromptStyleGuardian,
 )
 from penshot.agents.script_parser.agent import build_contract_from_parsed
-from penshot.agents.script_parser.script_parser_models import ParsedScript
 from penshot.agents.storyboard_generator.llm_video_splitter import LLMVideoSplitter
 from penshot.agents.storyboard_generator.video_splitter_models import VideoFragment
 from penshot.config.shot_config import ShotConfig
@@ -46,6 +44,7 @@ from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
+from penshot.core.domain.script_models import ElementType, ParsedScript
 from penshot.engine.community.retrieval.prompt_template_manager import (
     PromptTemplateManager,
 )

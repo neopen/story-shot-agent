@@ -27,11 +27,11 @@ from penshot.agents.script_parser.rule_parser.text_helpers import (
     find_subject,
     infer_gender,
 )
-from penshot.agents.script_parser.script_parser_models import (
+from penshot.core.domain.character_names import is_non_entity_character
+from penshot.core.domain.script_models import (
     CharacterInfo,
     CharacterType,
 )
-from penshot.core.domain.character_names import is_non_entity_character
 
 # 人物设定章节的标题，其后到下一个场景标题之间的内容为角色档案
 _CHARACTER_SECTIONS = frozenset(

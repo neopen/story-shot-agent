@@ -16,9 +16,9 @@ from typing import Any
 
 import jieba
 
-from penshot.agents.script_parser.script_parser_models import CharacterType, EmotionType
 from penshot.agents.shot_planner.estimator.estimator_models import IntensityLevel
 from penshot.config.agents.action_duration_config import action_config
+from penshot.core.domain.script_models import CharacterType, EmotionType
 from penshot.logger import debug, warning
 
 

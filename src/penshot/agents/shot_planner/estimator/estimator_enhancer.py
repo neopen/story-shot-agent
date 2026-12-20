@@ -14,7 +14,6 @@ See the LICENSE and NOTICE files for details.
 from datetime import datetime
 from typing import Any
 
-from penshot.agents.script_parser.script_parser_models import EmotionType, ParsedScript
 from penshot.agents.shot_planner.estimator.estimator_models import (
     CorrectionLevel,
     CorrectionReason,
@@ -25,6 +24,7 @@ from penshot.agents.shot_planner.shot_segmenter_models import (
     ShotSequence,
     ShotType,
 )
+from penshot.core.domain.script_models import EmotionType, ParsedScript
 from penshot.logger import debug, info
 
 

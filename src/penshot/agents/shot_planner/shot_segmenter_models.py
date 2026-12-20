@@ -17,7 +17,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from penshot.agents.script_parser.script_parser_models import EmotionType
+from penshot.core.domain.script_models import EmotionType
 from penshot.version import __version__
 
 

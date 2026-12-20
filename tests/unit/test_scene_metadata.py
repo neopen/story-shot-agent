@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from penshot.agents.script_parser.scene_metadata import fill_scene_metadata
-from penshot.agents.script_parser.script_parser_models import (
+from penshot.core.domain.planning import SceneRange
+from penshot.core.domain.script_models import (
     ParsedScript,
     SceneInfo,
 )
-from penshot.core.domain.planning import SceneRange
 from penshot.engine.community.pipeline import NativeCommunityPipeline
 
 SCRIPT = """INT. 咖啡馆 - 日

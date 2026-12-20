@@ -15,15 +15,15 @@ from abc import ABC, abstractmethod
 from datetime import datetime
 from typing import Any
 
-from penshot.agents.base.base_models import ElementType, ScriptType
 from penshot.agents.common.tools.script_assessor_tool import ComplexityAssessor
 from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
-from penshot.agents.script_parser.script_parser_models import (
+from penshot.core.domain.script_models import (
     BaseElement,
     CharacterInfo,
     CharacterOutfit,
     CharacterType,
     ElementAudioContext,
+    ElementType,
     EnvironmentSound,
     GlobalMetadata,
     LocationItem,
@@ -31,6 +31,7 @@ from penshot.agents.script_parser.script_parser_models import (
     PropItem,
     SceneAudioContext,
     SceneInfo,
+    ScriptType,
 )
 from penshot.logger import debug, error, warning
 from penshot.version import __version__

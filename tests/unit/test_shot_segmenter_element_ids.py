@@ -10,14 +10,14 @@ import json
 
 import pytest
 
-from penshot.agents.base.base_models import ElementType
-from penshot.agents.script_parser.script_parser_models import (
+from penshot.agents.shot_planner.llm_shot_segmenter import LLMShotSegmenter
+from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.script_models import (
     BaseElement,
+    ElementType,
     GlobalMetadata,
     SceneInfo,
 )
-from penshot.agents.shot_planner.llm_shot_segmenter import LLMShotSegmenter
-from penshot.config.shot_config import ShotConfig
 
 
 def _element(element_id: str, sequence: int, content: str) -> BaseElement:

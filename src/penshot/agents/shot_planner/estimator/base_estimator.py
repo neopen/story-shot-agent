@@ -14,14 +14,14 @@ See the LICENSE and NOTICE files for details.
 import re
 from abc import abstractmethod
 
-from penshot.agents.script_parser.script_parser_models import (
-    CharacterType,
-    ParsedScript,
-)
 from penshot.agents.shot_planner.shot_segmenter_models import (
     ShotInfo,
     ShotSequence,
     ShotType,
+)
+from penshot.core.domain.script_models import (
+    CharacterType,
+    ParsedScript,
 )
 
 

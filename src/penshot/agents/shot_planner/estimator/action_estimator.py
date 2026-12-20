@@ -14,14 +14,14 @@ See the LICENSE and NOTICE files for details.
 from typing import Any
 
 from penshot.agents.common.tools.action_duration_tool import ActionDurationEstimatorTool
-from penshot.agents.script_parser.script_parser_models import (
+from penshot.agents.shot_planner.estimator.base_estimator import BaseDurationEstimator
+from penshot.agents.shot_planner.estimator.estimator_models import IntensityLevel
+from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo, ShotType
+from penshot.core.domain.script_models import (
     CharacterType,
     EmotionType,
     ParsedScript,
 )
-from penshot.agents.shot_planner.estimator.base_estimator import BaseDurationEstimator
-from penshot.agents.shot_planner.estimator.estimator_models import IntensityLevel
-from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo, ShotType
 from penshot.logger import debug
 
 

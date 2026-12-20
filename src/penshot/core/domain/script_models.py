@@ -4,8 +4,8 @@ SPDX-License-Identifier: Apache-2.0
 Licensed under the Apache License, Version 2.0.
 See the LICENSE and NOTICE files for details.
 
-@FileName: script_parser_models.py
-@Description:  剧本解析相关模型
+@FileName: script_models.py
+@Description: 剧本解析领域模型（剧本、场景、元素、角色、全局元数据），供 agents 与 engine 共享
 @Author: neopen
 @Github: https://github.com/neopen/story-shot-agent
 @Time: 2026/1/19 21:44
@@ -17,8 +17,28 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from penshot.agents.base.base_models import ElementType
 from penshot.version import __version__
+
+
+# ========================= 剧本基础领域枚举 =========================
+class ScriptType(str, Enum):
+    """剧本格式类型"""
+
+    NATURAL_LANGUAGE = "natural_language"  # 自然语言描述
+    AI_STORYBOARD = "ai_storyboard"  # AI分镜脚本
+    STRUCTURED_SCENE = "structured_scene"  # 结构化场景描述
+    STANDARD_SCRIPT = "standard_script"  # 标准剧本格式
+    DIALOGUE_ONLY = "dialogue_only"  # 纯对话
+    MIXED_FORMAT = "mixed_format"  # 混合格式
+
+
+class ElementType(str, Enum):
+    SCENE = "scene"  # 场景描述
+    DIALOGUE = "dialogue"  # 对话节点
+    ACTION = "action"  # 动作节点
+    TRANSITION = "transition"
+    SILENCE = "silence"
+    UNKNOWN = "unknown"
 
 
 # ========================= 音频上下文模型 - 包含环境声音、背景音乐等信息 =========================
@@ -315,7 +335,7 @@ class ParsedScript(BaseModel):
             if elem.type == element_type
         ]
 
-    def is_valid(self):
+    def is_valid(self) -> bool:
         return len(self.scenes) > 0
 
     def get_scene_by_id(self, scene_id: str) -> SceneInfo | None:

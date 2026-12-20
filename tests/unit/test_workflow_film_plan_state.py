@@ -8,12 +8,6 @@ from typing import Any
 from penshot.agents.quality_validator.quality_auditor_models import (
     QualityAuditReport,
 )
-from penshot.agents.script_parser.script_parser_models import (
-    BaseElement,
-    CharacterInfo,
-    ParsedScript,
-    SceneInfo,
-)
 from penshot.agents.shot_planner.shot_segmenter_models import (
     ShotInfo,
     ShotSequence,
@@ -32,6 +26,12 @@ from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
     CameraControl,
+)
+from penshot.core.domain.script_models import (
+    BaseElement,
+    CharacterInfo,
+    ParsedScript,
+    SceneInfo,
 )
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 

@@ -16,7 +16,6 @@ from penshot.agents.quality_validator.quality_auditor_enum import AuditStatus
 from penshot.agents.quality_validator.quality_auditor_models import (
     QualityAuditReport,
 )
-from penshot.agents.script_parser.script_parser_models import ParsedScript
 from penshot.agents.shot_planner.shot_segmenter_models import (
     ShotSequence,
     ShotType,
@@ -36,6 +35,7 @@ from penshot.core.domain.prompt_converter_models import (
     AIVideoPrompt,
     CameraControl,
 )
+from penshot.core.domain.script_models import ParsedScript
 
 PARSER_NAMESPACE = "penshot.parser"
 SEGMENTER_NAMESPACE = "penshot.segmenter"

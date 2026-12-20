@@ -7,7 +7,6 @@
 
 from types import SimpleNamespace
 
-from penshot.agents.base.base_models import ElementType
 from penshot.agents.quality_validator.continuity.continuity_guardian_checker import (
     ContinuityGuardianChecker,
 )
@@ -15,6 +14,7 @@ from penshot.agents.quality_validator.continuity.continuity_guardian_models impo
     ContinuityCheckResult,
     ContinuityIssueType,
 )
+from penshot.core.domain.script_models import ElementType
 
 
 def _shot(shot_id: str, description: str, character: str = "陈默"):

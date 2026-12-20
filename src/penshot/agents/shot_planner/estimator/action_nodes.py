@@ -14,13 +14,13 @@ See the LICENSE and NOTICE files for details.
 import re
 from collections.abc import Sequence
 
-from penshot.agents.base.base_models import ElementType
 from penshot.agents.prompt_generator.camera_builder import detect_motion_from_text
-from penshot.agents.script_parser.script_parser_models import (
+from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo
+from penshot.core.domain.script_models import (
     BaseElement,
+    ElementType,
     ParsedScript,
 )
-from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo
 
 # 动作节点词表：只收录可判定的具体动作短语，避免使用“站”“走”等过宽的单字
 ACTION_NODE_PATTERNS: tuple[str, ...] = tuple(

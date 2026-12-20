@@ -41,7 +41,6 @@ from penshot.agents.quality_validator.quality_auditor_models import (
     RuleType,
     SeverityLevel,
 )
-from penshot.agents.script_parser.script_parser_models import ParsedScript
 from penshot.agents.storyboard_generator.video_splitter_models import FragmentSequence
 from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.consistency_contract import (
@@ -51,6 +50,7 @@ from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
+from penshot.core.domain.script_models import ParsedScript
 from penshot.core.domain.style_anchors import (
     build_style_prefix,
     build_style_text,

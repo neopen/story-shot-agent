@@ -16,10 +16,6 @@ import pytest
 from penshot.agents.quality_validator.quality_auditor_models import (
     QualityAuditReport,
 )
-from penshot.agents.script_parser.script_parser_models import (
-    ParsedScript,
-    SceneInfo,
-)
 from penshot.agents.shot_planner.shot_segmenter_models import (
     ShotInfo,
     ShotSequence,
@@ -34,6 +30,10 @@ from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
+)
+from penshot.core.domain.script_models import (
+    ParsedScript,
+    SceneInfo,
 )
 from penshot.engine.community.workflow.workflow_models import AgentStage
 from penshot.engine.community.workflow.workflow_orchestrator import WorkflowOrchestrator

@@ -58,7 +58,7 @@ from penshot.agents.script_parser.rule_parser.scene_segmenter import (
 from penshot.agents.script_parser.rule_parser.script_builder import (
     ParsedScriptBuilder,
 )
-from penshot.agents.script_parser.script_parser_models import ParsedScript
+from penshot.core.domain.script_models import ParsedScript
 from penshot.logger import debug, info
 
 # 实体规则的名称即其产出的实体类型，聚合器按此取用各规则的结果

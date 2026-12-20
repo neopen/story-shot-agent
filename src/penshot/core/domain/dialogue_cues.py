@@ -20,14 +20,12 @@ from penshot.core.domain.prompt_converter_models import (
     AIAudioPrompt,
     AudioVoiceType,
 )
+from penshot.core.domain.script_models import ElementType
 
 logger = logging.getLogger(__name__)
 
 # 无法识别说话人时的占位 ID；下游不得把它当成真实角色
 UNKNOWN_SPEAKER = "unknown"
-
-# 与 ElementType.DIALOGUE.value 保持一致，避免核心层依赖 agents 枚举
-_DIALOGUE_ELEMENT_TYPE = "dialogue"
 
 # 音频提示词通常为中英双语（\n\n 分隔）：说话人校验只看剧本语言所在段，
 # 避免另一语言段的译名/罗马音造成误判。
@@ -62,7 +60,7 @@ def _is_dialogue_element(element: Any) -> bool:
     """判断元素是否为对白（兼容 str 与 ElementType 枚举）"""
     element_type = getattr(element, "type", "")
     raw = getattr(element_type, "value", element_type)
-    return str(raw).strip().lower() == _DIALOGUE_ELEMENT_TYPE
+    return str(raw).strip().lower() == ElementType.DIALOGUE.value
 
 
 def _delivery_hint(element: Any) -> str | None:

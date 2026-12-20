@@ -20,11 +20,11 @@ from typing import Any
 from penshot.agents.base.base_agent import BaseAgent
 from penshot.agents.common.prompts.prompt_load_manager import get_prompt_manager
 from penshot.agents.common.tools.json_parser_tool import parse_json_response
-from penshot.agents.script_parser.script_parser_models import (
+from penshot.config.ai_config import AIConfig
+from penshot.core.domain.script_models import (
     GlobalMetadata,
     ParsedScript,
 )
-from penshot.config.ai_config import AIConfig
 
 
 class BaseLLMAgent(BaseAgent):

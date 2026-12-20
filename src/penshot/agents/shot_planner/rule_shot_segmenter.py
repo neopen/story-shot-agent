@@ -13,13 +13,7 @@ See the LICENSE and NOTICE files for details.
 
 from typing import Any
 
-from penshot.agents.base.base_models import ElementType
 from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
-from penshot.agents.script_parser.script_parser_models import (
-    BaseElement,
-    ParsedScript,
-    SceneInfo,
-)
 from penshot.agents.shot_planner.base_shot_segmenter import BaseShotSegmenter
 from penshot.agents.shot_planner.shot_segmenter_models import (
     ShotInfo,
@@ -27,6 +21,12 @@ from penshot.agents.shot_planner.shot_segmenter_models import (
     ShotType,
 )
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.script_models import (
+    BaseElement,
+    ElementType,
+    ParsedScript,
+    SceneInfo,
+)
 from penshot.logger import info
 
 

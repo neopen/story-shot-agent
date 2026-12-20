@@ -15,7 +15,6 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
-from penshot.agents.base.base_models import ElementType
 from penshot.agents.script_parser.rule_parser.rule_models import (
     ParseContext,
     SceneDraft,
@@ -23,9 +22,10 @@ from penshot.agents.script_parser.rule_parser.rule_models import (
 from penshot.agents.script_parser.rule_parser.scene_attribute_rules import (
     UNSPECIFIED_LOCATION,
 )
-from penshot.agents.script_parser.script_parser_models import (
+from penshot.core.domain.script_models import (
     BaseElement,
     CharacterInfo,
+    ElementType,
     EnvironmentSound,
     GlobalMetadata,
     ParsedScript,
