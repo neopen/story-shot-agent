@@ -7,7 +7,9 @@ import inspect
 import penshot
 import penshot.plugins
 import penshot.sdk
+from penshot.core import contracts as core_contracts
 from penshot.core.domain.tasks import TaskPriority, TaskQueryStatus, TaskStatus
+from penshot.engine import ports as engine_ports
 from penshot.engine.ports.registry import PortName
 
 TOP_LEVEL_EXPORTS = {
@@ -43,6 +45,103 @@ PLUGIN_EXPORTS = {
     "conformance_errors",
     "discover_plugins",
     "validate_plugin",
+}
+
+CONTRACT_EXPORTS = {
+    "CHARACTER_SCHEMA",
+    "CONTRACT_COMMIT",
+    "CONTRACT_REPOSITORY_VERSION",
+    "FILM_PLAN_SCHEMA",
+    "FRAGMENT_SCHEMA",
+    "PROMPT_SCHEMA",
+    "SCENE_SCHEMA",
+    "SCHEMA_ROOT",
+    "SCRIPT_SCHEMA",
+    "SHOT_SCHEMA",
+    "STORYBOARD_SCHEMA",
+    "AudioPlan",
+    "Character",
+    "Continuity",
+    "ContractValidationError",
+    "FilmPlan",
+    "Fragment",
+    "FragmentProvenance",
+    "ModelRoutePlan",
+    "Prompt",
+    "Provenance",
+    "Provenance1",
+    "QualityReport",
+    "ResourceReference",
+    "Scene",
+    "Script",
+    "Shot",
+    "StoryAnalysis",
+    "Storyboard",
+    "StyleProfile",
+    "load_schema",
+    "require_valid_contract",
+    "require_valid_film_plan",
+    "schema_registry",
+    "validate_character",
+    "validate_contract",
+    "validate_film_plan",
+    "validate_fragment",
+    "validate_prompt",
+    "validate_scene",
+    "validate_script",
+    "validate_shot",
+    "validate_storyboard",
+    "validator_for",
+}
+
+PORT_EXPORTS = {
+    "COMMUNITY_CAPABILITIES",
+    "COMMUNITY_CAPABILITY_IDS",
+    "CachePort",
+    "CapabilityNegotiationError",
+    "CapabilityRequirement",
+    "CapabilityResolution",
+    "CapabilityResolver",
+    "CapabilitySource",
+    "CapabilitySpec",
+    "CheckpointPort",
+    "CheckpointStorePort",
+    "EmptyKnowledge",
+    "ExecutionPort",
+    "FilmPlanRepository",
+    "HumanApprovalRequired",
+    "HumanDecisionPort",
+    "InMemoryCache",
+    "KnowledgePort",
+    "LLMMessage",
+    "LLMPort",
+    "LLMRequest",
+    "LLMResponse",
+    "MemoryPort",
+    "ModelAdapterPort",
+    "NoOpMemory",
+    "NoOpObservabilityExporter",
+    "ObservabilityExporterPort",
+    "PlanningEngine",
+    "PortName",
+    "PortResolver",
+    "PortSpec",
+    "SPI_VERSION",
+    "StageFactoryPort",
+    "StageName",
+    "TaskRuntimePort",
+    "WorkflowFactoryPort",
+    "coerce_port_name",
+    "coerce_requirement",
+    "is_known_port",
+    "is_spi_compatible",
+    "negotiate_capabilities",
+    "normalize_requirement_label",
+    "parse_requirement_label",
+    "parse_requirements",
+    "requirement_labels",
+    "resolve_port",
+    "script_namespace",
 }
 
 PLAN_PARAMETERS = {
@@ -119,6 +218,20 @@ def test_plugin_public_exports_remain_available() -> None:
     assert PLUGIN_EXPORTS <= set(penshot.plugins.__all__)
     for name in PLUGIN_EXPORTS:
         assert getattr(penshot.plugins, name) is not None
+
+
+def test_contract_public_exports_remain_available() -> None:
+    """共享契约公共导出只能追加，内部构造辅助不属于冻结面。"""
+    assert CONTRACT_EXPORTS <= set(core_contracts.__all__)
+    for name in CONTRACT_EXPORTS:
+        assert getattr(core_contracts, name) is not None
+
+
+def test_port_public_exports_remain_available() -> None:
+    """端口公共导出只能追加，内部装配与弃用机制不属于冻结面。"""
+    assert PORT_EXPORTS <= set(engine_ports.__all__)
+    for name in PORT_EXPORTS:
+        assert getattr(engine_ports, name) is not None
 
 
 def test_plan_signature_remains_compatible() -> None:
