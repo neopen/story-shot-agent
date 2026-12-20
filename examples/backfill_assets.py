@@ -29,17 +29,17 @@ See the LICENSE and NOTICE files for details.
 import argparse
 import json
 import sys
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional, Sequence
 
 # scripts/ 不是包，示例通过路径加载复用的清单工具（与 tests 口径一致）
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO_ROOT / "scripts"))
 
-import asset_manifest_tool as tool  # noqa: E402
+import asset_manifest_tool as tool
 
-from penshot.providers.assets.asset_ref_validation import (  # noqa: E402
+from penshot.providers.assets.asset_ref_validation import (
     compute_sha256,
     resolve_local_path,
 )
@@ -47,7 +47,7 @@ from penshot.providers.assets.asset_ref_validation import (  # noqa: E402
 MANIFEST_OUTPUT_NAME = "asset_plan.manifest.json"
 
 
-def _parse_pairs(values: Optional[Sequence[str]], label: str) -> dict[str, str]:
+def _parse_pairs(values: Sequence[str] | None, label: str) -> dict[str, str]:
     """解析 ASSET_ID=VALUE 形式的参数；格式错误立即报错"""
     pairs: dict[str, str] = {}
     for raw in values or []:
@@ -102,7 +102,7 @@ def _write_json(path: Path, payload: dict) -> None:
     tmp_path.replace(path)
 
 
-def _parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="把已有图片路径/URL 回填进 asset_manifest（不触发生成）"
     )
@@ -137,7 +137,7 @@ def _parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = _parse_args(argv)
     plan_path = Path(args.plan)
     try:

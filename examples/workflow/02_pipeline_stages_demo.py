@@ -14,7 +14,6 @@ See the LICENSE and NOTICE files for details.
 import argparse
 import json
 from pathlib import Path
-from typing import Optional
 
 # 纯标准库实现，无网络、无 LLM key 也可运行：
 #   python examples/workflow/02_pipeline_stages_demo.py
@@ -98,7 +97,7 @@ def print_json_summary(data, max_depth: int = 2) -> None:
     walk(data, 1, 0)
 
 
-def load_stage(path: Path) -> Optional[dict]:
+def load_stage(path: Path) -> dict | None:
     if not path.exists():
         print(f"  跳过：未找到 {path.name}")
         return None
@@ -148,7 +147,7 @@ def demo_live_enums() -> None:
             PipelineNode,
             PipelineState,
         )
-    except Exception as exc:  # noqa: BLE001 - 环境缺依赖时提示
+    except Exception as exc:
         print(
             f"\n[--with-penshot] 导入 penshot 失败（{exc}），无法对照真实枚举，已跳过。"
         )

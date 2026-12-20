@@ -42,6 +42,7 @@ api_key = "sk-1234567890"
 
 # 正确做法
 import os
+
 api_key = os.getenv("PENSHOT_API_KEY")
 ```
 

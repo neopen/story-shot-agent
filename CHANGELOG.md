@@ -365,10 +365,12 @@ API 交互由直调函数重构为面向对象的 Agent 工厂：
 ```python
 # 旧版 API (0.0.x)
 from penshot import generate_storyboard
+
 result = await generate_storyboard(script)
 
 # 新版 API (0.1.0+)
 from penshot import PenshotFunction
+
 agent = PenshotFunction()
 result = agent.breakdown_script(script)
 ```

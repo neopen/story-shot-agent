@@ -15,7 +15,6 @@ import asyncio
 import os
 import sys
 from pathlib import Path
-from typing import List
 
 from penshot import ShotLanguage
 from penshot.sdk import PenshotFunction, PenshotResult
@@ -39,7 +38,7 @@ def llm_env_configured() -> bool:
     return False
 
 
-def print_batch(results: List[PenshotResult]) -> None:
+def print_batch(results: list[PenshotResult]) -> None:
     """批量打印结果，读取每条的 data.instructions 片段信息。"""
     for i, result in enumerate(results, 1):
         if not result:
@@ -82,7 +81,7 @@ def main():
     try:
         demo_sync_batch(agent)
         asyncio.run(demo_async_batch(agent))
-    except Exception as exc:  # noqa: BLE001 - 示例中统一兜底打印
+    except Exception as exc:
         print(f"批量调用失败: {exc}")
     finally:
         agent.shutdown()

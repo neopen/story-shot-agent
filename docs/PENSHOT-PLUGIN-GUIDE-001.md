@@ -142,8 +142,7 @@ registry = PluginRegistry().register(HelloPlugin())
 ```python
 async def _analyze(
     self, request: CapabilityRequest, context: PluginContext
-) -> dict[str, object]:
-    ...
+) -> dict[str, object]: ...
 ```
 
 调用方式：
@@ -218,7 +217,7 @@ def ports(self) -> tuple[PortProvider, ...]:
 清单必须声明：
 
 ```python
-permissions=["storage.read", "storage.write"]
+permissions = ["storage.read", "storage.write"]
 ```
 
 宿主必须授权：

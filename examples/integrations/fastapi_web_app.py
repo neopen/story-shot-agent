@@ -12,7 +12,7 @@ See the LICENSE and NOTICE files for details.
 """
 
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -35,7 +35,7 @@ class WebScriptRequest(BaseModel):
     """单个剧本请求。"""
 
     script_text: str = Field(..., description="剧本文本")
-    script_id: Optional[str] = Field(None, description="调用方剧本关联 ID（可选）")
+    script_id: str | None = Field(None, description="调用方剧本关联 ID（可选）")
     language: str = Field("zh", description="输出语言 (zh/en)")
     wait: bool = Field(False, description="是否同步等待完成")
     timeout: float = Field(300, description="同步等待超时（秒）")
@@ -44,8 +44,8 @@ class WebScriptRequest(BaseModel):
 class WebBatchRequest(BaseModel):
     """批量剧本请求。"""
 
-    scripts: List[str] = Field(..., min_length=1, description="剧本列表")
-    batch_id: Optional[str] = Field(None, description="调用方批量关联 ID")
+    scripts: list[str] = Field(..., min_length=1, description="剧本列表")
+    batch_id: str | None = Field(None, description="调用方批量关联 ID")
     language: str = Field("zh", description="输出语言")
     wait: bool = Field(True, description="是否同步等待全部完成")
 
@@ -68,11 +68,11 @@ class WebTaskStatus(BaseModel):
     task_id: str
     status: str
     stage: str
-    stage_name: Optional[str] = None
-    progress: Optional[float] = None
-    created_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
-    error: Optional[str] = None
+    stage_name: str | None = None
+    progress: float | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+    error: str | None = None
 
 
 class WebTaskResult(BaseModel):
@@ -81,11 +81,11 @@ class WebTaskResult(BaseModel):
     task_id: str
     success: bool
     status: str
-    data: Optional[Dict[str, Any]] = None
-    error: Optional[str] = None
-    processing_time_ms: Optional[int] = None
-    created_at: Optional[datetime] = None
-    completed_at: Optional[datetime] = None
+    data: dict[str, Any] | None = None
+    error: str | None = None
+    processing_time_ms: int | None = None
+    created_at: datetime | None = None
+    completed_at: datetime | None = None
 
 
 class WebBatchResult(BaseModel):
@@ -95,7 +95,7 @@ class WebBatchResult(BaseModel):
     total_tasks: int
     success_count: int
     failed_count: int
-    details: List[Dict[str, Any]]
+    details: list[dict[str, Any]]
 
 
 class WebHealth(BaseModel):
@@ -114,7 +114,7 @@ def _status_str(value: Any) -> str:
     return str(getattr(value, "value", value))
 
 
-def _coerce_dt(value: Any) -> Optional[datetime]:
+def _coerce_dt(value: Any) -> datetime | None:
     """把 datetime / ISO 字符串 / None 统一为 datetime 或 None。"""
     if value is None:
         return None
@@ -128,7 +128,7 @@ def _coerce_dt(value: Any) -> Optional[datetime]:
     return None
 
 
-def _public_config(config) -> Dict[str, Any]:
+def _public_config(config) -> dict[str, Any]:
     """返回不包含密钥的安全配置子集。"""
     scalar = [
         "video_model",
@@ -143,7 +143,7 @@ def _public_config(config) -> Dict[str, Any]:
 
 
 def create_web_app(
-    config: Optional[ShotConfig] = None, enable_cors: bool = True
+    config: ShotConfig | None = None, enable_cors: bool = True
 ) -> FastAPI:
     """创建封装 Penshot 的 FastAPI 应用。"""
     app = FastAPI(title="Penshot 分镜生成 API", version="0.1.0")
@@ -331,7 +331,7 @@ def run_web_app(
     host: str = "0.0.0.0",
     port: int = 8000,
     reload: bool = False,
-    config: Optional[ShotConfig] = None,
+    config: ShotConfig | None = None,
 ) -> None:
     """启动 FastAPI 服务。"""
     import uvicorn

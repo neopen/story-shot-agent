@@ -16,8 +16,8 @@ import sys
 from pathlib import Path
 
 from penshot import ShotLanguage
-from penshot.sdk import PenshotFunction
 from penshot.agents.base.base_models import VideoStyle
+from penshot.sdk import PenshotFunction
 
 # 脚本内容：任意格式的剧本（自然语言 / 标准剧本 / 结构化场景均可）
 SAMPLE_SCRIPT = """
@@ -91,7 +91,7 @@ def main():
             wait_timeout=600.0,  # 同步等待超时（秒）
         )
         print_result_summary(result)
-    except Exception as exc:  # noqa: BLE001 - 示例中统一兜底打印
+    except Exception as exc:
         print(f"调用失败: {exc}")
     finally:
         agent.shutdown()  # 释放后台任务线程/事件循环

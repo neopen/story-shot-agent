@@ -29,9 +29,10 @@ import argparse
 import json
 import os
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
 
 from penshot.providers.assets.asset_models import (
     ASSET_SCHEMA_VERSION,
@@ -61,11 +62,11 @@ class ToolError(Exception):
 class ValidationResult:
     """一次清单校验的结果；errors 非空即视为不可用"""
 
-    errors: List[str] = field(default_factory=list)
-    warnings: List[str] = field(default_factory=list)
-    covered: List[str] = field(default_factory=list)
-    failed: List[str] = field(default_factory=list)
-    missing: List[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    covered: list[str] = field(default_factory=list)
+    failed: list[str] = field(default_factory=list)
+    missing: list[str] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -84,7 +85,7 @@ def _load_json(path: Path, label: str) -> Any:
         raise ToolError(f"{label}不是合法 JSON: {path} ({exc})") from exc
 
 
-def load_plan(path: Path) -> Dict[str, Any]:
+def load_plan(path: Path) -> dict[str, Any]:
     """读取资产计划并做最小结构校验"""
     payload = _load_json(path, "资产计划")
     if not isinstance(payload, dict):
@@ -108,10 +109,10 @@ def load_manifest(path: Path) -> AssetManifest:
         raise ToolError(f"回填清单结构非法: {path} ({exc})") from exc
 
 
-def _plan_asset_ids(plan: Dict[str, Any]) -> Tuple[List[str], List[str]]:
+def _plan_asset_ids(plan: dict[str, Any]) -> tuple[list[str], list[str]]:
     """按出现顺序收集计划中的 asset_id，并报告缺失/重复项"""
-    ids: List[str] = []
-    errors: List[str] = []
+    ids: list[str] = []
+    errors: list[str] = []
     seen: set[str] = set()
     for index, spec in enumerate(plan.get("assets") or []):
         if not isinstance(spec, dict):
@@ -131,7 +132,7 @@ def _plan_asset_ids(plan: Dict[str, Any]) -> Tuple[List[str], List[str]]:
 
 def _canonical_id(
     asset_id: str, manifest: AssetManifest, plan_ids: Sequence[str]
-) -> Optional[str]:
+) -> str | None:
     """把下游实际 ID 还原为计划中的规范 asset_id"""
     if asset_id in plan_ids:
         return asset_id
@@ -141,7 +142,7 @@ def _canonical_id(
     return None
 
 
-def build_template(plan: Dict[str, Any]) -> Dict[str, Any]:
+def build_template(plan: dict[str, Any]) -> dict[str, Any]:
     """按资产计划生成回填模板（全部 asset_ref 为空，等待填写）"""
     ids, errors = _plan_asset_ids(plan)
     if errors:
@@ -154,7 +155,7 @@ def build_template(plan: Dict[str, Any]) -> Dict[str, Any]:
         for spec in plan.get("assets") or []
         if isinstance(spec, dict)
     }
-    bindings: List[AssetBinding] = []
+    bindings: list[AssetBinding] = []
     for asset_id in ids:
         spec = specs.get(asset_id) or {}
         # 角色三视图沿用优先视角，其余资产不限定视角
@@ -173,7 +174,7 @@ def build_template(plan: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def validate(
-    plan: Dict[str, Any], manifest: AssetManifest, strict: bool = False
+    plan: dict[str, Any], manifest: AssetManifest, strict: bool = False
 ) -> ValidationResult:
     """校验回填清单与资产计划是否一致、引用是否可用
 
@@ -200,7 +201,7 @@ def validate(
         if canonical_key not in plan_id_set:
             result.errors.append(f"asset_id_map 键不在资产计划中: {canonical_key}")
 
-    seen: Dict[str, int] = {}
+    seen: dict[str, int] = {}
     bound: set[str] = set()
     declared_failed: set[str] = set()
     known_ids = plan_id_set | set(manifest.asset_id_map.values())
@@ -257,8 +258,8 @@ def validate(
 
 
 def apply_manifest(
-    plan: Dict[str, Any], manifest: AssetManifest
-) -> Tuple[Dict[str, Any], int, int]:
+    plan: dict[str, Any], manifest: AssetManifest
+) -> tuple[dict[str, Any], int, int]:
     """把绑定写回计划副本，返回（副本, 成功数, 失败数）
 
     与工作流 ``AssetGeneratorAgent._apply_manifest`` 保持同一口径：
@@ -380,7 +381,7 @@ def _cmd_apply(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def _parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="资产回填清单工具：生成模板、校验清单、离线回填资产计划"
     )
@@ -415,7 +416,7 @@ def _parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = _parse_args(argv)
     try:
         return int(args.handler(args))

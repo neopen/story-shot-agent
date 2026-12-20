@@ -211,9 +211,10 @@ def calculate_duration(script_length: int, words_per_second: float = 2.5) -> flo
     """计算剧本预估时长。"""
     return script_length / words_per_second
 
+
 # 不推荐
 def calc(script_len, wps=2.5):
-    return script_len/wps
+    return script_len / wps
 ```
 
 
@@ -224,6 +225,7 @@ def calc(script_len, wps=2.5):
 
 ```python
 from typing import List, Optional, Dict, Any
+
 
 def process_script(script: str, config: Optional[Dict] = None) -> Dict[str, Any]:
     """处理剧本并返回结果。"""
@@ -283,11 +285,13 @@ async def process_async(script: str) -> Dict:
 import pytest
 from penshot import ScriptParser
 
+
 def test_parse_basic_script():
     parser = ScriptParser()
     result = parser.parse("张三说：你好")
     assert result.characters[0].name == "张三"
     assert len(result.scenes) == 1
+
 
 @pytest.mark.asyncio
 async def test_async_parse():

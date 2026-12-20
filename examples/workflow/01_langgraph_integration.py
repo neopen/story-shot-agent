@@ -15,15 +15,15 @@ import asyncio
 import os
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 from langgraph.graph import END, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from pydantic import BaseModel, Field
 
 from penshot import ShotLanguage
-from penshot.sdk import PenshotFunction, PenshotResult
 from penshot.core.domain.tasks import TaskStatus
+from penshot.sdk import PenshotFunction, PenshotResult
 
 # 说明：
 # - breakdown_script_async(script_text, script_id=..., ...) 立即返回真实 task_id；
@@ -49,21 +49,21 @@ class StoryboardState(BaseModel):
 
     # 输入
     script_text: str = Field(..., description="输入剧本文本")
-    script_id: Optional[str] = Field(
+    script_id: str | None = Field(
         default=None, description="调用方剧本关联 ID（非轮询 ID）"
     )
     language: str = Field(default="zh", description="输出语言")
 
     # 中间状态
     stage: WorkflowStage = Field(default=WorkflowStage.INIT, description="当前阶段")
-    task_id_assigned: Optional[str] = Field(
+    task_id_assigned: str | None = Field(
         default=None, description="提交后返回的真实任务 ID"
     )
     poll_count: int = Field(default=0, description="轮询次数（避免无限轮询）")
 
     # 结果
-    result: Optional[PenshotResult] = Field(default=None, description="分镜生成结果")
-    error: Optional[str] = Field(default=None, description="错误信息")
+    result: PenshotResult | None = Field(default=None, description="分镜生成结果")
+    error: str | None = Field(default=None, description="错误信息")
 
     # 元数据
     progress: float = Field(default=0.0, description="进度 0-100")
@@ -82,7 +82,7 @@ def llm_env_configured() -> bool:
     return False
 
 
-def terminal_status(status) -> Optional[str]:
+def terminal_status(status) -> str | None:
     """把任务状态归一为终态字符串：success / failed / cancelled；未结束返回 None。
 
     兼容 TaskStatus 枚举与纯字符串两种取值（str 枚举与同名字符串相等）。
@@ -113,7 +113,7 @@ def print_instructions_summary(result: PenshotResult) -> None:
 class StoryboardWorkflowNodes:
     """把 Penshot 调用封装为 LangGraph 节点函数。"""
 
-    def __init__(self, config: Optional[Any] = None, max_concurrent: int = 5):
+    def __init__(self, config: Any | None = None, max_concurrent: int = 5):
         self.max_concurrent = max_concurrent
         self.agent = PenshotFunction(config=config, max_concurrent=max_concurrent)
 
@@ -121,7 +121,7 @@ class StoryboardWorkflowNodes:
     def _language(state: StoryboardState) -> ShotLanguage:
         return ShotLanguage.ZH if state.language == "zh" else ShotLanguage.EN
 
-    def submit_task_node(self, state: StoryboardState) -> Dict[str, Any]:
+    def submit_task_node(self, state: StoryboardState) -> dict[str, Any]:
         """提交任务节点：调用异步接口，返回真实 task_id 存入 task_id_assigned。"""
         print(f"[节点] 提交任务: {state.script_text[:40]}...")
         task_id = self.agent.breakdown_script_async(
@@ -135,7 +135,7 @@ class StoryboardWorkflowNodes:
             "progress": 10.0,
         }
 
-    async def poll_task_node(self, state: StoryboardState) -> Dict[str, Any]:
+    async def poll_task_node(self, state: StoryboardState) -> dict[str, Any]:
         """轮询状态节点：按 TaskStatus 终态判断，最多轮询 max_polls 次。"""
         task_id = state.task_id_assigned
         if not task_id:
@@ -173,7 +173,7 @@ class StoryboardWorkflowNodes:
         await asyncio.sleep(1.0)
         return {"stage": WorkflowStage.GENERATING, "progress": progress}
 
-    async def wait_for_result_node(self, state: StoryboardState) -> Dict[str, Any]:
+    async def wait_for_result_node(self, state: StoryboardState) -> dict[str, Any]:
         """等待结果节点：直接 await wait_for_result_async 阻塞到终态。"""
         task_id = state.task_id_assigned
         if not task_id:
