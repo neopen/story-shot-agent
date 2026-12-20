@@ -6,7 +6,7 @@
 
 from types import SimpleNamespace
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
+from penshot.core.domain.prompt_converter_models import (
     AIVideoPrompt,
     CameraControl,
 )

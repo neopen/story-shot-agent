@@ -7,14 +7,14 @@ AC-011（片段专属首帧提示词不等于三视图提示词，且包含场�
 
 from types import SimpleNamespace
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoPrompt,
-    CameraControl,
-)
-from penshot.agents.quality_validator.continuity.consistency_contract import (
+from penshot.core.domain.consistency_contract import (
     AssetContract,
     GlobalConsistencyContract,
     SceneContract,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoPrompt,
+    CameraControl,
 )
 from penshot.providers.assets.asset_generator_agent import (
     backfill_usage,

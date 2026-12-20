@@ -16,10 +16,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
 from penshot.agents.quality_validator.quality_auditor_enum import (
     AuditStatus,
     IssueType,
@@ -30,6 +26,10 @@ from penshot.agents.quality_validator.quality_auditor_models import (
     QualityAuditReport,
 )
 from penshot.core.constants.schema import PENSHOT_SCHEMA_VERSION
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
 from penshot.engine.community.retrieval.ingestion_policy import (
     AUDIT_STATUS_UNKNOWN,
     REASON_BELOW_THRESHOLD,

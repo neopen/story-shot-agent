@@ -8,9 +8,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from penshot.agents.quality_validator.continuity.consistency_contract import (
-    GlobalConsistencyContract,
-)
 from penshot.agents.shot_planner.shot_segmenter_models import (
     ShotInfo,
     ShotSequence,
@@ -18,6 +15,9 @@ from penshot.agents.shot_planner.shot_segmenter_models import (
 from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
+)
+from penshot.core.domain.consistency_contract import (
+    GlobalConsistencyContract,
 )
 from penshot.engine.community.workflow.workflow_decision import PipelineDecision
 from penshot.engine.community.workflow.workflow_models import (

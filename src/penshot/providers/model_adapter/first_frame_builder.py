@@ -15,15 +15,15 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from penshot.agents.base.character_names import normalize_character_name
-from penshot.agents.base.prop_usage import should_reference_prop
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoPrompt,
-)
-from penshot.agents.quality_validator.continuity.appearance_anchors import (
+from penshot.core.domain.appearance_anchors import (
     APPEARANCE_FIELDS,
 )
-from penshot.agents.quality_validator.continuity.style_anchors import build_style_text
+from penshot.core.domain.character_names import normalize_character_name
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoPrompt,
+)
+from penshot.core.domain.prop_usage import should_reference_prop
+from penshot.core.domain.style_anchors import build_style_text
 from penshot.providers.model_adapter.model_models import PromptReference
 
 # 景别短语：键与 CameraControl.shot_type / ShotType.value 归一值一致

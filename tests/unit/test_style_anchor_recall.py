@@ -11,22 +11,9 @@
 
 from types import SimpleNamespace
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
 from penshot.agents.quality_validator.continuity.anchor_recall import (
     build_fragment_anchor_query,
     build_issue_anchor_query,
-)
-from penshot.agents.quality_validator.continuity.consistency_contract import (
-    GlobalConsistencyContract,
-    SceneContract,
-)
-from penshot.agents.quality_validator.continuity.style_anchors import (
-    build_style_prefix,
-    infer_style_anchor,
-    infer_style_anchor_with_provenance,
 )
 from penshot.agents.shot_planner.shot_segmenter_models import (
     ShotInfo,
@@ -35,6 +22,19 @@ from penshot.agents.shot_planner.shot_segmenter_models import (
 from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
+)
+from penshot.core.domain.consistency_contract import (
+    GlobalConsistencyContract,
+    SceneContract,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
+from penshot.core.domain.style_anchors import (
+    build_style_prefix,
+    infer_style_anchor,
+    infer_style_anchor_with_provenance,
 )
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState

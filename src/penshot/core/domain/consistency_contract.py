@@ -47,7 +47,7 @@ class CharacterContract:
     # 关联的道具
     held_props: set[str] = field(default_factory=set)
 
-    def add_appearance(self, scene_num: int, description: str):
+    def add_appearance(self, scene_num: int, description: str) -> None:
         """添加角色出现记录"""
         self.appearance_scenes.append(scene_num)
         self.last_scene = scene_num
@@ -176,14 +176,16 @@ class GlobalConsistencyContract:
     version: int = 1
     history: list[dict] = field(default_factory=list)
 
-    def register_character(self, name: str, scene_num: int, description: str = ""):
+    def register_character(
+        self, name: str, scene_num: int, description: str = ""
+    ) -> None:
         """注册角色"""
         if name not in self.characters:
             self.characters[name] = CharacterContract(name=name)
         self.characters[name].add_appearance(scene_num, description)
         self._record_change("character_appearance", {"name": name, "scene": scene_num})
 
-    def register_scene(self, scene_contract: SceneContract):
+    def register_scene(self, scene_contract: SceneContract) -> None:
         """注册场景"""
         self.scenes[scene_contract.scene_num] = scene_contract
         # 注册场景中的角色
@@ -191,24 +193,24 @@ class GlobalConsistencyContract:
             self.register_character(char, scene_contract.scene_num)
         self._record_change("scene_registered", {"scene": scene_contract.scene_num})
 
-    def register_asset(self, asset: AssetContract):
+    def register_asset(self, asset: AssetContract) -> None:
         """注册资产锚点"""
         self.assets[asset.asset_id] = asset
         self._record_change(
             "asset_registered", {"asset_id": asset.asset_id, "type": asset.asset_type}
         )
 
-    def set_style_anchor(self, style_type: str, value: Any):
+    def set_style_anchor(self, style_type: str, value: Any) -> None:
         """设置风格锚点"""
         self.style_anchor[style_type] = value
         self._record_change("style_anchor", {style_type: value})
 
-    def set_style_anchor_provenance(self, provenance: Mapping[str, Any]):
+    def set_style_anchor_provenance(self, provenance: Mapping[str, Any]) -> None:
         """写入风格溯源（FR-029），重复解析时以最新证据覆盖"""
         self.style_anchor_provenance = dict(provenance or {})
         self._record_change("style_anchor_provenance", self.style_anchor_provenance)
 
-    def _record_change(self, change_type: str, data: dict):
+    def _record_change(self, change_type: str, data: dict) -> None:
         """记录变更历史"""
         self.history.append(
             {

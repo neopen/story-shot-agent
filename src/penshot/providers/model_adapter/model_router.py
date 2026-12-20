@@ -6,11 +6,11 @@
 
 from typing import Any
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-)
 from penshot.config.config import get_settings
 from penshot.config.config_models import RoutingConditionConfig, RoutingRuleConfig
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+)
 from penshot.providers.model_adapter.capability_registry import (
     all_capabilities,
     get_capability,

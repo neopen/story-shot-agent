@@ -171,7 +171,7 @@ class AIAudioPrompt(BaseModel):
 
     # === 验证器 ===
     @validator("negative_prompt", pre=True, always=True)
-    def set_default_negative_prompt(cls, v, values):
+    def set_default_negative_prompt(cls, v: str | None, values: dict[str, Any]) -> str:
         """根据模型类型设置默认负面提示词"""
         if v is not None:
             return v
@@ -188,7 +188,7 @@ class AIAudioPrompt(BaseModel):
         return default_negatives.get(model_type, "low quality, distorted, bad audio")
 
     @validator("sample_rate")
-    def validate_sample_rate(cls, v, values):
+    def validate_sample_rate(cls, v: int, values: dict[str, Any]) -> int:
         """根据模型类型验证采样率"""
         model_type = values.get("model_type", AudioModelType.XTTSv2)
 
@@ -210,7 +210,7 @@ class AIAudioPrompt(BaseModel):
         return v
 
     @validator("prompt")
-    def validate_prompt_by_model(cls, v, values):
+    def validate_prompt_by_model(cls, v: str, values: dict[str, Any]) -> str:
         """根据模型类型验证提示词"""
         model_type = values.get("model_type", AudioModelType.XTTSv2)
 
@@ -240,6 +240,7 @@ class AIAudioPrompt(BaseModel):
             "seed": self.seed,
         }
 
+        config: dict[str, Any]
         if self.model_type in [
             AudioModelType.XTTSv2,
             AudioModelType.ELEVENLABS,
@@ -249,7 +250,8 @@ class AIAudioPrompt(BaseModel):
             # 语音模型配置
             config = {
                 **base_config,
-                "voice_id": self.voice_id,
+                # voice_character 可承载预设语音名、参考音频路径或克隆语音 ID
+                "voice_id": self.voice_character,
                 "voice_description": self.voice_description,
                 "speed": self.speed,
                 "pitch_shift": self.pitch_shift,
@@ -266,7 +268,7 @@ class AIAudioPrompt(BaseModel):
             config = {
                 **base_config,
                 "duration": self.duration_seconds,
-                "style": self.audio_style.value,
+                "style": self.audio_style.value if self.audio_style else None,
                 "sound_attributes": self.sound_attributes or {},
             }
 

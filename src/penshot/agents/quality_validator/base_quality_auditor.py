@@ -15,7 +15,6 @@ from abc import ABC, abstractmethod
 from datetime import datetime
 from typing import Any
 
-from penshot.agents.prompt_generator.prompt_converter_models import AIVideoInstructions
 from penshot.agents.quality_validator.quality_auditor_models import (
     AuditStatus,
     BasicViolation,
@@ -25,6 +24,7 @@ from penshot.agents.quality_validator.quality_auditor_models import (
     SeverityLevel,
 )
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.prompt_converter_models import AIVideoInstructions
 from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import info
 

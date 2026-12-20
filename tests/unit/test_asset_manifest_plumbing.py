@@ -97,14 +97,14 @@ def _plan_sync_state():
     """构造路由后回填所需的最小状态（资产计划 + 片段/镜头/场景）"""
     from types import SimpleNamespace
 
-    from penshot.agents.prompt_generator.prompt_converter_models import (
-        AIVideoInstructions,
-        AIVideoPrompt,
-    )
-    from penshot.agents.quality_validator.continuity.consistency_contract import (
+    from penshot.core.domain.consistency_contract import (
         AssetContract,
         GlobalConsistencyContract,
         SceneContract,
+    )
+    from penshot.core.domain.prompt_converter_models import (
+        AIVideoInstructions,
+        AIVideoPrompt,
     )
     from penshot.engine.community.workflow.workflow_state_types import WorkflowState
     from penshot.providers.assets.asset_models import (

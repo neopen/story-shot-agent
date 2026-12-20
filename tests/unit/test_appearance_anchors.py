@@ -6,7 +6,9 @@
 
 from types import SimpleNamespace
 
-from penshot.agents.quality_validator.continuity.appearance_anchors import (
+from penshot.agents.script_parser.agent import build_contract_from_parsed
+from penshot.core.constants.appearance import GARMENT_NOUNS
+from penshot.core.domain.appearance_anchors import (
     APPEARANCE_FIELDS,
     classify_anchor_domains,
     contains_keyword,
@@ -18,12 +20,10 @@ from penshot.agents.quality_validator.continuity.appearance_anchors import (
     normalize_clothing_value,
     truncate_at_clause_boundary,
 )
-from penshot.agents.quality_validator.continuity.consistency_contract import (
+from penshot.core.domain.consistency_contract import (
     CharacterContract,
     GlobalConsistencyContract,
 )
-from penshot.agents.script_parser.agent import build_contract_from_parsed
-from penshot.core.constants.appearance import GARMENT_NOUNS
 
 # 取自 data 下真实剧本解析结果，防止测试数据与线上漂移
 LIN_DESCRIPTION = (

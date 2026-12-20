@@ -11,17 +11,17 @@ from types import SimpleNamespace
 
 import pytest
 
-from penshot.agents.quality_validator.continuity.style_anchors import (
+from penshot.agents.script_parser.script_parser_models import (
+    EnvironmentSound,
+    SceneAudioContext,
+)
+from penshot.core.domain.style_anchors import (
     EVIDENCE_SOURCES,
     LIGHTING_KEYWORDS,
     build_style_prefix,
     collect_lighting_evidence,
     collect_mood_evidence,
     infer_style_anchor_with_provenance,
-)
-from penshot.agents.script_parser.script_parser_models import (
-    EnvironmentSound,
-    SceneAudioContext,
 )
 
 

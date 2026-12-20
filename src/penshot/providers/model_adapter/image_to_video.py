@@ -14,11 +14,11 @@ See the LICENSE and NOTICE files for details.
 import re
 from typing import Any
 
-from penshot.agents.base.prop_usage import advance_prop_state, mentions_prop
-from penshot.agents.prompt_generator.prompt_converter_models import (
+from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
+from penshot.core.domain.prop_usage import advance_prop_state, mentions_prop
 from penshot.logger import info, warning
 from penshot.providers.model_adapter.first_frame_builder import (
     SCENE_ASSET_TYPE,

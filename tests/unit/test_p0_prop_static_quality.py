@@ -2,20 +2,20 @@
 
 from types import SimpleNamespace
 
-from penshot.agents.base.prop_usage import (
-    advance_prop_state,
-    prop_match_keys,
-    should_reference_prop,
+from penshot.core.domain.consistency_contract import (
+    AssetContract,
+    GlobalConsistencyContract,
 )
-from penshot.agents.prompt_generator.prompt_converter_models import (
+from penshot.core.domain.prompt_converter_models import (
     AIAudioPrompt,
     AIVideoInstructions,
     AIVideoPrompt,
     CameraControl,
 )
-from penshot.agents.quality_validator.continuity.consistency_contract import (
-    AssetContract,
-    GlobalConsistencyContract,
+from penshot.core.domain.prop_usage import (
+    advance_prop_state,
+    prop_match_keys,
+    should_reference_prop,
 )
 from penshot.providers.assets.asset_generator_agent import (
     backfill_usage,

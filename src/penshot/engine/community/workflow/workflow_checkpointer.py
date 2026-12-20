@@ -46,7 +46,7 @@ _ALLOWED_MSGPACK_MODULES: tuple[tuple[str, str], ...] = (
     ("penshot.engine.community.workflow.workflow_state_types", "ConfigState"),
     ("penshot.engine.community.workflow.workflow_state_types", "OutputState"),
     (
-        "penshot.agents.quality_validator.continuity.consistency_contract",
+        "penshot.core.domain.consistency_contract",
         "ContractStatus",
     ),
     ("penshot.core.domain.workflow_vocabulary", "AgentStage"),

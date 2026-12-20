@@ -13,12 +13,6 @@ from penshot.agents.prompt_generator.camera_builder import (
     normalize_instructions_shot_phrases,
     normalize_prompt_shot_phrase,
 )
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-    CameraControl,
-    CameraMotion,
-)
 from penshot.agents.prompt_generator.template_prompt_converter import (
     TemplatePromptConverter,
 )
@@ -35,6 +29,12 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     VideoFragment,
 )
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+    CameraControl,
+    CameraMotion,
+)
 from penshot.engine.community.workflow.workflow_models import PipelineNode
 
 

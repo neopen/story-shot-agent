@@ -12,16 +12,6 @@ from typing import Any, TypeVar, cast
 
 from pydantic import BaseModel
 
-from penshot.agents.base.character_names import (
-    normalize_character_name,
-    split_character_names,
-)
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIAudioPrompt,
-    AIVideoInstructions,
-    AIVideoPrompt,
-    CameraControl,
-)
 from penshot.agents.quality_validator.quality_auditor_enum import AuditStatus
 from penshot.agents.quality_validator.quality_auditor_models import (
     QualityAuditReport,
@@ -36,6 +26,16 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
 )
 from penshot.core.contracts import FilmPlan
 from penshot.core.contracts.shared.generated import Track
+from penshot.core.domain.character_names import (
+    normalize_character_name,
+    split_character_names,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIAudioPrompt,
+    AIVideoInstructions,
+    AIVideoPrompt,
+    CameraControl,
+)
 
 PARSER_NAMESPACE = "penshot.parser"
 SEGMENTER_NAMESPACE = "penshot.segmenter"

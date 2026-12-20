@@ -6,22 +6,22 @@
 ``route_plan`` 产物形状构造，不重复实现 usage 回填。
 """
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-    CameraControl,
-    CameraMotion,
-)
-from penshot.agents.quality_validator.continuity.consistency_contract import (
-    AssetContract,
-    CharacterContract,
-    GlobalConsistencyContract,
-)
 from penshot.agents.quality_validator.quality_auditor_models import SeverityLevel
 from penshot.agents.quality_validator.rule_quality_auditor import (
     RuleQualityAuditor,
 )
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.consistency_contract import (
+    AssetContract,
+    CharacterContract,
+    GlobalConsistencyContract,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+    CameraControl,
+    CameraMotion,
+)
 
 NEW_RULE_CODES = {
     "appearance_anchor_polluted",

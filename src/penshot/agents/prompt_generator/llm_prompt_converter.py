@@ -20,18 +20,6 @@ from penshot.agents.base.base_llm_agent import BaseLLMAgent
 from penshot.agents.base.base_models import ElementType
 from penshot.agents.prompt_generator.base_prompt_converter import BasePromptConverter
 from penshot.agents.prompt_generator.camera_builder import build_camera_control
-from penshot.agents.prompt_generator.dialogue_cues import (
-    apply_dialogue_cues,
-    build_dialogue_cues,
-)
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIAudioPrompt,
-    AIVideoInstructions,
-    AIVideoPrompt,
-    AudioModelType,
-    AudioVoiceType,
-    VideoStyle,
-)
 from penshot.agents.prompt_generator.script_language import (
     detect_script_language,
     normalize_audio_language,
@@ -47,6 +35,18 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     VideoFragment,
 )
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.dialogue_cues import (
+    apply_dialogue_cues,
+    build_dialogue_cues,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIAudioPrompt,
+    AIVideoInstructions,
+    AIVideoPrompt,
+    AudioModelType,
+    AudioVoiceType,
+    VideoStyle,
+)
 from penshot.core.domain.shot_language import get_language
 from penshot.logger import error, info, warning
 from penshot.utils.log_utils import print_log_exception
@@ -316,7 +316,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
         self, instructions: AIVideoInstructions
     ) -> AIVideoInstructions:
         """修复音频问题"""
-        from penshot.agents.prompt_generator.prompt_converter_models import (
+        from penshot.core.domain.prompt_converter_models import (
             AIAudioPrompt,
             AudioModelType,
             AudioVoiceType,

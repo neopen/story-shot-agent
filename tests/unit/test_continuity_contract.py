@@ -4,7 +4,7 @@
 新增的 contract 一等公民字段，防止契约未接线或字段漂移。
 """
 
-from penshot.agents.quality_validator.continuity.consistency_contract import (
+from penshot.core.domain.consistency_contract import (
     AssetContract,
     GlobalConsistencyContract,
     SceneContract,
@@ -125,7 +125,7 @@ def test_process_with_contract_fills_contract(monkeypatch):
 def test_build_character_anchor_suffix():
     """契约中角色外观锚点生成统一的英文标签后缀"""
     from penshot.agents.prompt_generator.agent import PromptConverterAgent
-    from penshot.agents.quality_validator.continuity.consistency_contract import (
+    from penshot.core.domain.consistency_contract import (
         CharacterContract,
     )
 
@@ -145,7 +145,7 @@ def test_apply_character_anchors():
     from types import SimpleNamespace
 
     from penshot.agents.prompt_generator.agent import PromptConverterAgent
-    from penshot.agents.quality_validator.continuity.consistency_contract import (
+    from penshot.core.domain.consistency_contract import (
         CharacterContract,
     )
 

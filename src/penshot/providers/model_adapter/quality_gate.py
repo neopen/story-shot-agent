@@ -15,13 +15,13 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-from penshot.agents.base.prop_usage import mentions_prop
-from penshot.agents.prompt_generator.dialogue_cues import (
+from penshot.core.domain.dialogue_cues import (
     validate_dialogue_attribution,
 )
-from penshot.agents.prompt_generator.prompt_converter_models import (
+from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
 )
+from penshot.core.domain.prop_usage import mentions_prop
 from penshot.providers.assets.asset_models import (
     AssetPlanDocument,
     AssetType,

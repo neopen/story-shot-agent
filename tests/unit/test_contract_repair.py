@@ -6,11 +6,6 @@ RePairer（ContinuityRepairGenerator）按契约注入修复建议。
 
 from types import SimpleNamespace
 
-from penshot.agents.quality_validator.continuity.consistency_contract import (
-    AssetContract,
-    GlobalConsistencyContract,
-    SceneContract,
-)
 from penshot.agents.quality_validator.continuity.continuity_guardian_models import (
     ContinuityIssue,
     ContinuityIssueType,
@@ -36,6 +31,11 @@ from penshot.agents.quality_validator.quality_auditor_models import (
     QualityRepairParams,
 )
 from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo
+from penshot.core.domain.consistency_contract import (
+    AssetContract,
+    GlobalConsistencyContract,
+    SceneContract,
+)
 from penshot.engine.community.workflow.workflow_models import PipelineNode
 
 

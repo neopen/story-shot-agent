@@ -8,11 +8,11 @@ import base64
 import logging
 from types import SimpleNamespace
 
-from penshot.agents.quality_validator.continuity.consistency_contract import (
-    GlobalConsistencyContract,
-)
 from penshot.agents.script_parser.agent import build_contract_from_parsed
 from penshot.config.config_models import ImageBaseConfig
+from penshot.core.domain.consistency_contract import (
+    GlobalConsistencyContract,
+)
 from penshot.providers.assets import (
     ASSET_SCHEMA_VERSION,
     AssetBinding,

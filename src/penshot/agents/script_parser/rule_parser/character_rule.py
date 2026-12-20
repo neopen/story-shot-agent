@@ -14,7 +14,6 @@ See the LICENSE and NOTICE files for details.
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from penshot.agents.base.character_names import is_non_entity_character
 from penshot.agents.script_parser.rule_parser.rule_contracts import EntityRule
 from penshot.agents.script_parser.rule_parser.rule_models import (
     LineKind,
@@ -32,6 +31,7 @@ from penshot.agents.script_parser.script_parser_models import (
     CharacterInfo,
     CharacterType,
 )
+from penshot.core.domain.character_names import is_non_entity_character
 
 # 人物设定章节的标题，其后到下一个场景标题之间的内容为角色档案
 _CHARACTER_SECTIONS = frozenset(

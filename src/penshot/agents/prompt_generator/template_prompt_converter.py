@@ -15,10 +15,6 @@ from typing import Any
 
 from penshot.agents.prompt_generator.base_prompt_converter import BasePromptConverter
 from penshot.agents.prompt_generator.camera_builder import build_camera_control
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
 from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
 from penshot.agents.script_parser.script_parser_models import ParsedScript
 from penshot.agents.shot_planner.shot_segmenter_models import ShotType
@@ -27,6 +23,10 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     VideoFragment,
 )
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
 from penshot.logger import info
 
 

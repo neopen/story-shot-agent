@@ -18,10 +18,6 @@ from typing import Any
 import penshot.agents.shot_planner.estimator.estimator_factory as estimator_factory_module
 import penshot.engine.community.workflow.workflow_nodes as workflow_nodes_module
 from penshot.agents.common.tools.action_duration_tool import ActionDurationEstimatorTool
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
 from penshot.agents.script_parser.script_parser_models import ParsedScript
 from penshot.agents.shot_planner.estimator.estimator_factory import (
     DurationEstimatorFactory,
@@ -34,6 +30,10 @@ from penshot.agents.shot_planner.shot_segmenter_models import (
 from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
 )
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState

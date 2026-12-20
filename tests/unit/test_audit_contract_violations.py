@@ -9,16 +9,8 @@ BasicViolation 包装契约违规在分镜修复器中的确定性收敛、审�
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-    CameraControl,
-)
 from penshot.agents.quality_validator.agent import (
     QualityAuditorAgent,
-)
-from penshot.agents.quality_validator.continuity.consistency_contract import (
-    GlobalConsistencyContract,
 )
 from penshot.agents.quality_validator.llm_quality_auditor import (
     LLMQualityAuditor,
@@ -43,6 +35,14 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     VideoFragment,
 )
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.consistency_contract import (
+    GlobalConsistencyContract,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+    CameraControl,
+)
 from penshot.engine.community.workflow.workflow_models import PipelineNode
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState

@@ -13,10 +13,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
 from penshot.agents.quality_validator.quality_auditor_models import (
     QualityAuditReport,
 )
@@ -35,6 +31,10 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     VideoFragment,
 )
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
 from penshot.engine.community.workflow.workflow_models import AgentStage
 from penshot.engine.community.workflow.workflow_orchestrator import WorkflowOrchestrator
 from penshot.engine.community.workflow.workflow_output_fixer import WorkflowOutputFixer

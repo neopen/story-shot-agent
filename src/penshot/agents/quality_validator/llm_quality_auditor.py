@@ -18,10 +18,6 @@ import time
 from typing import Any
 
 from penshot.agents.base.base_llm_agent import BaseLLMAgent
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
 from penshot.agents.quality_validator.base_quality_auditor import BaseQualityAuditor
 from penshot.agents.quality_validator.quality_auditor_models import (
     AuditStatus,
@@ -30,6 +26,10 @@ from penshot.agents.quality_validator.quality_auditor_models import (
     SeverityLevel,
 )
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
 from penshot.logger import debug, error, info
 from penshot.utils.log_utils import print_log_exception
 

@@ -17,11 +17,11 @@ import re
 from functools import lru_cache
 from typing import Any
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
+from penshot.agents.shot_planner.shot_segmenter_models import ShotType
+from penshot.core.domain.prompt_converter_models import (
     CameraControl,
     CameraMotion,
 )
-from penshot.agents.shot_planner.shot_segmenter_models import ShotType
 from penshot.logger import warning
 
 DEFAULT_SHOT_TYPE = ShotType.MEDIUM_SHOT.value

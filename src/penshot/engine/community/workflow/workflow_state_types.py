@@ -27,12 +27,6 @@ from pydantic import (
     model_validator,
 )
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-)
-from penshot.agents.quality_validator.continuity.consistency_contract import (
-    GlobalConsistencyContract,
-)
 from penshot.agents.quality_validator.quality_auditor_models import (
     QualityAuditReport,
     QualityRepairParams,
@@ -42,6 +36,12 @@ from penshot.agents.shot_planner.shot_segmenter_models import ShotSequence
 from penshot.agents.storyboard_generator.video_splitter_models import FragmentSequence
 from penshot.config.shot_config import ShotConfig
 from penshot.core.contracts import FilmPlan
+from penshot.core.domain.consistency_contract import (
+    GlobalConsistencyContract,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+)
 from penshot.engine.community.workflow.workflow_film_plan import (
     create_film_plan,
     film_plan_from_legacy_domain,

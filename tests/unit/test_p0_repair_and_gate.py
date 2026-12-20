@@ -6,13 +6,13 @@
 
 from types import SimpleNamespace
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
 from penshot.agents.quality_validator.quality_auditor_models import (
     AuditStatus,
     QualityAuditReport,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
 )
 from penshot.engine.community.retrieval.ingestion_policy import REASON_BELOW_THRESHOLD
 from penshot.engine.community.workflow.workflow_film_plan import (

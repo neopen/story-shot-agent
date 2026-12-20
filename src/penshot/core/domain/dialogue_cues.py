@@ -10,19 +10,24 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/12/14
 """
 
+import logging
 import re
-from typing import Any
+from collections.abc import Iterator
+from typing import Any, Literal, cast
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
+from penshot.core.domain.prompt_converter_models import (
     AIAudioDialogueCue,
     AIAudioPrompt,
     AudioVoiceType,
 )
-from penshot.agents.script_parser.script_parser_models import ElementType
-from penshot.logger import debug
+
+logger = logging.getLogger(__name__)
 
 # 无法识别说话人时的占位 ID；下游不得把它当成真实角色
 UNKNOWN_SPEAKER = "unknown"
+
+# 与 ElementType.DIALOGUE.value 保持一致，避免核心层依赖 agents 枚举
+_DIALOGUE_ELEMENT_TYPE = "dialogue"
 
 # 音频提示词通常为中英双语（\n\n 分隔）：说话人校验只看剧本语言所在段，
 # 避免另一语言段的译名/罗马音造成误判。
@@ -47,7 +52,7 @@ def _fragment_element_ids(fragment: Any) -> list[str]:
     return list(dict.fromkeys(str(item) for item in ids if str(item).strip()))
 
 
-def _iter_elements(parsed_script: Any):
+def _iter_elements(parsed_script: Any) -> Iterator[Any]:
     """按场景顺序遍历剧本元素"""
     for scene in getattr(parsed_script, "scenes", None) or []:
         yield from getattr(scene, "elements", None) or []
@@ -57,7 +62,7 @@ def _is_dialogue_element(element: Any) -> bool:
     """判断元素是否为对白（兼容 str 与 ElementType 枚举）"""
     element_type = getattr(element, "type", "")
     raw = getattr(element_type, "value", element_type)
-    return str(raw).strip().lower() == ElementType.DIALOGUE.value
+    return str(raw).strip().lower() == _DIALOGUE_ELEMENT_TYPE
 
 
 def _delivery_hint(element: Any) -> str | None:
@@ -89,7 +94,10 @@ def build_dialogue_cues(
     if not element_ids:
         return []
 
-    cue_language = language if language in ("zh", "en") else None
+    cue_language = cast(
+        'Literal["zh", "en"] | None',
+        language if language in ("zh", "en") else None,
+    )
     cues: list[AIAudioDialogueCue] = []
     for element in _iter_elements(parsed_script):
         element_id = str(getattr(element, "id", "") or "")
@@ -102,7 +110,7 @@ def build_dialogue_cues(
             continue
         speaker = str(getattr(element, "character", "") or "").strip()
         if not speaker:
-            debug(f"对白元素 {element_id} 缺少说话人，标记为 {UNKNOWN_SPEAKER}")
+            logger.debug(f"对白元素 {element_id} 缺少说话人，标记为 {UNKNOWN_SPEAKER}")
         cues.append(
             AIAudioDialogueCue(
                 speaker_id=speaker or UNKNOWN_SPEAKER,
@@ -142,7 +150,7 @@ def apply_dialogue_cues(
             result.voice_description = delivery
         result.voice_type = AudioVoiceType.CHARACTER_DIALOGUE
     elif len(speakers) > 1:
-        debug(f"片段包含多个说话人，voice_character 置空: {speakers}")
+        logger.debug(f"片段包含多个说话人，voice_character 置空: {speakers}")
         result.voice_character = None
         result.voice_description = None
         result.voice_type = AudioVoiceType.CHARACTER_DIALOGUE

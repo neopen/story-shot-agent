@@ -19,15 +19,7 @@ from penshot.agents.prompt_generator.camera_builder import (
     check_motion_consistency,
     detect_shot_type_from_text,
 )
-from penshot.agents.prompt_generator.prompt_converter_models import AIVideoInstructions
 from penshot.agents.quality_validator.base_quality_auditor import BaseQualityAuditor
-from penshot.agents.quality_validator.continuity.appearance_anchors import (
-    classify_anchor_domains,
-    contains_keyword,
-)
-from penshot.agents.quality_validator.continuity.style_anchors import (
-    LIGHTING_FAMILY_MARKERS,
-)
 from penshot.agents.quality_validator.quality_auditor_models import (
     IssueType,
     QualityAuditReport,
@@ -36,6 +28,14 @@ from penshot.agents.quality_validator.quality_auditor_models import (
 )
 from penshot.config.shot_config import ShotConfig
 from penshot.core.constants.appearance import EXCLUDE_KEYWORDS
+from penshot.core.domain.appearance_anchors import (
+    classify_anchor_domains,
+    contains_keyword,
+)
+from penshot.core.domain.prompt_converter_models import AIVideoInstructions
+from penshot.core.domain.style_anchors import (
+    LIGHTING_FAMILY_MARKERS,
+)
 from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import info, warning
 from penshot.providers.model_adapter.capability_registry import (

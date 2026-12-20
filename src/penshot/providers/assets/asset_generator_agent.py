@@ -16,14 +16,14 @@ import os
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from penshot.agents.base.prop_usage import (
+from penshot.core.domain.consistency_contract import (
+    GlobalConsistencyContract,
+)
+from penshot.core.domain.prop_usage import (
     advance_prop_state,
     should_reference_prop,
 )
-from penshot.agents.quality_validator.continuity.consistency_contract import (
-    GlobalConsistencyContract,
-)
-from penshot.agents.quality_validator.continuity.style_anchors import build_style_text
+from penshot.core.domain.style_anchors import build_style_text
 from penshot.logger import debug, info, warning
 from penshot.providers.assets.asset_models import (
     AssetGenerationReport,

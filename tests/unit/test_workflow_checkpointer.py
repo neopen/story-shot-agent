@@ -8,11 +8,11 @@ from pathlib import Path
 import pytest
 from langgraph.graph import END, START, StateGraph
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
+from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
-from penshot.config.shot_config import ShotConfig
 from penshot.engine.community.workflow.workflow_checkpointer import (
     CheckpointerFactory,
     CheckpointMode,

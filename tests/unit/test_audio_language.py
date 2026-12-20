@@ -9,15 +9,15 @@ from types import SimpleNamespace
 from penshot.agents.prompt_generator.llm_prompt_converter import (
     LLMPromptConverter,
 )
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIAudioPrompt,
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
 from penshot.agents.prompt_generator.script_language import (
     detect_script_language,
     normalize_audio_language,
     normalize_video_prompt_language,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIAudioPrompt,
+    AIVideoInstructions,
+    AIVideoPrompt,
 )
 
 

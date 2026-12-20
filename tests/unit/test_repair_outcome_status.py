@@ -17,10 +17,6 @@ from penshot.agents.base.repair_outcome import (
     record_repair_outcome,
     select_repair_status,
 )
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
 from penshot.agents.quality_validator.quality_auditor_models import (
     AuditStatus,
     BasicViolation,
@@ -28,6 +24,10 @@ from penshot.agents.quality_validator.quality_auditor_models import (
     QualityAuditReport,
     QualityRepairParams,
     SeverityLevel,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
 )
 from penshot.engine.community.workflow.workflow_models import PipelineNode
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes

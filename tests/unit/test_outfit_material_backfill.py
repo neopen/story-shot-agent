@@ -13,10 +13,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from penshot.agents.quality_validator.continuity.appearance_anchors import (
+from penshot.core.constants.appearance import MATERIAL_KEYWORDS
+from penshot.core.domain.appearance_anchors import (
     contains_keyword,
 )
-from penshot.core.constants.appearance import MATERIAL_KEYWORDS
 from penshot.providers.assets.asset_generator_agent import backfill_outfits
 from penshot.providers.assets.asset_models import (
     AssetPlanDocument,

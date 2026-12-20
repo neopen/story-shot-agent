@@ -14,13 +14,13 @@ from penshot.agents.prompt_generator.camera_builder import (
     detect_motion_from_text,
     detect_shot_type_from_text,
 )
-from penshot.agents.prompt_generator.prompt_converter_models import CameraMotion
 from penshot.agents.prompt_generator.template_prompt_converter import (
     TemplatePromptConverter,
 )
 from penshot.agents.shot_planner.shot_segmenter_models import ShotType
 from penshot.agents.storyboard_generator.video_splitter_models import VideoFragment
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.prompt_converter_models import CameraMotion
 
 
 @pytest.mark.parametrize(

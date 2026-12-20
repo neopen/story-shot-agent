@@ -7,7 +7,6 @@
 from types import SimpleNamespace
 
 from penshot.agents.base.base_models import ElementType
-from penshot.agents.base.character_names import is_non_entity_character
 from penshot.agents.quality_validator.continuity.continuity_guardian_checker import (
     ContinuityGuardianChecker,
 )
@@ -18,6 +17,7 @@ from penshot.agents.quality_validator.continuity.continuity_guardian_models impo
 from penshot.agents.shot_planner.agent import ShotSegmenterAgent
 from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo, ShotSequence
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.character_names import is_non_entity_character
 
 
 def test_entity_character_is_kept():

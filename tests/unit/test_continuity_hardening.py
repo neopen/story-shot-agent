@@ -9,15 +9,6 @@ import pytest
 
 from penshot.agents.base.base_models import ElementType
 from penshot.agents.prompt_generator.agent import PromptConverterAgent
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
-from penshot.agents.quality_validator.continuity.consistency_contract import (
-    CharacterContract,
-    GlobalConsistencyContract,
-    SceneContract,
-)
 from penshot.agents.quality_validator.continuity.continuity_guardian_checker import (
     ContinuityGuardianChecker,
 )
@@ -45,6 +36,15 @@ from penshot.core.constants import (
     get_action_synonym_groups,
     get_holding_verbs,
     get_prop_object_pattern_template,
+)
+from penshot.core.domain.consistency_contract import (
+    CharacterContract,
+    GlobalConsistencyContract,
+    SceneContract,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
 )
 from penshot.engine.community.retrieval.prompt_template_manager import (
     PromptTemplateManager,

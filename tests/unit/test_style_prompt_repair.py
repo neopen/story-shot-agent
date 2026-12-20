@@ -10,10 +10,6 @@
 
 from types import SimpleNamespace
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
 from penshot.agents.prompt_generator.style_prompt_repair import (
     is_style_issue,
     repair_prompt_styles,
@@ -22,6 +18,10 @@ from penshot.agents.prompt_generator.style_prompt_repair import (
 from penshot.agents.quality_validator.quality_auditor_models import (
     BasicViolation,
     IssueType,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
 )
 
 _ROMANCE_STYLE = "romance, soft warm lighting, warm palette"

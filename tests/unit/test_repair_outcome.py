@@ -17,7 +17,7 @@ from penshot.agents.base.repair_outcome import (
 from penshot.agents.prompt_generator.camera_builder import (
     repair_motion_conflict,
 )
-from penshot.agents.prompt_generator.prompt_converter_models import (
+from penshot.core.domain.prompt_converter_models import (
     CameraMotion,
 )
 

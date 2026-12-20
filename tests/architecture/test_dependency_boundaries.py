@@ -133,6 +133,19 @@ def test_harness_does_not_import_engine_assembly():
             assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
 
 
+def test_providers_do_not_import_agents():
+    """providers 只能依赖 core 与端口抽象，不得反向依赖业务智能体。
+
+    领域规则与共享模型（角色名、道具状态、外观/风格锚点、一致性契约、
+    提示词模型、对白结构化）统一下沉到 ``core.domain``，消除 providers 与
+    agents 之间的包级循环依赖。
+    """
+    forbidden = {"penshot.agents"}
+    for path in (SOURCE_ROOT / "providers").rglob("*.py"):
+        for imported in _import_roots(path):
+            assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
+
+
 def test_agents_do_not_import_engine_assembly():
     """业务智能体（agents）不得反向依赖引擎装配层。
 
