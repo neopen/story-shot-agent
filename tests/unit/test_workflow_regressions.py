@@ -17,6 +17,10 @@ from penshot.agents.quality_validator.continuity.continuity_guardian_models impo
 from penshot.agents.quality_validator.llm_quality_auditor import (
     LLMQualityAuditor,
 )
+from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoPrompt,
+)
 from penshot.core.domain.quality_enums import (
     AuditStatus,
     IssueType,
@@ -25,10 +29,6 @@ from penshot.core.domain.quality_models import (
     BasicViolation,
     QualityAuditReport,
     SeverityLevel,
-)
-from penshot.config.shot_config import ShotConfig
-from penshot.core.domain.prompt_converter_models import (
-    AIVideoPrompt,
 )
 from penshot.core.domain.script_models import ParsedScript
 from penshot.engine.community.retrieval.memory.memory_models import MemoryLevel
@@ -406,3 +406,42 @@ def test_decide_after_audit_auto_fixable_still_blocked_by_loop_limit():
     result = decision.decide_after_audit(state)
 
     assert result == PipelineState.FAILED
+
+
+def test_decide_after_audit_passed_wins_over_loop_limit():
+    """最后一轮审计通过时必须直接放行，不得被循环上限误判失败"""
+    decision = PipelineDecision()
+    state = WorkflowState.from_raw_script("测试剧本")
+    state.execution.node_current_loops[PipelineNode.AUDIT_QUALITY] = 2
+    state.domain.audit_report = QualityAuditReport(
+        status=AuditStatus.PASSED,
+        score=100.0,
+        violations=[],
+    )
+
+    result = decision.decide_after_audit(state)
+
+    assert result == PipelineState.SUCCESS
+
+
+def test_decide_after_audit_minor_issues_win_over_loop_limit():
+    """最后一轮审计为可接受的轻微问题时必须直接放行，而不是耗尽循环转人工"""
+    decision = PipelineDecision()
+    state = WorkflowState.from_raw_script("测试剧本")
+    state.execution.node_current_loops[PipelineNode.AUDIT_QUALITY] = 2
+    state.domain.audit_report = QualityAuditReport(
+        status=AuditStatus.MINOR_ISSUES,
+        score=90.0,
+        violations=[
+            BasicViolation.create(
+                issue_code="action_insufficient",
+                issue_type=IssueType.ACTION,
+                issue_desc="轻微动作描写不足",
+                severity=SeverityLevel.WARNING,
+            )
+        ],
+    )
+
+    result = decision.decide_after_audit(state)
+
+    assert result == PipelineState.VALID

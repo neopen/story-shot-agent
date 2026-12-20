@@ -554,11 +554,28 @@ class PipelineDecision:
         # 该判定必须先于循环上限，否则最后一轮会被误判超限而转入人工。
         manual_only = self._audit_issues_all_manualized(report)
 
+        # 已经可以放行的审计结论不应再被循环上限拦截：
+        # 通过、轻微可接受或仅剩人工项时，本来就不需要进入下一轮审计。
+        minor_issue_count = (
+            len(getattr(report, "violations", []) or []) if report else 0
+        )
+        terminal_audit_ok = report is not None and (
+            report.status
+            in (
+                AuditStatus.PASSED,
+                AuditStatus.WARNING,
+                AuditStatus.NEEDS_REVIEW,
+            )
+            or (report.status == AuditStatus.MINOR_ISSUES and minor_issue_count <= 3)
+            or manual_only
+            or (report.status == AuditStatus.FAILED and report.score >= 80.0)
+        )
+
         # 检查节点循环限制
         loop_decision, loop_reason = self._check_and_increment_node_loop(
             state, PipelineNode.AUDIT_QUALITY
         )
-        if loop_decision != PipelineState.SUCCESS and not manual_only:
+        if loop_decision != PipelineState.SUCCESS and not terminal_audit_ok:
             state.errors.error_messages.append(
                 f"质量审查节点循环检查失败: {loop_reason}"
             )
