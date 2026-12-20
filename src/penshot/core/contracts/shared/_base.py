@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from functools import cache
 from typing import Any, ClassVar
 
 from pydantic import BaseModel, ConfigDict, model_serializer, model_validator
 
 from .registry import FILM_PLAN_SCHEMA, FRAGMENT_SCHEMA, schema_registry
+
+_CONTRACT_SCHEMA_BASE_URL = "https://contracts.helpenx.com/schemas/"
 
 
 def _resolved(schema: Mapping[str, Any], resolver: Any) -> dict[str, Any]:
@@ -46,44 +49,116 @@ def _allows_null(schema: Mapping[str, Any], resolver: Any) -> bool:
     return any(branch.get("type") == "null" for branch in current.get("anyOf", []))
 
 
-def _normalize(value: Any, schema: Mapping[str, Any], resolver: Any) -> Any:
-    """仅移除契约不允许为 null 的可选字段。"""
-    current = _resolved(schema, resolver)
-    if isinstance(value, Mapping) and current.get("type") == "object":
-        properties = current.get("properties", {})
-        required = set(current.get("required", []))
+class _NodePlan:
+    """预编译的归一化节点：对象字段裁剪、数组元素递归与透传规则。"""
+
+    __slots__ = ("additional", "items", "object_props", "required")
+
+    def __init__(self) -> None:
+        # None 表示该 Schema 不按对象处理；空字典表示对象类型但无 properties
+        self.object_props: dict[str, tuple[_NodePlan, bool]] | None = None
+        self.required: frozenset[str] = frozenset()
+        self.additional: _NodePlan | None = None
+        self.items: _NodePlan | None = None
+
+
+# 既非对象也非数组的节点直接透传原值
+_PASS = _NodePlan()
+
+
+class _PlanCompiler:
+    """把 Schema 编译为一次性归一化计划，避免在每个字段上重复解析 $ref。"""
+
+    def __init__(self, resolver: Any) -> None:
+        self._resolver = resolver
+        self._memo: dict[tuple[str, object], _NodePlan] = {}
+        # 持有 Schema 强引用，保证按 id 索引期间不会因回收导致 id 复用
+        self._keepalive: list[Mapping[str, Any]] = []
+
+    @staticmethod
+    def _key(schema: Mapping[str, Any]) -> tuple[str, object]:
+        ref = schema.get("$ref")
+        if isinstance(ref, str):
+            return ("ref", ref)
+        return ("id", id(schema))
+
+    def compile(self, schema: Mapping[str, Any]) -> _NodePlan:
+        """编译单个 Schema 节点；递归引用命中缓存后直接复用节点。"""
+        key = self._key(schema)
+        cached = self._memo.get(key)
+        if cached is not None:
+            return cached
+
+        self._keepalive.append(schema)
+        current = _resolved(schema, self._resolver)
+        node = _NodePlan()
+        # 先登记占位节点，使自引用 Schema 在编译期能够安全终止
+        self._memo[key] = node
+
+        if current.get("type") == "object":
+            raw_properties = current.get("properties", {}) or {}
+            properties: dict[str, tuple[_NodePlan, bool]] = {}
+            for name, property_schema in raw_properties.items():
+                if isinstance(property_schema, Mapping):
+                    properties[name] = (
+                        self.compile(property_schema),
+                        _allows_null(property_schema, self._resolver),
+                    )
+                else:
+                    # 非映射 Schema 不做字段裁剪与递归，保持原字段
+                    properties[name] = (_PASS, True)
+            node.object_props = properties
+            node.required = frozenset(current.get("required", []))
+
         additional = current.get("additionalProperties")
+        if isinstance(additional, Mapping):
+            node.additional = self.compile(additional)
+
+        items = current.get("items")
+        if isinstance(items, Mapping):
+            node.items = self.compile(items)
+
+        return node
+
+
+def _apply_plan(value: Any, plan: _NodePlan) -> Any:
+    """按预编译计划执行归一化，语义与逐节点解析 Schema 保持一致。"""
+    if isinstance(value, Mapping) and plan.object_props is not None:
+        properties = plan.object_props
+        required = plan.required
+        additional = plan.additional
         normalized: dict[str, Any] = {}
         for key, item in value.items():
-            property_schema = properties.get(key)
-            if (
-                item is None
-                and property_schema is not None
-                and key not in required
-                and not _allows_null(property_schema, resolver)
-            ):
-                continue
-            if isinstance(property_schema, Mapping):
-                normalized[key] = _normalize(item, property_schema, resolver)
-            elif isinstance(additional, Mapping):
-                normalized[key] = _normalize(item, additional, resolver)
+            property_entry = properties.get(key)
+            if property_entry is not None:
+                property_plan, nullable = property_entry
+                if item is None and key not in required and not nullable:
+                    continue
+                normalized[key] = _apply_plan(item, property_plan)
+            elif additional is not None:
+                normalized[key] = _apply_plan(item, additional)
             else:
                 normalized[key] = item
         return normalized
-    if isinstance(value, list) and isinstance(current.get("items"), Mapping):
-        return [_normalize(item, current["items"], resolver) for item in value]
+    if isinstance(value, list) and plan.items is not None:
+        return [_apply_plan(item, plan.items) for item in value]
     return value
+
+
+@cache
+def _normalizer_for(schema_path: str) -> _NodePlan:
+    """按契约 Schema 路径缓存编译后的归一化计划。"""
+    registry = schema_registry()
+    contract_id = f"{_CONTRACT_SCHEMA_BASE_URL}{schema_path}"
+    schema = registry.contents(contract_id)
+    resource = registry.get_or_retrieve(contract_id).value
+    resolver = registry.resolver_with_root(resource)
+    return _PlanCompiler(resolver).compile(schema)
 
 
 def normalize_contract_data(value: Any, schema_path: str) -> Any:
     """按官方 Schema 归一化模型输入或序列化结果。"""
-    registry = schema_registry()
-    schema = registry.contents(f"https://contracts.helpenx.com/schemas/{schema_path}")
-    resource = registry.get_or_retrieve(
-        f"https://contracts.helpenx.com/schemas/{schema_path}"
-    ).value
-    resolver = registry.resolver_with_root(resource)
-    return _normalize(value, schema, resolver)
+    return _apply_plan(value, _normalizer_for(schema_path))
 
 
 class ContractModel(BaseModel):

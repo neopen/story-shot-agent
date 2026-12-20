@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from functools import lru_cache
+from functools import cache, lru_cache
 from pathlib import Path
 from typing import Any, cast
 
@@ -14,6 +14,7 @@ from referencing.jsonschema import DRAFT202012
 from ._source import CONTRACT_REPOSITORY_VERSION
 
 SCHEMA_ROOT = Path(__file__).with_name("snapshots") / CONTRACT_REPOSITORY_VERSION
+_FORMAT_CHECKER = FormatChecker()
 FILM_PLAN_SCHEMA = "production/film-plan.schema.json"
 FRAGMENT_SCHEMA = "production/fragment.schema.json"
 SCRIPT_SCHEMA = "production/script.schema.json"
@@ -49,10 +50,15 @@ def load_schema(relative_path: str) -> dict[str, Any]:
     )
 
 
+@cache
 def validator_for(relative_path: str) -> Draft202012Validator:
-    """为指定契约创建带格式检查的本地校验器。"""
+    """为指定契约创建带格式检查的本地校验器。
+
+    校验器与引用解析缓存按 Schema 路径进程级复用，避免每次校验都重新读盘、
+    重建校验器并重复解析 ``$ref``。
+    """
     return Draft202012Validator(
         load_schema(relative_path),
         registry=schema_registry(),
-        format_checker=FormatChecker(),
+        format_checker=_FORMAT_CHECKER,
     )
