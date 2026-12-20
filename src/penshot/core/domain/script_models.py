@@ -170,6 +170,7 @@ class CharacterType(str, Enum):
     ELDER = "elder"
     INJURED = "injured"
     ATHLETE = "athlete"
+    STUDENT = "student"
     ROBOT = "robot"
 
 

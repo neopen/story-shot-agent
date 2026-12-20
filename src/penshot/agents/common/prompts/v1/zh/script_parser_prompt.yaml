@@ -19,7 +19,7 @@ script_parser_system:
           {{
             "name": "角色唯一标识名，使用剧本中首次出现的完整名称",
             "gender": "男/女",
-            "type": "child/adult/elder/injured/athlete/robot/default，必须为其中之一，其中default表示普通或未明确分类的角色",
+            "type": "child/adult/student/elder/injured/athlete/robot/default，必须为其中之一，其中default表示普通或未明确分类的角色",
             "role": "主角/配角/旁白",
             "description": "角色视觉化描述信息，如外貌、年龄等",
             "key_traits": ["特征1", "特征2"]

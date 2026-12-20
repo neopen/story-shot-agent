@@ -76,13 +76,32 @@ def test_llm_unknown_character_type_falls_back_to_default():
                     "name": "林小雨",
                     "gender": "女",
                     "role": "主角",
-                    "type": "student",
+                    "type": "alien",
                 }
             ]
         }
     )
 
     assert script.characters[0].type == CharacterType.DEFAULT
+
+
+def test_llm_student_character_type_is_supported():
+    parser = _ConcreteParser()
+
+    script = parser._build_parsed_script(
+        {
+            "characters": [
+                {
+                    "name": "林小雨",
+                    "gender": "女",
+                    "role": "主角",
+                    "type": " Student ",
+                }
+            ]
+        }
+    )
+
+    assert script.characters[0].type == CharacterType.STUDENT
 
 
 def test_llm_character_type_normalizes_case_and_whitespace():
