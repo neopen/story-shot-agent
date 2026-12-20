@@ -165,7 +165,7 @@ release-please 只解析这个提交的消息；PR 正文中自动生成的提�
 
 需要主动跨版本线时，使用 `Release-As` 提交脚注。
 
-> 契约快照升级：更新 `src/penshot/core/contracts/shared/snapshots/` 与 `_source.py` 后，
+> 契约快照升级：更新 `src/penshot/core/contracts/shared/snapshots/` 与 `src/penshot/core/schema/_source.py` 后，
 > 运行 `python scripts/check_contract_drift.py --repo ../helpenx-shared-contracts`
 > 确认与记录的上游提交一致，再合入发布流程。
 

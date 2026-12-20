@@ -498,18 +498,21 @@ Pro 能独立增强的前提是 Community 提供稳定、可版本化的扩展�
 |---|---|
 | `src/penshot/contracts/__init__.py` | `src/penshot/core/contracts/__init__.py` |
 | `src/penshot/contracts/generated.py` | `src/penshot/core/contracts/shared/generated.py` |
-| `src/penshot/contracts/registry.py` | `src/penshot/core/contracts/shared/registry.py` |
+| `src/penshot/contracts/registry.py` | `src/penshot/core/schema/registry.py` |
 | `src/penshot/contracts/_base.py` | `src/penshot/core/contracts/shared/_base.py` |
-| `src/penshot/contracts/_source.py` | `src/penshot/core/contracts/shared/_source.py` |
+| `src/penshot/contracts/_source.py` | `src/penshot/core/schema/_source.py` |
 | `src/penshot/contracts/validation.py` | `src/penshot/core/validation/validation.py` |
 | `src/penshot/contracts/schemas/**` | `src/penshot/core/contracts/shared/snapshots/<source_version>/**`（仅离线/兼容测试） |
 
 说明：
 
-- `core/contracts/shared/` 放 Shared Contracts 的加载、访问、适配、generated 绑定，
+- `core/contracts/shared/` 放 Shared Contracts 的模型适配、generated 绑定，
   以及带来源版本的快照。
+- `core/schema/` 放与契约模型解耦的离线 Schema 注册表（`registry.py`）与
+  来源元数据（`_source.py`），供契约层与校验层单向复用。
 - 1.0 不创建 `core/contracts/schemas/` 与 `core/contracts/mappings/`；领域模型
-  通过 shared 绑定导出，校验位于 `core/validation/`。
+  通过 shared 绑定导出，校验位于 `core/validation/`；依赖方向为
+  `core/contracts → core/validation → core/schema`，校验层不反向依赖契约绑定层。
 - 共享契约快照只允许放在 `core/contracts/shared/snapshots/<source_version>/`，用于离线分发或兼容性测试，必须注明来源版本、来源仓库与同步机制且不得独立修改。
 
 ### 11.6 `plugins`

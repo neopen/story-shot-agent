@@ -12,7 +12,7 @@
 - ``PENSHOT_SCHEMA_VERSION``（本常量，``1.0``）：PenShot 领域产物契约版本，
   与发行版号无关；同一主版本内产物可被下游按兼容方式消费。
 - ``CONTRACT_REPOSITORY_VERSION``（0.4.0）：共享契约仓库快照版本，
-  见 ``core.contracts.shared._source``。
+  见 ``core.schema._source``。
 - shared contracts 生成的 ``FilmPlan``/``Fragment`` 的 ``schema_version``
   （``1.0``）：共享契约 schema 版本，见 ``core.contracts.shared.generated``，
   与上面的产物契约版本保持同一主版本。

@@ -10,20 +10,7 @@ from collections.abc import Iterable, Mapping
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-
-def validate_contract(payload: Any, schema: str) -> list[str]:
-    """延迟导入通用校验入口，避免 contracts 与 validation 包循环导入。"""
-    from penshot.core.validation import validate_contract as _validate_contract
-
-    return _validate_contract(payload, schema)
-
-
-def require_valid_contract(payload: Any, schema: str) -> None:
-    """延迟导入强制校验入口，校验失败抛出 ContractValidationError。"""
-    from penshot.core.validation import require_valid_contract as _require
-
-    _require(payload, schema)
-
+from penshot.core.validation import require_valid_contract, validate_contract
 
 PENSHOT_AGENT_ID = "penshot"
 PENSHOT_AGENT_VERSION = "1.0.0"

@@ -43,7 +43,7 @@ python -m penshot.adapters.mcp.server --max-concurrent 5 --queue-size 500
 
 ```text
 src/penshot/
-├── core/          # constants、contracts/shared、domain、validation
+├── core/          # constants、contracts/shared、schema、domain、validation
 ├── engine/        # ports、execution、community（retrieval/workflow）
 ├── harness/       # context、human、security
 ├── agents/        # script_parser、shot_planner、storyboard_generator、

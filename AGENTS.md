@@ -18,7 +18,7 @@ Naming:
 - `neopen` — legacy internal namespace removed in W3; not a public API
 
 Stack: Python 3.10+, Pydantic v2, vendored `helpenx-shared-contracts` snapshot
-(current `0.4.0`, source commit recorded in `core/contracts/shared/_source.py`),
+(current `0.4.0`, source commit recorded in `core/schema/_source.py`),
 local JSON/lexical retrieval, and optional provider/runtime adapters.
 
 ## Commands

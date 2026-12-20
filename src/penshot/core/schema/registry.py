@@ -13,7 +13,13 @@ from referencing.jsonschema import DRAFT202012
 
 from ._source import CONTRACT_REPOSITORY_VERSION
 
-SCHEMA_ROOT = Path(__file__).with_name("snapshots") / CONTRACT_REPOSITORY_VERSION
+SCHEMA_ROOT = (
+    Path(__file__).resolve().parents[1]
+    / "contracts"
+    / "shared"
+    / "snapshots"
+    / CONTRACT_REPOSITORY_VERSION
+)
 _FORMAT_CHECKER = FormatChecker()
 FILM_PLAN_SCHEMA = "production/film-plan.schema.json"
 FRAGMENT_SCHEMA = "production/fragment.schema.json"

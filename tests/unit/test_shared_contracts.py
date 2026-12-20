@@ -11,7 +11,7 @@ from penshot.core.contracts import (
     validate_film_plan,
     validate_fragment,
 )
-from penshot.core.contracts.shared._source import (
+from penshot.core.schema._source import (
     CONTRACT_COMMIT,
     CONTRACT_REPOSITORY_VERSION,
 )

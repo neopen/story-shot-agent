@@ -2,8 +2,6 @@
 
 # ruff: noqa: F401 - 非冻结辅助符号仍保留顶层可导入，不列入 __all__ 稳定面
 
-from typing import Any
-
 from penshot.core.contracts.errors import (
     build_contract_error,
     error_from_exception,
@@ -43,10 +41,6 @@ from penshot.core.contracts.penshot import (
     validate_penshot_task_input,
     validate_penshot_task_output,
 )
-from penshot.core.contracts.shared._source import (
-    CONTRACT_COMMIT,
-    CONTRACT_REPOSITORY_VERSION,
-)
 from penshot.core.contracts.shared.generated import (
     AudioPlan,
     Character,
@@ -66,7 +60,11 @@ from penshot.core.contracts.shared.generated import (
     Storyboard,
     StyleProfile,
 )
-from penshot.core.contracts.shared.registry import (
+from penshot.core.schema._source import (
+    CONTRACT_COMMIT,
+    CONTRACT_REPOSITORY_VERSION,
+)
+from penshot.core.schema.registry import (
     CHARACTER_SCHEMA,
     FILM_PLAN_SCHEMA,
     FRAGMENT_SCHEMA,
@@ -80,23 +78,22 @@ from penshot.core.contracts.shared.registry import (
     schema_registry,
     validator_for,
 )
+from penshot.core.validation import (
+    ContractValidationError,
+    require_valid_contract,
+    require_valid_film_plan,
+    validate_character,
+    validate_contract,
+    validate_film_plan,
+    validate_fragment,
+    validate_prompt,
+    validate_scene,
+    validate_script,
+    validate_shot,
+    validate_storyboard,
+)
 
 FragmentProvenance = Provenance1
-
-_VALIDATION_NAMES = {
-    "ContractValidationError",
-    "require_valid_contract",
-    "require_valid_film_plan",
-    "validate_character",
-    "validate_contract",
-    "validate_film_plan",
-    "validate_fragment",
-    "validate_prompt",
-    "validate_scene",
-    "validate_script",
-    "validate_shot",
-    "validate_storyboard",
-}
 
 __all__ = [
     "CHARACTER_SCHEMA",
@@ -144,15 +141,3 @@ __all__ = [
     "validate_storyboard",
     "validator_for",
 ]
-
-
-def __getattr__(name: str) -> Any:
-    """按需加载校验入口，避免契约包与校验包循环导入。"""
-    if name not in _VALIDATION_NAMES:
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-    from penshot.core import validation
-
-    value = getattr(validation, name)
-    globals()[name] = value
-    return value

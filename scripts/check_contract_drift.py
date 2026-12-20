@@ -22,7 +22,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SHARED_ROOT = REPO_ROOT / "src" / "penshot" / "core" / "contracts" / "shared"
-SOURCE_FILE = SHARED_ROOT / "_source.py"
+SOURCE_FILE = REPO_ROOT / "src" / "penshot" / "core" / "schema" / "_source.py"
 
 
 def read_source() -> tuple[str, str]:

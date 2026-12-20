@@ -7,7 +7,8 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any, cast
 
-from penshot.core.contracts.shared.registry import (
+from penshot.core.domain.pro_context import validate_pro_extension
+from penshot.core.schema.registry import (
     CHARACTER_SCHEMA,
     FILM_PLAN_SCHEMA,
     FRAGMENT_SCHEMA,
@@ -18,7 +19,6 @@ from penshot.core.contracts.shared.registry import (
     STORYBOARD_SCHEMA,
     validator_for,
 )
-from penshot.core.domain.pro_context import validate_pro_extension
 
 
 class ContractValidationError(ValueError):

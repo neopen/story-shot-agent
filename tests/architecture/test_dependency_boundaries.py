@@ -189,6 +189,22 @@ def test_config_does_not_import_runtime_implementations():
             assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
 
 
+def test_validation_does_not_depend_on_contract_bindings():
+    """校验层只依赖中立的 schema 注册表与领域层，不得反向依赖契约绑定/构建层。"""
+    forbidden = {"penshot.core.contracts"}
+    for path in (SOURCE_ROOT / "core" / "validation").rglob("*.py"):
+        for imported in _import_roots(path):
+            assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
+
+
+def test_schema_layer_is_independent_of_contracts_and_validation():
+    """Schema 注册表与来源元数据位于最底层，不得反向依赖契约层或校验层。"""
+    forbidden = {"penshot.core.contracts", "penshot.core.validation"}
+    for path in (SOURCE_ROOT / "core" / "schema").rglob("*.py"):
+        for imported in _import_roots(path):
+            assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
+
+
 def test_community_runtime_does_not_import_agent_frameworks_or_entry_layers():
     """社区版默认运行时不得依赖 LangGraph、任务队列或 API 装配层。
 

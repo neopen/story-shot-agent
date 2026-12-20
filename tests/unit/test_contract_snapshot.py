@@ -16,10 +16,11 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 SHARED = ROOT / "src" / "penshot" / "core" / "contracts" / "shared"
 SNAPSHOTS = SHARED / "snapshots"
+SCHEMA_SOURCE = ROOT / "src" / "penshot" / "core" / "schema" / "_source.py"
 
 
 def _snapshot_version() -> str:
-    text = (SHARED / "_source.py").read_text(encoding="utf-8")
+    text = SCHEMA_SOURCE.read_text(encoding="utf-8")
     match = re.search(r'CONTRACT_REPOSITORY_VERSION\s*=\s*"([^"]+)"', text)
     assert match is not None
     return match.group(1)

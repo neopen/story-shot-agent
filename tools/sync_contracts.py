@@ -13,6 +13,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_ROOT = ROOT / "src" / "penshot" / "core" / "contracts" / "shared"
+SCHEMA_SOURCE_PATH = ROOT / "src" / "penshot" / "core" / "schema" / "_source.py"
 
 
 def _write_source_metadata(version: str, commit: str) -> None:
@@ -22,7 +23,7 @@ def _write_source_metadata(version: str, commit: str) -> None:
         f"CONTRACT_REPOSITORY_VERSION = {json.dumps(version)}\n"
         f"CONTRACT_COMMIT = {json.dumps(commit)}\n"
     )
-    (PACKAGE_ROOT / "_source.py").write_text(
+    SCHEMA_SOURCE_PATH.write_text(
         content,
         encoding="utf-8",
     )

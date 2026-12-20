@@ -8,7 +8,11 @@ from typing import Any, ClassVar
 
 from pydantic import BaseModel, ConfigDict, model_serializer, model_validator
 
-from .registry import FILM_PLAN_SCHEMA, FRAGMENT_SCHEMA, schema_registry
+from penshot.core.schema.registry import (
+    FILM_PLAN_SCHEMA,
+    FRAGMENT_SCHEMA,
+    schema_registry,
+)
 
 _CONTRACT_SCHEMA_BASE_URL = "https://contracts.helpenx.com/schemas/"
 
