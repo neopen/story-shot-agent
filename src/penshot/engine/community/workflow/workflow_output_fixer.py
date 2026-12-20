@@ -48,6 +48,38 @@ _PLAN_VIEW_READERS = {
 }
 
 
+def is_workflow_completed(output_state: Any, execution: Any) -> bool:
+    """判断工作流是否真正完成
+
+    必须未中止、未失败，且已到达输出/结束状态。领域数据中残留片段或指令
+    不代表流程成功结束（例如错误处理超限后直接 END）。
+    """
+    output = output_state or {}
+    control = execution or {}
+    if control.get("should_abort") or (control.get("recovery_flags") or {}).get(
+        "should_abort", False
+    ):
+        return False
+    if str(output.get("workflow_status") or "").lower() == "failed":
+        return False
+    current_stage = control.get("current_stage")
+    current_node = control.get("current_node")
+    stage_value = getattr(current_stage, "value", current_stage)
+    node_value = getattr(current_node, "value", current_node)
+    if node_value == "generate_output" or stage_value in (
+        "END",
+        "end",
+        "completed",
+    ):
+        return True
+    final_output = output.get("final_output")
+    return (
+        isinstance(final_output, dict)
+        and bool(final_output)
+        and "error" not in final_output
+    )
+
+
 def _film_plan_data(value: Any) -> dict[str, Any] | None:
     """读取 FilmPlan 标准字段，不要求旧统计场景提供完整契约。"""
     if isinstance(value, FilmPlan):
@@ -514,11 +546,35 @@ class WorkflowOutputFixer:
         try:
             # 状态为嵌套结构（input/domain/execution/errors/output），统一取子状态
             state_dict = to_dict(state_dict)
+            output_state = to_dict(state_dict.get("output"))
+            execution = to_dict(state_dict.get("execution"))
+            errors = to_dict(state_dict.get("errors"))
+
+            # 流程未真正完成（中止、失败或未到达输出节点）时不能因为领域里
+            # 残留片段与指令就宣称成功，必须如实返回失败结果。
+            if not is_workflow_completed(output_state, execution):
+                error_messages = list(errors.get("error_messages") or [])
+                current_node = execution.get("current_node")
+                node_value = getattr(current_node, "value", current_node)
+                reason = (
+                    error_messages[-1]
+                    if error_messages
+                    else f"工作流未正常完成（当前节点: {node_value or 'unknown'}）"
+                )
+                warning(f"工作流未正常完成，不标记成功: {reason}")
+                return {
+                    "success": False,
+                    "error": reason,
+                    "data": None,
+                    "errors": error_messages,
+                    "processing_stats": self._build_processing_stats(state_dict, None),
+                    "task_id": initial_state.input.task_id,
+                    "workflow_status": "failed",
+                    "workflow_started_at": execution.get("workflow_start_time"),
+                }
 
             # 保留最终输出中的兼容字段，避免重建 envelope 时丢失下游数据
-            inner_data = dict(
-                to_dict(state_dict.get("output")).get("final_output") or {}
-            )
+            inner_data = dict(output_state.get("final_output") or {})
 
             # FilmPlan 是规范领域数据，修复兼容 DTO 时不得将其替换或丢弃
             film_plan = _get_canonical_film_plan(state_dict)
@@ -559,8 +615,10 @@ class WorkflowOutputFixer:
             result = {
                 "success": success,
                 "data": inner_data,
+                "errors": errors.get("error_messages", []),
                 "task_id": initial_state.input.task_id,
                 "workflow_status": "completed" if success else "failed",
+                "workflow_started_at": execution.get("workflow_start_time"),
                 "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
                 "completed_at": time.strftime("%Y-%m-%d %H:%M:%S"),
                 "processing_time_ms": int(time.time() * 1000),  # 简化处理
@@ -800,6 +858,7 @@ class WorkflowOutputFixer:
             input_data = to_dict(state_dict.get("input"))
 
             # 提取最终输出，并确保规范聚合根与指令不会在兼容回退中丢失
+            workflow_completed = is_workflow_completed(output, execution)
             data = output.get("final_output")
             film_plan = _get_canonical_film_plan(state_dict)
             instructions = _get_domain_value(state_dict, "instructions")
@@ -809,10 +868,12 @@ class WorkflowOutputFixer:
                     data["film_plan"] = film_plan
                 if instructions is not None:
                     data["instructions"] = instructions
+            if not workflow_completed:
+                data = None
 
-            if data is not None:
+            if data is not None and workflow_completed:
                 success = True
-            else:
+            elif workflow_completed:
                 # 检查是否到达结束状态
                 current_stage = execution.get("current_stage")
                 current_node = execution.get("current_node")
@@ -856,6 +917,7 @@ class WorkflowOutputFixer:
                 ),
                 "task_id": initial_state.input.task_id,
                 "workflow_status": "completed" if success else "failed",
+                "workflow_started_at": execution.get("workflow_start_time"),
             }
 
             return result

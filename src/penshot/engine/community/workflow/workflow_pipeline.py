@@ -60,6 +60,7 @@ from .workflow_output_fixer import (
     _get_canonical_view,
     _get_domain_value,
     fix_canonical_fragment_stats,
+    is_workflow_completed,
 )
 from .workflow_plugin_host import apply_before_workflow
 from .workflow_state_types import ConfigState, InputState, WorkflowState
@@ -698,7 +699,7 @@ class MultiAgentPipeline:
 
             self._log_workflow_metrics(final_result)
             self.workflow_logger.log_workflow_end(
-                True,
+                bool(success),
                 time.time()
                 - self._resolve_started_at(final_result, process_started_at),
             )
@@ -1061,6 +1062,7 @@ class MultiAgentPipeline:
             input_data = to_dict(state_dict.get("input"))
 
             success = False
+            workflow_completed = is_workflow_completed(output, execution)
             data = output.get("final_output")
             film_plan = _get_canonical_film_plan(state_dict)
             instructions = _get_domain_value(state_dict, "instructions")
@@ -1070,10 +1072,12 @@ class MultiAgentPipeline:
                     data["film_plan"] = film_plan
                 if instructions is not None:
                     data["instructions"] = instructions
+            if not workflow_completed:
+                data = None
 
-            if data is not None:
+            if data is not None and workflow_completed:
                 success = True
-            else:
+            elif workflow_completed:
                 current_stage = execution.get("current_stage")
                 current_node = execution.get("current_node")
 
