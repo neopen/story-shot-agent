@@ -1112,6 +1112,11 @@ class PipelineDecision:
             info("人工编辑资产提示词，返回资产生成节点重建计划")
             return PipelineState.NEEDS_ASSET_EDIT
 
+        # 人工决策是显式的外部恢复指令：必须先清除历史循环计数与超限标记，
+        # 否则人工选择继续/重试后仍会被持久化的 node_loop_exceeded 判为 FAILED，
+        # 再次回到人工节点，形成无法恢复的死循环。
+        self._reset_loop_guards_for_human_recovery(state)
+
         # 仅对继续/重试/修复等决策计入人工节点循环
         loop_decision, loop_reason = self._check_and_increment_node_loop(
             state, PipelineNode.HUMAN_INTERVENTION
@@ -1352,6 +1357,20 @@ class PipelineDecision:
             )
 
         return False, "循环检查通过"
+
+    def _reset_loop_guards_for_human_recovery(self, state: WorkflowState) -> None:
+        """人工介入恢复时重置节点与全局循环守卫
+
+        节点循环计数与超限标记会随检查点持久化；人工明确选择继续、重试、
+        修复或升级处理后，旧的超限结论不再适用，应重新给予一轮执行预算。
+        """
+        execution = state.execution
+        execution.node_current_loops.clear()
+        execution.node_loop_exceeded.clear()
+        execution.global_current_loops = 0
+        execution.global_loop_exceeded = False
+        execution.loop_warning_issued = False
+        info("人工已介入，已重置节点循环计数与超限标记")
 
     def _check_and_increment_node_loop(
         self, state: WorkflowState, stage_node: PipelineNode

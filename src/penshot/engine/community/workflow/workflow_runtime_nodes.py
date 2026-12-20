@@ -240,8 +240,20 @@ class WorkflowRuntimeNodesMixin:
         state.execution.current_stage = AgentStage.HUMAN_INTERVENTION
         state.execution.current_node = PipelineNode.HUMAN_INTERVENTION
 
-        if state.execution.needs_human_review:
-            info(f"进入人工干预节点，任务ID: {state.input.task_id}")
+        # 人工选择 ESCALATE 后条件边会回到本节点再次请求决策；
+        # 此时 needs_human_review 已被本节点清空，不能退化成默认 CONTINUE。
+        previous_decision = str(
+            (state.execution.human_feedback or {}).get("decision") or ""
+        ).upper()
+        needs_decision = (
+            state.execution.needs_human_review or previous_decision == "ESCALATE"
+        )
+
+        if needs_decision:
+            if state.execution.needs_human_review:
+                info(f"进入人工干预节点，任务ID: {state.input.task_id}")
+            else:
+                warning("人工选择升级处理，重新等待人工决策")
             workflow_logger = getattr(self, "workflow_logger", None)
             if workflow_logger is not None:
                 workflow_logger.log_human_intervention(

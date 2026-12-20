@@ -370,7 +370,10 @@ class WorkflowAuditNodesMixin:
 
                 # 修复后重算阶段问题，避免已修复问题残留在记忆中被下一轮审计反复消费
                 if repaired_nodes:
-                    self._refresh_stage_issues(state, repaired_nodes)
+                    residual_issues = self._refresh_stage_issues(state, repaired_nodes)
+                    # 自动修复后仍被检出的问题说明当前策略无法消除，
+                    # 登记为人工项后审计可放行，避免耗尽审计循环
+                    self._record_residual_issues_as_manual(state, residual_issues)
 
                 repair_actions_total = self._count_new_repair_actions(
                     state, history_before
@@ -527,11 +530,14 @@ class WorkflowAuditNodesMixin:
 
     def _refresh_stage_issues(
         self, state: WorkflowState, nodes: list[PipelineNode]
-    ) -> None:
+    ) -> dict[PipelineNode, list[Any]]:
         """修复后对已重算产物重新检测问题并覆盖阶段问题记忆
 
         审计合并的是 ``issues_<stage>`` 记忆快照；若不重算，已修复的问题会
         在下一轮继续被消费，导致修复空转与审计循环超限。
+
+        Returns:
+            各阶段修复后仍残留的问题列表，供登记人工处理项。
         """
         detectors = {
             PipelineNode.PARSE_SCRIPT: (
@@ -559,6 +565,7 @@ class WorkflowAuditNodesMixin:
                 ),
             ),
         }
+        residual: dict[PipelineNode, list[Any]] = {}
         for node in nodes:
             detector = detectors.get(node)
             if detector is None:
@@ -568,8 +575,59 @@ class WorkflowAuditNodesMixin:
                 issues = detect() or []
                 self.workflow_memory.store_stage_issues(stage_key, issues)
                 debug(f"修复后重算阶段问题: {stage_key}, 剩余{len(issues)}个")
+                if issues:
+                    residual[node] = list(issues)
             except Exception as e:
                 warning(f"修复后重算阶段问题失败: {stage_key}, {e}")
+        return residual
+
+    def _record_residual_issues_as_manual(
+        self,
+        state: WorkflowState,
+        residual_by_node: dict[PipelineNode, list[Any]],
+    ) -> None:
+        """把自动修复后仍残留的阶段问题登记为人工处理项
+
+        残留问题说明现有自动策略无法消除（如剧本场景/动作不足、镜头缺少
+        可复用元素）。登记后 ``decide_after_audit`` 可识别人工项并放行，
+        不再每轮重复扣分直至审计循环超限。
+        """
+        artifacts = {
+            PipelineNode.PARSE_SCRIPT: state.domain.parsed_script,
+            PipelineNode.SEGMENT_SHOT: state.domain.shot_sequence,
+            PipelineNode.SPLIT_VIDEO: state.domain.fragment_sequence,
+            PipelineNode.CONVERT_PROMPT: state.domain.instructions,
+        }
+        for node, issues in residual_by_node.items():
+            artifact = artifacts.get(node)
+            metadata = getattr(artifact, "metadata", None)
+            if not isinstance(metadata, dict):
+                continue
+            existing_raw = list(metadata.get("requires_manual_fix") or [])
+            existing_keys = {
+                (
+                    str(item.get("issue_code") or ""),
+                    str(item.get("fragment_id") or ""),
+                    str(item.get("reason") or ""),
+                )
+                for item in existing_raw
+                if isinstance(item, dict)
+            }
+            added = 0
+            for issue in issues:
+                entry = manual_fix_entry(node.value, issue)
+                key = (entry["issue_code"], entry["fragment_id"], entry["reason"])
+                if key in existing_keys:
+                    continue
+                existing_raw.append(entry)
+                existing_keys.add(key)
+                added += 1
+            if added:
+                metadata["requires_manual_fix"] = existing_raw
+                warning(
+                    f"阶段 {node.value} 修复后仍有{added}个问题未消除，"
+                    f"已登记为人工处理项"
+                )
 
     def _count_new_repair_actions(
         self, state: WorkflowState, history_before: dict[str, int]
