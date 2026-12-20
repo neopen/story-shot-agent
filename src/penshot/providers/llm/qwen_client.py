@@ -11,7 +11,6 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/1/10 23:13
 """
 
-import os
 from urllib.parse import urlparse
 
 from langchain_core.embeddings import Embeddings
@@ -40,7 +39,6 @@ class QwenClient(BaseClient):
             or "https://dashscope.aliyuncs.com/compatible-mode/v1"
         )
         self.model_name = self.llm_config.model_name or "qwen3.8-max"
-        os.environ["DASHSCOPE_API_KEY"] = self.llm_config.api_key.get_secret_value()
 
     def check_package(self) -> bool:
         """检测当前连接方式所需依赖是否已安装"""

@@ -11,8 +11,6 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/1/10 23:15
 """
 
-import os
-
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseLanguageModel
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
@@ -31,7 +29,6 @@ class OpenAIClient(BaseClient):
     def __init__(self, config: AIConfig):
         super().__init__(config)
         self.base_url = self.llm_config.base_url or "https://api.openai.com/v1"
-        os.environ["OPENAI_API_KEY"] = self.llm_config.api_key.get_secret_value()
 
     def check_package(self) -> bool:
         """检测 OpenAI 客户端所需依赖是否已安装"""
