@@ -6,7 +6,6 @@
 ``route_plan`` 产物形状构造，不重复实现 usage 回填。
 """
 
-from penshot.core.domain.quality_models import SeverityLevel
 from penshot.agents.quality_validator.rule_quality_auditor import (
     RuleQualityAuditor,
 )
@@ -22,6 +21,7 @@ from penshot.core.domain.prompt_converter_models import (
     CameraControl,
     CameraMotion,
 )
+from penshot.core.domain.quality_models import SeverityLevel
 
 NEW_RULE_CODES = {
     "appearance_anchor_polluted",
@@ -163,6 +163,28 @@ def test_appearance_anchor_pollution_detected_with_asset_locator():
         assert violation.severity == SeverityLevel.MAJOR
         assert violation.asset_id == "char_001"
         assert violation.issue_value["character"] == "林然"
+
+
+def test_appearance_anchor_complete_word_not_flagged_as_dangling():
+    """以“和/与/及”等字符结尾的完整词语（如“面容温和”）不得误报半截词"""
+    contract = _contract(
+        anchors={
+            "age": "25岁",
+            "gender": "男",
+            "hair": "黑色短发",
+            "clothing": "黄色连帽雨衣",
+            "face": "面容温和",
+        }
+    )
+
+    report = _auditor().audit(_instructions(), contract=contract)
+    violations = [
+        v
+        for v in _new_rule_violations(report)
+        if v.issue_code == "appearance_anchor_polluted"
+    ]
+
+    assert violations == []
 
 
 def test_shot_type_prompt_mismatch_detected_with_fragment_id():
