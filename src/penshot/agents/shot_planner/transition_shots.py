@@ -67,6 +67,9 @@ def insert_transition_shots(shot_sequence: ShotSequence) -> ShotSequence:
                         shot_type=transition_type,
                         emotion=shot.emotion,
                         main_character=shot.main_character or prev_shot.main_character,
+                        element_ids=list(
+                            shot.element_ids or prev_shot.element_ids or []
+                        ),
                         confidence=0.6,
                         is_transition=True,
                     )

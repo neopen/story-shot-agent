@@ -168,7 +168,8 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
                 "2. scenes 中每一项都必须是合法场景（id 为 scene_001、scene_002 递增，location 有效）；\n"
                 "3. 不要把 element 对象直接放进 scenes，元素必须放在对应场景的 elements 数组内；\n"
                 "4. 每个场景的 elements 数组不能为空，元素 id 使用 elem_XXX 递增编号；\n"
-                "5. 数组字段（visual_cues、appears_in、key_traits 等）必须输出为 JSON 数组，不能输出字符串。"
+                "5. 数组字段（visual_cues、appears_in、key_traits 等）必须输出为 JSON 数组，不能输出字符串；\n"
+                "6. elements 中出现的 character / target_character 必须都能在 characters 列表中找到对应角色。"
             )
             try:
                 reflected_data = self._call_llm_parse_with_retry(
@@ -216,6 +217,11 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
         if not parsed_script.scenes:
             return ["未解析出任何场景（scenes 为空）"]
 
+        character_names = {
+            str(character.name).strip()
+            for character in (parsed_script.characters or [])
+            if getattr(character, "name", None)
+        }
         seen_element_ids: set[str] = set()
         for scene in parsed_script.scenes:
             scene_id = str(scene.id or "").strip()
@@ -238,6 +244,13 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
                     issues.append(f"元素 id '{elem_id}' 重复出现")
                 else:
                     seen_element_ids.add(elem_id)
+                for field_name in ("character", "target_character"):
+                    ref_name = str(getattr(element, field_name, None) or "").strip()
+                    if ref_name and ref_name not in character_names:
+                        issues.append(
+                            f"场景 {scene_id} 的元素 {elem_id} 引用了未登记角色 "
+                            f"'{ref_name}'，请补充到 characters 列表"
+                        )
         return issues
 
     def _build_history_hint(self, historical_context: dict[str, Any]) -> str:

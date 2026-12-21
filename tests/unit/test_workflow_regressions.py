@@ -445,3 +445,28 @@ def test_decide_after_audit_minor_issues_win_over_loop_limit():
     result = decision.decide_after_audit(state)
 
     assert result == PipelineState.VALID
+
+
+def test_decide_after_audit_minor_issues_over_three_still_release():
+    """轻微问题数量超过 3 个时仍属于可放行结论，不得触发审计循环失败"""
+    decision = PipelineDecision()
+    state = WorkflowState.from_raw_script("测试剧本")
+    state.execution.node_current_loops[PipelineNode.AUDIT_QUALITY] = 2
+    state.domain.audit_report = QualityAuditReport(
+        status=AuditStatus.MINOR_ISSUES,
+        score=80.0,
+        violations=[
+            BasicViolation.create(
+                issue_code="fragment_no_elements",
+                issue_type=IssueType.FRAGMENT,
+                issue_desc="片段未关联剧本元素",
+                severity=SeverityLevel.WARNING,
+                fragment_id=f"frag_{index:03d}",
+            )
+            for index in range(1, 5)
+        ],
+    )
+
+    result = decision.decide_after_audit(state)
+
+    assert result == PipelineState.VALID

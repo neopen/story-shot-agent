@@ -545,15 +545,35 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
                 if not fragment:
                     continue
 
-                # 从关联的镜头获取元素ID
-                if fragment.shot_id:
-                    for shot in shot_sequence.shots:
-                        if shot.id == fragment.shot_id:
-                            fragment.element_ids = shot.element_ids or []
-                            repair_actions.append(
-                                f"关联元素: {fragment_id} -> {fragment.element_ids}"
-                            )
-                            break
+                # 从关联的镜头获取元素ID；镜头无元素时回退到同场景其他镜头
+                matched_shot = next(
+                    (
+                        shot
+                        for shot in shot_sequence.shots
+                        if shot.id == fragment.shot_id
+                    ),
+                    None,
+                )
+                if matched_shot is not None:
+                    element_ids = list(matched_shot.element_ids or [])
+                    if not element_ids:
+                        seen_ids: set[str] = set()
+                        for other in shot_sequence.shots:
+                            if other.scene_id != matched_shot.scene_id:
+                                continue
+                            for elem_id in other.element_ids or []:
+                                if elem_id not in seen_ids:
+                                    seen_ids.add(elem_id)
+                                    element_ids.append(elem_id)
+                    if element_ids:
+                        fragment.element_ids = element_ids
+                        repair_actions.append(
+                            f"关联元素: {fragment_id} -> {fragment.element_ids}"
+                        )
+                    else:
+                        repair_actions.append(
+                            f"无法关联元素: {fragment_id}（镜头及同场景无可用元素）"
+                        )
 
         # ========== 6. 修复连续性注释 ==========
         if continuity_issues:

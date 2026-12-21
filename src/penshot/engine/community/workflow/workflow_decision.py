@@ -556,17 +556,14 @@ class PipelineDecision:
 
         # 已经可以放行的审计结论不应再被循环上限拦截：
         # 通过、轻微可接受或仅剩人工项时，本来就不需要进入下一轮审计。
-        minor_issue_count = (
-            len(getattr(report, "violations", []) or []) if report else 0
-        )
         terminal_audit_ok = report is not None and (
             report.status
             in (
                 AuditStatus.PASSED,
+                AuditStatus.MINOR_ISSUES,
                 AuditStatus.WARNING,
                 AuditStatus.NEEDS_REVIEW,
             )
-            or (report.status == AuditStatus.MINOR_ISSUES and minor_issue_count <= 3)
             or manual_only
             or (report.status == AuditStatus.FAILED and report.score >= 80.0)
         )
@@ -652,13 +649,8 @@ class PipelineDecision:
 
         elif report.status == AuditStatus.MINOR_ISSUES:
             issue_count = len(report.violations) if hasattr(report, "violations") else 0
-
-            if issue_count <= 3:
-                info(f"发现{issue_count}个轻微问题，自动修复后继续")
-                return PipelineState.VALID
-            else:
-                info(f"发现{issue_count}个轻微问题，建议修复")
-                return PipelineState.NEEDS_REPAIR
+            info(f"发现{issue_count}个轻微问题，自动修复后继续")
+            return PipelineState.VALID
 
         elif report.status in [AuditStatus.MODERATE_ISSUES, AuditStatus.MAJOR_ISSUES]:
             # 获取问题摘要
@@ -864,7 +856,7 @@ class PipelineDecision:
 
         # 检查是否需要人工干预
         if state.execution.needs_human_review:
-            info("错误需要人工干预")
+            # info("错误需要人工干预")
             return PipelineState.NEEDS_HUMAN
 
         # ========== 增强的延迟检查逻辑 ==========

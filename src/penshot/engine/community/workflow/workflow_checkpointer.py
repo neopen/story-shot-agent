@@ -49,8 +49,19 @@ _ALLOWED_MSGPACK_MODULES: tuple[tuple[str, str], ...] = (
         "penshot.core.domain.consistency_contract",
         "ContractStatus",
     ),
+    ("penshot.core.domain.quality_enums", "AuditStatus"),
+    ("penshot.core.domain.quality_enums", "IssueType"),
+    ("penshot.core.domain.quality_enums", "SeverityLevel"),
     ("penshot.core.domain.workflow_vocabulary", "AgentStage"),
     ("penshot.core.domain.workflow_vocabulary", "PipelineNode"),
+    (
+        "penshot.agents.quality_validator.continuity.continuity_guardian_models",
+        "ContinuityIssueType",
+    ),
+    (
+        "penshot.agents.quality_validator.continuity.continuity_guardian_models",
+        "ContinuitySeverity",
+    ),
 )
 
 

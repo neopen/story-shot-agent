@@ -112,6 +112,63 @@ def test_llm_script_parser_self_reflects_structure_issues():
     assert script.global_metadata.key_locations[0].visual_cues == ["蓝色遮阳伞半撑着"]
 
 
+def test_llm_script_parser_self_reflects_unknown_character_reference():
+    """元素引用未登记角色时，应通过自反思让模型补充角色表"""
+    parser = LLMScriptParser(None, ShotConfig())
+    calls: list[str] = []
+    missing_character = {
+        "title": "测试剧本",
+        "characters": [{"name": "李明", "gender": "男", "role": "主角"}],
+        "scenes": [
+            {
+                "id": "scene_001",
+                "location": "教室门口",
+                "description": "语文老师站在门口。",
+                "elements": [
+                    {
+                        "id": "elem_001",
+                        "type": "dialogue",
+                        "sequence": 1,
+                        "duration": 2.0,
+                        "content": "去走廊看看吧。",
+                        "character": "语文老师",
+                    }
+                ],
+            }
+        ],
+    }
+    corrected = {
+        "title": "测试剧本",
+        "characters": [
+            {"name": "李明", "gender": "男", "role": "主角"},
+            {"name": "语文老师", "gender": "女", "role": "配角"},
+        ],
+        "scenes": missing_character["scenes"],
+    }
+    responses = iter([missing_character, corrected])
+
+    def fake_call(system_prompt, user_prompt, max_retries=2):
+        calls.append(user_prompt)
+        return next(responses)
+
+    parser._call_llm_parse_with_retry = fake_call
+
+    script = parser.parser(
+        "语文老师站在门口：去走廊看看吧。",
+        ScriptType.NATURAL_LANGUAGE,
+        None,
+        None,
+    )
+
+    assert len(calls) == 2
+    assert "未登记角色" in calls[1]
+    assert "语文老师" in calls[1]
+    assert [character.name for character in script.characters] == [
+        "李明",
+        "语文老师",
+    ]
+
+
 def test_llm_script_parser_self_reflection_retries_after_validation_error():
     """自反思输出字段类型错误时，应把校验错误带回上下文继续下一轮修正"""
     parser = LLMScriptParser(None, ShotConfig())
@@ -314,6 +371,38 @@ def test_self_reflect_repair_updates_anchors_and_fragment_elements(monkeypatch):
         state.domain.fragment_sequence.metadata["repair_history"][-1]["fixed_issues"]
         == 1
     )
+
+
+def test_insert_transition_shots_inherit_element_ids():
+    """过渡镜头应继承相邻镜头的元素关联，避免下游片段缺元素"""
+    from penshot.agents.shot_planner.transition_shots import insert_transition_shots
+    from penshot.core.domain.shot_models import ShotInfo, ShotSequence, ShotType
+
+    shot_sequence = ShotSequence(
+        shots=[
+            ShotInfo(
+                id="shot_001",
+                scene_id="scene_001",
+                description="教室内",
+                duration=3.0,
+                shot_type=ShotType.WIDE_SHOT,
+                element_ids=["elem_001"],
+            ),
+            ShotInfo(
+                id="shot_002",
+                scene_id="scene_002",
+                description="教室门口",
+                duration=3.0,
+                shot_type=ShotType.WIDE_SHOT,
+                element_ids=["elem_002"],
+            ),
+        ]
+    )
+
+    repaired = insert_transition_shots(shot_sequence)
+
+    transition = next(shot for shot in repaired.shots if shot.is_transition)
+    assert transition.element_ids == ["elem_002"]
 
 
 def test_self_reflect_repair_skipped_when_llm_disabled(monkeypatch):
