@@ -143,9 +143,10 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
     ) -> ParsedScript:
         """剧本解析自检自反思：将结构问题放回上下文让模型重新修正。"""
         current = parsed_script
+        last_error: str | None = None
         for round_idx in range(1, max_rounds + 1):
             issues = self._collect_structure_issues(current)
-            if not issues:
+            if not issues and not last_error:
                 return current
 
             warning(
@@ -153,30 +154,42 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
                 f"开始第 {round_idx} 轮自反思修正: {'；'.join(issues[:5])}"
             )
             feedback = "\n".join(f"- {issue}" for issue in issues[:15])
+            error_feedback = (
+                f"\n\n上一轮修正输出无法通过校验，请务必避免同样错误：{last_error}"
+                if last_error
+                else ""
+            )
             reflection_prompt = (
                 f"{base_user_prompt}\n\n"
                 "【自检反思：请逐条核查并修正以下问题】\n"
-                f"{feedback}\n\n"
+                f"{feedback}{error_feedback}\n\n"
                 "修正要求：\n"
                 "1. 重新输出完整、合法的 JSON，保持原有剧情、角色和台词内容不丢失；\n"
                 "2. scenes 中每一项都必须是合法场景（id 为 scene_001、scene_002 递增，location 有效）；\n"
                 "3. 不要把 element 对象直接放进 scenes，元素必须放在对应场景的 elements 数组内；\n"
-                "4. 每个场景的 elements 数组不能为空，元素 id 使用 elem_XXX 递增编号。"
+                "4. 每个场景的 elements 数组不能为空，元素 id 使用 elem_XXX 递增编号；\n"
+                "5. 数组字段（visual_cues、appears_in、key_traits 等）必须输出为 JSON 数组，不能输出字符串。"
             )
             try:
                 reflected_data = self._call_llm_parse_with_retry(
                     system_prompt, reflection_prompt
                 )
                 if not isinstance(reflected_data, dict):
+                    last_error = "模型未返回 JSON 对象"
                     warning(f"第 {round_idx} 轮自反思未返回有效 JSON，保留上一轮结果")
-                    break
+                    continue
                 candidate = self._build_parsed_script(reflected_data)
                 candidate = fill_scene_metadata(candidate, script_text)
                 candidate = self.post_process(candidate)
             except Exception as exc:
-                warning(f"第 {round_idx} 轮自反思修正失败，保留上一轮结果: {exc}")
-                break
+                # 不直接放弃：把校验错误继续放回上下文，让下一轮模型修正
+                last_error = str(exc)
+                warning(
+                    f"第 {round_idx} 轮自反思输出校验失败，将携带错误信息进入下一轮: {exc}"
+                )
+                continue
 
+            last_error = None
             candidate_issues = self._collect_structure_issues(candidate)
             if len(candidate_issues) <= len(issues):
                 current = candidate

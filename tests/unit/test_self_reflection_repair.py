@@ -79,6 +79,15 @@ def test_llm_script_parser_self_reflects_structure_issues():
                 ],
             },
         ],
+        "global_metadata": {
+            "key_locations": [
+                {
+                    "name": "教室",
+                    "description": "下午的教室",
+                    "visual_cues": "蓝色遮阳伞半撑着",
+                }
+            ]
+        },
     }
     responses = iter([malformed, corrected])
 
@@ -100,6 +109,78 @@ def test_llm_script_parser_self_reflects_structure_issues():
     assert "elem_002" in calls[1]
     assert [scene.id for scene in script.scenes] == ["scene_001", "scene_002"]
     assert all(scene.elements for scene in script.scenes)
+    assert script.global_metadata.key_locations[0].visual_cues == ["蓝色遮阳伞半撑着"]
+
+
+def test_llm_script_parser_self_reflection_retries_after_validation_error():
+    """自反思输出字段类型错误时，应把校验错误带回上下文继续下一轮修正"""
+    parser = LLMScriptParser(None, ShotConfig())
+    calls: list[str] = []
+    malformed = {
+        "title": "测试剧本",
+        "characters": [{"name": "李明", "gender": "男", "role": "主角"}],
+        "scenes": [
+            {
+                "id": "scene_001",
+                "location": "教室",
+                "description": "教室",
+                "elements": [],
+            }
+        ],
+    }
+    invalid_duration = {
+        "title": "测试剧本",
+        "characters": [{"name": "李明", "gender": "男", "role": "主角"}],
+        "scenes": [
+            {
+                "id": "scene_001",
+                "location": "教室",
+                "description": "教室",
+                "elements": [
+                    {
+                        "id": "elem_001",
+                        "type": "action",
+                        "sequence": 1,
+                        "duration": "不是数字",
+                        "content": "李明坐在座位上",
+                    }
+                ],
+            }
+        ],
+    }
+    corrected = {
+        "title": "测试剧本",
+        "characters": [{"name": "李明", "gender": "男", "role": "主角"}],
+        "scenes": [
+            {
+                "id": "scene_001",
+                "location": "教室",
+                "description": "教室",
+                "elements": [
+                    {
+                        "id": "elem_001",
+                        "type": "action",
+                        "sequence": 1,
+                        "duration": 3.0,
+                        "content": "李明坐在座位上",
+                    }
+                ],
+            }
+        ],
+    }
+    responses = iter([malformed, invalid_duration, corrected])
+
+    def fake_call(system_prompt, user_prompt, max_retries=2):
+        calls.append(user_prompt)
+        return next(responses)
+
+    parser._call_llm_parse_with_retry = fake_call
+
+    script = parser.parser("李明坐在教室里。", ScriptType.NATURAL_LANGUAGE, None, None)
+
+    assert len(calls) == 3
+    assert "上一轮修正输出无法通过校验" in calls[2]
+    assert script.scenes[0].elements[0].duration == 3.0
 
 
 def test_repair_params_format_issue_details_for_prompt_context():
