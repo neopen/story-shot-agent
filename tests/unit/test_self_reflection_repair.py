@@ -240,6 +240,78 @@ def test_llm_script_parser_self_reflection_retries_after_validation_error():
     assert script.scenes[0].elements[0].duration == 3.0
 
 
+def test_llm_script_parser_normalizes_global_element_sequence(caplog):
+    """模型输出全局元素序号时，应按场景归一化为 1..N 且不产生顺序告警"""
+    import logging
+
+    parser = LLMScriptParser(None, ShotConfig())
+    response = {
+        "title": "测试剧本",
+        "characters": [{"name": "李明", "gender": "男", "role": "主角"}],
+        "scenes": [
+            {
+                "id": "scene_001",
+                "location": "教室",
+                "description": "教室",
+                "elements": [
+                    {
+                        "id": "elem_001",
+                        "type": "action",
+                        "sequence": 1,
+                        "duration": 2.0,
+                        "content": "李明坐下",
+                        "character": "李明",
+                    }
+                ],
+            },
+            {
+                "id": "scene_002",
+                "location": "门口",
+                "description": "门口",
+                "elements": [
+                    {
+                        "id": "elem_002",
+                        "type": "action",
+                        "sequence": 2,
+                        "duration": 2.0,
+                        "content": "李明抬头",
+                        "character": "李明",
+                    }
+                ],
+            },
+            {
+                "id": "scene_003",
+                "location": "走廊",
+                "description": "走廊",
+                "elements": [
+                    {
+                        "id": "elem_003",
+                        "type": "action",
+                        "sequence": 3,
+                        "duration": 2.0,
+                        "content": "李明起身",
+                        "character": "李明",
+                    }
+                ],
+            },
+        ],
+    }
+    parser._call_llm_parse_with_retry = lambda *args, **kwargs: response
+    caplog.set_level(logging.WARNING, logger="PenShot")
+
+    script = parser.parser(
+        "李明在教室里坐下，走到门口，又走到走廊。",
+        ScriptType.NATURAL_LANGUAGE,
+        None,
+        None,
+    )
+
+    assert [
+        [element.sequence for element in scene.elements] for scene in script.scenes
+    ] == [[1], [1], [1]]
+    assert "元素顺序不连续" not in caplog.text
+
+
 def test_repair_params_format_issue_details_for_prompt_context():
     """修复参数应把具体问题条目压缩进模型上下文"""
     issue = SimpleNamespace(

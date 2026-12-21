@@ -52,7 +52,7 @@ script_parser_system:
               {{
                 "id": "elem_001",
                 "type": "dialogue/action/scene",
-                "sequence": "在剧本中的唯一顺序，如：1",
+                "sequence": "场景内顺序，每个场景独立从 1 开始递增（如 scene_001 为 1,2，scene_002 重新从 1 开始）",
                 "duration": 3.5,
                 "confidence": 0.95,
                 "content": "元素原始内容（台词原文或动作描述，沉默时为空字符串）",

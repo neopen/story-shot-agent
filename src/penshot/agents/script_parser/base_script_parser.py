@@ -57,8 +57,32 @@ class BaseScriptParser(ABC):
         """处理输入数据（子类实现）"""
         raise NotImplementedError("子类必须实现process方法")
 
+    @staticmethod
+    def _normalize_scene_element_sequences(scenes) -> None:
+        """将每个场景内的元素按 sequence 排序并重新编号为 1..N。"""
+        for scene in scenes:
+            elements = list(getattr(scene, "elements", None) or [])
+            if not elements:
+                continue
+
+            def _sort_key(item: tuple[int, Any]) -> tuple[float, int]:
+                index, element = item
+                sequence = getattr(element, "sequence", None)
+                try:
+                    return (float(sequence), index)
+                except (TypeError, ValueError):
+                    return (float(index), index)
+
+            ordered = sorted(enumerate(elements), key=_sort_key)
+            normalized = [element for _, element in ordered]
+            for index, element in enumerate(normalized, start=1):
+                element.sequence = index
+            scene.elements = normalized
+
     def post_process(self, parsed_script: ParsedScript) -> ParsedScript:
         """后处理：填充统计数据等"""
+        self._normalize_scene_element_sequences(parsed_script.scenes)
+
         # 计算统计数据
         total_elements = 0
         total_duration = 0.0
@@ -132,6 +156,9 @@ class BaseScriptParser(ABC):
 
         # LLM 未填 prop_object 时，用关键道具名做确定性回填
         self._bind_prop_objects(scenes, global_metadata)
+
+        # sequence 语义是场景内编号，模型可能输出全局序号，这里统一归一化
+        self._normalize_scene_element_sequences(scenes)
 
         # 返回完整解析结果
         return ParsedScript(
