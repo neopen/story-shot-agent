@@ -401,7 +401,7 @@ class NeoTaskAdapter:
         except HumanApprovalRequired as exc:
             # 工作流需要人工审批：把任务置为 WAITING 并释放 worker 槽位，
             # 外部 signal 到达后由 NeoTask 重新入队并重放执行。
-            info(f"任务等待人工审批: {task_id}, signal={exc.signal}")
+            # info(f"任务等待人工审批: {task_id}, signal={exc.signal}")
             raise TaskSuspended(exc.signal) from None
         except Exception as exc:
             error(f"任务处理失败: {task_id}, 错误: {exc}")

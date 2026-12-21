@@ -337,8 +337,8 @@ class BaseRepairableAgent(BaseAgent, Generic[T, K]):
             f"{node.value}节点收到修复参数，问题类型: {repair_params.issue_types}，"
             f"问题码: {repair_params.issue_codes}"
         )
-        if repair_params.suggestions:
-            info(f"修复建议: {repair_params.suggestions}")
+        # if repair_params.suggestions:
+        #     info(f"修复建议: {repair_params.suggestions}")
 
         # 记录修复历史
         self.repair_history.append(

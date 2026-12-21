@@ -68,7 +68,9 @@ class PipelineDecision:
         self.workflow_logger = workflow_logger or get_workflow_logger()
 
     def decide_after_parsing(self, state: WorkflowState) -> PipelineState:
-        """剧本解析后的决策
+        """
+
+        剧本解析后的决策
 
         决策逻辑：
         1. 检查解析结果是否存在
