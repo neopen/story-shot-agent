@@ -12,6 +12,7 @@ See the LICENSE and NOTICE files for details.
 """
 
 import json
+import re
 from typing import Any
 
 from penshot.agents.base.base_llm_agent import BaseLLMAgent
@@ -23,7 +24,7 @@ from penshot.core.domain.quality_models import (
     QualityRepairParams,
 )
 from penshot.core.domain.script_models import ParsedScript, ScriptType
-from penshot.logger import debug, error, warning
+from penshot.logger import debug, error, info, warning
 
 
 class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
@@ -75,13 +76,20 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
         # 构建修复提示
         repair_hint = ""
         if repair_params and repair_params.fix_needed and repair_params.issue_types:
+            issue_details = repair_params.format_issue_details()
+            detail_text = (
+                "\n                    - 具体问题:\n"
+                + "\n".join(f"                      - {line}" for line in issue_details)
+                if issue_details
+                else ""
+            )
             repair_hint = f"""
                 【重要：修复要求】
                     之前的解析存在以下问题：
                     - 问题类型: {", ".join(repair_params.issue_types)}
-                    - 修复建议: {json.dumps(repair_params.suggestions, ensure_ascii=False) if repair_params.suggestions else "无"}
+                    - 修复建议: {json.dumps(repair_params.suggestions, ensure_ascii=False) if repair_params.suggestions else "无"}{detail_text}
 
-                    请根据上述建议调整解析策略，避免再次出现相同问题。
+                    请逐条核查上述问题并调整解析策略，避免再次出现相同问题。
                 """
 
         # 构建历史上下文提示
@@ -111,11 +119,113 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
         # 后处理
         parsed_script = self.post_process(parsed_script)
 
+        # 自检与自反思：把结构问题反馈给模型，让其反复核查并修正
+        parsed_script = self._self_reflect_parse(
+            parsed_script=parsed_script,
+            script_text=script_text,
+            system_prompt=system_prompt,
+            base_user_prompt=user_prompt,
+        )
+
         # 验证结果
         if not self.validate_parsed_result(parsed_script):
             warning("剧本解析结果可能存在问题")
 
         return parsed_script
+
+    def _self_reflect_parse(
+        self,
+        parsed_script: ParsedScript,
+        script_text: str,
+        system_prompt: str,
+        base_user_prompt: str,
+        max_rounds: int = 2,
+    ) -> ParsedScript:
+        """剧本解析自检自反思：将结构问题放回上下文让模型重新修正。"""
+        current = parsed_script
+        for round_idx in range(1, max_rounds + 1):
+            issues = self._collect_structure_issues(current)
+            if not issues:
+                return current
+
+            warning(
+                f"剧本解析自检发现 {len(issues)} 个结构问题，"
+                f"开始第 {round_idx} 轮自反思修正: {'；'.join(issues[:5])}"
+            )
+            feedback = "\n".join(f"- {issue}" for issue in issues[:15])
+            reflection_prompt = (
+                f"{base_user_prompt}\n\n"
+                "【自检反思：请逐条核查并修正以下问题】\n"
+                f"{feedback}\n\n"
+                "修正要求：\n"
+                "1. 重新输出完整、合法的 JSON，保持原有剧情、角色和台词内容不丢失；\n"
+                "2. scenes 中每一项都必须是合法场景（id 为 scene_001、scene_002 递增，location 有效）；\n"
+                "3. 不要把 element 对象直接放进 scenes，元素必须放在对应场景的 elements 数组内；\n"
+                "4. 每个场景的 elements 数组不能为空，元素 id 使用 elem_XXX 递增编号。"
+            )
+            try:
+                reflected_data = self._call_llm_parse_with_retry(
+                    system_prompt, reflection_prompt
+                )
+                if not isinstance(reflected_data, dict):
+                    warning(f"第 {round_idx} 轮自反思未返回有效 JSON，保留上一轮结果")
+                    break
+                candidate = self._build_parsed_script(reflected_data)
+                candidate = fill_scene_metadata(candidate, script_text)
+                candidate = self.post_process(candidate)
+            except Exception as exc:
+                warning(f"第 {round_idx} 轮自反思修正失败，保留上一轮结果: {exc}")
+                break
+
+            candidate_issues = self._collect_structure_issues(candidate)
+            if len(candidate_issues) <= len(issues):
+                current = candidate
+            if not candidate_issues:
+                info(f"剧本解析自反思修正成功（第 {round_idx} 轮）")
+                return current
+            warning(
+                f"第 {round_idx} 轮自反思后仍存在 {len(candidate_issues)} 个结构问题: "
+                f"{'；'.join(candidate_issues[:5])}"
+            )
+
+        remaining = self._collect_structure_issues(current)
+        if remaining:
+            warning(
+                f"剧本解析自反思结束后仍存在 {len(remaining)} 个结构问题: "
+                f"{'；'.join(remaining[:5])}"
+            )
+        return current
+
+    @staticmethod
+    def _collect_structure_issues(parsed_script: ParsedScript) -> list[str]:
+        """检查解析结果的结构合法性，作为自反思反馈输入。"""
+        issues: list[str] = []
+        if not parsed_script.scenes:
+            return ["未解析出任何场景（scenes 为空）"]
+
+        seen_element_ids: set[str] = set()
+        for scene in parsed_script.scenes:
+            scene_id = str(scene.id or "").strip()
+            if not re.fullmatch(r"scene_\d+", scene_id):
+                issues.append(
+                    f"场景 id '{scene_id}' 不合法，应为 scene_XXX 格式（疑似把元素当成场景）"
+                )
+            location = str(scene.location or "").strip()
+            if not location or location.lower() == "none":
+                issues.append(f"场景 {scene_id} 缺少有效的 location")
+            if not scene.elements:
+                issues.append(f"场景 {scene_id} 没有任何 elements（场景内容为空）")
+            for element in scene.elements:
+                elem_id = str(element.id or "").strip()
+                if not re.fullmatch(r"elem_\d+", elem_id):
+                    issues.append(
+                        f"场景 {scene_id} 中的元素 id '{elem_id}' 不合法，应为 elem_XXX 格式"
+                    )
+                elif elem_id in seen_element_ids:
+                    issues.append(f"元素 id '{elem_id}' 重复出现")
+                else:
+                    seen_element_ids.add(elem_id)
+        return issues
 
     def _build_history_hint(self, historical_context: dict[str, Any]) -> str:
         """构建历史上下文提示"""

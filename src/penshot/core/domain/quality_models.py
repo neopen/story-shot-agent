@@ -180,6 +180,46 @@ class QualityRepairParams(BaseModel):
         # 注意：这个方法返回的是字符串，需要外部根据上下文转换
         return self.issue_types
 
+    def format_issue_details(self, limit: int = 20) -> list[str]:
+        """把完整问题列表压缩为可放入模型上下文的自检反馈条目。"""
+        details: list[str] = []
+        for issue in (self.issues or [])[:limit]:
+            if isinstance(issue, dict):
+                code = issue.get("issue_code") or issue.get("issue_type") or ""
+                desc = issue.get("issue_desc") or issue.get("description") or ""
+                fragment_id = issue.get("fragment_id") or ""
+                suggestion = issue.get("suggestion") or ""
+            else:
+                code = getattr(issue, "issue_code", "") or getattr(
+                    issue, "issue_type", ""
+                )
+                desc = getattr(issue, "issue_desc", "") or getattr(
+                    issue, "description", ""
+                )
+                fragment_id = getattr(issue, "fragment_id", "") or ""
+                suggestion = getattr(issue, "suggestion", "") or ""
+
+            parts = [
+                str(part).strip() for part in (code, desc, fragment_id, suggestion)
+            ]
+            code_text, desc_text, fragment_text, suggestion_text = parts
+            line = code_text or desc_text
+            if fragment_text:
+                line = (
+                    f"{line}（片段 {fragment_text}）"
+                    if line
+                    else f"片段 {fragment_text}"
+                )
+            if desc_text and desc_text != code_text:
+                line = f"{line}: {desc_text}" if line else desc_text
+            if suggestion_text:
+                line = (
+                    f"{line}；修复建议: {suggestion_text}" if line else suggestion_text
+                )
+            if line:
+                details.append(line)
+        return details
+
 
 class QualityAuditReport(BaseModel):
     """MVP质量审查报告"""

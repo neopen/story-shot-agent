@@ -1,5 +1,7 @@
 """质量审查节点及审计修复簿记方法，由 WorkflowNodes 组合复用。"""
 
+import json
+import time
 from datetime import datetime
 from typing import Any
 
@@ -371,7 +373,15 @@ class WorkflowAuditNodesMixin:
                 # 修复后重算阶段问题，避免已修复问题残留在记忆中被下一轮审计反复消费
                 if repaired_nodes:
                     residual_issues = self._refresh_stage_issues(state, repaired_nodes)
-                    # 自动修复后仍被检出的问题说明当前策略无法消除，
+                    # 自反思修复：将残留问题放入模型上下文，让模型逐条核查修正
+                    reflection_actions = self._self_reflect_repair(
+                        state, result, residual_issues
+                    )
+                    if reflection_actions:
+                        residual_issues = self._refresh_stage_issues(
+                            state, repaired_nodes
+                        )
+                    # 自动修复与自反思后仍被检出的问题说明当前策略无法消除，
                     # 登记为人工项后审计可放行，避免耗尽审计循环
                     self._record_residual_issues_as_manual(state, residual_issues)
 
@@ -580,6 +590,288 @@ class WorkflowAuditNodesMixin:
             except Exception as e:
                 warning(f"修复后重算阶段问题失败: {stage_key}, {e}")
         return residual
+
+    def _self_reflect_repair(
+        self,
+        state: WorkflowState,
+        report: Any,
+        residual_by_node: dict[PipelineNode, list[Any]],
+    ) -> int:
+        """把残留问题放回模型上下文进行自反思修复。
+
+        当前支持两类可安全回写的结构化修复：
+        - ``appearance_anchor_polluted``：让模型重新提取角色外观锚点；
+        - ``fragment_no_elements`` / ``fragment_element_mismatch``：让模型
+          为片段关联已存在的剧本元素。
+        """
+        llm = getattr(self, "llm", None)
+        auditor = getattr(self, "quality_auditor", None)
+        auditor_config = getattr(auditor, "config", None)
+        if not llm or not getattr(auditor_config, "enable_llm", False):
+            return 0
+
+        supported_codes = {
+            "appearance_anchor_polluted",
+            "fragment_no_elements",
+            "fragment_element_mismatch",
+        }
+
+        def _code_of(item: Any) -> str:
+            if isinstance(item, dict):
+                return str(item.get("issue_code") or "")
+            return str(getattr(item, "issue_code", "") or "")
+
+        def _issue_to_dict(item: Any) -> dict[str, Any]:
+            if isinstance(item, dict):
+                return {
+                    key: item.get(key)
+                    for key in (
+                        "issue_code",
+                        "issue_desc",
+                        "description",
+                        "suggestion",
+                        "fragment_id",
+                        "asset_id",
+                        "issue_value",
+                        "severity",
+                    )
+                    if item.get(key) is not None
+                }
+            severity = getattr(item, "severity", None)
+            return {
+                key: value
+                for key, value in {
+                    "issue_code": getattr(item, "issue_code", None),
+                    "issue_desc": getattr(item, "issue_desc", None)
+                    or getattr(item, "description", None),
+                    "suggestion": getattr(item, "suggestion", None),
+                    "fragment_id": getattr(item, "fragment_id", None),
+                    "asset_id": getattr(item, "asset_id", None),
+                    "issue_value": getattr(item, "issue_value", None),
+                    "severity": getattr(severity, "value", severity)
+                    if severity is not None
+                    else None,
+                }.items()
+                if value is not None
+            }
+
+        issues: list[Any] = []
+        seen_signatures: set[str] = set()
+
+        def _add_issue(item: Any) -> None:
+            if _code_of(item) not in supported_codes:
+                return
+            signature = json.dumps(
+                _issue_to_dict(item), ensure_ascii=False, default=str
+            )
+            if signature in seen_signatures:
+                return
+            seen_signatures.add(signature)
+            issues.append(item)
+
+        for violation in getattr(report, "violations", []) or []:
+            _add_issue(violation)
+        for stage_issues in residual_by_node.values():
+            for issue in stage_issues or []:
+                _add_issue(issue)
+        if not issues:
+            return 0
+
+        contract = state.domain.contract
+        parsed_script = state.domain.parsed_script
+        fragment_sequence = state.domain.fragment_sequence
+
+        characters_data: list[dict[str, Any]] = []
+        if contract is not None:
+            for name, character in (getattr(contract, "characters", {}) or {}).items():
+                characters_data.append(
+                    {
+                        "name": name,
+                        "description": getattr(character, "description", ""),
+                        "key_traits": list(getattr(character, "key_traits", []) or []),
+                        "appearance_anchors": dict(
+                            getattr(character, "appearance_anchors", {}) or {}
+                        ),
+                    }
+                )
+
+        elements_data: list[dict[str, Any]] = []
+        if parsed_script is not None:
+            for scene in parsed_script.scenes:
+                for element in scene.elements:
+                    elem_type = getattr(element, "type", "")
+                    elements_data.append(
+                        {
+                            "id": element.id,
+                            "scene_id": scene.id,
+                            "type": getattr(elem_type, "value", elem_type),
+                            "character": getattr(element, "character", None),
+                            "content": getattr(element, "content", ""),
+                            "description": getattr(element, "description", ""),
+                        }
+                    )
+
+        shots_by_id = {
+            shot.id: shot
+            for shot in (
+                getattr(state.domain.shot_sequence, "shots", None) or []
+                if state.domain.shot_sequence is not None
+                else []
+            )
+        }
+        fragments_data: list[dict[str, Any]] = []
+        if fragment_sequence is not None:
+            for fragment in fragment_sequence.fragments:
+                shot = shots_by_id.get(getattr(fragment, "shot_id", None))
+                fragments_data.append(
+                    {
+                        "id": fragment.id,
+                        "shot_id": getattr(fragment, "shot_id", None),
+                        "scene_id": getattr(shot, "scene_id", None),
+                        "description": getattr(fragment, "description", ""),
+                        "element_ids": list(getattr(fragment, "element_ids", []) or []),
+                    }
+                )
+
+        payload = {
+            "issues": [_issue_to_dict(item) for item in issues],
+            "characters": characters_data,
+            "fragments": fragments_data,
+            "available_elements": elements_data,
+        }
+        system_prompt = (
+            "你是 PenShot 的质量审查自反思修复助手。"
+            "请逐条检查 issues 中的每个问题，结合 characters/fragments/available_elements "
+            "给出修正，只输出严格 JSON，不要输出解释性文本。"
+        )
+        user_prompt = (
+            "以下问题在自动修复后仍未消除，请将问题放入上下文逐条核查并修正：\n"
+            f"{json.dumps(payload, ensure_ascii=False, default=str)}\n\n"
+            "只输出如下 JSON 结构（没有需要修正的字段就返回空对象）：\n"
+            "{\n"
+            '  "character_anchors": {"角色名": {"锚点字段": "修正后的完整锚点"}},\n'
+            '  "fragment_element_ids": {"frag_001": ["elem_001"]},\n'
+            '  "explanation": "简要说明修正理由"\n'
+            "}\n"
+            "约束：锚点必须语义单一、无情绪/动作/表演词、不能以半截词结尾；"
+            "fragment_element_ids 只能引用 available_elements 中存在的元素 id。"
+        )
+
+        try:
+            from penshot.agents.common.tools.json_parser_tool import (
+                parse_json_response,
+            )
+            from penshot.providers.client_factory import llm_chat_complete
+
+            response = llm_chat_complete(
+                llm,
+                [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+            )
+            patch = parse_json_response(response)
+        except Exception as exc:
+            warning(f"自反思修复调用失败，保留现有修复结果: {exc}")
+            return 0
+        if not isinstance(patch, dict):
+            warning("自反思修复未返回有效 JSON，保留现有修复结果")
+            return 0
+
+        anchor_actions: list[str] = []
+        anchors_patch = patch.get("character_anchors")
+        if isinstance(anchors_patch, dict) and contract is not None:
+            characters = getattr(contract, "characters", {}) or {}
+            for char_name, fields in anchors_patch.items():
+                character = characters.get(char_name)
+                if character is None or not isinstance(fields, dict):
+                    continue
+                anchors = dict(getattr(character, "appearance_anchors", {}) or {})
+                changed = False
+                for field_name, value in fields.items():
+                    if field_name not in anchors or not isinstance(value, str):
+                        continue
+                    cleaned = value.strip()
+                    if (
+                        cleaned
+                        and cleaned != str(anchors.get(field_name) or "").strip()
+                    ):
+                        anchors[field_name] = cleaned
+                        changed = True
+                        anchor_actions.append(f"{char_name}.{field_name}={cleaned}")
+                if changed:
+                    character.appearance_anchors = anchors
+
+        fragment_actions: list[str] = []
+        fragments_patch = patch.get("fragment_element_ids")
+        if isinstance(fragments_patch, dict) and fragment_sequence is not None:
+            valid_element_ids = {item["id"] for item in elements_data}
+            elements_by_scene: dict[str, set[str]] = {}
+            for item in elements_data:
+                elements_by_scene.setdefault(str(item["scene_id"]), set()).add(
+                    str(item["id"])
+                )
+            fragments_by_id = {
+                fragment.id: fragment for fragment in fragment_sequence.fragments
+            }
+            for fragment_id, element_ids in fragments_patch.items():
+                fragment = fragments_by_id.get(fragment_id)
+                if fragment is None or not isinstance(element_ids, list):
+                    continue
+                valid_ids = [
+                    str(element_id)
+                    for element_id in element_ids
+                    if str(element_id) in valid_element_ids
+                ]
+                shot = shots_by_id.get(getattr(fragment, "shot_id", None))
+                scene_id = getattr(shot, "scene_id", None)
+                if scene_id in elements_by_scene:
+                    scene_ids = elements_by_scene[scene_id]
+                    valid_ids = [eid for eid in valid_ids if eid in scene_ids]
+                if valid_ids and valid_ids != list(
+                    getattr(fragment, "element_ids", []) or []
+                ):
+                    fragment.element_ids = valid_ids
+                    fragment_actions.append(f"{fragment_id}->{','.join(valid_ids)}")
+
+        def _record_reflection(
+            artifact: Any, actions: list[str], stage_label: str
+        ) -> None:
+            metadata = getattr(artifact, "metadata", None)
+            if not actions or not isinstance(metadata, dict):
+                return
+            metadata.setdefault("repair_history", []).append(
+                {
+                    "timestamp": time.time(),
+                    "source": "self_reflection",
+                    "fixed_issues": len(actions),
+                    "actions": actions,
+                }
+            )
+            metadata.setdefault("repair_status_history", []).append(
+                {
+                    "stage": stage_label,
+                    "status": REPAIR_STATUS_REPAIRED,
+                    "source": "self_reflection",
+                }
+            )
+
+        _record_reflection(parsed_script, anchor_actions, "self_reflection_anchor")
+        _record_reflection(
+            fragment_sequence, fragment_actions, "self_reflection_fragment"
+        )
+        total_actions = len(anchor_actions) + len(fragment_actions)
+        if total_actions:
+            info(
+                f"自反思修复完成: 修正锚点={len(anchor_actions)}, "
+                f"修正片段元素={len(fragment_actions)}"
+            )
+        else:
+            warning(
+                f"自反思修复未产生可应用修正（待处理问题={len(issues)}），"
+                "将保留残留问题"
+            )
+        return total_actions
 
     def _record_residual_issues_as_manual(
         self,
