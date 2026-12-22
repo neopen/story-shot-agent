@@ -2,6 +2,7 @@
 logs/
 outputs/
 uploads/
+artifacts/
 *.egg-info/
 .ruff_cache/
 .pytest_cache/
