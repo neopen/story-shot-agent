@@ -522,6 +522,8 @@ class MultiAgentPipeline:
                 PipelineState.NEEDS_HUMAN: PipelineNode.HUMAN_INTERVENTION.value,
                 PipelineState.FAILED: PipelineNode.ERROR_HANDLER.value,
                 PipelineState.ABORT: END,
+                # 忠实度修复后返回 SPLIT_VIDEO 重建片段与提示词，再复审
+                PipelineNode.SPLIT_VIDEO.value: PipelineNode.SPLIT_VIDEO.value,
             },
         )
 
@@ -572,6 +574,8 @@ class MultiAgentPipeline:
                 PipelineState.NEEDS_ASSET_EDIT: PipelineNode.GENERATE_ASSETS.value,
                 PipelineState.ABORT: END,
                 PipelineState.FAILED: PipelineNode.ERROR_HANDLER.value,
+                # 忠实度人工批准后回到质量审计，重新执行有界修复/复审
+                PipelineNode.AUDIT_QUALITY.value: PipelineNode.AUDIT_QUALITY.value,
             },
         )
 

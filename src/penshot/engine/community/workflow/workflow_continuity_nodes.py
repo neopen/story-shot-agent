@@ -154,7 +154,7 @@ class WorkflowContinuityNodesMixin:
                 state.domain.continuity_retry_count = 0
                 return state
 
-            # 5. 获取问题列表
+            # 5. 获取问题列表，并按问题锚点召回跨场景来源证据。
             continuity_issues = check_result.issues
             state.domain.continuity_passed = False
             state.domain.continuity_issues = continuity_issues

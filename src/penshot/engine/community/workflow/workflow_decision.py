@@ -526,7 +526,7 @@ class PipelineDecision:
 
         return PipelineState.VALID
 
-    def decide_after_audit(self, state: WorkflowState) -> PipelineState:
+    def decide_after_audit(self, state: WorkflowState) -> PipelineState | str:
         """质量审查后的决策
 
         决策逻辑：
@@ -551,6 +551,29 @@ class PipelineDecision:
         """
         # 审计结果必须按当前报告重新决策；上游修复后旧结论不能短路路由
         report = state.domain.audit_report
+
+        # 忠实度修复只修改镜头序列；必须先从 SPLIT_VIDEO 重建片段与提示词后再复审。
+        if state.domain.fidelity_rebuild_pending:
+            state.domain.fidelity_rebuild_pending = False
+            info("剧本忠实度修复已应用，路由到 SPLIT_VIDEO 重建片段与提示词后复审")
+            return PipelineNode.SPLIT_VIDEO.value
+
+        # Phase B：剧本忠实度阻断项必须经过显式的反思/人工确认路径。
+        # 反思计划本身不是修复结果；没有执行器回执时禁止按普通重试放行。
+        reflection_plan = state.domain.reflection_plan or {}
+        if (
+            reflection_plan.get("requires_human_review")
+            or state.execution.needs_human_review
+            or state.execution.human_intervention_info.get("reason")
+            in {
+                "script_fidelity_blocked",
+                "script_fidelity_repair_executed_reaudit_required",
+                "script_fidelity_repair_loop_manual_review",
+            }
+        ):
+            info("剧本忠实度反思计划存在未执行/未解决动作，转人工确认")
+            state.execution.needs_human_review = True
+            return PipelineState.NEEDS_HUMAN
 
         # 本轮只剩“已登记人工项”时说明没有可自动修复的问题；
         # 该判定必须先于循环上限，否则最后一轮会被误判超限而转入人工。
@@ -1123,6 +1146,30 @@ class PipelineDecision:
             info("人工编辑资产提示词，返回资产生成节点重建计划")
             return PipelineState.NEEDS_ASSET_EDIT
 
+        # 剧本忠实度修复闭环的人工批准只能恢复到修复/审查路径，不能直接生成输出。
+        human_reason = (state.execution.human_intervention_info or {}).get("reason")
+        fidelity_resume = human_reason in {
+            "script_fidelity_repair_loop_manual_review",
+            "script_fidelity_reaudit_pending",
+        } and decision_state in (
+            PipelineState.SUCCESS,
+            PipelineState.VALID,
+            PipelineState.NEEDS_RETRY,
+            PipelineState.NEEDS_REPAIR,
+        )
+        if fidelity_resume:
+            state.execution.human_intervention_info["approved_for_reaudit"] = True
+            state.execution.human_intervention_info["reason"] = (
+                "script_fidelity_reaudit_pending"
+            )
+            # 人工批准开启新的有界修复周期；历史账本保留在 loop report 中。
+            state.domain.reflection_plan = None
+            state.domain.reflection_history = []
+            state.domain.fidelity_reaudit_pending = True
+            info(
+                "剧本忠实度人工确认完成，返回质量审查重新执行修复/复审，禁止直接输出。"
+            )
+
         # 人工决策是显式的外部恢复指令：必须先清除历史循环计数与超限标记，
         # 否则人工选择继续/重试后仍会被持久化的 node_loop_exceeded 判为 FAILED，
         # 再次回到人工节点，形成无法恢复的死循环。
@@ -1137,6 +1184,9 @@ class PipelineDecision:
                 f"人工干预节点循环检查失败: {loop_reason}"
             )
             return loop_decision
+
+        if fidelity_resume:
+            return PipelineNode.AUDIT_QUALITY.value
 
         # 注意：返回的 PipelineState 会被 workflow 的路由映射使用
         # 路由映射在 workflow_pipeline.py 的 HUMAN_INTERVENTION 条件边中定义

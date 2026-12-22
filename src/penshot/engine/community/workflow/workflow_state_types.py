@@ -101,10 +101,23 @@ class DomainState(BaseModel):
 
     audit_failures: list[str] = Field(default_factory=list)
     audit_warnings: list[str] = Field(default_factory=list)
+    script_fidelity_report: dict[str, Any] | None = None
+    # 忠实度修复后需回到 SPLIT_VIDEO 重建片段/提示词并重新审计的显式标记。
+    fidelity_rebuild_pending: bool = False
+    fidelity_reaudit_pending: bool = False
+    # Phase B：跨审计轮次持久化反思计划与执行账本，支持 checkpoint 恢复。
+    reflection_plan: dict[str, Any] | None = None
+    reflection_history: list[dict[str, Any]] = Field(default_factory=list)
+    reflection_round: int = 0
+    # 修复执行器回执账本；与计划分离，避免把“计划”误当成“已修复”。
+    reflection_execution_results: list[dict[str, Any]] = Field(default_factory=list)
+    reflection_loop_report: dict[str, Any] | None = None
+    human_review_records: list[dict[str, Any]] = Field(default_factory=list)
     audit_history: list[dict[str, Any]] = Field(default_factory=list)
     audit_executed: bool = False
     audit_timestamp: str | None = None
     last_audit_result: dict[str, Any] | None = None
+    # Phase C：长剧本故事记忆索引与本轮证据化召回快照。
 
     contract: GlobalConsistencyContract | None = None
     asset_report: dict[str, Any] | None = None

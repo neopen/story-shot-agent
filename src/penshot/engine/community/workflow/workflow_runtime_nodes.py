@@ -339,6 +339,18 @@ class WorkflowRuntimeNodesMixin:
             "audit_status": getattr(audit_status, "value", audit_status),
             "continuity_issues": len(state.domain.continuity_issues or []),
             "assets": asset_plan.get("assets", []),
+            "quality_review": {
+                "review_id": (state.execution.human_intervention_info or {}).get(
+                    "review_id"
+                ),
+                "reason": (state.execution.human_intervention_info or {}).get("reason"),
+                "reflection_loop": (state.execution.human_intervention_info or {}).get(
+                    "reflection_loop"
+                ),
+                "requires_reaudit": True,
+            }
+            if (state.execution.human_intervention_info or {}).get("review_id")
+            else None,
         }
 
     def _apply_human_decision(
@@ -373,6 +385,42 @@ class WorkflowRuntimeNodesMixin:
         }
         if edits:
             state.execution.asset_prompt_edits.extend(edits)
+
+        # 将人工响应写回对应质量审核记录。批准/继续只解除等待，不代表质量通过。
+        review_id = (state.execution.human_intervention_info or {}).get("review_id")
+        if review_id:
+            for record in reversed(state.domain.human_review_records):
+                if (
+                    record.get("review_id") == review_id
+                    and record.get("status") == "pending"
+                ):
+                    record.update(
+                        {
+                            "status": "resolved",
+                            "decision": decision,
+                            "reviewer": payload.get("reviewer")
+                            or payload.get("reviewer_id"),
+                            "comment": payload.get("comment") or payload.get("reason"),
+                            "approved_action_ids": list(
+                                payload.get("approved_action_ids") or []
+                            ),
+                            "rejected_action_ids": list(
+                                payload.get("rejected_action_ids") or []
+                            ),
+                            "resolved_at": time.time(),
+                            "requires_reaudit": True,
+                        }
+                    )
+                    if decision in {"CONTINUE", "APPROVE", "RETRY", "REPAIR"}:
+                        # 旧反思计划不再作为当前审查结论；保留 loop report 与审批账本供追溯。
+                        # 人工批准开启新的有界修复周期，并标记需要重新审计。
+                        state.domain.reflection_plan = None
+                        state.domain.reflection_history = []
+                        state.domain.fidelity_reaudit_pending = True
+                        state.execution.human_intervention_info["reason"] = (
+                            "script_fidelity_reaudit_pending"
+                        )
+                    break
         return state
 
     def loop_check_node(self, graph_state: WorkflowState) -> WorkflowState:
