@@ -77,7 +77,10 @@ class TaskFactory:
         if self._console_bridge is None:
             from penshot.adapters.neotask.human import ConsoleApprovalBridge
 
-            self._console_bridge = ConsoleApprovalBridge(self.processor.signal_task)
+            self._console_bridge = ConsoleApprovalBridge(
+                self.processor.signal_task,
+                status_func=self.processor.get_status,
+            )
         return self._console_bridge
 
     def _task_config(

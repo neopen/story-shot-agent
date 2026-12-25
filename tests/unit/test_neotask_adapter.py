@@ -7,6 +7,7 @@ import json
 import time
 from pathlib import Path
 from threading import Event
+from types import SimpleNamespace
 
 import pytest
 from neotask import TaskPriority as NeoTaskPriority
@@ -829,3 +830,59 @@ def test_console_approval_bridge_signals_waiting_task(monkeypatch):
     submission = payload["human_interaction_submission"]
     assert submission["interaction_id"] == "hi-TSK1"
     assert submission["submission_type"] == "APPROVAL"
+
+
+def test_console_approval_bridge_waits_for_task_to_enter_waiting(monkeypatch):
+    """register 早于任务进入 waiting，RUNNING 状态不得导致跳过审批提示"""
+    sent: list[tuple[str, dict]] = []
+    status_calls = {"count": 0}
+
+    def fake_status(task_id):
+        status_calls["count"] += 1
+        if status_calls["count"] < 3:
+            return SimpleNamespace(status=SimpleNamespace(value="RUNNING"))
+        return SimpleNamespace(status=SimpleNamespace(value="WAITING"))
+
+    def fake_signal(task_id, payload):
+        sent.append((task_id, payload))
+        return True
+
+    monkeypatch.setattr(
+        "penshot.adapters.neotask.human.read_console_line", lambda: "2\n"
+    )
+    bridge = ConsoleApprovalBridge(
+        fake_signal, status_func=fake_status, wait_timeout=1.0
+    )
+    bridge.register("TSK_RACE", {"task_id": "TSK_RACE", "stage": "HUMAN_INTERVENTION"})
+
+    deadline = time.time() + 3
+    while time.time() < deadline and not sent:
+        time.sleep(0.05)
+    bridge.stop()
+
+    assert len(sent) == 1
+    assert sent[0][0] == "TSK_RACE"
+    assert sent[0][1]["decision"] == "APPROVE"
+
+
+def test_console_approval_bridge_skips_terminal_task(monkeypatch):
+    """任务已超时/结束时不再展示过期审批提示，也不读取控制台输入"""
+    read_calls = {"count": 0}
+
+    def fake_read():
+        read_calls["count"] += 1
+        return "2\n"
+
+    monkeypatch.setattr("penshot.adapters.neotask.human.read_console_line", fake_read)
+    bridge = ConsoleApprovalBridge(
+        lambda *_: True,
+        status_func=lambda task_id: SimpleNamespace(
+            status=SimpleNamespace(value="FAILED")
+        ),
+        wait_timeout=0.2,
+    )
+    bridge.register("TSK_DONE", {"task_id": "TSK_DONE"})
+    time.sleep(0.4)
+    bridge.stop()
+
+    assert read_calls["count"] == 0

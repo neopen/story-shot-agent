@@ -166,16 +166,71 @@ class ConsoleApprovalBridge:
         ("7", "编辑资产提示词"),
     )
 
-    def __init__(self, signal_func: Any) -> None:
+    #: 等待任务进入 waiting 的最长时间（秒）
+    WAIT_FOR_SUSPEND_SECONDS: ClassVar[float] = 10.0
+
+    def __init__(
+        self,
+        signal_func: Any,
+        status_func: Any = None,
+        wait_timeout: float | None = None,
+    ) -> None:
         """
         Args:
             signal_func: ``signal(task_id, payload) -> bool``，用于唤醒等待中的任务
+            status_func: 可选的 ``status(task_id) -> ProcessingStatus | str``，
+                用于在展示提示或提交输入前确认任务状态
+            wait_timeout: 等待任务从运行态进入 waiting 的最长秒数
         """
         self._signal = signal_func
+        self._status = status_func
+        self._wait_timeout = (
+            self.WAIT_FOR_SUSPEND_SECONDS if wait_timeout is None else wait_timeout
+        )
         self._pending: queue.Queue[tuple[str, dict[str, Any]]] = queue.Queue()
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
         self._stopped = False
+
+    def _task_phase(self, task_id: str) -> str:
+        """查询任务所处阶段：waiting / terminal / running / unknown。
+
+        ``register`` 发生在任务真正进入 waiting 之前，此时状态仍是 running，
+        因此不能据此判定“任务已离开等待审批”而跳过提示。
+        """
+        if self._status is None:
+            return "unknown"
+        try:
+            result = self._status(task_id)
+        except Exception:
+            return "unknown"
+        status = getattr(result, "status", result)
+        if status is None:
+            return "terminal"
+        value = str(getattr(status, "value", status)).upper()
+        if value == "WAITING":
+            return "waiting"
+        if value in {
+            "SUCCEEDED",
+            "FAILED",
+            "CANCELLED",
+            "NOT_FOUND",
+            "TIMEOUT",
+            "TIMED_OUT",
+        }:
+            return "terminal"
+        return "running"
+
+    def _wait_for_waiting(self, task_id: str) -> str:
+        """在提示前短暂等待任务进入 waiting；超时仍运行的按原行为继续提示。"""
+        deadline = time.monotonic() + max(0.0, self._wait_timeout)
+        phase = self._task_phase(task_id)
+        while phase == "running" and not self._stopped:
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(0.1)
+            phase = self._task_phase(task_id)
+        return phase
 
     # ==================== 对外接口 ====================
 
@@ -213,6 +268,11 @@ class ConsoleApprovalBridge:
                 continue
             if self._stopped:
                 return
+            phase = self._wait_for_waiting(task_id)
+            if phase == "terminal":
+                # 任务已结束或超时；不再展示过期审批提示。
+                info(f"任务 {task_id} 已结束或超时，跳过控制台审批提示")
+                continue
 
             self._print_prompt(task_id, context)
             try:
@@ -232,6 +292,12 @@ class ConsoleApprovalBridge:
                 return
 
             decision, raw_input = self._parse_input(line)
+            if self._task_phase(task_id) == "terminal":
+                warning(
+                    f"任务 {task_id} 已超时或离开等待审批，"
+                    f"本次控制台输入 {decision} 已忽略"
+                )
+                continue
             accepted = self._signal_with_retry(task_id, decision, raw_input, context)
             if accepted:
                 info(f"控制台人工审批已提交: task_id={task_id}, decision={decision}")
@@ -251,8 +317,8 @@ class ConsoleApprovalBridge:
     ) -> bool:
         """把决策送回任务；任务尚未真正进入 waiting 时短暂重试
 
-        提示是在暂停前打印的，操作者可能抢在任务转为 waiting 之前输入，
-        此时 ``signal`` 会被拒绝，需要等任务状态落定后重试。
+        操作者可能抢在任务转为 waiting 之前输入，此时 ``signal`` 会被拒绝，
+        需要等任务状态落定后重试；仅在任务明确超时/结束时提前放弃。
         """
         payload: dict[str, Any] = {
             "decision": decision,
@@ -263,6 +329,8 @@ class ConsoleApprovalBridge:
             payload, task_id=task_id, context=context or {"task_id": task_id}
         )
         for attempt in range(attempts):
+            if self._task_phase(task_id) == "terminal":
+                return False
             try:
                 if self._signal(task_id, payload):
                     return True
