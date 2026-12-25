@@ -1,7 +1,9 @@
 """质量审查节点及审计修复簿记方法，由 WorkflowNodes 组合复用。"""
 
+import hashlib
 import json
 import time
+from collections import Counter
 from datetime import datetime
 from typing import Any
 
@@ -57,12 +59,15 @@ from penshot.utils.log_utils import print_log_exception
 
 def _fidelity_issue_to_finding(issue: Any) -> SemanticFinding:
     """把忠实度问题转换为统一语义 finding，供门禁与反思闭环复用。"""
+    completeness = (
+        "NOT_COVERED" in issue.code
+        or "COVERAGE" in issue.code
+        or issue.code.endswith("_LOSS")
+    )
     return SemanticFinding(
         code=issue.code,
         dimension=(
-            ReviewDimension.COMPLETENESS
-            if "NOT_COVERED" in issue.code
-            else ReviewDimension.FIDELITY
+            ReviewDimension.COMPLETENESS if completeness else ReviewDimension.FIDELITY
         ),
         severity=(
             ReviewSeverity.BLOCKING
@@ -109,6 +114,26 @@ def _fidelity_blocking_violations(report: Any) -> list[BasicViolation]:
             )
         )
     return violations
+
+
+def _sync_audit_stats(report: Any) -> None:
+    """按当前 violations 同步审计统计，保证 status/stats/violations 口径一致。"""
+    stats = dict(report.stats or {})
+    counts = Counter(
+        getattr(violation.severity, "value", str(violation.severity))
+        for violation in report.violations
+    )
+    for severity in (
+        "critical",
+        "error",
+        "major",
+        "moderate",
+        "warning",
+        "info",
+    ):
+        stats[severity] = counts.get(severity, 0)
+    stats["total_violations"] = len(report.violations)
+    report.stats = stats
 
 
 def _consistency_metadata(findings: list[SemanticFinding]) -> dict[str, Any]:
@@ -246,21 +271,24 @@ class WorkflowAuditNodesMixin:
             gate_report = None
             reaudit_was_pending = state.domain.fidelity_reaudit_pending
             parsed_script = state.domain.parsed_script
-            if parsed_script is not None:
+            if parsed_script is not None and state.domain.shot_sequence is not None:
                 state.domain.audit_warnings = []
                 state.domain.audit_failures = []
                 try:
                     script_intent = build_script_intent(
                         parsed_script,
                         script_id=state.input.script_id,
+                        raw_script=state.input.raw_script,
                     )
+                    has_raw_script = bool((state.input.raw_script or "").strip())
                     if not (
                         script_intent.events
                         or script_intent.dialogues
                         or script_intent.scene_order
                         or script_intent.source_element_ids
+                        or has_raw_script
                     ):
-                        # 解析结果尚无任何可验证来源内容时不纳入忠实度门禁，避免空对象阻塞主流程。
+                        # 解析与原文都没有可验证内容时不纳入忠实度门禁，避免空对象阻塞主流程。
                         state.domain.script_fidelity_report = {
                             "status": "not_applicable",
                             "reason": "parsed_script has no verifiable source elements",
@@ -359,6 +387,7 @@ class WorkflowAuditNodesMixin:
                                 build_script_intent(
                                     current_state.domain.parsed_script,
                                     script_id=state.input.script_id,
+                                    raw_script=current_state.input.raw_script,
                                 ),
                                 current_state.domain.shot_sequence,
                             )
@@ -378,12 +407,37 @@ class WorkflowAuditNodesMixin:
                     )
                     result.metadata["reflection_loop"] = loop_dump
 
-                    if loop_report.status == "passed":
+                    scene_rebuild_needed = any(
+                        finding.code == "SCRIPT_SCENE_NOT_COVERED"
+                        and finding.severity == ReviewSeverity.BLOCKING
+                        for finding in fidelity_findings
+                    )
+                    if scene_rebuild_needed:
+                        # 场景未被任何镜头覆盖时确定性修复器无法补镜，
+                        # 必须回到 SEGMENT_SHOT 重新分镜，而不是直接转人工。
+                        state.domain.reflection_history = []
+                        state.domain.reflection_plan = None
+                        state.domain.fidelity_rebuild_pending = True
+                        state.domain.fidelity_rebuild_from = (
+                            PipelineNode.SEGMENT_SHOT.value
+                        )
+                        state.domain.fidelity_reaudit_pending = True
+                        state.execution.needs_human_review = False
+                        state.execution.human_intervention_info = {}
+                        result.metadata["fidelity_rebuild_from"] = (
+                            PipelineNode.SEGMENT_SHOT.value
+                        )
+                        result.status = AuditStatus.NEEDS_REVIEW
+                        result.conclusion = "存在未被镜头覆盖的剧本场景，返回 SEGMENT_SHOT 重新分镜后复审。"
+                        result.repair_params = {}
+                        info("忠实度门禁发现场景缺失，路由到 SEGMENT_SHOT 重新分镜。")
+                    elif loop_report.status == "passed":
                         # 修复只改镜头；必须回到 SPLIT_VIDEO 重建片段/提示词后再复审。
                         fidelity_report = ScriptFidelityAuditor().audit(
                             build_script_intent(
                                 state.domain.parsed_script,
                                 script_id=state.input.script_id,
+                                raw_script=state.input.raw_script,
                             ),
                             state.domain.shot_sequence,
                         )
@@ -419,7 +473,11 @@ class WorkflowAuditNodesMixin:
                         state.domain.reflection_history = []
                         state.domain.reflection_plan = None
                         state.domain.fidelity_rebuild_pending = True
+                        state.domain.fidelity_rebuild_from = (
+                            PipelineNode.SPLIT_VIDEO.value
+                        )
                         state.domain.fidelity_reaudit_pending = True
+                        state.domain.fidelity_stagnant_rounds = 0
                         state.execution.needs_human_review = False
                         state.execution.human_intervention_info = {}
                         result.metadata["fidelity_gate"] = gate_report.model_dump(
@@ -491,6 +549,7 @@ class WorkflowAuditNodesMixin:
                             "reason": "script_fidelity_repair_loop_manual_review",
                             "review_id": review_id,
                             "reflection_loop": loop_dump,
+                            "no_repair_progress": loop_report.actions_executed == 0,
                             "message": "自动修复达到停止条件或仍有阻断问题；需要人工审批，审批后必须重新审查。",
                         }
                         state.errors.error_source = PipelineNode.AUDIT_QUALITY
@@ -520,6 +579,12 @@ class WorkflowAuditNodesMixin:
                     state.execution.needs_human_review = False
                     info("剧本忠实度复审通过，已清除挂起标记。")
             else:
+                if parsed_script is not None and state.domain.shot_sequence is None:
+                    # 还没有镜头序列时忠实度没有比较对象，交由分镜阶段修复而非门禁阻断。
+                    state.domain.script_fidelity_report = {
+                        "status": "not_applicable",
+                        "reason": "shot_sequence_missing",
+                    }
                 if state.domain.script_fidelity_report is not None:
                     result.metadata["script_fidelity"] = (
                         state.domain.script_fidelity_report
@@ -600,111 +665,22 @@ class WorkflowAuditNodesMixin:
                     limit=30,
                 )
 
+            _sync_audit_stats(result)
             info(
                 f"审计结果汇总: 状态={result.status.value}, 分数={result.score}%, 问题统计={result.stats}"
             )
 
-            # 入库策略与 WorkflowMemory 共用；按整批审计结果判定一次（FR-045）
-            # 忠实度修复等待重建/复审期间不得提前把旧提示词入库。
-            if (
-                state.domain.instructions
-                and not state.domain.fidelity_rebuild_pending
-                and not state.domain.fidelity_reaudit_pending
-                and result.status != AuditStatus.NEEDS_REVIEW
-            ):
-                fidelity_gate_dict = result.metadata.get("fidelity_gate") or {}
-                gate_blocked = fidelity_gate_dict.get("status") == "blocked"
-                decision = decide_ingestion(
-                    audit_status=result.status.value,
-                    quality_score=result.score,
-                    active_template_count=self.knowledge_manager.count_active_templates(
-                        state.input.script_id
-                    ),
-                    severities=[v.severity for v in result.violations],
-                    gate_blocked=gate_blocked,
-                )
-                # P0-3：保持既有 quality_gate 契约（status=入库原因），
-                # 新门禁报告放入子字段，避免覆盖旧下游读取语义。
-                quality_gate_payload: dict[str, Any] = {
-                    "status": decision.reason,
-                    "score": result.score,
-                    "blocking": bool(
-                        gate_blocked
-                        or result.status
-                        in (AuditStatus.CRITICAL_ISSUES, AuditStatus.FAILED)
-                    ),
-                    "ingestion_allowed": decision.allowed,
-                    "audit_status": decision.audit_status,
-                }
-                if fidelity_gate_dict:
-                    quality_gate_payload["fidelity_gate"] = fidelity_gate_dict
-                if state.domain.script_fidelity_report is not None:
-                    quality_gate_payload["script_fidelity"] = (
-                        state.domain.script_fidelity_report
-                    )
-                result.metadata["quality_gate"] = quality_gate_payload
-                if decision.allowed:
-                    for fragment in state.domain.instructions.fragments:
-                        self.knowledge_manager.save_successful_prompt(
-                            fragment_id=fragment.fragment_id,
-                            prompt_text=fragment.prompt,
-                            quality_score=result.score,
-                            script_id=state.input.script_id,
-                            additional_metadata={
-                                "scene": getattr(fragment, "scene", ""),
-                                "style": getattr(fragment, "style", ""),
-                                "duration": getattr(fragment, "duration", 0),
-                                "task_id": state.input.task_id,
-                                "script_id": state.input.script_id,
-                            },
-                            source=decision.source,
-                            audit_status=decision.audit_status,
-                        )
-                    info(
-                        f"审计入库: source={decision.source}, "
-                        f"audit_status={decision.audit_status}, "
-                        f"片段数={len(state.domain.instructions.fragments)}"
-                    )
-                elif decision.reason == REASON_BELOW_THRESHOLD:
-                    # 方案 B：不达标但放行，产物照常输出并携带 quality_gate 标记
-                    info(
-                        f"未达标但放行，已标记: reason={decision.reason}, "
-                        f"score={result.score}, 产物仅供预览"
-                    )
-                else:
-                    info(
-                        f"审计结果不满足入库策略，跳过入库: "
-                        f"reason={decision.reason}, "
-                        f"audit_status={decision.audit_status}, "
-                        f"score={result.score}"
-                    )
-
-            # 记录错误来源
-            if result.status in [AuditStatus.FAILED, AuditStatus.CRITICAL_ISSUES]:
-                state.errors.error_source = PipelineNode.AUDIT_QUALITY
-                critical_issues = [
-                    v
-                    for v in result.violations
-                    if v.severity in [SeverityLevel.CRITICAL, SeverityLevel.ERROR]
-                ]
-                if critical_issues:
-                    state.errors.error = (
-                        f"质量审查发现严重问题: {len(critical_issues)}个"
-                    )
-                    state.errors.error_messages.extend(
-                        [
-                            f"[{v.severity.value}] {v.description}"
-                            for v in critical_issues[:3]
-                        ]
-                    )
+            # 入库判定与错误登记延后到阶段修复与复审之后执行，
+            # 避免用修复前的产物结论入库或登记错误。
 
             # 调用各阶段修复器
             repair_issue_count = 0
             repair_actions_total = 0
             repaired_nodes: list[PipelineNode] = []
-            # 修复前快照：动作数与状态序列都只统计本轮新增，避免历史轮次重复聚合
+            # 修复前快照：动作数、状态序列与产物签名都只统计本轮新增/变化
             history_before = self._repair_history_sizes(state)
             status_history_before = self._repair_status_history_sizes(state)
+            products_before = self._product_signature(state)
             if result.repair_params:
                 repair_issue_count = sum(
                     params.issue_count
@@ -855,6 +831,31 @@ class WorkflowAuditNodesMixin:
                 f"post_repair_score={result.post_repair_score}"
             )
 
+            # 阶段修复改变了上游产物时，必须基于新产物重跑忠实度与主质量审查，
+            # 否则报告与入库判定会停留在修复前的陈旧结论。
+            changed_products = self._detect_product_changes(products_before, state)
+            if changed_products:
+                info(f"阶段修复已改变产物: {changed_products}，重跑忠实度与主质量审查")
+                result = self._reaudit_after_product_change(
+                    state,
+                    result,
+                    all_stage_issues,
+                    historical_context,
+                    changed_products,
+                )
+                state.domain.repair_params = result.repair_params
+
+            # 阶段修复与复审完成后，若忠实度已通过则清零停滞计数。
+            if state.domain.fidelity_reaudit_pending is False and (
+                state.domain.script_fidelity_report or {}
+            ).get("status") in {"passed", "review_required"}:
+                state.domain.fidelity_stagnant_rounds = 0
+
+            # 修复与复审完成后再判定入库并登记错误，确保基于最终产物与最终结论
+            self._record_ingestion_and_errors(state, result)
+            # 主质量修复无进展收敛守门：同样的问题反复修不好时停止自动空转
+            self._check_quality_repair_convergence(state, result, changed_products)
+
             # 保存审查结果
             self.storage.save_obj_result(
                 state.input.script_id,
@@ -904,6 +905,426 @@ class WorkflowAuditNodesMixin:
             state.domain.audit_report = self._create_fallback_audit_report(state)
 
         return state
+
+    @staticmethod
+    def _product_signature(state: WorkflowState) -> dict[str, tuple[Any, ...]]:
+        """生成可比较的产物签名，用于判断阶段修复是否真的改变了上游产物。
+
+        只比较内容特征，不比较对象身份：状态赋值会重建嵌套模型，
+        用 id() 会产生“未改动也被判定为变化”的假阳性。
+        """
+        domain = state.domain
+        parsed = domain.parsed_script
+        shots = domain.shot_sequence
+        fragments = domain.fragment_sequence
+        instructions = domain.instructions
+        instruction_fragments = getattr(instructions, "fragments", None) or []
+        return {
+            "parsed_script": (
+                len(parsed.scenes) if parsed else 0,
+                tuple(scene.id for scene in parsed.scenes) if parsed else (),
+                sum(len(scene.elements) for scene in parsed.scenes) if parsed else 0,
+                tuple(
+                    (element.id, len(element.content or ""))
+                    for scene in parsed.scenes
+                    for element in scene.elements
+                )
+                if parsed
+                else (),
+            ),
+            "shot_sequence": (
+                len(shots.shots) if shots else 0,
+                tuple(
+                    (shot.id, shot.scene_id, len(shot.element_ids or ()))
+                    for shot in (shots.shots if shots else [])
+                ),
+            ),
+            "fragment_sequence": (
+                len(fragments.fragments) if fragments else 0,
+                tuple(
+                    str(getattr(fragment, "fragment_id", ""))
+                    for fragment in (fragments.fragments if fragments else [])
+                ),
+            ),
+            "instructions": (
+                len(instruction_fragments),
+                tuple(
+                    (
+                        str(getattr(fragment, "fragment_id", "")),
+                        len(getattr(fragment, "prompt", "") or ""),
+                    )
+                    for fragment in instruction_fragments
+                ),
+            ),
+        }
+
+    def _detect_product_changes(
+        self, before: dict[str, tuple[Any, ...]], state: WorkflowState
+    ) -> list[str]:
+        """对比修复前后的产物签名，返回发生变化的上游产物名。"""
+        after = self._product_signature(state)
+        return [
+            name for name, signature in after.items() if before.get(name) != signature
+        ]
+
+    def _reaudit_after_product_change(
+        self,
+        state: WorkflowState,
+        previous_result: Any,
+        all_stage_issues: dict[PipelineNode, list[Any]],
+        historical_context: dict[str, Any],
+        changed_products: list[str],
+    ) -> Any:
+        """阶段修复改变产物后，基于新产物重跑忠实度与主质量审查。
+
+        先重算契约违规与忠实度报告，再重跑主质量审查，最后按最早失效阶段
+        标记重建起点（解析→分镜→分割→提示词），由决策节点路由回去。
+        """
+        contract_violations = merge_violations(
+            None,
+            validate_shot_sequence(state.domain.shot_sequence, state.domain.contract)
+            + validate_fragment_sequence(
+                state.domain.fragment_sequence,
+                state.domain.shot_sequence,
+                state.domain.contract,
+            )
+            + collect_plan_scene_violations(
+                getattr(state.domain.instructions, "route_plan", None),
+                getattr(state.domain.fragment_sequence, "fragments", None),
+                getattr(state.domain.shot_sequence, "shots", None),
+                state.domain.contract,
+            ),
+        )
+        state.domain.contract_violations = contract_violations
+
+        fidelity_report = None
+        findings: list[SemanticFinding] = []
+        consistency_findings: list[SemanticFinding] = []
+        if state.domain.shot_sequence is not None:
+            fidelity_report = ScriptFidelityAuditor().audit(
+                build_script_intent(
+                    state.domain.parsed_script,
+                    script_id=state.input.script_id,
+                    raw_script=state.input.raw_script,
+                ),
+                state.domain.shot_sequence,
+            )
+            state.domain.script_fidelity_report = fidelity_report.model_dump(
+                mode="json"
+            )
+            findings = _fidelity_report_findings(fidelity_report)
+            try:
+                consistency_findings = BasicConsistencyAuditor().audit(
+                    state.domain.parsed_script, state.domain.shot_sequence
+                )
+                findings.extend(consistency_findings)
+            except Exception as consistency_error:
+                warning(f"角色/道具一致性复审失败：{consistency_error}")
+        else:
+            # 还没有镜头序列时忠实度没有比较对象，交由分镜阶段修复而非门禁阻断。
+            state.domain.script_fidelity_report = {
+                "status": "not_applicable",
+                "reason": "shot_sequence_missing",
+            }
+        gate_report = build_quality_gate(findings)
+        if fidelity_report is not None:
+            state.domain.audit_warnings = [
+                item.message
+                for item in fidelity_report.issues
+                if item.severity.value != "blocking"
+            ] + [item.message for item in consistency_findings]
+            state.domain.audit_failures = [
+                item.message
+                for item in fidelity_report.issues
+                if item.severity.value == "blocking"
+            ]
+
+        result = self.quality_auditor.qa_process(
+            state.domain.instructions,
+            all_stage_issues,
+            historical_context,
+            contract=state.domain.contract,
+            contract_violations=contract_violations,
+        )
+        # 保留修复环节账本，避免复审报告丢失修复结论
+        for key in (
+            "repair_status",
+            "repair_issue_count",
+            "repair_action_count",
+            "requires_manual_fix",
+            "stage_repair_statuses",
+        ):
+            if key in previous_result.metadata:
+                result.metadata.setdefault(key, previous_result.metadata[key])
+        result.metadata["post_repair_reaudit"] = {
+            "changed_products": list(changed_products),
+            "fidelity_status": gate_report.status,
+            "fidelity_score": gate_report.score,
+        }
+        result.metadata["fidelity_gate"] = gate_report.model_dump(mode="json")
+        result.metadata["script_fidelity"] = (
+            fidelity_report.model_dump(mode="json")
+            if fidelity_report is not None
+            else state.domain.script_fidelity_report
+        )
+        result.metadata["basic_consistency_audit"] = _consistency_metadata(
+            consistency_findings
+        )
+        result.post_repair_score = previous_result.post_repair_score
+        result.detection_score = previous_result.detection_score
+
+        if fidelity_report is not None and gate_report.status == "blocked":
+            result.status = AuditStatus.CRITICAL_ISSUES
+            result.conclusion = (
+                "阶段修复后忠实度复审仍未通过：需要人工处理或修复上游解析。"
+            )
+            existing_codes = {violation.issue_code for violation in result.violations}
+            result.violations.extend(
+                violation
+                for violation in _fidelity_blocking_violations(fidelity_report)
+                if violation.issue_code not in existing_codes
+            )
+            result.score = min(float(result.score), float(gate_report.score))
+            result.detection_score = min(
+                float(result.detection_score), float(result.score)
+            )
+        elif (
+            gate_report.status == "review_required"
+            and result.status == AuditStatus.PASSED
+        ):
+            result.status = AuditStatus.MINOR_ISSUES
+
+        rebuild_from: str | None = None
+        if "parsed_script" in changed_products:
+            rebuild_from = PipelineNode.SEGMENT_SHOT.value
+        elif "shot_sequence" in changed_products:
+            rebuild_from = PipelineNode.SPLIT_VIDEO.value
+        elif "fragment_sequence" in changed_products:
+            rebuild_from = PipelineNode.CONVERT_PROMPT.value
+        if rebuild_from:
+            state.domain.fidelity_rebuild_pending = True
+            state.domain.fidelity_rebuild_from = rebuild_from
+            state.domain.fidelity_reaudit_pending = True
+            result.metadata["fidelity_rebuild_from"] = rebuild_from
+            result.conclusion = (
+                f"上游产物已变化，需从 {rebuild_from} 重建下游片段与提示词后复审。"
+            )
+            if result.status not in (AuditStatus.CRITICAL_ISSUES, AuditStatus.FAILED):
+                result.status = AuditStatus.NEEDS_REVIEW
+            # 重建路径优先于人工升级，避免把可自动推进的重建误判为人工阻塞
+            state.execution.needs_human_review = False
+            human_info = state.execution.human_intervention_info or {}
+            if human_info.get("reason") in {
+                "script_fidelity_repair_loop_manual_review",
+                "script_fidelity_reaudit_pending",
+            }:
+                state.execution.human_intervention_info = {}
+        _sync_audit_stats(result)
+        return result
+
+    @staticmethod
+    def _quality_violation_fingerprint(result: Any) -> str | None:
+        """为主质量高优违规生成稳定指纹，用于判断修复是否真正取得进展。"""
+        unresolved: list[tuple[str, str, str, str]] = []
+        for violation in getattr(result, "violations", None) or []:
+            severity = getattr(violation, "severity", None)
+            severity_value = str(getattr(severity, "value", severity or "")).lower()
+            if severity_value not in {"critical", "error", "major"}:
+                continue
+            unresolved.append(
+                (
+                    severity_value,
+                    str(getattr(violation, "issue_code", "") or ""),
+                    str(getattr(violation, "fragment_id", "") or ""),
+                    str(
+                        getattr(violation, "issue_desc", "")
+                        or getattr(violation, "description", "")
+                        or ""
+                    )[:80],
+                )
+            )
+        if not unresolved:
+            return None
+        payload = json.dumps(sorted(unresolved), ensure_ascii=False)
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    def _check_quality_repair_convergence(
+        self, state: WorkflowState, result: Any, changed_products: list[str]
+    ) -> None:
+        """主质量修复收敛守门：同一批未解决问题反复出现时停止自动循环。
+
+        历史上修复参数为空、修复动作无效时仍会返回 NEEDS_REPAIR，流程会
+        反复重跑提示词转换和 LLM 审查；这里用违规指纹检测“零进展”，
+        命中后立即转人工，避免无意义的重复调用与分数抖动。
+        """
+        if (
+            state.domain.fidelity_rebuild_pending
+            or state.domain.fidelity_reaudit_pending
+        ):
+            return
+        if result.status in {AuditStatus.PASSED, AuditStatus.MINOR_ISSUES}:
+            state.domain.quality_repair_fingerprint = None
+            state.domain.quality_repair_stagnant_rounds = 0
+            return
+        if result.status not in {
+            AuditStatus.MAJOR_ISSUES,
+            AuditStatus.CRITICAL_ISSUES,
+            AuditStatus.FAILED,
+        }:
+            return
+
+        fingerprint = self._quality_violation_fingerprint(result)
+        if fingerprint is None:
+            state.domain.quality_repair_fingerprint = None
+            state.domain.quality_repair_stagnant_rounds = 0
+            return
+        if fingerprint != state.domain.quality_repair_fingerprint:
+            state.domain.quality_repair_fingerprint = fingerprint
+            state.domain.quality_repair_stagnant_rounds = 0
+            return
+
+        state.domain.quality_repair_stagnant_rounds += 1
+        entries = [
+            {
+                "severity": str(
+                    getattr(
+                        getattr(violation, "severity", None),
+                        "value",
+                        getattr(violation, "severity", ""),
+                    )
+                ),
+                "issue_code": str(getattr(violation, "issue_code", "") or ""),
+                "fragment_id": str(getattr(violation, "fragment_id", "") or ""),
+                "description": str(
+                    getattr(violation, "issue_desc", "")
+                    or getattr(violation, "description", "")
+                    or ""
+                )[:120],
+            }
+            for violation in (getattr(result, "violations", None) or [])
+            if str(
+                getattr(
+                    getattr(violation, "severity", None),
+                    "value",
+                    getattr(violation, "severity", ""),
+                )
+            ).lower()
+            in {"critical", "error", "major"}
+        ]
+        result.metadata["repair_stagnated"] = True
+        result.metadata["repair_stagnated_findings"] = entries
+        result.metadata["products_changed_after_repair"] = list(changed_products)
+        state.execution.needs_human_review = True
+        state.execution.human_intervention_info = {
+            **(state.execution.human_intervention_info or {}),
+            "reason": "quality_repair_stagnated",
+            "message": (
+                "自动修复后相同问题仍反复出现，已停止自动重试；"
+                "请人工检查问题清单后选择继续、修复或中止。"
+            ),
+            "stagnant_findings": entries,
+        }
+        warning(
+            f"质量修复收敛失败：相同问题已连续"
+            f"{state.domain.quality_repair_stagnant_rounds + 1}轮未消除，转人工"
+        )
+
+    def _record_ingestion_and_errors(self, state: WorkflowState, result: Any) -> None:
+        """在最终产物与复审结论确定后执行入库判定并登记错误来源。"""
+        _sync_audit_stats(result)
+        # 入库策略与 WorkflowMemory 共用；按整批审计结果判定一次（FR-045）
+        # 忠实度修复等待重建/复审期间不得提前把旧提示词入库。
+        if (
+            state.domain.instructions
+            and not state.domain.fidelity_rebuild_pending
+            and not state.domain.fidelity_reaudit_pending
+            and result.status != AuditStatus.NEEDS_REVIEW
+        ):
+            fidelity_gate_dict = result.metadata.get("fidelity_gate") or {}
+            gate_blocked = fidelity_gate_dict.get("status") == "blocked"
+            decision = decide_ingestion(
+                audit_status=result.status.value,
+                quality_score=result.score,
+                active_template_count=self.knowledge_manager.count_active_templates(
+                    state.input.script_id
+                ),
+                severities=[v.severity for v in result.violations],
+                gate_blocked=gate_blocked,
+            )
+            # P0-3：保持既有 quality_gate 契约（status=入库原因），
+            # 新门禁报告放入子字段，避免覆盖旧下游读取语义。
+            quality_gate_payload: dict[str, Any] = {
+                "status": decision.reason,
+                "score": result.score,
+                "blocking": bool(
+                    gate_blocked
+                    or result.status
+                    in (AuditStatus.CRITICAL_ISSUES, AuditStatus.FAILED)
+                ),
+                "ingestion_allowed": decision.allowed,
+                "audit_status": decision.audit_status,
+            }
+            if fidelity_gate_dict:
+                quality_gate_payload["fidelity_gate"] = fidelity_gate_dict
+            if state.domain.script_fidelity_report is not None:
+                quality_gate_payload["script_fidelity"] = (
+                    state.domain.script_fidelity_report
+                )
+            result.metadata["quality_gate"] = quality_gate_payload
+            if decision.allowed:
+                for fragment in state.domain.instructions.fragments:
+                    self.knowledge_manager.save_successful_prompt(
+                        fragment_id=fragment.fragment_id,
+                        prompt_text=fragment.prompt,
+                        quality_score=result.score,
+                        script_id=state.input.script_id,
+                        additional_metadata={
+                            "scene": getattr(fragment, "scene", ""),
+                            "style": getattr(fragment, "style", ""),
+                            "duration": getattr(fragment, "duration", 0),
+                            "task_id": state.input.task_id,
+                            "script_id": state.input.script_id,
+                        },
+                        source=decision.source,
+                        audit_status=decision.audit_status,
+                    )
+                info(
+                    f"审计入库: source={decision.source}, "
+                    f"audit_status={decision.audit_status}, "
+                    f"片段数={len(state.domain.instructions.fragments)}"
+                )
+            elif decision.reason == REASON_BELOW_THRESHOLD:
+                # 方案 B：不达标但放行，产物照常输出并携带 quality_gate 标记
+                info(
+                    f"未达标但放行，已标记: reason={decision.reason}, "
+                    f"score={result.score}, 产物仅供预览"
+                )
+            else:
+                info(
+                    f"审计结果不满足入库策略，跳过入库: "
+                    f"reason={decision.reason}, "
+                    f"audit_status={decision.audit_status}, "
+                    f"score={result.score}"
+                )
+
+        if result.status in [AuditStatus.FAILED, AuditStatus.CRITICAL_ISSUES]:
+            state.errors.error_source = PipelineNode.AUDIT_QUALITY
+            critical_issues = [
+                v
+                for v in result.violations
+                if v.severity in [SeverityLevel.CRITICAL, SeverityLevel.ERROR]
+            ]
+            if critical_issues:
+                state.errors.error = f"质量审查发现严重问题: {len(critical_issues)}个"
+                state.errors.error_messages.extend(
+                    [
+                        "["
+                        + getattr(v.severity, "value", str(v.severity))
+                        + "] "
+                        + (v.description or v.issue_desc or "未提供问题描述")
+                        for v in critical_issues[:3]
+                    ]
+                )
 
     @staticmethod
     def _artifact_metadata(state: WorkflowState) -> dict[str, dict[str, Any]]:
@@ -973,6 +1394,12 @@ class WorkflowAuditNodesMixin:
             ),
         }
         residual: dict[PipelineNode, list[Any]] = {}
+        artifacts = {
+            PipelineNode.PARSE_SCRIPT: getattr(state.domain, "parsed_script", None),
+            PipelineNode.SEGMENT_SHOT: getattr(state.domain, "shot_sequence", None),
+            PipelineNode.SPLIT_VIDEO: getattr(state.domain, "fragment_sequence", None),
+            PipelineNode.CONVERT_PROMPT: getattr(state.domain, "instructions", None),
+        }
         for node in nodes:
             detector = detectors.get(node)
             if detector is None:
@@ -981,6 +1408,10 @@ class WorkflowAuditNodesMixin:
             try:
                 issues = detect() or []
                 self.workflow_memory.store_stage_issues(stage_key, issues)
+                # 本轮重新检测后，旧的人工项若已消除必须清除，避免跨轮累积。
+                metadata = getattr(artifacts.get(node), "metadata", None)
+                if isinstance(metadata, dict):
+                    metadata.pop("requires_manual_fix", None)
                 debug(f"修复后重算阶段问题: {stage_key}, 剩余{len(issues)}个")
                 if issues:
                     residual[node] = list(issues)
@@ -1292,31 +1723,24 @@ class WorkflowAuditNodesMixin:
             metadata = getattr(artifact, "metadata", None)
             if not isinstance(metadata, dict):
                 continue
-            existing_raw = list(metadata.get("requires_manual_fix") or [])
-            existing_keys = {
-                (
-                    str(item.get("issue_code") or ""),
-                    str(item.get("fragment_id") or ""),
-                    str(item.get("reason") or ""),
-                )
-                for item in existing_raw
-                if isinstance(item, dict)
-            }
-            added = 0
+            fresh_items: list[dict[str, Any]] = []
+            seen_keys: set[tuple[str, str, str]] = set()
             for issue in issues:
                 entry = manual_fix_entry(node.value, issue)
                 key = (entry["issue_code"], entry["fragment_id"], entry["reason"])
-                if key in existing_keys:
+                if key in seen_keys:
                     continue
-                existing_raw.append(entry)
-                existing_keys.add(key)
-                added += 1
-            if added:
-                metadata["requires_manual_fix"] = existing_raw
+                seen_keys.add(key)
+                fresh_items.append(entry)
+            if fresh_items:
+                # 用本轮残留问题替换旧人工项，避免已消除问题跨轮累积。
+                metadata["requires_manual_fix"] = fresh_items[:20]
                 warning(
-                    f"阶段 {node.value} 修复后仍有{added}个问题未消除，"
+                    f"阶段 {node.value} 修复后仍有{len(fresh_items)}个问题未消除，"
                     f"已登记为人工处理项"
                 )
+            else:
+                metadata.pop("requires_manual_fix", None)
 
     def _count_new_repair_actions(
         self, state: WorkflowState, history_before: dict[str, int]

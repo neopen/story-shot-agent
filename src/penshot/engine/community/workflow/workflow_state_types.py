@@ -102,9 +102,16 @@ class DomainState(BaseModel):
     audit_failures: list[str] = Field(default_factory=list)
     audit_warnings: list[str] = Field(default_factory=list)
     script_fidelity_report: dict[str, Any] | None = None
-    # 忠实度修复后需回到 SPLIT_VIDEO 重建片段/提示词并重新审计的显式标记。
+    # 忠实度修复后需回到某个阶段重建片段/提示词并重新审计的显式标记。
     fidelity_rebuild_pending: bool = False
+    # 重建起始阶段：解析变更从 segment_shot 起，镜头变更从 split_video 起。
+    fidelity_rebuild_from: str | None = None
     fidelity_reaudit_pending: bool = False
+    # 连续人工 CONTINUE 但修复无进展的次数；达到上限后禁止继续空转。
+    fidelity_stagnant_rounds: int = 0
+    # 主质量修复收敛守门：同一批未解决问题反复出现时停止自动重试。
+    quality_repair_fingerprint: str | None = None
+    quality_repair_stagnant_rounds: int = 0
     # Phase B：跨审计轮次持久化反思计划与执行账本，支持 checkpoint 恢复。
     reflection_plan: dict[str, Any] | None = None
     reflection_history: list[dict[str, Any]] = Field(default_factory=list)

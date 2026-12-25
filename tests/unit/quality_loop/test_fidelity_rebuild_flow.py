@@ -176,9 +176,124 @@ def test_audit_blocked_without_executor_blocks_ingestion_and_keeps_contract():
     assert gate["ingestion_allowed"] is False
     assert gate["fidelity_gate"]["status"] == "blocked"
     assert saved == []
+    assert report.stats["total_violations"] >= len(report.violations)
+    assert report.stats["critical"] >= 1
+    assert all("None" not in message for message in state.errors.error_messages)
     assert state.execution.needs_human_review is True
     assert state.domain.human_review_records[-1]["status"] == "pending"
     assert PipelineDecision().decide_after_audit(state) == PipelineState.NEEDS_HUMAN
+
+
+def _parsed_script_with_extra_scene() -> ParsedScript:
+    """模拟解析修复后补齐的新场景，原镜头序列尚未覆盖它。"""
+    script = _parsed_script()
+    script.scenes.append(
+        SceneInfo(
+            id="scene_2",
+            location="玄关",
+            elements=[
+                BaseElement(
+                    id="e_action_2",
+                    type=ElementType.ACTION,
+                    sequence=1,
+                    content="门被轻轻带上。",
+                    duration=2.0,
+                )
+            ],
+        )
+    )
+    return script
+
+
+def test_post_repair_reaudit_uses_new_products_and_routes_to_segment_shot():
+    """解析修复改变产物后必须重跑审查，并从 SEGMENT_SHOT 重建下游。"""
+    state = _state()
+    audits: list[ParsedScript] = []
+
+    def qa_process(*args, **kwargs):
+        audits.append(state.domain.parsed_script)
+        return _report()
+
+    nodes = _nodes(_report())
+    nodes.quality_auditor = SimpleNamespace(qa_process=qa_process)
+    previous = _report()
+    previous.metadata["repair_status"] = "repaired"
+
+    state.domain.parsed_script = _parsed_script_with_extra_scene()
+
+    result = nodes._reaudit_after_product_change(
+        state, previous, {}, {}, ["parsed_script"]
+    )
+
+    # 复审必须基于修复后的解析产物
+    assert audits and audits[0].scenes[-1].id == "scene_2"
+    assert result.metadata["repair_status"] == "repaired"
+    assert result.metadata["post_repair_reaudit"]["changed_products"] == [
+        "parsed_script"
+    ]
+    assert state.domain.script_fidelity_report is not None
+    assert state.domain.fidelity_rebuild_pending is True
+    assert state.domain.fidelity_rebuild_from == PipelineNode.SEGMENT_SHOT.value
+    assert state.domain.fidelity_reaudit_pending is True
+    assert state.execution.needs_human_review is False
+
+    decision = PipelineDecision().decide_after_audit(state)
+    assert decision == PipelineNode.SEGMENT_SHOT.value
+    assert state.domain.fidelity_rebuild_pending is False
+    assert state.domain.fidelity_rebuild_from is None
+
+
+def test_detect_product_changes_tracks_upstream_replacement():
+    """产物签名必须能识别解析与镜头被替换。"""
+    state = _state()
+    nodes = _nodes(_report())
+    before = nodes._product_signature(state)
+
+    state.domain.parsed_script = _parsed_script_with_extra_scene()
+    changed = nodes._detect_product_changes(before, state)
+    assert changed == ["parsed_script"]
+
+    before = nodes._product_signature(state)
+    state.domain.shot_sequence.shots.append(
+        ShotInfo(id="shot_2", scene_id="scene_2", description="门合上。", duration=1.0)
+    )
+    assert nodes._detect_product_changes(before, state) == ["shot_sequence"]
+
+
+def test_missing_scene_routes_back_to_segment_shot_instead_of_human():
+    """场景未被镜头覆盖时回 SEGMENT_SHOT 重新分镜，而不是直接转人工。"""
+    state = _state()
+    state.domain.parsed_script = _parsed_script_with_extra_scene()
+    report = _report()
+    nodes = _nodes(report)
+
+    nodes.quality_audit_node(state)
+
+    assert state.domain.script_fidelity_report["status"] == "blocked"
+    assert report.status == AuditStatus.NEEDS_REVIEW
+    assert state.domain.fidelity_rebuild_pending is True
+    assert state.domain.fidelity_rebuild_from == PipelineNode.SEGMENT_SHOT.value
+    assert state.execution.needs_human_review is False
+    assert PipelineDecision().decide_after_audit(state) == (
+        PipelineNode.SEGMENT_SHOT.value
+    )
+
+
+def test_repeated_no_progress_continue_is_blocked():
+    """连续无修复进展时人工 CONTINUE 不得继续空转。"""
+    state = _state()
+    state.execution.human_intervention_info = {
+        "reason": "script_fidelity_repair_loop_manual_review",
+        "no_repair_progress": True,
+    }
+    state.execution.human_feedback = {"decision": "CONTINUE"}
+    state.domain.fidelity_stagnant_rounds = 2
+
+    decision = PipelineDecision().decide_after_human(state)
+
+    assert decision == PipelineState.NEEDS_HUMAN
+    assert state.execution.needs_human_review is True
+    assert "禁止继续空转" in state.execution.human_intervention_info["message"]
 
 
 def test_human_approval_resets_cycle_and_routes_to_audit():

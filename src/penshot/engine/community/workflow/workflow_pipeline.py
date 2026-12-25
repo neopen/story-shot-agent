@@ -522,8 +522,10 @@ class MultiAgentPipeline:
                 PipelineState.NEEDS_HUMAN: PipelineNode.HUMAN_INTERVENTION.value,
                 PipelineState.FAILED: PipelineNode.ERROR_HANDLER.value,
                 PipelineState.ABORT: END,
-                # 忠实度修复后返回 SPLIT_VIDEO 重建片段与提示词，再复审
+                # 上游产物变化后按最早失效阶段重建，再复审
+                PipelineNode.SEGMENT_SHOT.value: PipelineNode.SEGMENT_SHOT.value,
                 PipelineNode.SPLIT_VIDEO.value: PipelineNode.SPLIT_VIDEO.value,
+                PipelineNode.CONVERT_PROMPT.value: PipelineNode.CONVERT_PROMPT.value,
             },
         )
 

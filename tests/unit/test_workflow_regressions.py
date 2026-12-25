@@ -470,3 +470,104 @@ def test_decide_after_audit_minor_issues_over_three_still_release():
     result = decision.decide_after_audit(state)
 
     assert result == PipelineState.VALID
+
+
+# ===================== 修复反复失败根因回归 =====================
+
+
+def test_llm_violation_without_code_gets_stable_code():
+    """LLM 未返回问题码时需生成稳定码，避免修复参数 issue_codes 为空"""
+    auditor = _CountingAuditor()
+
+    normalized = auditor._normalize_llm_result(
+        {
+            "status": "NEEDS_REVIEW",
+            "issues": [
+                {
+                    "fragment_id": "frag_001",
+                    "type": "ACTION",
+                    "description": "手指悬停动作不明确",
+                    "severity": "MAJOR",
+                    "suggestion": "补充手指细节",
+                }
+            ],
+        },
+        [],
+    )
+
+    assert normalized["issues"][0]["code"] == "llm_action_frag_001"
+
+
+def test_parse_scene_insufficient_not_flagged_for_natural_single_scene():
+    """自然语言单场短剧本不应被误判为场景数不足"""
+    from penshot.agents.script_parser.agent import ScriptParserAgent
+    from penshot.core.domain.script_models import (
+        BaseElement,
+        CharacterInfo,
+        ElementType,
+        SceneInfo,
+    )
+
+    agent = ScriptParserAgent(llm=None, config=ShotConfig(enable_llm=False))
+    script = ParsedScript(
+        scenes=[
+            SceneInfo(
+                id="scene_001",
+                location="客厅",
+                elements=[
+                    BaseElement(
+                        id="e1",
+                        type=ElementType.DIALOGUE,
+                        sequence=1,
+                        character="周宁",
+                        content="你还没睡？",
+                        emotion="neutral",
+                        duration=2.0,
+                    )
+                ],
+            )
+        ],
+        characters=[
+            CharacterInfo(
+                name="周宁",
+                gender="unknown",
+                role="protagonist",
+                description="主角，短发，深色外套",
+            )
+        ],
+    )
+    issues = agent.detect_parse_issues(script, "周宁：你还没睡？")
+
+    assert "scene_insufficient" not in {issue.issue_code for issue in issues}
+
+
+def test_quality_repair_convergence_escalates_repeated_findings():
+    """同一批高优问题修复后重复出现时停止自动重试并转人工"""
+    nodes = object.__new__(WorkflowNodes)
+    state = WorkflowState.from_raw_script("测试剧本")
+    violation = BasicViolation.create(
+        "llm_action_frag_001",
+        IssueType.ACTION,
+        "手指悬停动作不明确",
+        severity=SeverityLevel.MAJOR,
+        fragment_id="frag_001",
+    )
+    report = QualityAuditReport(
+        status=AuditStatus.MAJOR_ISSUES, score=65.0, violations=[violation]
+    )
+
+    nodes._check_quality_repair_convergence(state, report, [])
+    assert state.execution.needs_human_review is False
+
+    nodes._check_quality_repair_convergence(state, report, [])
+    assert state.execution.needs_human_review is True
+    assert report.metadata["repair_stagnated"] is True
+    assert report.metadata["repair_stagnated_findings"][0]["issue_code"] == (
+        "llm_action_frag_001"
+    )
+    assert state.execution.human_intervention_info["reason"] == (
+        "quality_repair_stagnated"
+    )
+
+    state.domain.audit_report = report
+    assert PipelineDecision().decide_after_audit(state) == PipelineState.NEEDS_HUMAN

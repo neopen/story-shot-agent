@@ -388,6 +388,24 @@ class WorkflowRuntimeNodesMixin:
 
         # 将人工响应写回对应质量审核记录。批准/继续只解除等待，不代表质量通过。
         review_id = (state.execution.human_intervention_info or {}).get("review_id")
+        human_info = state.execution.human_intervention_info or {}
+        if human_info.get("reason") in {
+            "script_fidelity_repair_loop_manual_review",
+            "script_fidelity_reaudit_pending",
+        }:
+            if decision == "CONTINUE" and human_info.get("no_repair_progress"):
+                state.domain.fidelity_stagnant_rounds += 1
+            elif decision in {"REPAIR", "RETRY", "ABORT", "EDIT_ASSET"}:
+                state.domain.fidelity_stagnant_rounds = 0
+        if human_info.get("reason") == "quality_repair_stagnated" and decision in {
+            "REPAIR",
+            "RETRY",
+            "ABORT",
+            "EDIT_ASSET",
+        }:
+            # 人工明确要求再修一次时允许重新进入一轮自动修复；再次无进展会重新拦截。
+            state.domain.quality_repair_fingerprint = None
+            state.domain.quality_repair_stagnant_rounds = 0
         if review_id:
             for record in reversed(state.domain.human_review_records):
                 if (

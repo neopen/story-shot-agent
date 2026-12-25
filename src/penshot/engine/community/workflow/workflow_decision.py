@@ -552,26 +552,36 @@ class PipelineDecision:
         # 审计结果必须按当前报告重新决策；上游修复后旧结论不能短路路由
         report = state.domain.audit_report
 
-        # 忠实度修复只修改镜头序列；必须先从 SPLIT_VIDEO 重建片段与提示词后再复审。
+        # 忠实度修复或上游阶段修复改变了产物；必须从最早失效阶段重建下游后再复审。
         if state.domain.fidelity_rebuild_pending:
+            target = (
+                state.domain.fidelity_rebuild_from or PipelineNode.SPLIT_VIDEO.value
+            )
             state.domain.fidelity_rebuild_pending = False
-            info("剧本忠实度修复已应用，路由到 SPLIT_VIDEO 重建片段与提示词后复审")
-            return PipelineNode.SPLIT_VIDEO.value
+            state.domain.fidelity_rebuild_from = None
+            info(f"剧本质检要求重建：路由到 {target} 重建片段与提示词后复审")
+            return target
 
         # Phase B：剧本忠实度阻断项必须经过显式的反思/人工确认路径。
         # 反思计划本身不是修复结果；没有执行器回执时禁止按普通重试放行。
         reflection_plan = state.domain.reflection_plan or {}
-        if (
+        human_reason = (state.execution.human_intervention_info or {}).get("reason")
+        fidelity_needs_human = bool(
             reflection_plan.get("requires_human_review")
-            or state.execution.needs_human_review
-            or state.execution.human_intervention_info.get("reason")
+            or human_reason
             in {
                 "script_fidelity_blocked",
                 "script_fidelity_repair_executed_reaudit_required",
                 "script_fidelity_repair_loop_manual_review",
             }
-        ):
-            info("剧本忠实度反思计划存在未执行/未解决动作，转人工确认")
+        )
+        if fidelity_needs_human or state.execution.needs_human_review:
+            if human_reason == "quality_repair_stagnated":
+                warning("质量修复连续无进展，停止自动重试并转人工确认")
+            elif fidelity_needs_human:
+                info("剧本忠实度反思计划存在未执行/未解决动作，转人工确认")
+            else:
+                info("质量审查标记需要人工确认，转人工")
             state.execution.needs_human_review = True
             return PipelineState.NEEDS_HUMAN
 
@@ -1157,6 +1167,25 @@ class PipelineDecision:
             PipelineState.NEEDS_RETRY,
             PipelineState.NEEDS_REPAIR,
         )
+        fidelity_stagnant = (
+            human_reason
+            in {
+                "script_fidelity_repair_loop_manual_review",
+                "script_fidelity_reaudit_pending",
+            }
+            and (state.execution.human_feedback or {}).get("decision") == "CONTINUE"
+            and state.domain.fidelity_stagnant_rounds >= 2
+        )
+        if fidelity_stagnant:
+            warning("忠实度修复连续多轮无进展且人工持续选择 CONTINUE，拒绝继续空转")
+            state.execution.needs_human_review = True
+            state.execution.human_intervention_info = {
+                **(state.execution.human_intervention_info or {}),
+                "reason": "script_fidelity_repair_loop_manual_review",
+                "message": "连续多轮选择 CONTINUE 但产物无变化，已禁止继续空转；请选择 REPAIR、RETRY、ABORT 或编辑产物。",
+            }
+            return PipelineState.NEEDS_HUMAN
+
         if fidelity_resume:
             state.execution.human_intervention_info["approved_for_reaudit"] = True
             state.execution.human_intervention_info["reason"] = (
