@@ -1,5 +1,7 @@
 """从现有 ParsedScript 构建 ScriptIntent，不改变解析器输出契约。"""
 
+import re
+
 from penshot.core.domain.script_intent.models import (
     ScriptConstraint,
     ScriptConstraintType,
@@ -9,9 +11,34 @@ from penshot.core.domain.script_intent.models import (
 )
 from penshot.core.domain.script_models import ElementType, ParsedScript
 
+# 场景标记：兼容常见中英文剧本标题写法，只用于估算原文规模，不参与结构化解析。
+_SCENE_MARKER_PATTERN = re.compile(
+    r"^\s*(?:#+\s*|第[一二三四五六七八九十百零〇\d]+[场幕集]|场景\s*\d+|内景|外景|INT\.|EXT\.)",
+    re.IGNORECASE,
+)
+# 对白行：形如“角色：台词”，左侧说话人通常很短，避免把“时间：夜晚”这类说明计入。
+_DIALOGUE_LINE_PATTERN = re.compile(r"^\s*[^\s：:]{1,12}\s*[：:]")
+
+
+def _raw_script_stats(raw_script: str | None) -> tuple[int, int, int]:
+    """统计原文规模基线：非空白字数、场景标记数、对白行数。"""
+    if not raw_script:
+        return 0, 0, 0
+    char_count = len(re.sub(r"\s", "", raw_script))
+    lines = [line for line in raw_script.splitlines() if line.strip()]
+    scene_markers = sum(1 for line in lines if _SCENE_MARKER_PATTERN.match(line))
+    dialogue_lines = sum(
+        1
+        for line in lines
+        if _DIALOGUE_LINE_PATTERN.match(line) and not _SCENE_MARKER_PATTERN.match(line)
+    )
+    return char_count, scene_markers, dialogue_lines
+
 
 def build_script_intent(
-    parsed_script: ParsedScript, script_id: str | None = None
+    parsed_script: ParsedScript,
+    script_id: str | None = None,
+    raw_script: str | None = None,
 ) -> ScriptIntent:
     metadata = parsed_script.metadata or {}
     resolved_script_id = script_id or str(
@@ -22,7 +49,7 @@ def build_script_intent(
     source_ids: list[str] = []
     constraints: list[ScriptConstraint] = []
 
-    for scene_index, scene in enumerate(parsed_script.scenes):
+    for scene in parsed_script.scenes:
         for element in sorted(scene.elements, key=lambda item: item.sequence):
             source_ids.append(element.id)
             if element.type == ElementType.DIALOGUE:
@@ -60,6 +87,15 @@ def build_script_intent(
                 )
             )
 
+    raw_char_count, raw_scene_markers, raw_dialogue_lines = _raw_script_stats(
+        raw_script
+    )
+    parsed_char_count = sum(
+        len(element.content or "")
+        for scene in parsed_script.scenes
+        for element in scene.elements
+    )
+
     return ScriptIntent(
         script_id=resolved_script_id,
         title=parsed_script.title,
@@ -69,4 +105,8 @@ def build_script_intent(
         scene_order=[scene.id for scene in parsed_script.scenes],
         character_names=[character.name for character in parsed_script.characters],
         source_element_ids=source_ids,
+        raw_script_char_count=raw_char_count,
+        raw_script_scene_marker_count=raw_scene_markers,
+        raw_script_dialogue_line_count=raw_dialogue_lines,
+        parsed_char_count=parsed_char_count,
     )

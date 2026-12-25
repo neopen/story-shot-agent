@@ -62,6 +62,11 @@ class ScriptIntent(BaseModel):
     scene_order: list[str] = Field(default_factory=list)
     character_names: list[str] = Field(default_factory=list)
     source_element_ids: list[str] = Field(default_factory=list)
+    # 原始剧本侧的规模基线：用于发现“解析降级吞掉原文”这类结构性丢失。
+    raw_script_char_count: int = 0
+    raw_script_scene_marker_count: int = 0
+    raw_script_dialogue_line_count: int = 0
+    parsed_char_count: int = 0
 
 
 class FidelityIssue(BaseModel):
@@ -85,6 +90,12 @@ class FidelityReport(BaseModel):
     covered_dialogue_count: int = 0
     event_coverage: float = 1.0
     dialogue_coverage: float = 1.0
+    source_scene_count: int = 0
+    covered_scene_count: int = 0
+    scene_coverage: float = 1.0
+    source_char_count: int = 0
+    parsed_char_count: int = 0
+    content_coverage: float = 1.0
     issues: list[FidelityIssue] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
 

@@ -82,3 +82,95 @@ def test_untraceable_shot_is_reported_as_warning():
     )
     assert issue.severity.value == "warning"
     assert issue.output_refs == ["s2"]
+
+
+def _degraded_script() -> tuple[ParsedScript, str]:
+    """构造“只解析出一条对白”的降级结果，并给出信息量明显更大的原文。"""
+    script = ParsedScript(
+        scenes=[
+            SceneInfo(
+                id="scene_001",
+                location="客厅",
+                elements=[
+                    BaseElement(
+                        id="e1",
+                        type=ElementType.DIALOGUE,
+                        sequence=1,
+                        content="你还没睡？",
+                    )
+                ],
+            )
+        ]
+    )
+    raw_script = (
+        "第一场 客厅 夜\n"
+        "周宁推开门，走进客厅，看见桌上的信。\n"
+        "周宁：你还没睡？\n"
+        "林然：我等你很久了。\n" + "灯光昏暗，窗外下着雨。" * 6
+    )
+    return script, raw_script
+
+
+def test_parse_coverage_loss_is_blocking_and_caps_score():
+    """解析降级吞掉原文时必须阻断，且分数不能被算成接近满分。"""
+    script, raw_script = _degraded_script()
+    intent = build_script_intent(script, raw_script=raw_script)
+    shots = ShotSequence(
+        shots=[
+            ShotInfo(
+                id="s1",
+                scene_id="scene_001",
+                description="空镜。",
+                element_ids=["e1"],
+            )
+        ]
+    )
+
+    report = ScriptFidelityAuditor().audit(intent, shots)
+
+    assert report.status == "blocked"
+    assert report.content_coverage < 0.5
+    issue = next(
+        item for item in report.issues if item.code == "SCRIPT_PARSE_COVERAGE_LOW"
+    )
+    assert issue.severity.value == "blocking"
+    assert report.score <= 55.0
+
+
+def test_missing_scene_does_not_keep_full_score():
+    """存在阻断问题时报告分数必须封顶，避免出现“已阻断但 100 分”。"""
+    script = ParsedScript(
+        scenes=[
+            SceneInfo(
+                id="scene_a",
+                location="室内",
+                elements=[
+                    BaseElement(
+                        id="e1", type=ElementType.ACTION, sequence=1, content="开门。"
+                    )
+                ],
+            ),
+            SceneInfo(
+                id="scene_b",
+                location="室外",
+                elements=[
+                    BaseElement(
+                        id="e2", type=ElementType.ACTION, sequence=1, content="关窗。"
+                    )
+                ],
+            ),
+        ]
+    )
+    shots = ShotSequence(
+        shots=[
+            ShotInfo(
+                id="s1", scene_id="scene_a", description="开门", element_ids=["e1"]
+            )
+        ]
+    )
+
+    report = ScriptFidelityAuditor().audit(build_script_intent(script), shots)
+
+    assert report.status == "blocked"
+    assert report.scene_coverage == 0.5
+    assert report.score <= 55.0
