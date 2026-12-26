@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import json
+from collections.abc import Mapping
 from functools import cache, lru_cache
 from pathlib import Path
 from typing import Any, cast
@@ -11,15 +11,11 @@ from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
 
-from ._source import CONTRACT_REPOSITORY_VERSION
+from ._source import CONTRACT_COMMIT, CONTRACT_REPOSITORY_VERSION
+from .bundle import ContractBundle, ContractBundleError, load_contract_bundle
 
-SCHEMA_ROOT = (
-    Path(__file__).resolve().parents[1]
-    / "contracts"
-    / "shared"
-    / "snapshots"
-    / CONTRACT_REPOSITORY_VERSION
-)
+#: 构建期生成的包内契约包 Schema 目录（仅作兼容标识，运行期按加载器解析）
+SCHEMA_ROOT = Path(__file__).resolve().parent / "bundle" / "schemas"
 _FORMAT_CHECKER = FormatChecker()
 FILM_PLAN_SCHEMA = "production/film-plan.schema.json"
 FRAGMENT_SCHEMA = "production/fragment.schema.json"
@@ -32,28 +28,57 @@ PROMPT_SCHEMA = "production/prompt.schema.json"
 
 
 @lru_cache(maxsize=1)
+def contract_bundle() -> ContractBundle:
+    """加载并校验当前固定的共享契约包。
+
+    优先使用显式目录或包内构建产物；源码运行缺少构建产物时从版本化
+    契约站点拉取到用户缓存。契约版本与来源 commit 必须与 ``_source.py``
+    中固定的基线一致。
+    """
+    bundle = load_contract_bundle(version=CONTRACT_REPOSITORY_VERSION)
+    if bundle.version != CONTRACT_REPOSITORY_VERSION:
+        raise ContractBundleError(
+            f"契约包版本 {bundle.version} 与固定基线 {CONTRACT_REPOSITORY_VERSION} 不一致"
+        )
+    if "publication-community.json" in bundle.files:
+        manifest = bundle.get_json("publication-community.json")
+        if not isinstance(manifest, Mapping):
+            raise ContractBundleError("publication-community.json 必须是 JSON 对象")
+        commit = str(manifest.get("commit") or "")
+        if commit and commit != CONTRACT_COMMIT:
+            raise ContractBundleError(
+                f"契约包提交 {commit} 与固定基线 {CONTRACT_COMMIT} 不一致"
+            )
+    return bundle
+
+
+@lru_cache(maxsize=1)
 def schema_registry() -> Registry:
     """加载包内全部 Schema，禁止运行时联网解析引用。"""
-    resources = [
-        (
-            schema.get("$id", path.resolve().as_uri()),
-            Resource.from_contents(
-                schema,
-                default_specification=DRAFT202012,
-            ),
+    bundle = contract_bundle()
+    resources = []
+    for relative in bundle.schema_files():
+        schema = bundle.get_json(relative)
+        if not isinstance(schema, Mapping):
+            raise ContractBundleError(f"契约 Schema 必须是 JSON 对象: {relative}")
+        resource_id = schema.get("$id")
+        if not isinstance(resource_id, str) or not resource_id:
+            resource_id = f"https://contracts.helpenx.com/{relative}"
+        resources.append(
+            (
+                resource_id,
+                Resource.from_contents(
+                    schema,
+                    default_specification=DRAFT202012,
+                ),
+            )
         )
-        for path in sorted(SCHEMA_ROOT.rglob("*.json"))
-        if (schema := json.loads(path.read_text(encoding="utf-8")))
-    ]
     return Registry().with_resources(resources)
 
 
 def load_schema(relative_path: str) -> dict[str, Any]:
     """读取相对于 Schema 根目录的契约定义。"""
-    return cast(
-        dict[str, Any],
-        json.loads((SCHEMA_ROOT / relative_path).read_text(encoding="utf-8")),
-    )
+    return cast(dict[str, Any], contract_bundle().get_schema(relative_path))
 
 
 @cache

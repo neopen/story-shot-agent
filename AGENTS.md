@@ -17,8 +17,8 @@ Naming:
 - `penshot` — Python package and PyPI distribution name
 - `neopen` — legacy internal namespace removed in W3; not a public API
 
-Stack: Python 3.10+, Pydantic v2, vendored `helpenx-shared-contracts` snapshot
-(current `0.4.0`, source commit recorded in `core/schema/_source.py`),
+Stack: Python 3.10+, Pydantic v2, build-time embedded `helpenx-shared-contracts`
+contract bundle (current `0.4.0`, source commit recorded in `core/schema/_source.py`),
 local JSON/lexical retrieval, and optional provider/runtime adapters.
 
 ## Commands
@@ -83,8 +83,9 @@ code should follow the package boundaries described there. The empty
 
 - `core/domain/` — framework-independent planning requests, policies, and the
   `PlanStage` business-stage vocabulary.
-- `core/contracts/` — Shared Contracts bindings, pinned snapshots and PenShot
-  domain schemas; validation lives in `core/validation/`.
+- `core/contracts/` — Shared Contracts bindings and generated models;
+  validation lives in `core/validation/`. `core/schema/` owns the offline schema
+  registry and contract bundle loader (`PENSHOT_CONTRACTS_*`).
 - `engine/ports/` — stable `LLMPort`, `PlanningEngine`, `ExecutionPort`,
   `FilmPlanRepository`, and `WorkflowFactoryPort` protocols.
 - `adapters/neotask/` — async task service. NeoTask owns task state, queue,

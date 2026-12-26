@@ -15,9 +15,9 @@ from penshot.core.schema._source import (
     CONTRACT_COMMIT,
     CONTRACT_REPOSITORY_VERSION,
 )
+from penshot.core.schema.bundle import load_contract_bundle
 
 ROOT = Path(__file__).resolve().parents[2]
-SNAPSHOTS = ROOT / "src" / "penshot" / "core" / "contracts" / "shared" / "snapshots"
 FIXTURES = ROOT / "tests" / "fixtures" / "contracts"
 
 
@@ -26,11 +26,16 @@ def _load_example(name: str) -> dict:
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
-def test_contract_snapshot_metadata_matches_vendored_snapshot() -> None:
-    """来源元数据必须指向仓库内已提交的快照目录。"""
-    snapshot = SNAPSHOTS / CONTRACT_REPOSITORY_VERSION
-    assert (snapshot / "index.json").is_file()
-    assert (snapshot / "production" / "film-plan.schema.json").is_file()
+def test_contract_bundle_matches_source_metadata() -> None:
+    """契约包版本与来源提交必须与固定基线一致。"""
+    bundle = load_contract_bundle()
+    manifest = bundle.get_json("publication-community.json")
+    assert bundle.version == CONTRACT_REPOSITORY_VERSION
+    assert manifest["version"] == CONTRACT_REPOSITORY_VERSION
+    assert manifest["commit"] == CONTRACT_COMMIT
+    assert bundle.get_schema("production/film-plan.schema.json")["$id"].endswith(
+        "production/film-plan.schema.json"
+    )
     assert len(CONTRACT_COMMIT) == 40
     assert all(char in "0123456789abcdef" for char in CONTRACT_COMMIT)
 

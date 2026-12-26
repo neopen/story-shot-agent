@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+env:
+  CONTRACTS_VERSION: "0.4.0"
+  CONTRACTS_BASE_URL: "https://contracts.helpenx.com"
+
 jobs:
   # 注意：job id 与 name 必须保持不变。
   # 分支保护可能要求名为 “CI Checks” 的状态检查，重命名会导致该检查永远处于
@@ -30,6 +34,12 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
+
+      - name: Fetch Shared Contracts
+        run: |
+          python scripts/sync_contracts_bundle.py \
+            --version "${CONTRACTS_VERSION}" \
+            --base-url "${CONTRACTS_BASE_URL}"
 
       - name: Install dependencies
         run: |
@@ -70,21 +80,17 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      # 上游契约仓库为 SHA-256 对象格式，actions/checkout 的 git 客户端无法拉取；
-      # 改为下载 v0.4.0 Release 资产并校验 SHA256SUMS
-      - name: Download shared contracts
-        run: |
-          curl -fsSL "https://github.com/neotems/helpenx-community-contracts/releases/download/v0.4.0/helpenx-community-contracts-0.4.0.zip" -o /tmp/contracts.zip
-          unzip -q /tmp/contracts.zip -d /tmp/contracts-release
-          cd /tmp/contracts-release/helpenx-community-contracts-0.4.0
-          sha256sum -c SHA256SUMS
-          mv /tmp/contracts-release/helpenx-community-contracts-0.4.0 "$GITHUB_WORKSPACE/contracts-upstream"
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.10"
           cache: pip
+
+      - name: Fetch Shared Contracts
+        run: |
+          python scripts/sync_contracts_bundle.py \
+            --version "${CONTRACTS_VERSION}" \
+            --base-url "${CONTRACTS_BASE_URL}"
 
       - name: Install dependencies
         run: |
@@ -95,16 +101,13 @@ jobs:
         run: |
           python -c "from neotask import HelpenXContractAdapter; print('HelpenXContractAdapter ok')"
 
-      - name: Verify vendored contract snapshot drift
-        env:
-          CONTRACTS_REPO_PATH: ${{ github.workspace }}/contracts-upstream
-        run: python scripts/check_contract_drift.py --repo "$CONTRACTS_REPO_PATH"
+      - name: Verify contract bundle drift
+        run: python scripts/check_contract_drift.py
 
       - name: Run contract consistency tests
-        env:
-          CONTRACTS_REPO_PATH: ${{ github.workspace }}/contracts-upstream
         run: |
           pytest -q \
+            tests/unit/test_contract_bundle.py \
             tests/unit/test_contract_snapshot.py \
             tests/unit/test_shared_contracts.py \
             tests/unit/test_penshot_contract_runtime.py \

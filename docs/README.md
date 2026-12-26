@@ -90,13 +90,13 @@ result = agent.wait_for_result(task_id, timeout=300)
 - `adapters/neotask/` 直接使用 `TaskPool`，并负责工作流创建、进度映射、回调 SSRF 校验与结果转换。
 - LangGraph 是核心编排依赖；同步默认使用 LangGraph，Native 快速路径通过 `pipeline="native"` 显式选择。
 - 异步任务由 NeoTask 调度，需要安装 `penshot[task]`。
-- 共享契约快照与校验位于 `core/contracts/` 与 `core/validation/`，所有入口返回同一份 `FilmPlan`。
+- 共享契约包加载、模型绑定与校验位于 `core/schema/`、`core/contracts/` 与 `core/validation/`，所有入口返回同一份 `FilmPlan`。
 
 ## 版本与兼容性
 
 - Python 包版本遵循语义化版本。
 - `FilmPlan` Schema 版本与 Python 包版本分离。
-- 共享契约以离线快照形式携带，当前基线为 `0.4.0`；来源版本与 commit 记录在 `core/schema/_source.py`。
+- 共享契约以构建期内嵌契约包形式携带（`core/schema/bundle/`，不入库），当前基线为 `0.4.0`；来源版本与 commit 记录在 `core/schema/_source.py`。源码运行缺失时从版本化站点拉取到缓存，可用 `PENSHOT_CONTRACTS_DIR` 覆盖。
 - 异步任务由 NeoTask 统一管理；同步入口 `penshot.plan()` 不依赖 NeoTask。
 - Plugin SPI 单独维护兼容范围。
 - Community 公共 API 的破坏性变更必须有明确版本号和弃用周期。

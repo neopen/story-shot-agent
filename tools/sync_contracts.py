@@ -1,25 +1,63 @@
-"""从 Community 契约发布目录同步 Schema 快照，并可选生成 Pydantic v2 模型。"""
+"""同步固定版本的共享契约包，并可选重新生成 Pydantic v2 模型。"""
 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE_ROOT = ROOT / "src" / "penshot" / "core" / "contracts" / "shared"
+CONTRACT_MODELS_ROOT = ROOT / "src" / "penshot" / "core" / "contracts" / "shared"
 SCHEMA_SOURCE_PATH = ROOT / "src" / "penshot" / "core" / "schema" / "_source.py"
+BUNDLE_OUTPUT = ROOT / "src" / "penshot" / "core" / "schema" / "bundle"
+
+
+def _load_bundle_module() -> ModuleType:
+    """独立加载 schema/bundle.py，避免导入完整 penshot 包及运行期依赖。"""
+    module_path = ROOT / "src" / "penshot" / "core" / "schema" / "bundle.py"
+    spec = importlib.util.spec_from_file_location("penshot_schema_bundle", module_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"无法加载契约包模块: {module_path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _pinned_version() -> str:
+    """读取当前 _source.py 固定的契约版本。"""
+    text = SCHEMA_SOURCE_PATH.read_text(encoding="utf-8")
+    match = re.search(r'CONTRACT_REPOSITORY_VERSION\s*=\s*"([^"]+)"', text)
+    if match is None:
+        raise RuntimeError(f"无法读取契约版本: {SCHEMA_SOURCE_PATH}")
+    return match.group(1)
+
+
+def _archive_version(archive: Path) -> str:
+    """从契约归档的发布清单中读取版本号。"""
+    with zipfile.ZipFile(archive) as reader:
+        for name in reader.namelist():
+            if name.endswith("/publication-community.json"):
+                manifest = json.loads(reader.read(name).decode("utf-8"))
+                version = manifest.get("version")
+                if isinstance(version, str) and version:
+                    return version
+    raise RuntimeError("契约归档中缺少 publication-community.json")
 
 
 def _write_source_metadata(version: str, commit: str) -> None:
-    """记录包内契约快照的来源版本。"""
+    """记录包内契约包的来源版本与提交。"""
     content = (
-        '"""共享契约快照来源，由 tools/sync_contracts.py 生成。"""\n\n'
+        '"""共享契约来源元数据，由 tools/sync_contracts.py 生成。"""\n\n'
         f"CONTRACT_REPOSITORY_VERSION = {json.dumps(version)}\n"
         f"CONTRACT_COMMIT = {json.dumps(commit)}\n"
     )
@@ -72,7 +110,7 @@ def _generation_input(root: Path, schema_source: Path) -> Path:
 
 def _generate_models(schema_source: Path) -> None:
     """从 FilmPlan Schema 生成可重复的 Pydantic 模型。"""
-    output = PACKAGE_ROOT / "generated.py"
+    output = CONTRACT_MODELS_ROOT / "generated.py"
     if output.exists():
         output.unlink()
     with tempfile.TemporaryDirectory() as temporary:
@@ -122,48 +160,88 @@ def _generate_models(schema_source: Path) -> None:
         output.write_text(generated, encoding="utf-8")
 
 
+def _resolve_bundle(module: ModuleType, args: argparse.Namespace) -> Any:
+    """按本地目录、归档或站点来源构建已校验的契约包。"""
+    if args.source is not None:
+        source = args.source.expanduser().resolve()
+        if not (source / "schemas").is_dir():
+            raise RuntimeError(
+                f"{source} 不是有效的 Community 契约发布目录（缺少 schemas/）"
+            )
+        return module.load_contract_bundle(
+            directory=source,
+            version=args.version,
+        )
+    if args.archive is not None:
+        archive = args.archive.expanduser().resolve()
+        version = args.version or _archive_version(archive)
+        return module.parse_bundle_archive(version, archive.read_bytes())
+    version = args.version or _pinned_version()
+    return module.fetch_contract_bundle(version, base_url=args.base_url)
+
+
 def main() -> None:
-    """同步 Schema 快照并按需生成模型。"""
-    parser = argparse.ArgumentParser()
-    parser.add_argument(
+    """同步契约包并按需生成模型。"""
+    parser = argparse.ArgumentParser(description=__doc__)
+    source_group = parser.add_mutually_exclusive_group()
+    source_group.add_argument(
         "--source",
-        required=True,
         type=Path,
-        help="Community 契约发布目录，需包含 schemas/ 与 publication-community.json",
+        default=None,
+        help="Community 契约发布目录（包含 schemas/ 与 publication-community.json）",
     )
-    parser.add_argument("--generate-models", action="store_true")
+    source_group.add_argument(
+        "--archive",
+        type=Path,
+        default=None,
+        help="Community 契约归档 zip",
+    )
+    parser.add_argument(
+        "--version",
+        default=None,
+        help="契约版本，默认从来源元数据或归档中读取",
+    )
+    parser.add_argument(
+        "--base-url",
+        default=None,
+        help="版本化契约站点地址",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=BUNDLE_OUTPUT,
+        help="契约包输出目录",
+    )
+    parser.add_argument(
+        "--generate-models",
+        action="store_true",
+        help="同步后重新生成 generated.py",
+    )
     args = parser.parse_args()
 
-    source = args.source.expanduser().resolve()
-    schema_source = source / "schemas"
-    publication = source / "publication-community.json"
-    if not schema_source.is_dir() or not publication.is_file():
-        parser.error(
-            f"{source} 不是有效的 Community 契约发布目录"
-            "（需包含 schemas/ 与 publication-community.json）"
-        )
+    module = _load_bundle_module()
+    if args.base_url is None:
+        args.base_url = module.DEFAULT_BASE_URL
+    bundle = _resolve_bundle(module, args)
 
-    manifest = json.loads(publication.read_text(encoding="utf-8"))
-    film_plan = json.loads(
-        (schema_source / "production" / "film-plan.schema.json").read_text(
-            encoding="utf-8"
-        )
-    )
+    film_plan = bundle.get_schema("production/film-plan.schema.json")
     if film_plan["properties"]["schema"]["const"] != "penshot.film_plan":
         raise RuntimeError("共享契约 FilmPlan 标识不兼容")
     if film_plan["properties"]["schema_version"]["const"] != "1.0":
         raise RuntimeError("共享契约 FilmPlan 版本不兼容")
 
-    PACKAGE_ROOT.mkdir(parents=True, exist_ok=True)
-    snapshot_dir = PACKAGE_ROOT / "snapshots" / manifest["version"]
-    if snapshot_dir.exists():
-        shutil.rmtree(snapshot_dir)
-    snapshot_dir.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(schema_source, snapshot_dir)
-    _write_source_metadata(manifest["version"], manifest["commit"])
+    manifest = bundle.get_json("publication-community.json")
+    version = bundle.version
+    commit = str(manifest.get("commit") or "")
+    if not commit:
+        raise RuntimeError("契约包 publication-community.json 缺少 commit")
+
+    output = args.output.expanduser().resolve()
+    module.write_bundle(output, bundle, keep=("PLACEHOLDER.md",))
+    _write_source_metadata(version, commit)
     if args.generate_models:
-        _generate_models(schema_source)
-    print(f"已同步共享契约 {manifest['version']} 的 Schema 快照")
+        _generate_models(output / "schemas")
+    print(f"已同步共享契约 {version}（commit {commit}）的契约包 -> {output}")
 
 
 if __name__ == "__main__":

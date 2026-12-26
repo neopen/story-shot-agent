@@ -80,7 +80,7 @@ src/penshot/
 ├── core/
 │   ├── constants/             # 跨层常量
 │   ├── contracts/             # 共享契约绑定
-│   │   └── shared/            # generated 模型、schema registry 与离线快照
+│   │   └── shared/            # generated 模型与模型适配
 │   ├── domain/                # 领域对象、策略与 PlanStage
 │   └── validation/            # 契约与领域校验
 │
@@ -132,8 +132,9 @@ src/penshot/
 说明：
 
 - 以上是 1.0.0 实际冻结结构；目录只有在存在实际内容时才创建，禁止提交空目录。
-- `core/contracts/` 只放共享契约绑定与快照，不设第二份权威 Schema；
-  快照位于 `core/contracts/shared/snapshots/<source_version>/`，必须注明来源版本。
+- `core/contracts/` 只放共享契约绑定与生成模型，不设第二份权威 Schema；
+  运行期 Schema 来自构建期同步的契约包（`core/schema/bundle/`，不入库），
+  由 `core/schema/bundle.py` 校验并加载。
 - Community 不提供 embedding Provider，也不登记 embedding 端口；嵌入与向量检索
   属于 Pro 内部实现。
 - `plugins/lifecycle`、`plugins/builtin`、`plugins/manifest.py`、`agents/collaboration`、
@@ -179,14 +180,15 @@ adapters / app
 
 | 目录 | 职责 |
 |---|---|
-| `shared/` | 加载、访问和适配 `helpenx-shared-contracts`，包含 generated 模型、schema registry 与离线快照 |
+| `shared/` | 加载、访问和适配 `helpenx-shared-contracts`，包含 generated 模型与模型适配 |
 
 - Shared Contracts 仓库是跨系统协议的唯一权威来源。
 - `core/contracts/shared/` 不复制、不维护另一份共享协议定义。
 - 1.0 不设独立的 `core/contracts/schemas/` 与 `mappings/` 子包；PenShot 领域模型
   由 `shared/generated.py` 绑定并从 `penshot.core.contracts` 导出，校验位于
   `core/validation/`。
-- 本地 Schema 快照必须注明版本、来源和同步机制，只用于离线分发或兼容性测试。
+- 共享契约包由 `scripts/sync_contracts_bundle.py` 在构建期从版本化站点同步并校验，
+  运行镜像与 wheel/sdist 自包含；仓内不入库 Schema 文件。
 
 #### 4.1.2 `engine/execution` 与 `harness/*` 单向职责
 
@@ -502,18 +504,17 @@ Pro 能独立增强的前提是 Community 提供稳定、可版本化的扩展�
 | `src/penshot/contracts/_base.py` | `src/penshot/core/contracts/shared/_base.py` |
 | `src/penshot/contracts/_source.py` | `src/penshot/core/schema/_source.py` |
 | `src/penshot/contracts/validation.py` | `src/penshot/core/validation/validation.py` |
-| `src/penshot/contracts/schemas/**` | `src/penshot/core/contracts/shared/snapshots/<source_version>/**`（仅离线/兼容测试） |
+| `src/penshot/contracts/schemas/**` | `src/penshot/core/schema/bundle/**`（构建期同步产物，不入库） |
 
 说明：
 
-- `core/contracts/shared/` 放 Shared Contracts 的模型适配、generated 绑定，
-  以及带来源版本的快照。
-- `core/schema/` 放与契约模型解耦的离线 Schema 注册表（`registry.py`）与
-  来源元数据（`_source.py`），供契约层与校验层单向复用。
+- `core/contracts/shared/` 放 Shared Contracts 的模型适配与 generated 绑定。
+- `core/schema/` 放与契约模型解耦的离线 Schema 注册表（`registry.py`）、
+  契约包加载器（`bundle.py`）与来源元数据（`_source.py`），供契约层与校验层单向复用。
 - 1.0 不创建 `core/contracts/schemas/` 与 `core/contracts/mappings/`；领域模型
   通过 shared 绑定导出，校验位于 `core/validation/`；依赖方向为
   `core/contracts → core/validation → core/schema`，校验层不反向依赖契约绑定层。
-- 共享契约快照只允许放在 `core/contracts/shared/snapshots/<source_version>/`，用于离线分发或兼容性测试，必须注明来源版本、来源仓库与同步机制且不得独立修改。
+- 共享契约包只允许由同步脚本写入 `core/schema/bundle/`（已忽略提交），构建期从版本化站点拉取并校验；不得独立修改包内 Schema。
 
 ### 11.6 `plugins`
 
