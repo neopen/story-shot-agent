@@ -53,7 +53,7 @@ def test_breakdown_data_is_consumable_by_cli_summary():
 
 def test_film_plan_serialized_output_passes_contract_schema():
     """统一序列化路径（obj_to_dict）必须按契约 JSON 别名与 ISO 时间导出。"""
-    from penshot.core.contracts.shared.registry import (
+    from penshot.core.schema.registry import (
         FILM_PLAN_SCHEMA,
         validator_for,
     )

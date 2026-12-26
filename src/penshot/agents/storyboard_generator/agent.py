@@ -16,14 +16,6 @@ import time
 from penshot.agents.base.base_models import AgentMode
 from penshot.agents.base.base_repairable_agent import BaseRepairableAgent
 from penshot.agents.base.repair_outcome import record_repair_outcome
-from penshot.agents.quality_validator.quality_auditor_enum import IssueType
-from penshot.agents.quality_validator.quality_auditor_models import (
-    BasicViolation,
-    RuleType,
-    SeverityLevel,
-)
-from penshot.agents.script_parser.script_parser_models import ParsedScript
-from penshot.agents.shot_planner.shot_segmenter_models import ShotSequence
 from penshot.agents.storyboard_generator.video_splitter_factory import (
     VideoSplitterFactory,
 )
@@ -32,6 +24,14 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     VideoFragment,
 )
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.quality_enums import IssueType
+from penshot.core.domain.quality_models import (
+    BasicViolation,
+    RuleType,
+    SeverityLevel,
+)
+from penshot.core.domain.script_models import ParsedScript
+from penshot.core.domain.shot_models import ShotSequence
 from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import debug, error, info
 from penshot.utils.log_utils import print_log_exception
@@ -545,15 +545,35 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
                 if not fragment:
                     continue
 
-                # 从关联的镜头获取元素ID
-                if fragment.shot_id:
-                    for shot in shot_sequence.shots:
-                        if shot.id == fragment.shot_id:
-                            fragment.element_ids = shot.element_ids or []
-                            repair_actions.append(
-                                f"关联元素: {fragment_id} -> {fragment.element_ids}"
-                            )
-                            break
+                # 从关联的镜头获取元素ID；镜头无元素时回退到同场景其他镜头
+                matched_shot = next(
+                    (
+                        shot
+                        for shot in shot_sequence.shots
+                        if shot.id == fragment.shot_id
+                    ),
+                    None,
+                )
+                if matched_shot is not None:
+                    element_ids = list(matched_shot.element_ids or [])
+                    if not element_ids:
+                        seen_ids: set[str] = set()
+                        for other in shot_sequence.shots:
+                            if other.scene_id != matched_shot.scene_id:
+                                continue
+                            for elem_id in other.element_ids or []:
+                                if elem_id not in seen_ids:
+                                    seen_ids.add(elem_id)
+                                    element_ids.append(elem_id)
+                    if element_ids:
+                        fragment.element_ids = element_ids
+                        repair_actions.append(
+                            f"关联元素: {fragment_id} -> {fragment.element_ids}"
+                        )
+                    else:
+                        repair_actions.append(
+                            f"无法关联元素: {fragment_id}（镜头及同场景无可用元素）"
+                        )
 
         # ========== 6. 修复连续性注释 ==========
         if continuity_issues:

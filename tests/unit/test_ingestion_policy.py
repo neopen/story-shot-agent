@@ -16,23 +16,20 @@ from types import SimpleNamespace
 
 import pytest
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
-from penshot.agents.quality_validator.quality_auditor_enum import (
+from penshot.core.domain.quality_enums import (
     AuditStatus,
     IssueType,
     SeverityLevel,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     BasicViolation,
     QualityAuditReport,
 )
-from penshot.engine.community.workflow.workflow_memory import WorkflowMemory
-from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
-from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 from penshot.core.constants.schema import PENSHOT_SCHEMA_VERSION
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
 from penshot.engine.community.retrieval.ingestion_policy import (
     AUDIT_STATUS_UNKNOWN,
     REASON_BELOW_THRESHOLD,
@@ -47,6 +44,9 @@ from penshot.engine.community.retrieval.ingestion_policy import (
 from penshot.engine.community.retrieval.prompt_template_manager import (
     PromptTemplateManager,
 )
+from penshot.engine.community.workflow.workflow_memory import WorkflowMemory
+from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
 # ---------------------------------------------------------------------------
 # 策略判定（FR-045 / AC-043D）

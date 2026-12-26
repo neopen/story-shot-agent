@@ -14,32 +14,32 @@ See the LICENSE and NOTICE files for details.
 import time
 from typing import Any, cast
 
-from penshot.agents.base.base_models import AgentMode, ElementType
+from penshot.agents.base.base_models import AgentMode
 from penshot.agents.base.base_repairable_agent import BaseRepairableAgent
-from penshot.agents.base.character_names import (
+from penshot.agents.base.repair_outcome import record_repair_outcome
+from penshot.agents.shot_planner.estimator.estimator_enhancer import DurationEnhancer
+from penshot.agents.shot_planner.estimator.estimator_factory import estimator_factory
+from penshot.agents.shot_planner.shot_segmenter_factory import ShotSegmenterFactory
+from penshot.agents.shot_planner.transition_shots import insert_transition_shots
+from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.character_names import (
     is_non_entity_character,
     normalize_character_name,
     split_character_names,
 )
-from penshot.agents.base.repair_outcome import record_repair_outcome
-from penshot.agents.quality_validator.quality_auditor_enum import IssueType
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_enums import IssueType
+from penshot.core.domain.quality_models import (
     BasicViolation,
     QualityRepairParams,
     RuleType,
     SeverityLevel,
 )
-from penshot.agents.script_parser.script_parser_models import ParsedScript
-from penshot.agents.shot_planner.estimator.estimator_enhancer import DurationEnhancer
-from penshot.agents.shot_planner.estimator.estimator_factory import estimator_factory
-from penshot.agents.shot_planner.shot_segmenter_factory import ShotSegmenterFactory
-from penshot.agents.shot_planner.shot_segmenter_models import (
+from penshot.core.domain.script_models import ElementType, ParsedScript
+from penshot.core.domain.shot_models import (
     ShotInfo,
     ShotSequence,
     ShotType,
 )
-from penshot.agents.shot_planner.transition_shots import insert_transition_shots
-from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import debug, error, info
 from penshot.utils.log_utils import print_log_exception

@@ -13,12 +13,12 @@ See the LICENSE and NOTICE files for details.
 
 from typing import Any
 
-from penshot.agents.script_parser.script_parser_models import EmotionType
 from penshot.config.agents.keyword_config import get_keyword_config
 from penshot.config.agents.script_parser_config import (
     ScriptParserConfig,
     get_script_parser_config,
 )
+from penshot.core.domain.script_models import EmotionType
 
 # 配置分类名 -> EmotionType 的映射，用于把配置中的中文分类统一成英文情绪值
 EMOTION_CATEGORY_MAP: dict[str, str] = {

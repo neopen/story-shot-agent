@@ -18,7 +18,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
-from penshot.agents.quality_validator.quality_auditor_models import BasicViolation
+from penshot.core.domain.quality_models import BasicViolation
 from penshot.core.domain.workflow_vocabulary import PipelineNode
 
 
@@ -135,7 +135,7 @@ class ContinuityIssue(BaseModel):
 
     def to_basic_violation(self) -> "BasicViolation":
         """转换为质量审查的 BasicViolation 格式"""
-        from penshot.agents.quality_validator.quality_auditor_models import (
+        from penshot.core.domain.quality_models import (
             BasicViolation,
             IssueType,
             SeverityLevel,

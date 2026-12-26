@@ -19,7 +19,6 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Optional
 
 # 前置：先 pip install -e .（本文件 import 仅依赖标准库，跨平台可用）。
 # mcp_server 的所有日志走 stderr，stdout 只输出逐行 JSON-RPC，因此可直接用管道通信。
@@ -51,14 +50,14 @@ class MCPStdioClient:
 
     def __init__(
         self,
-        python: Optional[str] = None,
+        python: str | None = None,
         server_module: str = "penshot.adapters.mcp.server",
     ):
         self.python = python or sys.executable
         self.server_module = server_module
-        self.process: Optional[subprocess.Popen] = None
+        self.process: subprocess.Popen | None = None
         self._request_id = 0
-        self._responses: "queue.Queue[dict]" = queue.Queue()
+        self._responses: queue.Queue[dict] = queue.Queue()
         self._stderr_lines: list = []
         self._stderr_lock = threading.Lock()
 
@@ -106,7 +105,7 @@ class MCPStdioClient:
             return "\n".join(self._stderr_lines)
 
     def _call(
-        self, method: str, params: Optional[dict] = None, timeout: float = 120.0
+        self, method: str, params: dict | None = None, timeout: float = 120.0
     ) -> dict:
         """发送一次 JSON-RPC 请求，等待与自增 id 匹配的响应。"""
         if self.process is None or self.process.poll() is not None:
@@ -146,7 +145,7 @@ class MCPStdioClient:
         result = self._call("tools/list")
         return result.get("tools", [])
 
-    def call_tool(self, name: str, arguments: Optional[dict] = None) -> dict:
+    def call_tool(self, name: str, arguments: dict | None = None) -> dict:
         """tools/call：server 把 handler 返回的 dict 序列化在 content[0].text 中。"""
         result = self._call("tools/call", {"name": name, "arguments": arguments or {}})
         content = result.get("content") or []
@@ -257,7 +256,7 @@ def main():
             print_instructions_summary(result)
         else:
             print("任务未成功完成：若已配置 key，请提高轮询次数或检查 server 日志。")
-    except Exception as exc:  # noqa: BLE001 - 示例统一兜底
+    except Exception as exc:
         print(f"调用失败: {exc}")
     finally:
         client.stop()

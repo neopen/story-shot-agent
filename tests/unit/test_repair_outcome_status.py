@@ -9,18 +9,6 @@
 
 from types import SimpleNamespace
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
-from penshot.agents.quality_validator.quality_auditor_models import (
-    AuditStatus,
-    BasicViolation,
-    IssueType,
-    QualityAuditReport,
-    QualityRepairParams,
-    SeverityLevel,
-)
 from penshot.agents.base.repair_outcome import (
     REPAIR_STATUS_MANUAL,
     REPAIR_STATUS_NO_ACTION,
@@ -29,7 +17,24 @@ from penshot.agents.base.repair_outcome import (
     record_repair_outcome,
     select_repair_status,
 )
-from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
+from penshot.core.domain.quality_models import (
+    AuditStatus,
+    BasicViolation,
+    IssueType,
+    QualityAuditReport,
+    QualityRepairParams,
+    SeverityLevel,
+)
+from penshot.core.domain.script_models import ParsedScript
+from penshot.engine.community.workflow.workflow_decision import PipelineDecision
+from penshot.engine.community.workflow.workflow_models import (
+    PipelineNode,
+    PipelineState,
+)
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
@@ -190,6 +195,7 @@ def _nodes(report: QualityAuditReport, repair_result) -> WorkflowNodes:
     nodes._complete_stage = lambda *args, **kwargs: None
     nodes.workflow_memory = SimpleNamespace(
         get_memory_list=lambda *args, **kwargs: [],
+        store_stage_issues=lambda *args, **kwargs: None,
         store_short_term_memory=lambda *args, **kwargs: None,
         store_short_term_value=lambda *args, **kwargs: None,
         append_memory_value=lambda *args, **kwargs: [],
@@ -339,3 +345,59 @@ def test_partially_resolved_issues_keep_only_unresolved_manual_entries():
         (entry["fragment_id"], entry["reason"])
         for entry in metadata["requires_manual_fix"]
     ] == [("", "修复器无对应策略")]
+
+
+def test_audit_node_records_residual_issues_as_manual_and_releases_loop():
+    """自动修复后仍被检出的阶段问题应转人工项，审计直接放行而不是耗尽循环"""
+
+    def _repair_script(parsed_script, issues, raw_script):
+        record_repair_outcome(
+            parsed_script.metadata,
+            "剧本解析",
+            issues,
+            ["补齐动作描写"],
+            auto_codes={"action_insufficient"},
+        )
+        parsed_script.metadata["repair_history"].append(
+            {"fixed_issues": 1, "actions": ["补齐动作描写"]}
+        )
+        return parsed_script
+
+    residual_issue = BasicViolation.create(
+        "action_insufficient",
+        IssueType.ACTION,
+        "动作描写不足",
+        severity=SeverityLevel.MODERATE,
+        source_node=PipelineNode.PARSE_SCRIPT,
+    )
+    report = QualityAuditReport(
+        status=AuditStatus.MODERATE_ISSUES,
+        score=50.0,
+        violations=[residual_issue],
+    )
+    report.detection_score = 50.0
+    report.post_repair_score = 50.0
+    report.repair_params = {
+        PipelineNode.PARSE_SCRIPT: QualityRepairParams(
+            fix_needed=True,
+            issue_count=1,
+            issue_codes=["action_insufficient"],
+            issues=[residual_issue],
+        )
+    }
+    nodes = _nodes(report, lambda *args, **kwargs: None)
+    nodes.script_parser = SimpleNamespace(
+        repair_result=_repair_script,
+        detect_issues=lambda parsed_script, raw_script: [residual_issue],
+    )
+    state = _state()
+    state.domain.parsed_script = ParsedScript(title="测试")
+
+    nodes.quality_audit_node(state)
+
+    manual = report.metadata["requires_manual_fix"]
+    assert [item["issue_code"] for item in manual] == ["action_insufficient"]
+    assert state.domain.parsed_script.metadata["requires_manual_fix"]
+    assert report.metadata["repair_status"] == REPAIR_STATUS_PARTIAL
+    # 中度问题已如实登记为人工项，审计决策应直接放行，不再循环修复
+    assert PipelineDecision().decide_after_audit(state) == PipelineState.VALID

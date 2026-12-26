@@ -4,6 +4,9 @@ import time
 from types import SimpleNamespace
 
 from penshot.agents.base.base_repairable_agent import BaseRepairableAgent
+from penshot.agents.prompt_generator.llm_prompt_converter import (
+    LLMPromptConverter,
+)
 from penshot.agents.quality_validator.continuity.continuity_guardian_checker import (
     ContinuityGuardianChecker,
     _canonical_action,
@@ -11,24 +14,24 @@ from penshot.agents.quality_validator.continuity.continuity_guardian_checker imp
 from penshot.agents.quality_validator.continuity.continuity_guardian_models import (
     ContinuityIssueType,
 )
-from penshot.agents.prompt_generator.llm_prompt_converter import (
-    LLMPromptConverter,
-)
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoPrompt,
-)
 from penshot.agents.quality_validator.llm_quality_auditor import (
     LLMQualityAuditor,
 )
-from penshot.agents.quality_validator.quality_auditor_enum import (
+from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoPrompt,
+)
+from penshot.core.domain.quality_enums import (
     AuditStatus,
     IssueType,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     BasicViolation,
     QualityAuditReport,
     SeverityLevel,
 )
+from penshot.core.domain.script_models import ParsedScript
+from penshot.engine.community.retrieval.memory.memory_models import MemoryLevel
 from penshot.engine.community.workflow.workflow_decision import PipelineDecision
 from penshot.engine.community.workflow.workflow_memory import (
     WorkflowMemory,
@@ -41,10 +44,6 @@ from penshot.engine.community.workflow.workflow_models import (
 )
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
-from penshot.engine.community.retrieval.memory.memory_models import MemoryLevel
-from penshot.agents.script_parser.script_parser_models import ParsedScript
-from penshot.config.shot_config import ShotConfig
-
 
 # ===================== 历史统计包装解包 =====================
 
@@ -407,3 +406,168 @@ def test_decide_after_audit_auto_fixable_still_blocked_by_loop_limit():
     result = decision.decide_after_audit(state)
 
     assert result == PipelineState.FAILED
+
+
+def test_decide_after_audit_passed_wins_over_loop_limit():
+    """最后一轮审计通过时必须直接放行，不得被循环上限误判失败"""
+    decision = PipelineDecision()
+    state = WorkflowState.from_raw_script("测试剧本")
+    state.execution.node_current_loops[PipelineNode.AUDIT_QUALITY] = 2
+    state.domain.audit_report = QualityAuditReport(
+        status=AuditStatus.PASSED,
+        score=100.0,
+        violations=[],
+    )
+
+    result = decision.decide_after_audit(state)
+
+    assert result == PipelineState.SUCCESS
+
+
+def test_decide_after_audit_minor_issues_win_over_loop_limit():
+    """最后一轮审计为可接受的轻微问题时必须直接放行，而不是耗尽循环转人工"""
+    decision = PipelineDecision()
+    state = WorkflowState.from_raw_script("测试剧本")
+    state.execution.node_current_loops[PipelineNode.AUDIT_QUALITY] = 2
+    state.domain.audit_report = QualityAuditReport(
+        status=AuditStatus.MINOR_ISSUES,
+        score=90.0,
+        violations=[
+            BasicViolation.create(
+                issue_code="action_insufficient",
+                issue_type=IssueType.ACTION,
+                issue_desc="轻微动作描写不足",
+                severity=SeverityLevel.WARNING,
+            )
+        ],
+    )
+
+    result = decision.decide_after_audit(state)
+
+    assert result == PipelineState.VALID
+
+
+def test_decide_after_audit_minor_issues_over_three_still_release():
+    """轻微问题数量超过 3 个时仍属于可放行结论，不得触发审计循环失败"""
+    decision = PipelineDecision()
+    state = WorkflowState.from_raw_script("测试剧本")
+    state.execution.node_current_loops[PipelineNode.AUDIT_QUALITY] = 2
+    state.domain.audit_report = QualityAuditReport(
+        status=AuditStatus.MINOR_ISSUES,
+        score=80.0,
+        violations=[
+            BasicViolation.create(
+                issue_code="fragment_no_elements",
+                issue_type=IssueType.FRAGMENT,
+                issue_desc="片段未关联剧本元素",
+                severity=SeverityLevel.WARNING,
+                fragment_id=f"frag_{index:03d}",
+            )
+            for index in range(1, 5)
+        ],
+    )
+
+    result = decision.decide_after_audit(state)
+
+    assert result == PipelineState.VALID
+
+
+# ===================== 修复反复失败根因回归 =====================
+
+
+def test_llm_violation_without_code_gets_stable_code():
+    """LLM 未返回问题码时需生成稳定码，避免修复参数 issue_codes 为空"""
+    auditor = _CountingAuditor()
+
+    normalized = auditor._normalize_llm_result(
+        {
+            "status": "NEEDS_REVIEW",
+            "issues": [
+                {
+                    "fragment_id": "frag_001",
+                    "type": "ACTION",
+                    "description": "手指悬停动作不明确",
+                    "severity": "MAJOR",
+                    "suggestion": "补充手指细节",
+                }
+            ],
+        },
+        [],
+    )
+
+    assert normalized["issues"][0]["code"] == "llm_action_frag_001"
+
+
+def test_parse_scene_insufficient_not_flagged_for_natural_single_scene():
+    """自然语言单场短剧本不应被误判为场景数不足"""
+    from penshot.agents.script_parser.agent import ScriptParserAgent
+    from penshot.core.domain.script_models import (
+        BaseElement,
+        CharacterInfo,
+        ElementType,
+        SceneInfo,
+    )
+
+    agent = ScriptParserAgent(llm=None, config=ShotConfig(enable_llm=False))
+    script = ParsedScript(
+        scenes=[
+            SceneInfo(
+                id="scene_001",
+                location="客厅",
+                elements=[
+                    BaseElement(
+                        id="e1",
+                        type=ElementType.DIALOGUE,
+                        sequence=1,
+                        character="周宁",
+                        content="你还没睡？",
+                        emotion="neutral",
+                        duration=2.0,
+                    )
+                ],
+            )
+        ],
+        characters=[
+            CharacterInfo(
+                name="周宁",
+                gender="unknown",
+                role="protagonist",
+                description="主角，短发，深色外套",
+            )
+        ],
+    )
+    issues = agent.detect_parse_issues(script, "周宁：你还没睡？")
+
+    assert "scene_insufficient" not in {issue.issue_code for issue in issues}
+
+
+def test_quality_repair_convergence_escalates_repeated_findings():
+    """同一批高优问题修复后重复出现时停止自动重试并转人工"""
+    nodes = object.__new__(WorkflowNodes)
+    state = WorkflowState.from_raw_script("测试剧本")
+    violation = BasicViolation.create(
+        "llm_action_frag_001",
+        IssueType.ACTION,
+        "手指悬停动作不明确",
+        severity=SeverityLevel.MAJOR,
+        fragment_id="frag_001",
+    )
+    report = QualityAuditReport(
+        status=AuditStatus.MAJOR_ISSUES, score=65.0, violations=[violation]
+    )
+
+    nodes._check_quality_repair_convergence(state, report, [])
+    assert state.execution.needs_human_review is False
+
+    nodes._check_quality_repair_convergence(state, report, [])
+    assert state.execution.needs_human_review is True
+    assert report.metadata["repair_stagnated"] is True
+    assert report.metadata["repair_stagnated_findings"][0]["issue_code"] == (
+        "llm_action_frag_001"
+    )
+    assert state.execution.human_intervention_info["reason"] == (
+        "quality_repair_stagnated"
+    )
+
+    state.domain.audit_report = report
+    assert PipelineDecision().decide_after_audit(state) == PipelineState.NEEDS_HUMAN

@@ -17,7 +17,7 @@ from penshot.agents.quality_validator.continuity.continuity_guardian_models impo
 )
 
 if TYPE_CHECKING:
-    from penshot.agents.quality_validator.continuity.consistency_contract import (
+    from penshot.core.domain.consistency_contract import (
         GlobalConsistencyContract,
     )
 

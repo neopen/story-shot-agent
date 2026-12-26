@@ -16,6 +16,14 @@ RUN apt-get update \
 # 复制依赖声明文件、许可证与项目源码（license-files 要求 LICENSE / NOTICE 存在）
 COPY pyproject.toml README.md LICENSE NOTICE ./
 COPY src/ ./src/
+COPY scripts/sync_contracts_bundle.py ./scripts/
+
+# 构建期从版本化契约站点拉取并校验共享契约包，运行镜像自带契约、无需联网
+ARG CONTRACTS_VERSION=0.4.0
+ARG CONTRACTS_BASE_URL=https://contracts.helpenx.com
+RUN python scripts/sync_contracts_bundle.py \
+    --version "${CONTRACTS_VERSION}" \
+    --base-url "${CONTRACTS_BASE_URL}"
 
 # 安装全量依赖（full 组），构建镜像所需的 wheel
 RUN python -m pip install --upgrade pip setuptools build \

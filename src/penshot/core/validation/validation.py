@@ -7,7 +7,8 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any, cast
 
-from penshot.core.contracts.shared.registry import (
+from penshot.core.domain.pro_context import validate_pro_extension
+from penshot.core.schema.registry import (
     CHARACTER_SCHEMA,
     FILM_PLAN_SCHEMA,
     FRAGMENT_SCHEMA,
@@ -18,7 +19,6 @@ from penshot.core.contracts.shared.registry import (
     STORYBOARD_SCHEMA,
     validator_for,
 )
-from penshot.core.domain.pro_context import validate_pro_extension
 
 
 class ContractValidationError(ValueError):
@@ -40,17 +40,24 @@ def _as_mapping(value: Any) -> Mapping[str, Any]:
     )
 
 
-def _schema_errors(
-    value: Any,
+def _mapped_schema_errors(
+    instance: Mapping[str, Any],
     schema_path: str,
 ) -> list[str]:
-    """执行 JSON Schema 校验并格式化为稳定错误列表。"""
-    instance = _as_mapping(value)
+    """对已映射的字典执行 JSON Schema 校验并格式化为稳定错误列表。"""
     errors = validator_for(schema_path).iter_errors(instance)
     return sorted(
         f"{'/'.join(map(str, error.absolute_path))}: {error.message}"
         for error in errors
     )
+
+
+def _schema_errors(
+    value: Any,
+    schema_path: str,
+) -> list[str]:
+    """执行 JSON Schema 校验并格式化为稳定错误列表。"""
+    return _mapped_schema_errors(_as_mapping(value), schema_path)
 
 
 def validate_contract(value: Any, schema_path: str) -> list[str]:
@@ -97,10 +104,10 @@ def validate_prompt(prompt: Any) -> list[str]:
 
 def validate_fragment(fragment: Any) -> list[str]:
     """校验片段结构及源镜头切分边界。"""
-    errors = _schema_errors(fragment, FRAGMENT_SCHEMA)
+    value = _as_mapping(fragment)
+    errors = _mapped_schema_errors(value, FRAGMENT_SCHEMA)
     if errors:
         return errors
-    value = _as_mapping(fragment)
     if value["segment_index"] > value["total_segments"]:
         return ["segment_index: 必须小于等于 total_segments"]
     return []
@@ -108,10 +115,10 @@ def validate_fragment(fragment: Any) -> list[str]:
 
 def validate_film_plan(plan: Any) -> list[str]:
     """校验影片计划结构、聚合引用、时间轴语义与 Pro 扩展字段。"""
-    errors = _schema_errors(plan, FILM_PLAN_SCHEMA)
+    value = _as_mapping(plan)
+    errors = _mapped_schema_errors(value, FILM_PLAN_SCHEMA)
     if errors:
         return errors
-    value = _as_mapping(plan)
     errors = _production_semantics(value)
     if errors:
         return errors

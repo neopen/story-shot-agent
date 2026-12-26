@@ -13,21 +13,22 @@ See the LICENSE and NOTICE files for details.
 
 from typing import Any
 
-from penshot.agents.base.base_models import ElementType, ScriptType
-from penshot.agents.quality_validator.quality_auditor_models import (
-    QualityRepairParams,
-)
 from penshot.agents.script_parser.base_script_parser import BaseScriptParser
 from penshot.agents.script_parser.rule_parser import RuleParserEngine
 from penshot.agents.script_parser.rule_parser.script_builder import (
     ParsedScriptBuilder,
 )
 from penshot.agents.script_parser.rule_parser.text_helpers import infer_gender
-from penshot.agents.script_parser.script_parser_models import (
+from penshot.core.domain.quality_models import (
+    QualityRepairParams,
+)
+from penshot.core.domain.script_models import (
     CharacterInfo,
     CharacterType,
+    ElementType,
     EmotionType,
     ParsedScript,
+    ScriptType,
 )
 from penshot.logger import debug, error, info, warning
 

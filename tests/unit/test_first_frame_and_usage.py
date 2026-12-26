@@ -6,8 +6,16 @@ AC-011（片段专属首帧提示词不等于三视图提示词，且包含场�
 """
 
 from types import SimpleNamespace
-from typing import Optional
 
+from penshot.core.domain.consistency_contract import (
+    AssetContract,
+    GlobalConsistencyContract,
+    SceneContract,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoPrompt,
+    CameraControl,
+)
 from penshot.providers.assets.asset_generator_agent import (
     backfill_usage,
 )
@@ -17,20 +25,11 @@ from penshot.providers.assets.asset_models import (
     AssetType,
     AssetUsage,
 )
-from penshot.agents.quality_validator.continuity.consistency_contract import (
-    AssetContract,
-    GlobalConsistencyContract,
-    SceneContract,
-)
 from penshot.providers.model_adapter.first_frame_builder import (
     build_first_frame_prompt,
     build_package_references,
 )
 from penshot.providers.model_adapter.model_models import PromptReference
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoPrompt,
-    CameraControl,
-)
 
 CHARACTER_SHEET_PROMPT = (
     "character reference sheet of 林然, black short hair, yellow raincoat, "
@@ -86,7 +85,7 @@ def _contract() -> GlobalConsistencyContract:
 
 def _prompt(
     text: str = "A young man waits for someone by the coffee shop",
-    main_character: Optional[str] = "林然",
+    main_character: str | None = "林然",
 ) -> AIVideoPrompt:
     return AIVideoPrompt(
         fragment_id="frag_001",
@@ -550,7 +549,7 @@ def _mention_fragment(fragment_id: str, description: str) -> SimpleNamespace:
     )
 
 
-def _mention_shots(fragment_ids, main_character: Optional[str] = "陈默"):
+def _mention_shots(fragment_ids, main_character: str | None = "陈默"):
     return [
         SimpleNamespace(
             id=f"shot_{fragment_id.rsplit('_', 1)[-1]}",

@@ -61,7 +61,7 @@ class NoOpObservabilityExporter:
 
     def emit(self, event: Mapping[str, Any]) -> None:
         """忽略事件。"""
-        return None
+        return
 
 
 __all__ = [

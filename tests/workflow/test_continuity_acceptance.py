@@ -8,6 +8,7 @@ import json
 
 from langgraph.graph import END
 
+from penshot.agents.common.tools.result_storage_tool import ResultStorage
 from penshot.agents.quality_validator.continuity.continuity_guardian_checker import (
     ContinuityGuardianChecker,
 )
@@ -32,7 +33,6 @@ from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_orchestrator import WorkflowOrchestrator
 from penshot.engine.community.workflow.workflow_output import WorkflowOutputWriter
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
-from penshot.agents.common.tools.result_storage_tool import ResultStorage
 
 
 class _SequencedChecker(ContinuityGuardianChecker):

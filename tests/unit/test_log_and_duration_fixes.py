@@ -16,7 +16,6 @@ from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.engine.community.workflow.workflow_memory import WorkflowMemory
 from penshot.engine.community.workflow.workflow_pipeline import MultiAgentPipeline
 
-
 # ===================== workflow_end 耗时 =====================
 
 

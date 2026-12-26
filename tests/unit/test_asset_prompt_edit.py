@@ -5,14 +5,7 @@
 
 from types import SimpleNamespace
 
-from penshot.providers.assets import (
-    AssetBinding,
-    AssetGeneratorAgent,
-    AssetManifest,
-    AssetStatus,
-    AssetType,
-)
-from penshot.agents.quality_validator.continuity.consistency_contract import (
+from penshot.core.domain.consistency_contract import (
     GlobalConsistencyContract,
 )
 from penshot.engine.community.workflow.workflow_decision import PipelineDecision
@@ -21,6 +14,13 @@ from penshot.engine.community.workflow.workflow_models import (
     PipelineState,
 )
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+from penshot.providers.assets import (
+    AssetBinding,
+    AssetGeneratorAgent,
+    AssetManifest,
+    AssetStatus,
+    AssetType,
+)
 
 
 def _parsed_script() -> SimpleNamespace:

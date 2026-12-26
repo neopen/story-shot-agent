@@ -16,7 +16,7 @@ from abc import ABC, abstractmethod
 from functools import lru_cache
 from typing import Any
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
+from penshot.core.domain.prompt_converter_models import (
     AIVideoPrompt,
     CameraControl,
 )

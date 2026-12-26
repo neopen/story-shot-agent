@@ -15,13 +15,13 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-from penshot.agents.quality_validator.continuity.appearance_anchors import (
+from penshot.core.domain.appearance_anchors import (
     truncate_at_clause_boundary,
 )
-from penshot.agents.quality_validator.continuity.consistency_contract import (
+from penshot.core.domain.consistency_contract import (
     GlobalConsistencyContract,
 )
-from penshot.agents.quality_validator.continuity.style_anchors import (
+from penshot.core.domain.style_anchors import (
     GENRE_DIMENSIONS,
     build_style_text,
 )

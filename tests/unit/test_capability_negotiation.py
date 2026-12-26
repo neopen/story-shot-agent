@@ -62,44 +62,44 @@ def test_community_capability_matrix_is_declared() -> None:
 
     assert COMMUNITY_CAPABILITY_IDS == set(ids)
     assert CommunityEngine.default_capabilities() == ids
-    assert {"quality.audit.basic", "continuity.check.basic"} <= set(ids)
-    assert all(spec.version == "1.0" for spec in specs)
+    assert {"evaluator.quality", "evaluator.continuity"} <= set(ids)
+    assert all(spec.version == "1.0.0" for spec in specs)
 
 
 def test_negotiation_uses_community_defaults() -> None:
     """未显式指定版本时，基础能力由社区实现满足。"""
     resolution = negotiate_capabilities(
         [
-            "script.parse.basic",
-            CapabilityRequirement("prompt.optimize.basic", "1.0"),
+            "analyzer.script",
+            CapabilityRequirement("prompt.generate", "1.0.0"),
         ]
     )
 
     assert [
         (item.capability_id, item.source, item.provider) for item in resolution
     ] == [
-        ("script.parse.basic", "community", "community"),
-        ("prompt.optimize.basic", "community", "community"),
+        ("analyzer.script", "community", "community"),
+        ("prompt.generate", "community", "community"),
     ]
 
 
 def test_plugin_capability_wins_over_community() -> None:
     """插件增强能力优先；版本不匹配时回退社区基础实现。"""
     registry = PluginRegistry().register(
-        _CapabilityPlugin("pro.prompt", "prompt.optimize.basic", "2.0")
+        _CapabilityPlugin("pro.prompt", "prompt.generate", "2.0")
     )
 
-    plugin = negotiate_capabilities(["prompt.optimize.basic"], registry)
+    plugin = negotiate_capabilities(["prompt.generate"], registry)
     exact = negotiate_capabilities(
-        [CapabilityRequirement("prompt.optimize.basic", "2.0")], registry
+        [CapabilityRequirement("prompt.generate", "2.0")], registry
     )
     fallback = negotiate_capabilities(
-        [CapabilityRequirement("prompt.optimize.basic", "1.0")], registry
+        [CapabilityRequirement("prompt.generate", "1.0.0")], registry
     )
 
     assert (plugin[0].source, plugin[0].provider) == ("plugin", "pro.prompt")
     assert (exact[0].source, exact[0].version) == ("plugin", "2.0")
-    assert (fallback[0].source, fallback[0].version) == ("community", "1.0")
+    assert (fallback[0].source, fallback[0].version) == ("community", "1.0.0")
 
 
 def test_unknown_capability_is_rejected() -> None:
@@ -113,7 +113,7 @@ def test_unknown_capability_is_rejected() -> None:
 def test_version_mismatch_is_rejected() -> None:
     """显式版本无法满足时不得静默降级。"""
     with pytest.raises(CapabilityNegotiationError, match="版本不匹配"):
-        negotiate_capabilities([CapabilityRequirement("script.parse.basic", "9.9")])
+        negotiate_capabilities([CapabilityRequirement("analyzer.script", "9.9")])
 
 
 def test_registry_negotiation_delegates_to_shared_contract() -> None:
@@ -132,7 +132,7 @@ def test_registry_negotiation_delegates_to_shared_contract() -> None:
 
 def test_runtime_negotiates_at_startup() -> None:
     """运行时启动时完成协商，缺失能力立即失败。"""
-    runtime = CommunityRuntime(required_capabilities=["script.parse.basic"])
+    runtime = CommunityRuntime(required_capabilities=["analyzer.script"])
     assert runtime.capability_resolution[0].provider == "community"
 
     with pytest.raises(CapabilityNegotiationError):

@@ -31,7 +31,12 @@ from penshot.engine.ports.human import HumanApprovalRequired
 from penshot.engine.ports.registry import PortName, resolve_port
 from penshot.logger import debug, error, info, warning
 from penshot.plugins import PluginRegistry
-from penshot.providers.client_factory import set_llm_cache
+from penshot.providers.client_factory import (
+    get_default_llm,
+    get_llm_client,
+    set_llm_cache,
+    use_llm_cache,
+)
 from penshot.utils.log_utils import print_log_exception
 from penshot.utils.obj_utils import to_dict
 
@@ -55,6 +60,7 @@ from .workflow_output_fixer import (
     _get_canonical_view,
     _get_domain_value,
     fix_canonical_fragment_stats,
+    is_workflow_completed,
 )
 from .workflow_plugin_host import apply_before_workflow
 from .workflow_state_types import ConfigState, InputState, WorkflowState
@@ -149,7 +155,11 @@ class MultiAgentPipeline:
         )
         set_llm_cache(self._cache)
 
-        self.llm = self.config.get_llm_by_config()
+        self.llm = (
+            get_llm_client(self.config)
+            if self.config.has_llm_config()
+            else get_default_llm()
+        )
         # 统一观测入口：节点耗时、重试、审计指标都写入同一任务日志
         self.workflow_logger = get_workflow_logger(self.task_id, self.script_id)
         # 所有结构化日志同时转发给插件可观测性导出器
@@ -512,6 +522,10 @@ class MultiAgentPipeline:
                 PipelineState.NEEDS_HUMAN: PipelineNode.HUMAN_INTERVENTION.value,
                 PipelineState.FAILED: PipelineNode.ERROR_HANDLER.value,
                 PipelineState.ABORT: END,
+                # 上游产物变化后按最早失效阶段重建，再复审
+                PipelineNode.SEGMENT_SHOT.value: PipelineNode.SEGMENT_SHOT.value,
+                PipelineNode.SPLIT_VIDEO.value: PipelineNode.SPLIT_VIDEO.value,
+                PipelineNode.CONVERT_PROMPT.value: PipelineNode.CONVERT_PROMPT.value,
             },
         )
 
@@ -562,6 +576,8 @@ class MultiAgentPipeline:
                 PipelineState.NEEDS_ASSET_EDIT: PipelineNode.GENERATE_ASSETS.value,
                 PipelineState.ABORT: END,
                 PipelineState.FAILED: PipelineNode.ERROR_HANDLER.value,
+                # 忠实度人工批准后回到质量审计，重新执行有界修复/复审
+                PipelineNode.AUDIT_QUALITY.value: PipelineNode.AUDIT_QUALITY.value,
             },
         )
 
@@ -585,6 +601,18 @@ class MultiAgentPipeline:
         return compiled_graph
 
     async def run_process(
+        self,
+        raw_script: str,
+        config: ShotConfig,
+        asset_manifest: dict[str, Any] | None = None,
+    ) -> dict:
+        """在任务级 LLM 缓存上下文中执行完整工作流。"""
+        with use_llm_cache(self._cache):
+            return await self._run_process(
+                raw_script, config, asset_manifest=asset_manifest
+            )
+
+    async def _run_process(
         self,
         raw_script: str,
         config: ShotConfig,
@@ -677,7 +705,7 @@ class MultiAgentPipeline:
 
             self._log_workflow_metrics(final_result)
             self.workflow_logger.log_workflow_end(
-                True,
+                bool(success),
                 time.time()
                 - self._resolve_started_at(final_result, process_started_at),
             )
@@ -746,6 +774,8 @@ class MultiAgentPipeline:
         try:
             if isinstance(state, dict):
                 state_dict = state
+            elif hasattr(state, "model_dump"):
+                state_dict = state.model_dump()
             elif hasattr(state, "dict"):
                 state_dict = state.dict()
             elif hasattr(state, "__dict__"):
@@ -1022,6 +1052,8 @@ class MultiAgentPipeline:
         try:
             if isinstance(raw_state, dict):
                 state_dict = raw_state
+            elif hasattr(raw_state, "model_dump"):
+                state_dict = raw_state.model_dump()
             elif hasattr(raw_state, "dict"):
                 state_dict = raw_state.dict()
             elif hasattr(raw_state, "__dict__"):
@@ -1036,6 +1068,7 @@ class MultiAgentPipeline:
             input_data = to_dict(state_dict.get("input"))
 
             success = False
+            workflow_completed = is_workflow_completed(output, execution)
             data = output.get("final_output")
             film_plan = _get_canonical_film_plan(state_dict)
             instructions = _get_domain_value(state_dict, "instructions")
@@ -1045,10 +1078,12 @@ class MultiAgentPipeline:
                     data["film_plan"] = film_plan
                 if instructions is not None:
                     data["instructions"] = instructions
+            if not workflow_completed:
+                data = None
 
-            if data is not None:
+            if data is not None and workflow_completed:
                 success = True
-            else:
+            elif workflow_completed:
                 current_stage = execution.get("current_stage")
                 current_node = execution.get("current_node")
 

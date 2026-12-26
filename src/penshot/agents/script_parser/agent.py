@@ -14,36 +14,38 @@ See the LICENSE and NOTICE files for details.
 import re
 import time
 
-from penshot.agents.base.base_models import AgentMode, ElementType, ScriptType
+from penshot.agents.base.base_models import AgentMode
 from penshot.agents.base.base_repairable_agent import BaseRepairableAgent
-from penshot.agents.base.character_names import is_non_entity_character
 from penshot.agents.base.repair_outcome import record_repair_outcome
-from penshot.agents.quality_validator.continuity.consistency_contract import (
+from penshot.agents.script_parser.llm_script_parser import LLMScriptParser
+from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.character_names import is_non_entity_character
+from penshot.core.domain.consistency_contract import (
     CharacterContract,
     GlobalConsistencyContract,
     SceneContract,
 )
-from penshot.agents.quality_validator.continuity.style_anchors import (
-    infer_style_anchor_with_provenance,
-)
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     BasicViolation,
     IssueType,
     RuleType,
     SeverityLevel,
 )
-from penshot.agents.script_parser.llm_script_parser import LLMScriptParser
-from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.script_models import (
+    CharacterInfo,
+    CharacterType,
+    ElementType,
+    ParsedScript,
+    SceneInfo,
+    ScriptType,
+)
+from penshot.core.domain.style_anchors import (
+    infer_style_anchor_with_provenance,
+)
 from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import debug, info, warning
 
 from .rule_script_parser import RuleScriptParser
-from .script_parser_models import (
-    CharacterInfo,
-    CharacterType,
-    ParsedScript,
-    SceneInfo,
-)
 
 
 def _scene_number(scene: SceneInfo, fallback: int) -> int:
@@ -437,6 +439,18 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
         """从场景元素的 character 字段提取出场角色（去重保序）"""
         return _scene_characters(scene)
 
+    @staticmethod
+    def _count_scene_headers(text: str | None) -> int:
+        """统计原文中的显式场景标题数量，用于判断场景缺失是否成立。"""
+        if not text:
+            return 0
+        pattern = re.compile(
+            r"^\s*(?:#+\s*|第[一二三四五六七八九十百零〇\d]+[场幕集]|"
+            r"场景\s*\d+|内景|外景|INT\.|EXT\.)",
+            re.IGNORECASE,
+        )
+        return sum(1 for line in text.splitlines() if pattern.match(line))
+
     def detect_parse_issues(
         self, parsed_script: ParsedScript, original_text: str
     ) -> list[BasicViolation]:
@@ -462,13 +476,18 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
                     suggestion="请检查剧本格式是否规范",
                 )
             )
-        elif len(parsed_script.scenes) < 2:
+        elif (
+            len(parsed_script.scenes) < 2
+            and self._count_scene_headers(original_text) >= 2
+        ):
+            # 只有原文确实包含多个场景标题时才判定“场景数不足”；
+            # 自然语言单场短剧本解析出 1 个场景是正常结果，不应反复触发修复。
             issues.append(
                 BasicViolation.create_violation(
                     rule_type=RuleType.SCENE_INSUFFICIENT,
                     severity=SeverityLevel.WARNING,
                     source_node=PipelineNode.PARSE_SCRIPT,
-                    suggestion="剧本可能过于简单或格式不完整",
+                    suggestion="原文包含多个场景标题，但解析结果场景数不足",
                 )
             )
 
@@ -663,29 +682,10 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
                 repair_actions.append("创建默认场景")
                 info("创建默认场景")
 
-            # 检查场景数不足
+            # 检查场景数不足：不得凭段落伪造空场景（会产生无元素的幽灵场景，
+            # 进而触发忠实度“场景未被覆盖”阻断），仅记录建议说明。
             elif len(parsed_script.scenes) < 2:
-                # 如果原始文本可用，尝试从文本中提取更多场景
-                if original_text:
-                    # 简单处理：按段落分割作为不同场景
-                    paragraphs = [p for p in original_text.split("\n\n") if p.strip()]
-                    if len(paragraphs) > len(parsed_script.scenes):
-                        for i, para in enumerate(
-                            paragraphs[len(parsed_script.scenes) :]
-                        ):
-                            if i < 3:  # 最多创建3个新场景
-                                new_scene = SceneInfo(
-                                    id=f"scene_{len(parsed_script.scenes) + i + 1:03d}",
-                                    location=f"场景{len(parsed_script.scenes) + i + 1}",
-                                    description=para[:100],
-                                    time_of_day="未知",
-                                    weather="未知",
-                                    elements=[],
-                                )
-                                parsed_script.scenes.append(new_scene)
-                                repair_actions.append(f"从段落创建场景: {new_scene.id}")
-
-                    repair_actions.append("场景数不足，建议手动检查剧本结构")
+                info("场景数不足：不自动创建空场景，建议人工检查剧本结构")
 
         # ========== 2. 修复角色问题 ==========
         if character_issues:

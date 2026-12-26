@@ -6,11 +6,8 @@
 
 from types import SimpleNamespace
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.agents.base.repair_outcome import REPAIR_STATUS_NO_ACTION
+from penshot.core.domain.quality_models import (
     AuditStatus,
     BasicViolation,
     IssueType,
@@ -18,7 +15,10 @@ from penshot.agents.quality_validator.quality_auditor_models import (
     QualityRepairParams,
     SeverityLevel,
 )
-from penshot.agents.base.repair_outcome import REPAIR_STATUS_NO_ACTION
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
 from penshot.engine.community.workflow.workflow_models import PipelineNode
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState

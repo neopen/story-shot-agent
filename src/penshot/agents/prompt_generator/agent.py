@@ -19,17 +19,8 @@ from typing import Any
 from penshot.agents.base.base_models import AgentMode, parse_model_name
 from penshot.agents.base.base_repairable_agent import BaseRepairableAgent
 from penshot.agents.base.repair_outcome import record_repair_outcome
-from penshot.agents.prompt_generator.camera_builder import (
-    normalize_instructions_shot_phrases,
-    normalize_prompt_shot_phrase,
-    repair_motion_conflict,
-)
 from penshot.agents.prompt_generator.prompt_converter_factory import (
     PromptConverterFactory,
-)
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
 )
 from penshot.agents.prompt_generator.scene_prompt_realign import (
     apply_scene_prompt_realignment,
@@ -39,22 +30,31 @@ from penshot.agents.prompt_generator.style_prompt_repair import (
     repair_prompt_styles,
     repair_style_from_codes,
 )
-from penshot.agents.quality_validator.continuity.consistency_contract import (
+from penshot.agents.storyboard_generator.video_splitter_models import FragmentSequence
+from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.camera_builder import (
+    normalize_instructions_shot_phrases,
+    normalize_prompt_shot_phrase,
+    repair_motion_conflict,
+)
+from penshot.core.domain.consistency_contract import (
     GlobalConsistencyContract,
 )
-from penshot.agents.quality_validator.continuity.style_anchors import (
-    build_style_prefix,
-    build_style_text,
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     BasicViolation,
     IssueType,
     RuleType,
     SeverityLevel,
 )
-from penshot.agents.script_parser.script_parser_models import ParsedScript
-from penshot.agents.storyboard_generator.video_splitter_models import FragmentSequence
-from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.script_models import ParsedScript
+from penshot.core.domain.style_anchors import (
+    build_style_prefix,
+    build_style_text,
+)
 from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import debug, error, info, warning
 from penshot.providers.model_adapter.capability_registry import (
@@ -776,9 +776,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
 
                 # 移除末尾的截断标记
                 original_prompt = prompt.prompt
-                cleaned_prompt = (
-                    original_prompt.rstrip("...").rstrip("…").rstrip(".").strip()
-                )
+                cleaned_prompt = original_prompt.rstrip(".").rstrip("…").strip()
 
                 # 检查是否还有不完整的标点
                 if cleaned_prompt and cleaned_prompt[-1] in [
@@ -871,7 +869,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
                     and "missing" in issue.issue_code
                 ):
                     # 创建默认音频提示词
-                    from penshot.agents.prompt_generator.prompt_converter_models import (
+                    from penshot.core.domain.prompt_converter_models import (
                         AIAudioPrompt,
                         AudioModelType,
                         AudioVoiceType,

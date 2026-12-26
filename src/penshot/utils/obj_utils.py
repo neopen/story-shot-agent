@@ -24,6 +24,8 @@ from typing import (
     get_type_hints,
 )
 
+from penshot.core.constants.security import SECRET_MASK
+
 
 class JSONObject:
     def __init__(self, data):
@@ -62,18 +64,19 @@ except ImportError:
             return self._value
 
 
-# 敏感字段（SecretStr）序列化掩码：任何落库、日志、任务记录中只出现该占位符
-SECRET_MASK = "**********"
-
-
 # ================================== obj 转 dict ==================================
 # 辅助函数：将对象转换为字典
 def to_dict(obj):
     if isinstance(obj, dict):
         return obj
-    elif hasattr(obj, "dict"):
-        return obj.dict()
-    elif hasattr(obj, "__dict__"):
+    model_dump = getattr(obj, "model_dump", None)
+    if callable(model_dump):
+        return model_dump()
+    # 兼容 Pydantic v1 对象
+    legacy_dict = getattr(obj, "dict", None)
+    if callable(legacy_dict):
+        return legacy_dict()
+    if hasattr(obj, "__dict__"):
         return obj.__dict__
     return {}
 

@@ -7,6 +7,9 @@
 import pytest
 from langgraph.graph import END
 
+from penshot.engine.community.workflow.human_decision_intervention import (
+    HumanIntervention,
+)
 from penshot.engine.community.workflow.workflow_decision import PipelineDecision
 from penshot.engine.community.workflow.workflow_models import (
     PipelineNode,
@@ -15,9 +18,6 @@ from penshot.engine.community.workflow.workflow_models import (
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 from penshot.engine.ports.human import HumanApprovalRequired
-from penshot.engine.community.workflow.human_decision_intervention import (
-    HumanIntervention,
-)
 
 
 def _state() -> WorkflowState:
@@ -62,6 +62,49 @@ class TestHumanInterventionDecision:
         result = decision.decide_after_human(state)
 
         assert result == PipelineState.SUCCESS
+
+    def test_continue_recovers_after_loop_exceeded(self):
+        """人工恢复决策必须清除历史超限标记，不能再次被判 FAILED"""
+        decision = PipelineDecision()
+        state = _state()
+        state.execution.human_feedback = {"decision": "CONTINUE"}
+        state.execution.node_current_loops[PipelineNode.HUMAN_INTERVENTION] = 2
+        state.execution.node_loop_exceeded[PipelineNode.HUMAN_INTERVENTION] = True
+        state.execution.node_current_loops[PipelineNode.AUDIT_QUALITY] = 3
+        state.execution.node_loop_exceeded[PipelineNode.AUDIT_QUALITY] = True
+
+        result = decision.decide_after_human(state)
+
+        assert result == PipelineState.SUCCESS
+        assert not state.execution.node_loop_exceeded.get(PipelineNode.AUDIT_QUALITY)
+        assert not state.execution.node_loop_exceeded.get(
+            PipelineNode.HUMAN_INTERVENTION
+        )
+
+    def test_retry_recovers_and_clears_exceeded_flags(self):
+        """重新开始决策应重置循环守卫，使流水线重新获得执行预算"""
+        decision = PipelineDecision()
+        state = _state()
+        state.execution.human_feedback = {"decision": "RETRY"}
+        state.execution.node_current_loops[PipelineNode.AUDIT_QUALITY] = 3
+        state.execution.node_loop_exceeded[PipelineNode.AUDIT_QUALITY] = True
+
+        result = decision.decide_after_human(state)
+
+        assert result == PipelineState.NEEDS_RETRY
+        assert state.execution.node_loop_exceeded == {}
+        assert (
+            state.execution.node_current_loops.get(PipelineNode.AUDIT_QUALITY, 0) == 0
+        )
+
+    def test_escalate_keeps_waiting_for_human_decision(self):
+        """升级处理不应耗尽人工节点循环，而应继续等待新决策"""
+        decision = PipelineDecision()
+        state = _state()
+        state.execution.human_feedback = {"decision": "ESCALATE"}
+
+        for _ in range(3):
+            assert decision.decide_after_human(state) == PipelineState.NEEDS_HUMAN
 
     def test_error_handler_exhausted_ends_workflow(self):
         """错误处理器循环超限后应终止流程，不能回到剧本解析"""
@@ -173,3 +216,17 @@ def test_human_node_edit_asset_without_edits_falls_back_to_continue():
     result = _nodes(port).human_intervention_node(state)
 
     assert result.execution.human_feedback["decision"] == "CONTINUE"
+
+
+def test_human_node_escalate_requests_decision_again():
+    """ESCALATE 回到人工节点时应重新请求决策，而不是默认继续。"""
+    state = _state()
+    state.execution.needs_human_review = False
+    state.execution.human_feedback = {"decision": "ESCALATE"}
+    port = _Port({"decision": "CONTINUE"})
+
+    result = _nodes(port).human_intervention_node(state)
+
+    assert port.context is not None
+    assert result.execution.human_feedback["decision"] == "CONTINUE"
+    assert result.execution.human_feedback["auto_decision"] is False

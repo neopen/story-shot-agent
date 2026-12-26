@@ -13,8 +13,8 @@ from langchain_community.chat_models import ChatTongyi
 from langchain_community.embeddings import DashScopeEmbeddings
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 
+from penshot.config.ai_config import AIConfig
 from penshot.config.config_models import EmbeddingBaseConfig, LLMBaseConfig
-from penshot.providers.client_config import AIConfig
 from penshot.providers.embedding_compat import DimensionFallbackEmbeddings
 from penshot.providers.llm.qwen_client import QwenClient
 
@@ -97,24 +97,35 @@ def test_embedding_uses_dashscope_for_public_endpoint():
 
 
 def test_enable_thinking_false_passed_via_extra_body():
-    """关闭思考模式时应通过 extra_body 下发 enable_thinking"""
+    """关闭思考模式时应通过 extra_body 下发 enable_thinking 与 legacy max_tokens"""
     llm = _build_client(MAAS_API_URL, enable_thinking=False).create_chat_model()
 
-    assert llm.extra_body == {"enable_thinking": False}
+    assert llm.extra_body == {"max_tokens": 128, "enable_thinking": False}
 
 
 def test_enable_thinking_defaults_to_false():
     """默认关闭思考模式（LLMBaseConfig.enable_thinking=False），避免思考内容占满 max_tokens"""
     llm = _build_client(MAAS_API_URL).create_chat_model()
 
-    assert llm.extra_body == {"enable_thinking": False}
+    assert llm.extra_body == {"max_tokens": 128, "enable_thinking": False}
 
 
-def test_enable_thinking_none_does_not_send_extra_body():
-    """显式配置为 None 时不额外下发参数"""
+def test_enable_thinking_none_still_sends_legacy_max_tokens():
+    """显式配置思考模式为 None 时仍下发 legacy max_tokens，避免网关回退 4096"""
     llm = _build_client(MAAS_API_URL, enable_thinking=None).create_chat_model()
 
-    assert llm.extra_body is None
+    assert llm.extra_body == {"max_tokens": 128}
+
+
+def test_openai_compatible_payload_contains_legacy_max_tokens():
+    """OpenAI 兼容请求需携带 legacy max_tokens，兼容只识别旧字段的网关"""
+    from langchain_core.messages import HumanMessage
+
+    llm = _build_client(MAAS_API_URL, enable_thinking=False).create_chat_model()
+    payload = llm._get_request_payload([HumanMessage(content="你好")])
+
+    assert payload["max_completion_tokens"] == 128
+    assert payload["extra_body"]["max_tokens"] == 128
 
 
 def test_openai_compatible_path_forces_json_object_output():

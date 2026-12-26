@@ -302,9 +302,7 @@ class WorkflowOutputWriter:
                         severity = issue.get("severity", {})
                         if isinstance(severity, dict):
                             severity = severity.get("value", "unknown")
-                        elif isinstance(severity, str):
-                            severity = severity
-                        else:
+                        elif not isinstance(severity, str):
                             severity = "unknown"
                     else:
                         severity = getattr(issue, "severity", None)

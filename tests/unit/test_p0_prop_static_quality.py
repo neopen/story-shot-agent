@@ -2,6 +2,21 @@
 
 from types import SimpleNamespace
 
+from penshot.core.domain.consistency_contract import (
+    AssetContract,
+    GlobalConsistencyContract,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIAudioPrompt,
+    AIVideoInstructions,
+    AIVideoPrompt,
+    CameraControl,
+)
+from penshot.core.domain.prop_usage import (
+    advance_prop_state,
+    prop_match_keys,
+    should_reference_prop,
+)
 from penshot.providers.assets.asset_generator_agent import (
     backfill_usage,
 )
@@ -9,10 +24,6 @@ from penshot.providers.assets.asset_models import (
     AssetPlanDocument,
     AssetSpec,
     AssetType,
-)
-from penshot.agents.quality_validator.continuity.consistency_contract import (
-    AssetContract,
-    GlobalConsistencyContract,
 )
 from penshot.providers.model_adapter.first_frame_builder import (
     build_first_frame_prompt,
@@ -24,17 +35,6 @@ from penshot.providers.model_adapter.model_models import (
     RouteMode,
 )
 from penshot.providers.model_adapter.quality_gate import apply_quality_gate
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIAudioPrompt,
-    AIVideoInstructions,
-    AIVideoPrompt,
-    CameraControl,
-)
-from penshot.agents.base.prop_usage import (
-    advance_prop_state,
-    prop_match_keys,
-    should_reference_prop,
-)
 
 SCENE = SimpleNamespace(location="城市地铁站台", time_of_day="深夜", weather="")
 EMPTY_SCENE_MARKER = "empty scene, no people"

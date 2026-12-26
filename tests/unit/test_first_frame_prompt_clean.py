@@ -6,14 +6,14 @@
 
 from types import SimpleNamespace
 
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoPrompt,
+    CameraControl,
+)
 from penshot.providers.model_adapter.first_frame_builder import (
     EMPTY_SCENE_PROMPT,
     build_first_frame_prompt,
     build_motion_prompt,
-)
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoPrompt,
-    CameraControl,
 )
 
 SCENE = SimpleNamespace(location="城市地铁站台", time_of_day="深夜", weather="")

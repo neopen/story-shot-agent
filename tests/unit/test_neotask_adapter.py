@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+from pathlib import Path
 from threading import Event
+from types import SimpleNamespace
 
 import pytest
 from neotask import TaskPriority as NeoTaskPriority
@@ -23,7 +25,8 @@ from penshot.adapters.neotask.human import (
     NeoTaskHumanDecisionPort,
 )
 from penshot.core.domain.plan_stages import PlanStage
-from penshot.core.domain.tasks import TaskPriority, TaskStatus
+from penshot.core.domain.tasks import TaskPriority, TaskQueryStatus, TaskStatus
+from penshot.core.validation import validate_contract
 
 
 class _Workflow:
@@ -64,11 +67,12 @@ class _Workflow:
 class _ApprovalWorkflow:
     """通过 NeoTask 信号端口等待人工审批的工作流。"""
 
-    def __init__(self, task_id):
+    def __init__(self, task_id, timeout=5):
         self.task_id = task_id
+        self.timeout = timeout
 
     async def run_process(self, script, config, asset_manifest=None):
-        port = NeoTaskHumanDecisionPort(timeout=5)
+        port = NeoTaskHumanDecisionPort(timeout=self.timeout)
         payload = await asyncio.to_thread(
             port.request_decision,
             {"task_id": self.task_id, "script": script},
@@ -100,13 +104,22 @@ def test_native_mappings():
     assert map_task_status(NeoTaskStatus.SCHEDULED) is TaskStatus.SCHEDULED
     assert map_task_status(NeoTaskStatus.RUNNING) is TaskStatus.RUNNING
     assert map_task_status(NeoTaskStatus.WAITING) is TaskStatus.WAITING
-    assert map_task_status(NeoTaskStatus.SUCCESS) is TaskStatus.SUCCESS
+    assert map_task_status(NeoTaskStatus.SUCCESS) is TaskStatus.SUCCEEDED
     assert map_task_status(NeoTaskStatus.FAILED) is TaskStatus.FAILED
     assert map_task_status(NeoTaskStatus.CANCELLED) is TaskStatus.CANCELLED
+    assert map_task_status("paused") is TaskStatus.PAUSED
+    assert map_task_status("unexpected") is TaskQueryStatus.UNKNOWN
     assert map_task_priority(TaskPriority.LOW) is NeoTaskPriority.LOW
     assert map_task_priority(TaskPriority.NORMAL) is NeoTaskPriority.NORMAL
     assert map_task_priority(TaskPriority.HIGH) is NeoTaskPriority.HIGH
     assert map_task_priority(TaskPriority.CRITICAL) is NeoTaskPriority.CRITICAL
+    assert map_task_priority(0) is NeoTaskPriority.CRITICAL
+    assert map_task_priority(24) is NeoTaskPriority.CRITICAL
+    assert map_task_priority(25) is NeoTaskPriority.HIGH
+    assert map_task_priority("HIGH") is NeoTaskPriority.HIGH
+    assert map_task_priority(74) is NeoTaskPriority.NORMAL
+    assert map_task_priority(75) is NeoTaskPriority.LOW
+    assert map_task_priority(100) is NeoTaskPriority.LOW
     assert map_native_progress(0.375) == 37.5
     assert map_native_progress(2) == 100
     assert map_native_progress(-1) == 0
@@ -144,7 +157,7 @@ async def test_success_wait_callback_and_native_progress(factory):
 
     result = await instance.wait_for_result_async(task_id, timeout=5)
     assert result.success is True
-    assert result.status is TaskStatus.SUCCESS
+    assert result.status is TaskStatus.SUCCEEDED
     assert result.data == {"script": "success"}
     assert await asyncio.to_thread(callback_event.wait, 2)
     assert len(callbacks) == 1
@@ -152,6 +165,42 @@ async def test_success_wait_callback_and_native_progress(factory):
     assert sync_result.success
     assert instance.get_status(task_id).progress == 100
     assert instance.processor.pool.get_task(task_id)["priority"] == 2
+
+
+async def test_submit_uses_helpenx_contract_adapter_metadata(factory):
+    """嵌入式提交由 NeoTask 适配层合成平台元数据并暴露规范 Task State。"""
+    instance, _ = factory
+    _, task_id = instance.submit("metadata", batch_id="batch-meta", batch_index=3)
+
+    result = await instance.wait_for_result_async(task_id, timeout=5)
+    assert result.success is True
+
+    state = instance.processor.get_task_state(task_id)
+    assert state is not None
+    assert state["task_id"] == task_id
+    assert state["contract_version"] == "0.4.0"
+    assert state["task_origin"] == "EMBEDDED"
+    assert state["task_status"] == "SUCCEEDED"
+    assert state["priority"] == 50
+    assert state["execution_id"] == f"execution-{task_id}"
+    assert state["node_id"] == "penshot-embedded"
+    assert validate_contract(state, "task/task-state.schema.json") == []
+
+    contract = instance.processor.get_contract_task(task_id)
+    assert contract is not None
+    assert contract["workflow_id"] == "embedded.workflow"
+    assert contract["workflow_run_id"] == f"embedded.run-{task_id}"
+    assert contract["node_id"] == "penshot-embedded"
+    assert contract["dispatch_id"]
+    assert contract["idempotency_key"] == f"embedded-{task_id}"
+    assert contract["task_input"]["script"] == "metadata"
+    assert contract["timeout_ms"] == instance.processor._task_ttl_seconds * 1000
+    assert validate_contract(contract, "task/task.schema.json") == []
+
+    projection = instance.get_task(task_id)
+    assert projection["batch_id"] == "batch-meta"
+    assert projection["batch_index"] == 3
+    assert projection["task_type"] == "storyboard.generation"
 
 
 async def test_business_failure_uses_native_failed_state(factory):
@@ -171,12 +220,62 @@ async def test_business_failure_uses_native_failed_state(factory):
     assert result.success is False
     assert result.status is TaskStatus.FAILED
     assert result.error == "quality gate failed"
+    assert result.error_info is not None
+    assert result.error_info["error_code"] == "BUSINESS_FAILURE"
+    assert result.error_info["error_category"] == "PERMANENT"
+    assert validate_contract(result.error_info, "error/error.schema.json") == []
+    assert result.execution_result is not None
+    assert result.execution_result["result_status"] == "FAILED"
+    assert (
+        validate_contract(
+            result.execution_result, "execution/execution-result.schema.json"
+        )
+        == []
+    )
     assert await asyncio.to_thread(callback_event.wait, 2)
     assert len(callbacks) == 1
     assert callbacks[0].error == "quality gate failed"
     native = instance.processor.pool.get_task(task_id)
     assert native["status"] == "failed"
     assert str(native["failure_reason"]).startswith("workflow_failed")
+
+
+async def test_success_result_includes_contract_outputs(factory):
+    """成功结果附带契约 Agent Result 与 Execution Result。"""
+    instance, behaviors = factory
+    film_plan = json.loads(
+        (
+            Path(__file__).resolve().parents[1]
+            / "fixtures"
+            / "contracts"
+            / "film-plan.json"
+        ).read_text(encoding="utf-8")
+    )
+    behaviors["plan"] = {"result": {"success": True, "data": {"film_plan": film_plan}}}
+    _, task_id = instance.submit("plan")
+
+    result = await instance.wait_for_result_async(task_id, timeout=5)
+
+    assert result.success is True
+    assert result.agent_result is not None
+    assert result.agent_result["agent"]["agent_id"] == "penshot"
+    assert result.agent_result["result_type"] == "storyboard.generation"
+    assert result.agent_result["result_data"]["schema"] == film_plan["schema"]
+    assert (
+        validate_contract(result.agent_result, "agent/agent-result.schema.json") == []
+    )
+    assert result.execution_result is not None
+    assert result.execution_result["result_status"] == "SUCCEEDED"
+    assert (
+        result.execution_result["result_data"]["film_plan"]["schema"]
+        == film_plan["schema"]
+    )
+    assert (
+        validate_contract(
+            result.execution_result, "execution/execution-result.schema.json"
+        )
+        == []
+    )
 
 
 async def test_executor_exception_uses_native_failed_state(factory):
@@ -199,9 +298,9 @@ async def test_wait_timeout_and_missing_task(factory):
     _, task_id = instance.submit("slow")
 
     timeout = await instance.wait_for_result_async(task_id, timeout=0.05)
-    assert timeout.status is TaskStatus.TIMEOUT
+    assert timeout.status is TaskQueryStatus.TIMEOUT
     missing = await instance.wait_for_result_async("TSK-MISSING", timeout=0.1)
-    assert missing.status is TaskStatus.NOT_FOUND
+    assert missing.status is TaskQueryStatus.NOT_FOUND
     release.set()
     assert (await instance.wait_for_result_async(task_id, timeout=5)).success
 
@@ -352,13 +451,16 @@ async def test_sqlite_restart_restores_projection_and_input(tmp_path, monkeypatc
         native_data = json.loads(native["data"])
         assert native_data["script_id"] == "script-001"
         assert native_data["asset_manifest"] == manifest
-        assert native_data["callback_url"] == callback_url
+        assert native_data["__helpenx__"]["task_origin"] == "EMBEDDED"
+        assert native["metadata"]["callback_url"] == callback_url
 
         projection = second.get_task(task_id)
         assert projection["script"] == "persisted"
         assert projection["script_id"] == "script-001"
         assert projection["asset_manifest"] == manifest
         assert projection["callback_url"] == callback_url
+        assert projection["task_origin"] == "EMBEDDED"
+        assert "__helpenx__" not in projection
         assert projection["current_stage"] == PlanStage.PARSING_START.code
 
         release.set()
@@ -425,8 +527,15 @@ async def test_batch_metadata_survives_restart(tmp_path, monkeypatch):
         assert batch.batch_id == "client-batch"
         native = first.processor.pool.get_task(batch.task_ids[0])
         native_data = json.loads(native["data"])
-        assert native_data["batch_id"] == batch.batch_id
-        assert native_data["batch_index"] == 0
+        # 批次走 NeoTask 原生 batch_id / metadata，不再通过 group 或 task_input 传递
+        assert native["batch_id"] == batch.batch_id
+        assert native["task_group"] == ""
+        assert native["metadata"]["batch_index"] == 0
+        assert "batch_id" not in native_data
+        assert "batch_index" not in native_data
+        meta = native_data["__helpenx__"]
+        assert meta["task_origin"] == "EMBEDDED"
+        assert meta["task_type"] == "storyboard.generation"
     finally:
         await first.shutdown(wait_for_completion=False, timeout=2)
 
@@ -522,6 +631,10 @@ async def test_human_approval_pauses_and_resumes(factory):
     assert approval is not None
     assert approval["signal"] == "human_approval"
     assert approval["context"]["task_id"] == task_id
+    interaction = approval["interaction"]
+    assert interaction["interaction_id"] == f"hi-{task_id}"
+    assert interaction["interaction_type"] == "APPROVAL"
+    assert interaction["interaction_status"] == "PENDING"
 
     assert instance.processor.signal_task(task_id, {"decision": "APPROVE"}) is True
 
@@ -532,6 +645,124 @@ async def test_human_approval_pauses_and_resumes(factory):
 
     # 已结束任务不能再被唤醒
     assert instance.processor.signal_task(task_id, {"decision": "ABORT"}) is False
+
+
+async def test_recover_waiting_approval_resumes_and_waits_again(factory):
+    """启动恢复探测让待审批任务重放并从检查点重新进入等待，不被当作审批决策"""
+    instance, _ = factory
+    instance.processor._workflow_factory = lambda script_id, task_id, config: (
+        _ApprovalWorkflow(task_id)
+    )
+
+    _, task_id = instance.submit("approval-recover")
+    status = await asyncio.to_thread(
+        _wait_status, instance, task_id, TaskStatus.WAITING
+    )
+    assert status.status is TaskStatus.WAITING
+    assert [task["task_id"] for task in instance.get_waiting_approval_tasks()] == [
+        task_id
+    ]
+
+    assert instance.recover_waiting_approval_tasks() == 1
+
+    deadline = time.time() + 5
+    waiting_again = False
+    while time.time() < deadline:
+        native = instance.processor.pool.get_task(task_id)
+        data = json.loads(native.get("data") or "{}")
+        signal = data.get("__signal__") or {}
+        if (
+            instance.get_status(task_id).status is TaskStatus.WAITING
+            and signal.get("sequence") == 2
+        ):
+            waiting_again = True
+            break
+        await asyncio.sleep(0.02)
+    assert waiting_again is True
+    approval = instance.get_pending_approval(task_id)
+    assert approval is not None
+    assert approval["interaction"]["interaction_status"] == "PENDING"
+
+    assert instance.signal(task_id, {"decision": "APPROVE"}) is True
+    result = await instance.wait_for_result_async(task_id, timeout=5)
+    assert result.success is True
+    assert result.data == {"decision": "APPROVE"}
+
+
+async def test_startup_with_recovery_restores_waiting_approval(monkeypatch):
+    """应用启动钩子应同时恢复待执行与待审批任务"""
+    from penshot.adapters.neotask import init as neotask_init
+
+    class _FakeFactory:
+        def __init__(self):
+            self.calls: list[str] = []
+
+        def get_pending_tasks(self, max_age_hours=2):
+            return []
+
+        def recover_pending_tasks(self, max_age_hours=2):
+            self.calls.append("pending")
+            return 0
+
+        def get_waiting_approval_tasks(self, max_age_hours=2):
+            return [
+                {
+                    "task_id": "TSK1",
+                    "status": "waiting",
+                    "stage": "HUMAN_INTERVENTION",
+                }
+            ]
+
+        def recover_waiting_approval_tasks(self, max_age_hours=2):
+            self.calls.append("waiting")
+            return 1
+
+        def get_queue_status(self):
+            return {"queue_length": 0, "active_tasks": 0}
+
+    fake = _FakeFactory()
+    monkeypatch.setattr(neotask_init, "task_factory", None)
+    await neotask_init.startup_with_recovery(fake)
+
+    assert fake.calls == ["waiting"]
+
+
+async def test_human_approval_waiting_timeout_marks_interaction_expired(factory):
+    """等待人工审批超时后，任务失败且 HumanInteraction 标记为 EXPIRED。"""
+    instance, _ = factory
+    instance.processor._workflow_factory = lambda script_id, task_id, config: (
+        _ApprovalWorkflow(task_id, timeout=0.05)
+    )
+
+    _, task_id = instance.submit("approval-timeout")
+    status = await asyncio.to_thread(
+        _wait_status, instance, task_id, TaskStatus.WAITING
+    )
+    assert status.status is TaskStatus.WAITING
+
+    await asyncio.sleep(0.1)
+    failed = await instance.processor.pool.cleanup_expired_waiting_async()
+    assert failed == 1
+
+    approval = instance.get_pending_approval(task_id)
+    assert approval is not None
+    interaction = approval["interaction"]
+    assert interaction["interaction_id"] == f"hi-{task_id}"
+    assert interaction["interaction_status"] == "EXPIRED"
+    assert validate_contract(interaction, "human/human-interaction.schema.json") == []
+
+    result = await instance.wait_for_result_async(task_id, timeout=5)
+    assert result.success is False
+    assert result.status is TaskStatus.FAILED
+    assert result.error_info is not None
+    assert result.error_info["error_code"] == "WAITING_TIMEOUT"
+    assert result.error_info["error_category"] == "TIMEOUT"
+
+    error = instance.processor.get_error(task_id)
+    assert error is not None
+    assert error["error_code"] == "WAITING_TIMEOUT"
+    assert validate_contract(error, "error/error.schema.json") == []
+    assert instance.processor.signal_task(task_id, {"decision": "APPROVE"}) is False
 
 
 async def test_human_approval_signal_rejected_outside_waiting(factory):
@@ -590,6 +821,68 @@ def test_console_approval_bridge_signals_waiting_task(monkeypatch):
         time.sleep(0.05)
     bridge.stop()
 
-    assert sent == [
-        ("TSK1", {"decision": "APPROVE", "raw_input": "2", "source": "console"})
-    ]
+    assert len(sent) == 1
+    task_id, payload = sent[0]
+    assert task_id == "TSK1"
+    assert payload["decision"] == "APPROVE"
+    assert payload["raw_input"] == "2"
+    assert payload["source"] == "console"
+    submission = payload["human_interaction_submission"]
+    assert submission["interaction_id"] == "hi-TSK1"
+    assert submission["submission_type"] == "APPROVAL"
+
+
+def test_console_approval_bridge_waits_for_task_to_enter_waiting(monkeypatch):
+    """register 早于任务进入 waiting，RUNNING 状态不得导致跳过审批提示"""
+    sent: list[tuple[str, dict]] = []
+    status_calls = {"count": 0}
+
+    def fake_status(task_id):
+        status_calls["count"] += 1
+        if status_calls["count"] < 3:
+            return SimpleNamespace(status=SimpleNamespace(value="RUNNING"))
+        return SimpleNamespace(status=SimpleNamespace(value="WAITING"))
+
+    def fake_signal(task_id, payload):
+        sent.append((task_id, payload))
+        return True
+
+    monkeypatch.setattr(
+        "penshot.adapters.neotask.human.read_console_line", lambda: "2\n"
+    )
+    bridge = ConsoleApprovalBridge(
+        fake_signal, status_func=fake_status, wait_timeout=1.0
+    )
+    bridge.register("TSK_RACE", {"task_id": "TSK_RACE", "stage": "HUMAN_INTERVENTION"})
+
+    deadline = time.time() + 3
+    while time.time() < deadline and not sent:
+        time.sleep(0.05)
+    bridge.stop()
+
+    assert len(sent) == 1
+    assert sent[0][0] == "TSK_RACE"
+    assert sent[0][1]["decision"] == "APPROVE"
+
+
+def test_console_approval_bridge_skips_terminal_task(monkeypatch):
+    """任务已超时/结束时不再展示过期审批提示，也不读取控制台输入"""
+    read_calls = {"count": 0}
+
+    def fake_read():
+        read_calls["count"] += 1
+        return "2\n"
+
+    monkeypatch.setattr("penshot.adapters.neotask.human.read_console_line", fake_read)
+    bridge = ConsoleApprovalBridge(
+        lambda *_: True,
+        status_func=lambda task_id: SimpleNamespace(
+            status=SimpleNamespace(value="FAILED")
+        ),
+        wait_timeout=0.2,
+    )
+    bridge.register("TSK_DONE", {"task_id": "TSK_DONE"})
+    time.sleep(0.4)
+    bridge.stop()
+
+    assert read_calls["count"] == 0

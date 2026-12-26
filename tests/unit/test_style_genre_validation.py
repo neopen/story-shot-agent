@@ -14,7 +14,7 @@ AC-020/021/024/025/026/027/028/029：
 import json
 from types import SimpleNamespace
 
-from penshot.agents.quality_validator.continuity.style_anchors import (
+from penshot.core.domain.style_anchors import (
     ATMOSPHERE_DIMENSIONS,
     ATMOSPHERE_KEYWORDS,
     ATMOSPHERE_STYLE_MAP,

@@ -17,21 +17,7 @@ from collections.abc import Callable
 from typing import Any, Literal
 
 from penshot.agents.base.base_llm_agent import BaseLLMAgent
-from penshot.agents.base.base_models import ElementType
 from penshot.agents.prompt_generator.base_prompt_converter import BasePromptConverter
-from penshot.agents.prompt_generator.camera_builder import build_camera_control
-from penshot.agents.prompt_generator.dialogue_cues import (
-    apply_dialogue_cues,
-    build_dialogue_cues,
-)
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIAudioPrompt,
-    AIVideoInstructions,
-    AIVideoPrompt,
-    AudioModelType,
-    AudioVoiceType,
-    VideoStyle,
-)
 from penshot.agents.prompt_generator.script_language import (
     detect_script_language,
     normalize_audio_language,
@@ -40,13 +26,26 @@ from penshot.agents.prompt_generator.script_language import (
 from penshot.agents.prompt_generator.template_prompt_converter import (
     TemplatePromptConverter,
 )
-from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
-from penshot.agents.script_parser.script_parser_models import ParsedScript
 from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.camera_builder import build_camera_control
+from penshot.core.domain.dialogue_cues import (
+    apply_dialogue_cues,
+    build_dialogue_cues,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIAudioPrompt,
+    AIVideoInstructions,
+    AIVideoPrompt,
+    AudioModelType,
+    AudioVoiceType,
+    VideoStyle,
+)
+from penshot.core.domain.quality_models import QualityRepairParams
+from penshot.core.domain.script_models import ElementType, ParsedScript
 from penshot.core.domain.shot_language import get_language
 from penshot.logger import error, info, warning
 from penshot.utils.log_utils import print_log_exception
@@ -270,7 +269,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
         """修复截断提示词"""
         for prompt in instructions.fragments:
             if prompt.prompt.endswith("...") or prompt.prompt.endswith("…"):
-                prompt.prompt = prompt.prompt.rstrip("...").rstrip("…")
+                prompt.prompt = prompt.prompt.rstrip(".").rstrip("…")
                 info(f"修复截断提示词: {prompt.fragment_id}")
         return instructions
 
@@ -316,7 +315,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
         self, instructions: AIVideoInstructions
     ) -> AIVideoInstructions:
         """修复音频问题"""
-        from penshot.agents.prompt_generator.prompt_converter_models import (
+        from penshot.core.domain.prompt_converter_models import (
             AIAudioPrompt,
             AudioModelType,
             AudioVoiceType,
@@ -436,13 +435,20 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
             and self.current_repair_params.fix_needed
             and self.current_repair_params.issue_types
         ):
+            issue_details = self.current_repair_params.format_issue_details()
+            detail_text = (
+                "\n            - 具体问题:\n"
+                + "\n".join(f"              - {line}" for line in issue_details)
+                if issue_details
+                else ""
+            )
             repair_hint = f"""
             【重要：修复要求】
             之前的提示词存在以下问题：
             - 问题类型: {", ".join(self.current_repair_params.issue_types)}
-            - 修复建议: {json.dumps(self.current_repair_params.suggestions, ensure_ascii=False) if self.current_repair_params.suggestions else "无"}
+            - 修复建议: {json.dumps(self.current_repair_params.suggestions, ensure_ascii=False) if self.current_repair_params.suggestions else "无"}{detail_text}
         
-            请根据上述建议调整提示词生成策略，避免再次出现相同问题。
+            请逐条核查上述问题并调整提示词生成策略，避免再次出现相同问题。
             """
 
         # 构建历史上下文提示
@@ -570,11 +576,11 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
         for scene in self.parsed_script.scenes:
             for elem in scene.elements:
                 if elem.id in element_ids and elem.audio_context:
-                    element_audios.append(elem.audio_context.dict())
+                    element_audios.append(elem.audio_context.model_dump())
 
         # 构建完整的音频上下文
         context = {
-            "scene_audio": scene_audio.dict() if scene_audio else {},
+            "scene_audio": scene_audio.model_dump() if scene_audio else {},
             "element_audios": element_audios,
             "element_ids": element_ids,
             "global_atmosphere": self.global_metadata.audio_atmosphere

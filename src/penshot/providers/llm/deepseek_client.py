@@ -11,14 +11,12 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/1/10 23:17
 """
 
-import os
-
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseLanguageModel
 from langchain_openai import ChatOpenAI
 
+from penshot.config.ai_config import AIConfig
 from penshot.providers.base_client import BaseClient
-from penshot.providers.client_config import AIConfig
 
 
 class DeepSeekClient(BaseClient):
@@ -28,7 +26,6 @@ class DeepSeekClient(BaseClient):
         super().__init__(config)
         self.base_url = self.llm_config.base_url or "https://api.deepseek.com"
         self.model_name = self.llm_config.model_name or "deepseek-flash"
-        os.environ["DEEPSEEK_API_KEY"] = self.llm_config.api_key.get_secret_value()
 
     def check_package(self) -> bool:
         """检测 DeepSeek 客户端所需依赖是否已安装"""

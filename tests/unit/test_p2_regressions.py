@@ -13,28 +13,28 @@ from types import SimpleNamespace
 
 import pytest
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
-from penshot.agents.quality_validator.quality_auditor_models import (
-    QualityAuditReport,
-)
-from penshot.agents.script_parser.script_parser_models import (
-    ParsedScript,
-    SceneInfo,
-)
-from penshot.agents.shot_planner.shot_segmenter_models import (
-    ShotInfo,
-    ShotSequence,
-    ShotType,
-)
 from penshot.agents.storyboard_generator.agent import VideoSplitterAgent
 from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
+from penshot.core.domain.quality_models import (
+    QualityAuditReport,
+)
+from penshot.core.domain.script_models import (
+    ParsedScript,
+    SceneInfo,
+)
+from penshot.core.domain.shot_models import (
+    ShotInfo,
+    ShotSequence,
+    ShotType,
+)
 from penshot.engine.community.workflow.workflow_models import AgentStage
 from penshot.engine.community.workflow.workflow_orchestrator import WorkflowOrchestrator
 from penshot.engine.community.workflow.workflow_output_fixer import WorkflowOutputFixer
@@ -303,6 +303,63 @@ def test_fixer_requires_usable_instructions_for_success(final_output):
 
     assert result["success"] is False
     assert result["workflow_status"] == "failed"
+
+
+def test_fixer_reports_failure_when_workflow_terminated_without_final_output():
+    """错误处理超限终止时不能因残留片段/指令而返回成功，也不应丢失开始时间"""
+    fixer = WorkflowOutputFixer(is_debug=True)
+    state = _canonical_state_dict()
+    state["output"] = {"final_output": None, "workflow_status": "running"}
+    state["execution"]["current_stage"] = AgentStage.ERROR_HANDLER.value
+    state["execution"]["current_node"] = "error_handler"
+    state["execution"]["workflow_start_time"] = 123.0
+    state["errors"] = {
+        "error_messages": ["错误处理节点循环检查失败: 节点 error_handler 循环超限"],
+        "error_handling_history": [],
+    }
+
+    result = fixer._analyze_and_fix_output(
+        state, SimpleNamespace(input=SimpleNamespace(task_id="t1"))
+    )
+
+    assert result["success"] is False
+    assert result["data"] is None
+    assert result["workflow_status"] == "failed"
+    assert "循环超限" in result["error"]
+    assert result["workflow_started_at"] == 123.0
+
+
+def test_fixer_rejects_aborted_workflow_even_with_final_output():
+    """人工中止流程即使已有历史输出也不得标记成功"""
+    fixer = WorkflowOutputFixer(is_debug=True)
+    state = _canonical_state_dict()
+    state["output"] = {
+        "final_output": {"status": "completed"},
+        "workflow_status": "completed",
+    }
+    state["execution"]["should_abort"] = True
+
+    result = fixer._analyze_and_fix_output(
+        state, SimpleNamespace(input=SimpleNamespace(task_id="t1"))
+    )
+
+    assert result["success"] is False
+    assert result["data"] is None
+    assert result["workflow_status"] == "failed"
+
+
+def test_fixer_result_carries_workflow_started_at():
+    """修复成功结果应透传开始时间，供 workflow_end 计算真实耗时"""
+    fixer = WorkflowOutputFixer(is_debug=True)
+    state = _canonical_state_dict()
+    state["execution"]["workflow_start_time"] = 1700000000.0
+
+    result = fixer._analyze_and_fix_output(
+        state, SimpleNamespace(input=SimpleNamespace(task_id="t1"))
+    )
+
+    assert result["success"] is True
+    assert result["workflow_started_at"] == 1700000000.0
 
 
 def test_default_film_plan_quality_report_is_not_an_audit():

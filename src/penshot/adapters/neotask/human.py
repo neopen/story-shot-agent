@@ -19,11 +19,19 @@ from __future__ import annotations
 import queue
 import threading
 import time
+import uuid
 from typing import Any, ClassVar
 
 from neotask import save_checkpoint_sync, wait_for_signal_sync
+from neotask.contracts import (
+    build_human_interaction as _build_human_interaction,
+)
+from neotask.contracts import (
+    build_human_interaction_submission as _build_human_interaction_submission,
+)
 from neotask.core.signal import TaskSuspended
 
+from penshot.core.contracts.penshot import PENSHOT_AGENT_ID
 from penshot.engine.ports.human import HumanApprovalRequired
 from penshot.logger import info, warning
 from penshot.utils.console_input import read_console_line
@@ -33,6 +41,100 @@ APPROVAL_SIGNAL = "human_approval"
 
 #: 审批上下文在 NeoTask checkpoint 中的类型标记
 APPROVAL_CHECKPOINT_TYPE = "human_approval"
+
+#: 启动恢复探测信号键：用于触发等待审批任务从检查点重新执行，
+#: 不是真实审批决策，端口收到后必须继续等待人工信号。
+APPROVAL_RESUME_PROBE_KEY = "__penshot_resume__"
+
+
+def build_approval_resume_probe() -> dict[str, bool]:
+    """构造用于重启恢复的探测信号。"""
+    return {APPROVAL_RESUME_PROBE_KEY: True}
+
+
+def is_approval_resume_probe(payload: Any) -> bool:
+    """判断信号是否为启动恢复探测信号。"""
+    return isinstance(payload, dict) and payload.get(APPROVAL_RESUME_PROBE_KEY) is True
+
+
+def build_approval_interaction(context: dict[str, Any]) -> dict[str, Any]:
+    """把 PenShot 审批上下文映射为共享契约 HumanInteraction。"""
+    task_id = str(context.get("task_id") or "task")
+    interaction_id = str(
+        context.get("interaction_id")
+        or context.get("intervention_id")
+        or f"hi-{task_id}"
+    )
+    execution_id = str(context.get("execution_id") or f"execution-{task_id}")
+    assignment_id = str(context.get("assignment_id") or task_id)
+    parts = ["PenShot 工作流等待人工审批"]
+    if context.get("stage"):
+        parts.append(f"当前阶段: {context['stage']}")
+    if context.get("audit_status"):
+        parts.append(f"审计状态: {context['audit_status']}")
+    if context.get("continuity_issues"):
+        parts.append(f"连续性问题: {context['continuity_issues']} 个")
+    prompt = "；".join(parts)
+    interaction = _build_human_interaction(
+        interaction_id=interaction_id,
+        execution_id=execution_id,
+        assignment_id=assignment_id,
+        prompt=prompt,
+        interaction_type="APPROVAL",
+        deadline_at=context.get("deadline_at"),
+        requested_by={"actor_id": PENSHOT_AGENT_ID, "actor_type": "AGENT"},
+        trace_context=(
+            context.get("trace_context")
+            if isinstance(context.get("trace_context"), dict)
+            else None
+        ),
+    )
+    if context.get("requested_at"):
+        interaction["requested_at"] = str(context["requested_at"])
+    return interaction
+
+
+def build_approval_submission(
+    interaction_id: str,
+    payload: dict[str, Any],
+    *,
+    submitted_by: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """把审批决策载荷封装为共享契约 HumanInteractionSubmission。"""
+    return _build_human_interaction_submission(
+        interaction_id=interaction_id,
+        submission_id=f"submission-{uuid.uuid4().hex[:12]}",
+        submission_type="APPROVAL",
+        payload=dict(payload),
+        submitted_by=submitted_by,
+    )
+
+
+def attach_approval_submission(
+    payload: dict[str, Any],
+    *,
+    task_id: str,
+    interaction: dict[str, Any] | None = None,
+    context: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """给审批信号载荷附上规范 Submission，保持原有业务字段不变。"""
+    if isinstance(interaction, dict) and interaction.get("interaction_id"):
+        interaction_id = str(interaction["interaction_id"])
+    else:
+        interaction_id = str(
+            build_approval_interaction({**(context or {}), "task_id": task_id})[
+                "interaction_id"
+            ]
+        )
+    base_payload = {
+        key: value
+        for key, value in payload.items()
+        if key != "human_interaction_submission"
+    }
+    payload["human_interaction_submission"] = build_approval_submission(
+        interaction_id, base_payload
+    )
+    return payload
 
 
 class ConsoleApprovalBridge:
@@ -64,16 +166,71 @@ class ConsoleApprovalBridge:
         ("7", "编辑资产提示词"),
     )
 
-    def __init__(self, signal_func: Any) -> None:
+    #: 等待任务进入 waiting 的最长时间（秒）
+    WAIT_FOR_SUSPEND_SECONDS: ClassVar[float] = 10.0
+
+    def __init__(
+        self,
+        signal_func: Any,
+        status_func: Any = None,
+        wait_timeout: float | None = None,
+    ) -> None:
         """
         Args:
             signal_func: ``signal(task_id, payload) -> bool``，用于唤醒等待中的任务
+            status_func: 可选的 ``status(task_id) -> ProcessingStatus | str``，
+                用于在展示提示或提交输入前确认任务状态
+            wait_timeout: 等待任务从运行态进入 waiting 的最长秒数
         """
         self._signal = signal_func
+        self._status = status_func
+        self._wait_timeout = (
+            self.WAIT_FOR_SUSPEND_SECONDS if wait_timeout is None else wait_timeout
+        )
         self._pending: queue.Queue[tuple[str, dict[str, Any]]] = queue.Queue()
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
         self._stopped = False
+
+    def _task_phase(self, task_id: str) -> str:
+        """查询任务所处阶段：waiting / terminal / running / unknown。
+
+        ``register`` 发生在任务真正进入 waiting 之前，此时状态仍是 running，
+        因此不能据此判定“任务已离开等待审批”而跳过提示。
+        """
+        if self._status is None:
+            return "unknown"
+        try:
+            result = self._status(task_id)
+        except Exception:
+            return "unknown"
+        status = getattr(result, "status", result)
+        if status is None:
+            return "terminal"
+        value = str(getattr(status, "value", status)).upper()
+        if value == "WAITING":
+            return "waiting"
+        if value in {
+            "SUCCEEDED",
+            "FAILED",
+            "CANCELLED",
+            "NOT_FOUND",
+            "TIMEOUT",
+            "TIMED_OUT",
+        }:
+            return "terminal"
+        return "running"
+
+    def _wait_for_waiting(self, task_id: str) -> str:
+        """在提示前短暂等待任务进入 waiting；超时仍运行的按原行为继续提示。"""
+        deadline = time.monotonic() + max(0.0, self._wait_timeout)
+        phase = self._task_phase(task_id)
+        while phase == "running" and not self._stopped:
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(0.1)
+            phase = self._task_phase(task_id)
+        return phase
 
     # ==================== 对外接口 ====================
 
@@ -111,6 +268,11 @@ class ConsoleApprovalBridge:
                 continue
             if self._stopped:
                 return
+            phase = self._wait_for_waiting(task_id)
+            if phase == "terminal":
+                # 任务已结束或超时；不再展示过期审批提示。
+                info(f"任务 {task_id} 已结束或超时，跳过控制台审批提示")
+                continue
 
             self._print_prompt(task_id, context)
             try:
@@ -130,7 +292,13 @@ class ConsoleApprovalBridge:
                 return
 
             decision, raw_input = self._parse_input(line)
-            accepted = self._signal_with_retry(task_id, decision, raw_input)
+            if self._task_phase(task_id) == "terminal":
+                warning(
+                    f"任务 {task_id} 已超时或离开等待审批，"
+                    f"本次控制台输入 {decision} 已忽略"
+                )
+                continue
+            accepted = self._signal_with_retry(task_id, decision, raw_input, context)
             if accepted:
                 info(f"控制台人工审批已提交: task_id={task_id}, decision={decision}")
             else:
@@ -140,19 +308,29 @@ class ConsoleApprovalBridge:
                 )
 
     def _signal_with_retry(
-        self, task_id: str, decision: str, raw_input: str, attempts: int = 20
+        self,
+        task_id: str,
+        decision: str,
+        raw_input: str,
+        context: dict[str, Any] | None = None,
+        attempts: int = 20,
     ) -> bool:
         """把决策送回任务；任务尚未真正进入 waiting 时短暂重试
 
-        提示是在暂停前打印的，操作者可能抢在任务转为 waiting 之前输入，
-        此时 ``signal`` 会被拒绝，需要等任务状态落定后重试。
+        操作者可能抢在任务转为 waiting 之前输入，此时 ``signal`` 会被拒绝，
+        需要等任务状态落定后重试；仅在任务明确超时/结束时提前放弃。
         """
-        payload = {
+        payload: dict[str, Any] = {
             "decision": decision,
             "raw_input": raw_input,
             "source": "console",
         }
+        attach_approval_submission(
+            payload, task_id=task_id, context=context or {"task_id": task_id}
+        )
         for attempt in range(attempts):
+            if self._task_phase(task_id) == "terminal":
+                return False
             try:
                 if self._signal(task_id, payload):
                     return True
@@ -228,12 +406,14 @@ class NeoTaskHumanDecisionPort:
 
     def request_decision(self, context: dict[str, Any]) -> dict[str, Any]:
         """等待外部审批信号；首次调用会暂停任务。"""
-        # 审批上下文写入 checkpoint，便于外部查询“在等什么”
+        interaction = build_approval_interaction(context)
+        # 审批上下文与规范 HumanInteraction 写入 checkpoint，便于外部查询“在等什么”
         save_checkpoint_sync(
             {
                 "type": APPROVAL_CHECKPOINT_TYPE,
                 "signal": APPROVAL_SIGNAL,
                 "context": context,
+                "human_interaction": interaction,
             }
         )
         task_id = str(context.get("task_id") or "")
@@ -245,6 +425,11 @@ class NeoTaskHumanDecisionPort:
             self._console_bridge.register(task_id, context)
         try:
             payload = wait_for_signal_sync(APPROVAL_SIGNAL, self._timeout)
+            if is_approval_resume_probe(payload):
+                # 重启恢复探测信号只用于让任务从 checkpoint 回到审批节点，
+                # 消费后重新挂起等待真正的人工决策。
+                info(f"任务 {task_id} 已从检查点恢复，重新等待人工审批")
+                payload = wait_for_signal_sync(APPROVAL_SIGNAL, self._timeout)
         except TaskSuspended as exc:
             raise HumanApprovalRequired(exc.signal) from None
         if isinstance(payload, dict):
@@ -254,7 +439,13 @@ class NeoTaskHumanDecisionPort:
 
 __all__ = [
     "APPROVAL_CHECKPOINT_TYPE",
+    "APPROVAL_RESUME_PROBE_KEY",
     "APPROVAL_SIGNAL",
     "ConsoleApprovalBridge",
     "NeoTaskHumanDecisionPort",
+    "attach_approval_submission",
+    "build_approval_interaction",
+    "build_approval_resume_probe",
+    "build_approval_submission",
+    "is_approval_resume_probe",
 ]

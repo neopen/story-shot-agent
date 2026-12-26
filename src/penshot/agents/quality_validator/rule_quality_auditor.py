@@ -15,27 +15,27 @@ from collections.abc import Mapping
 from typing import Any
 
 from penshot.agents.base.base_models import parse_model_name
-from penshot.agents.prompt_generator.camera_builder import (
-    check_motion_consistency,
-    detect_shot_type_from_text,
-)
-from penshot.agents.prompt_generator.prompt_converter_models import AIVideoInstructions
 from penshot.agents.quality_validator.base_quality_auditor import BaseQualityAuditor
-from penshot.agents.quality_validator.continuity.appearance_anchors import (
+from penshot.config.shot_config import ShotConfig
+from penshot.core.constants.appearance import EXCLUDE_KEYWORDS
+from penshot.core.domain.appearance_anchors import (
     classify_anchor_domains,
     contains_keyword,
 )
-from penshot.agents.quality_validator.continuity.style_anchors import (
-    LIGHTING_FAMILY_MARKERS,
+from penshot.core.domain.camera_builder import (
+    check_motion_consistency,
+    detect_shot_type_from_text,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.prompt_converter_models import AIVideoInstructions
+from penshot.core.domain.quality_models import (
     IssueType,
     QualityAuditReport,
     RuleType,
     SeverityLevel,
 )
-from penshot.config.shot_config import ShotConfig
-from penshot.core.constants.appearance import EXCLUDE_KEYWORDS
+from penshot.core.domain.style_anchors import (
+    LIGHTING_FAMILY_MARKERS,
+)
 from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import info, warning
 from penshot.providers.model_adapter.capability_registry import (
@@ -46,6 +46,42 @@ from penshot.utils.str_count_utils import only_count_en
 
 # 半截词尾部标记：子句边界截断不应以这些标记结尾（FR-060）
 _DANGLING_TAIL_MARKERS = ("的", "和", "与", "或", "及", "、", "，", ",", "(", "（")
+
+# 以半截词标记字符结尾但属于完整词语的常见后缀，避免“温和”“参与”等误报
+_DANGLING_TAIL_COMPLETE_SUFFIXES = (
+    "温和",
+    "平和",
+    "柔和",
+    "暖和",
+    "缓和",
+    "亲和",
+    "随和",
+    "祥和",
+    "调和",
+    "饱和",
+    "总和",
+    "参与",
+    "给与",
+    "赠与",
+    "赋予",
+    "或许",
+    "涉及",
+    "普及",
+    "波及",
+    "顾及",
+    "提及",
+    "企及",
+    "以及",
+    "来不及",
+)
+
+
+def _has_dangling_tail(text: str) -> bool:
+    """判断锚点是否以半截词结尾，同时排除完整词语误报。"""
+    stripped = text.strip()
+    if not stripped.endswith(_DANGLING_TAIL_MARKERS):
+        return False
+    return not stripped.endswith(_DANGLING_TAIL_COMPLETE_SUFFIXES)
 
 
 class RuleQualityAuditor(BaseQualityAuditor):
@@ -301,7 +337,7 @@ class RuleQualityAuditor(BaseQualityAuditor):
                     text, EXCLUDE_KEYWORDS
                 ):
                     reasons.append("含情绪/动作/表演词")
-                if text.endswith(_DANGLING_TAIL_MARKERS):
+                if _has_dangling_tail(text):
                     reasons.append("含半截词")
                 domains = classify_anchor_domains(text)
                 if len(domains) >= 2:

@@ -5,24 +5,18 @@
 报 ``shot_type_prompt_mismatch``。
 """
 
-from penshot.agents.prompt_generator.camera_builder import (
+from penshot.agents.prompt_generator.agent import PromptConverterAgent
+from penshot.core.domain.camera_builder import (
     SHOT_PHRASE_MAP,
     build_camera_control,
     detect_shot_type_from_text,
     normalize_instructions_shot_phrases,
     normalize_prompt_shot_phrase,
 )
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-    CameraControl,
-    CameraMotion,
-)
 from penshot.agents.prompt_generator.template_prompt_converter import (
     TemplatePromptConverter,
 )
-from penshot.agents.prompt_generator.agent import PromptConverterAgent
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     BasicViolation,
     RuleType,
     SeverityLevel,
@@ -34,8 +28,14 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
-from penshot.engine.community.workflow.workflow_models import PipelineNode
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+    CameraControl,
+    CameraMotion,
+)
+from penshot.engine.community.workflow.workflow_models import PipelineNode
 
 
 def _fragment(prompt: str, **overrides) -> AIVideoPrompt:

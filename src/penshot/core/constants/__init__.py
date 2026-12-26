@@ -6,6 +6,7 @@
 - ``character``：角色相关词表（如非角色占位词）
 - ``appearance``：角色外观词表（按语言分组）
 - ``continuity``：连续性检查词表与阈值（按语言分组）
+- ``security``：敏感字段序列化掩码等安全常量
 """
 
 from penshot.core.constants.appearance import (
@@ -41,6 +42,7 @@ from penshot.core.constants.recall import (
     PROMPT_TEMPLATE_METADATA_TYPE,
 )
 from penshot.core.constants.schema import PENSHOT_SCHEMA_VERSION
+from penshot.core.constants.security import SECRET_MASK
 
 __all__ = [
     "ACCESSORY_KEYWORDS",
@@ -50,7 +52,6 @@ __all__ = [
     "BODY_KEYWORDS",
     "CONTINUITY_WINDOW_OVERLAP",
     "CONTINUITY_WINDOW_SCENES",
-    "PENSHOT_SCHEMA_VERSION",
     "EXCLUDE_KEYWORDS",
     "FACE_KEYWORDS",
     "GARMENT_NOUNS",
@@ -61,9 +62,11 @@ __all__ = [
     "NON_CHARACTER_NAMES",
     "NON_CHARACTER_NAMES_EN",
     "NON_CHARACTER_NAMES_ZH",
+    "PENSHOT_SCHEMA_VERSION",
     "PROMPT_TEMPLATE_METADATA_KEYS",
     "PROMPT_TEMPLATE_METADATA_TYPE",
     "PROP_OBJECT_PATTERN_TEMPLATES",
+    "SECRET_MASK",
     "STATE_KEYWORDS",
     "get_action_synonym_groups",
     "get_holding_verbs",

@@ -11,10 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2025/12/18
 """
 
-import os
 from typing import Any
-
-import yaml
 
 from penshot.config.agents.base_config import (
     BaseConfig,
@@ -22,7 +19,7 @@ from penshot.config.agents.base_config import (
     reload_shared_configs,
 )
 from penshot.core.domain.shot_language import ShotLanguage
-from penshot.logger import debug, error
+from penshot.logger import debug
 
 
 class KeywordConfig(BaseConfig):
@@ -240,25 +237,10 @@ class KeywordConfig(BaseConfig):
         Returns:
             Dict: 关键词配置
         """
-        # 如果指定了语言并且与当前语言不同，则临时加载该语言的配置
-        if language and language.value != self._language:
-            temp_config = {}  # 临时配置
-            current_dir = os.path.dirname(os.path.abspath(__file__))
-
-            # 根据指定的语言选择配置文件路径
-            temp_config_path = os.path.join(
-                current_dir, language.value, "keyword_config.yaml"
-            )
-
-            try:
-                with open(temp_config_path, "r", encoding="utf-8") as f:
-                    temp_config = yaml.safe_load(f) or {}
-            except Exception as e:
-                error(f"加载临时关键词配置文件时发生错误: {e!s}")
-                # 返回空字典或当前语言的配置
-                return self._config_data.get(category, {})
-
-            return temp_config.get(category, {})
+        # 指定了其他语言时复用按语言缓存的共享实例，避免每次调用都重新读盘解析 YAML
+        if language and language != self._language:
+            other = get_shared_config(KeywordConfig, language)
+            return other._config_data.get(category, {})
 
         # 如果没有指定语言或语言与当前语言相同，则返回当前配置
         return self._config_data.get(category, {})

@@ -28,6 +28,7 @@ BLOCKING_SEVERITIES = frozenset({"major", "critical"})
 
 REASON_PRE_AUDIT = "pre_audit"
 REASON_SEVERE_VIOLATIONS = "severe_violations"
+REASON_QUALITY_GATE_BLOCKED = "quality_gate_blocked"
 REASON_COLD_START = "cold_start"
 REASON_AUDIT_PASSED = "audit_passed"
 REASON_SCORE_THRESHOLD = "score_threshold"
@@ -66,10 +67,11 @@ def decide_ingestion(
     quality_score: float | None,
     active_template_count: int,
     severities: Iterable[str] = (),
+    gate_blocked: bool = False,
 ) -> IngestionDecision:
     """判定一批提示词是否入库，并给出诚实的 source 与 audit_status
 
-    判定顺序：无审计结果 → 严重缺陷 → 首次运行放宽 → PASSED → 分数门槛。
+    判定顺序：无审计结果 → 统一质量门阻断 → 严重缺陷 → 首次运行放宽 → PASSED → 分数门槛。
     调用方按「一次审计」判定一次并应用于该批全部片段，
     避免首次运行入库第一条后因活跃数变为 1 而拒绝同批其余片段。
 
@@ -78,6 +80,7 @@ def decide_ingestion(
         quality_score: 审计分数（0-100）；None 视为无分数证据
         active_template_count: 该剧本入库前的活跃模板数
         severities: 审计问题的严重程度列表
+        gate_blocked: 统一质量门是否处于 blocked 状态
 
     Returns:
         整批入库判定
@@ -86,6 +89,9 @@ def decide_ingestion(
     if not status:
         # 审计前阶段不得入库：无真实审计状态就无法给出诚实的 source
         return IngestionDecision(False, "", AUDIT_STATUS_UNKNOWN, REASON_PRE_AUDIT)
+
+    if gate_blocked:
+        return IngestionDecision(False, "", str(status), REASON_QUALITY_GATE_BLOCKED)
 
     if has_blocking_severity(severities):
         return IngestionDecision(False, "", str(status), REASON_SEVERE_VIOLATIONS)

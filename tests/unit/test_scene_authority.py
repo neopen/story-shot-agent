@@ -7,10 +7,14 @@
 
 from types import SimpleNamespace
 
-from penshot.agents.quality_validator.continuity.consistency_contract import (
+from penshot.core.domain.consistency_contract import (
     AssetContract,
     GlobalConsistencyContract,
     SceneContract,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
 )
 from penshot.providers.model_adapter import (
     AdaptedPromptPackage,
@@ -18,10 +22,6 @@ from penshot.providers.model_adapter import (
 )
 from penshot.providers.model_adapter.first_frame_builder import (
     resolve_scene_anchor,
-)
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
 )
 
 

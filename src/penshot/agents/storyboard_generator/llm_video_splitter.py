@@ -17,9 +17,6 @@ from typing import Any
 
 from penshot.agents.base.base_llm_agent import BaseLLMAgent
 from penshot.agents.base.base_models import AgentMode
-from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
-from penshot.agents.script_parser.script_parser_models import ParsedScript
-from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo, ShotSequence
 from penshot.agents.storyboard_generator.base_video_splitter import BaseVideoSplitter
 from penshot.agents.storyboard_generator.rule_video_splitter import RuleVideoSplitter
 from penshot.agents.storyboard_generator.video_splitter_models import (
@@ -27,6 +24,9 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     VideoFragment,
 )
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.quality_models import QualityRepairParams
+from penshot.core.domain.script_models import ParsedScript
+from penshot.core.domain.shot_models import ShotInfo, ShotSequence
 from penshot.logger import debug, error, info, warning
 from penshot.utils.log_utils import print_log_exception
 
@@ -282,13 +282,20 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
             and self.current_repair_params.fix_needed
             and self.current_repair_params.issue_types
         ):
+            issue_details = self.current_repair_params.format_issue_details()
+            detail_text = (
+                "\n            - 具体问题:\n"
+                + "\n".join(f"              - {line}" for line in issue_details)
+                if issue_details
+                else ""
+            )
             repair_hint = f"""
             【重要：修复要求】
             之前的分割存在以下问题：
             - 问题类型: {", ".join(self.current_repair_params.issue_types)}
-            - 修复建议: {json.dumps(self.current_repair_params.suggestions, ensure_ascii=False) if self.current_repair_params.suggestions else "无"}
+            - 修复建议: {json.dumps(self.current_repair_params.suggestions, ensure_ascii=False) if self.current_repair_params.suggestions else "无"}{detail_text}
         
-            请根据上述建议调整分割策略，避免再次出现相同问题。
+            请逐条核查上述问题并调整分割策略，避免再次出现相同问题。
             """
 
         # 构建历史上下文提示

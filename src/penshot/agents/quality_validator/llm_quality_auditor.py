@@ -18,18 +18,18 @@ import time
 from typing import Any
 
 from penshot.agents.base.base_llm_agent import BaseLLMAgent
-from penshot.agents.prompt_generator.prompt_converter_models import (
+from penshot.agents.quality_validator.base_quality_auditor import BaseQualityAuditor
+from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
-from penshot.agents.quality_validator.base_quality_auditor import BaseQualityAuditor
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     AuditStatus,
     IssueType,
     QualityAuditReport,
     SeverityLevel,
 )
-from penshot.config.shot_config import ShotConfig
 from penshot.logger import debug, error, info
 from penshot.utils.log_utils import print_log_exception
 
@@ -403,9 +403,19 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
         if isinstance(issues, list):
             for issue in issues:
                 if isinstance(issue, dict):
+                    fragment_id = str(issue.get("fragment_id", "unknown") or "unknown")
+                    issue_type = self._normalize_issue_type(issue.get("type", "OTHER"))
+                    # 保留 LLM 返回的问题码；缺失时按类型与片段生成稳定码，
+                    # 否则下游修复参数的问题码为空，修复器无法定位问题。
+                    issue_code = str(
+                        issue.get("code") or issue.get("issue_code") or ""
+                    ).strip()
+                    if not issue_code:
+                        issue_code = f"llm_{issue_type}_{fragment_id}"
                     normalized_issue = {
-                        "fragment_id": issue.get("fragment_id", "unknown"),
-                        "type": self._normalize_issue_type(issue.get("type", "OTHER")),
+                        "fragment_id": fragment_id,
+                        "code": issue_code,
+                        "type": issue_type,
                         "description": issue.get("description", ""),
                         "severity": self._normalize_severity(
                             issue.get("severity", "WARNING")

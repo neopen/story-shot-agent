@@ -15,26 +15,26 @@ from penshot.agents.quality_validator.continuity.anchor_recall import (
     build_fragment_anchor_query,
     build_issue_anchor_query,
 )
-from penshot.agents.quality_validator.continuity.consistency_contract import (
-    GlobalConsistencyContract,
-    SceneContract,
-)
-from penshot.agents.quality_validator.continuity.style_anchors import (
-    build_style_prefix,
-    infer_style_anchor,
-    infer_style_anchor_with_provenance,
-)
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
-from penshot.agents.shot_planner.shot_segmenter_models import (
+from penshot.core.domain.shot_models import (
     ShotInfo,
     ShotSequence,
 )
 from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
+)
+from penshot.core.domain.consistency_contract import (
+    GlobalConsistencyContract,
+    SceneContract,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
+from penshot.core.domain.style_anchors import (
+    build_style_prefix,
+    infer_style_anchor,
+    infer_style_anchor_with_provenance,
 )
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
@@ -412,7 +412,7 @@ def test_fragment_style_shares_render_with_prefix():
 def test_repair_prompts_keeps_uniform_contract_style():
     """T-207：修复风格不一致时保留同源风格，不用默认风格覆盖"""
     from penshot.agents.prompt_generator.agent import PromptConverterAgent
-    from penshot.agents.quality_validator.quality_auditor_models import (
+    from penshot.core.domain.quality_models import (
         BasicViolation,
         RuleType,
     )

@@ -105,7 +105,7 @@ def main():
             print(
                 "\n（未配置 LLM，跳过真实任务提交演示；队列/统计接口无需 LLM 也可调用）"
             )
-    except Exception as exc:  # noqa: BLE001 - 示例中统一兜底打印
+    except Exception as exc:
         print(f"调用失败: {exc}")
     finally:
         agent.shutdown()

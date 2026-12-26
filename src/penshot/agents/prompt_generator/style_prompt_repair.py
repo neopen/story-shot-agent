@@ -18,14 +18,14 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
+from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
 )
-from penshot.agents.quality_validator.continuity.style_anchors import (
+from penshot.core.domain.quality_models import IssueType
+from penshot.core.domain.style_anchors import (
     DEFAULT_STYLE_DIMENSIONS,
     GENRE_DIMENSIONS,
 )
-from penshot.agents.quality_validator.quality_auditor_models import IssueType
 
 _STYLE_PREFIX_RE = re.compile(r"\[Style:[^\]]*\]", re.IGNORECASE)
 

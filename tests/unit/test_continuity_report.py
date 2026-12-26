@@ -16,7 +16,7 @@ from penshot.agents.quality_validator.continuity.continuity_report import (
     build_round_record,
     issue_to_dict,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     QualityRepairParams,
 )
 from penshot.engine.community.workflow.workflow_models import PipelineNode

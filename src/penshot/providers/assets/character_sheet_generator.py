@@ -15,8 +15,14 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from penshot.agents.base.character_names import is_non_entity_character
-from penshot.agents.quality_validator.continuity.appearance_anchors import (
+from penshot.core.constants.appearance import (
+    COLOR_KEYWORDS,
+    GARMENT_NOUNS,
+    GENERIC_OUTFIT_KEYWORDS,
+    MATERIAL_KEYWORDS,
+)
+from penshot.core.constants.character import VOICE_ONLY_CHARACTER_KEYWORDS
+from penshot.core.domain.appearance_anchors import (
     APPEARANCE_FIELDS,
     contains_keyword,
     extract_appearance_anchors,
@@ -25,16 +31,10 @@ from penshot.agents.quality_validator.continuity.appearance_anchors import (
     is_temporary_wear_clause,
     truncate_at_clause_boundary,
 )
-from penshot.agents.quality_validator.continuity.consistency_contract import (
+from penshot.core.domain.character_names import is_non_entity_character
+from penshot.core.domain.consistency_contract import (
     GlobalConsistencyContract,
 )
-from penshot.core.constants.appearance import (
-    COLOR_KEYWORDS,
-    GARMENT_NOUNS,
-    GENERIC_OUTFIT_KEYWORDS,
-    MATERIAL_KEYWORDS,
-)
-from penshot.core.constants.character import VOICE_ONLY_CHARACTER_KEYWORDS
 from penshot.logger import debug
 from penshot.providers.assets.asset_models import (
     AssetConsistency,

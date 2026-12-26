@@ -7,7 +7,7 @@
 > 适用版本：PenShot Community  
 > 目标内容规模：单次任务、目标不超过 2 分钟  
 > 核心定位：轻量、可扩展、以 Sequential Pipeline 为基础的短剧本智能镜头规划引擎
-> 实现状态：Community 1.0.0 已按本文实现，实际范围为 Sequential Pipeline；`Supervisor / Workers`、并行专家评审、`Debate / Consensus` 属于 1.x 演进方向，不在 1.0 范围。异步任务由 NeoTask 统一管理，契约基线为 `0.2.0`，目录映射见 [PENSHOT-MIGRATION-001](architecture/PENSHOT-MIGRATION-001.md)
+> 实现状态：Community 1.0.0 已按本文实现，实际范围为 Sequential Pipeline；`Supervisor / Workers`、并行专家评审、`Debate / Consensus` 属于 1.x 演进方向，不在 1.0 范围。异步任务由 NeoTask 统一管理，契约基线为 `0.4.0`，目录映射见 [PENSHOT-MIGRATION-001](architecture/PENSHOT-MIGRATION-001.md)
 
 ---
 
@@ -1049,12 +1049,14 @@ Native 快速路径与 LangGraph 路径都经 `CommunityEngine` 构造 Stage，
 
 | 能力 ID | 版本 | Stage |
 |---|---|---|
-| `script.parse.basic` | 1.0 | `script_parser` |
-| `story.analyze.basic` | 1.0 | `shot_segmenter` |
-| `storyboard.generate.basic` | 1.0 | `video_splitter` |
-| `prompt.optimize.basic` | 1.0 | `prompt_converter` |
-| `quality.audit.basic` | 1.0 | `quality_auditor` |
-| `continuity.check.basic` | 1.0 | `continuity_checker` |
+| `analyzer.script` | 1.0.0 | `script_parser` |
+| `analyzer.shot` | 1.0.0 | `shot_segmenter` |
+| `converter.fragment` | 1.0.0 | `video_splitter` |
+| `prompt.generate` | 1.0.0 | `prompt_converter` |
+| `evaluator.quality` | 1.0.0 | `quality_auditor` |
+| `evaluator.continuity` | 1.0.0 | `continuity_checker` |
+
+以上为内部分类命名空间的阶段能力，仅用于社区工作流与插件协商。对外宣告使用共享契约业务能力：`script.analysis`、`storyboard.generation`、`video.prompt`。
 
 插件在清单中声明能力与版本。调用方可以通过 `required_capabilities`
 提出必需能力，协商规则固定为：

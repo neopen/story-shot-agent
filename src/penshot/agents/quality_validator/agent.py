@@ -15,11 +15,13 @@ import time
 from typing import Any, cast
 
 from penshot.agents.base.base_models import AgentMode
-from penshot.agents.prompt_generator.prompt_converter_models import AIVideoInstructions
 from penshot.agents.quality_validator.quality_auditor_factory import (
     QualityAuditorFactory,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.agents.quality_validator.rule_quality_auditor import RuleQualityAuditor
+from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.prompt_converter_models import AIVideoInstructions
+from penshot.core.domain.quality_models import (
     AuditStatus,
     BasicViolation,
     IssueType,
@@ -28,8 +30,6 @@ from penshot.agents.quality_validator.quality_auditor_models import (
     RepairHistory,
     SeverityLevel,
 )
-from penshot.agents.quality_validator.rule_quality_auditor import RuleQualityAuditor
-from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import debug, error, info
 from penshot.utils.log_utils import print_log_exception
@@ -345,7 +345,7 @@ class QualityAuditorAgent:
                 stage_stats[record.stage]["common_issues"][issue] += 1
 
         # 计算成功率
-        for stage, stat in stage_stats.items():
+        for stat in stage_stats.values():
             total = stat["total"]
             if total > 0:
                 stat["success_rate"] = stat["success"] / total

@@ -5,25 +5,10 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIAudioPrompt,
-    AIVideoInstructions,
-    AIVideoPrompt,
-    CameraControl,
-)
-from penshot.agents.quality_validator.continuity.consistency_contract import (
-    GlobalConsistencyContract,
-)
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     QualityAuditReport,
 )
-from penshot.agents.script_parser.script_parser_models import (
-    BaseElement,
-    CharacterInfo,
-    ParsedScript,
-    SceneInfo,
-)
-from penshot.agents.shot_planner.shot_segmenter_models import (
+from penshot.core.domain.shot_models import (
     ShotInfo,
     ShotSequence,
     ShotType,
@@ -33,6 +18,21 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     VideoFragment,
 )
 from penshot.core.contracts import validate_film_plan
+from penshot.core.domain.consistency_contract import (
+    GlobalConsistencyContract,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIAudioPrompt,
+    AIVideoInstructions,
+    AIVideoPrompt,
+    CameraControl,
+)
+from penshot.core.domain.script_models import (
+    BaseElement,
+    CharacterInfo,
+    ParsedScript,
+    SceneInfo,
+)
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
 VIEW_NAMES = (

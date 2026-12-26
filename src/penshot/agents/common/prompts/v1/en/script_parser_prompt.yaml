@@ -46,7 +46,7 @@ script_parser_system:
               {{
                 "id": "elem_001",
                 "type": "dialogue/action/scene",
-                "sequence": "unique sequence number in the script, e.g. 1",
+                "sequence": "sequence within the scene, starting from 1 independently for each scene",
                 "duration": 3.5,
                 "confidence": 0.95,
                 "content": "original element text (dialogue text or action description, empty string for silence)",

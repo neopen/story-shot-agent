@@ -14,17 +14,17 @@ See the LICENSE and NOTICE files for details.
 from abc import ABC, abstractmethod
 from typing import Any
 
-from penshot.agents.prompt_generator.camera_builder import (
-    normalize_instructions_shot_phrases,
-)
-from penshot.agents.prompt_generator.prompt_converter_models import AIVideoInstructions
-from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
-from penshot.agents.script_parser.script_parser_models import ParsedScript
 from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.camera_builder import (
+    normalize_instructions_shot_phrases,
+)
+from penshot.core.domain.prompt_converter_models import AIVideoInstructions
+from penshot.core.domain.quality_models import QualityRepairParams
+from penshot.core.domain.script_models import ParsedScript
 from penshot.logger import info, warning
 
 

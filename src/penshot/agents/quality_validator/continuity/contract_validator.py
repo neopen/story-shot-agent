@@ -13,7 +13,7 @@ See the LICENSE and NOTICE files for details.
 
 from typing import Any
 
-from penshot.agents.base.character_names import (
+from penshot.core.domain.character_names import (
     normalize_character_name,
     split_character_names,
 )

@@ -15,7 +15,7 @@ import argparse
 import json
 import os
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 from penshot import ShotLanguage
 from penshot.sdk import PenshotFunction
@@ -45,7 +45,7 @@ def explain_schema() -> None:
     )
 
 
-def walk_instructions(instructions: Dict[str, Any]) -> int:
+def walk_instructions(instructions: dict[str, Any]) -> int:
     """遍历并打印 instructions 关键字段，返回片段数。"""
     project_info = instructions.get("project_info", {})
     metadata = instructions.get("metadata", {})
@@ -79,7 +79,7 @@ def parse_offline_sample() -> None:
     walk_instructions(instructions)
 
 
-def parse_real_result(out_path: Optional[str]) -> None:
+def parse_real_result(out_path: str | None) -> None:
     """在线运行：真实调用一次并解析 result.data。"""
     api_key = os.getenv("PENSHOT_LLM__DEFAULT__API_KEY") or os.getenv("OPENAI_API_KEY")
     if not api_key:

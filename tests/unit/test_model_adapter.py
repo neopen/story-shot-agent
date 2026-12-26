@@ -15,6 +15,10 @@ import json
 
 import pytest
 
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
 from penshot.providers.model_adapter import (
     AdaptedPromptPackage,
     AestheticBias,
@@ -30,10 +34,6 @@ from penshot.providers.model_adapter import (
     resolve_model_name,
 )
 from penshot.providers.model_adapter.model_adapter import RunwayGen4Adapter
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
 
 
 def _make_prompt(fragment_id: str = "frag_001") -> AIVideoPrompt:

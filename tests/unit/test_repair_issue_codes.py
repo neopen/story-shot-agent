@@ -10,15 +10,12 @@
 
 from types import SimpleNamespace
 
-from penshot.agents.base.base_models import ElementType
+from penshot.agents.base.repair_outcome import REPAIR_STATUS_MANUAL
 from penshot.agents.prompt_generator.llm_prompt_converter import (
     LLMPromptConverter,
 )
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.agents.quality_validator.agent import QualityAuditorAgent
+from penshot.core.domain.quality_models import (
     AuditStatus,
     BasicViolation,
     IssueType,
@@ -26,17 +23,20 @@ from penshot.agents.quality_validator.quality_auditor_models import (
     QualityRepairParams,
     SeverityLevel,
 )
-from penshot.agents.quality_validator.agent import QualityAuditorAgent
-from penshot.agents.base.repair_outcome import REPAIR_STATUS_MANUAL
 from penshot.agents.script_parser.rule_script_parser import RuleScriptParser
-from penshot.agents.script_parser.script_parser_models import (
-    BaseElement,
-    ParsedScript,
-    SceneInfo,
-)
 from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
+from penshot.core.domain.script_models import (
+    BaseElement,
+    ElementType,
+    ParsedScript,
+    SceneInfo,
 )
 from penshot.engine.community.workflow.workflow_models import PipelineNode
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes

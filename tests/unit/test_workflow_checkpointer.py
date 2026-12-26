@@ -8,12 +8,13 @@ from pathlib import Path
 import pytest
 from langgraph.graph import END, START, StateGraph
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
+from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
-from penshot.config.shot_config import ShotConfig
 from penshot.engine.community.workflow.workflow_checkpointer import (
+    _ALLOWED_MSGPACK_MODULES,
     CheckpointerFactory,
     CheckpointMode,
     WorkflowCheckpointer,
@@ -28,6 +29,24 @@ def _config(tmp_path: Path, mode: str = "sqlite") -> ShotConfig:
 
 def _make(tmp_path: Path, task_id: str, mode: str = "sqlite") -> WorkflowCheckpointer:
     return WorkflowCheckpointer("SN_TEST", task_id, _config(tmp_path, mode))
+
+
+def test_allowed_msgpack_modules_include_quality_and_continuity_enums():
+    """检查点序列化白名单需覆盖质量审查与连续性枚举，避免恢复时被拦截"""
+    allowed = set(_ALLOWED_MSGPACK_MODULES)
+    assert {
+        ("penshot.core.domain.quality_enums", "AuditStatus"),
+        ("penshot.core.domain.quality_enums", "IssueType"),
+        ("penshot.core.domain.quality_enums", "SeverityLevel"),
+        (
+            "penshot.agents.quality_validator.continuity.continuity_guardian_models",
+            "ContinuityIssueType",
+        ),
+        (
+            "penshot.agents.quality_validator.continuity.continuity_guardian_models",
+            "ContinuitySeverity",
+        ),
+    }.issubset(allowed)
 
 
 def test_thread_id_is_stable(tmp_path):
