@@ -104,7 +104,10 @@ class RepairExecutorRegistry:
         return issue_code.strip().upper() in self._executors
 
     def execute(self, context: RepairContext) -> RepairExecutionResult:
-        entry = self._executors.get(context.action.issue_code.strip().upper())
+        lookup_key = (
+            (context.action.executor_ref or context.action.issue_code).strip().upper()
+        )
+        entry = self._executors.get(lookup_key)
         if entry is None:
             return RepairExecutionResult(
                 action_id=context.action.action_id,
@@ -153,13 +156,26 @@ class RepairExecutorRegistry:
                 working_domain = getattr(working_state, "domain", None)
                 if original_domain is None or working_domain is None:
                     raise ValueError("无法提交修复：工作流状态缺少 domain")
-                if hasattr(original_domain, "shot_sequence") and hasattr(
-                    working_domain, "shot_sequence"
+                committed = False
+                for field_name in (
+                    "parsed_script",
+                    "shot_sequence",
+                    "fragment_sequence",
+                    "instructions",
                 ):
-                    # 优先走 DomainState 的视图 setter，使 FilmPlan 与缓存视图保持同步。
-                    original_domain.shot_sequence = working_domain.shot_sequence
-                else:
-                    raise ValueError("无法提交修复：domain 不支持 shot_sequence 写回")
+                    if not (
+                        hasattr(original_domain, field_name)
+                        and hasattr(working_domain, field_name)
+                    ):
+                        continue
+                    original_value = getattr(original_domain, field_name)
+                    working_value = getattr(working_domain, field_name)
+                    if working_value != original_value:
+                        # 优先走 DomainState 的视图 setter，使 FilmPlan 与缓存视图保持同步。
+                        setattr(original_domain, field_name, working_value)
+                        committed = True
+                if not committed:
+                    raise ValueError("无法提交修复：domain 不支持产物写回")
             result.after_digest = _digest(context.state)
             return result
         except Exception as exc:

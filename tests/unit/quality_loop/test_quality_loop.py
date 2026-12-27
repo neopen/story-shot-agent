@@ -1,7 +1,3 @@
-from penshot.core.domain.quality_loop.cycle import (
-    mark_reflection_execution,
-    prepare_reflection_cycle,
-)
 from penshot.core.domain.quality_loop.evaluation import (
     EvaluationCase,
     EvaluationObservation,
@@ -12,7 +8,16 @@ from penshot.core.domain.quality_loop.models import (
     ReviewSeverity,
     SemanticFinding,
 )
-from penshot.core.domain.quality_loop.reflection import plan_reflection
+from penshot.core.domain.quality_loop.repair_executors import (
+    RepairExecutionResult,
+    RepairExecutorRegistry,
+    RepairStatus,
+    execute_repair_plan,
+)
+from penshot.core.domain.quality_loop.repair_state import (
+    RepairState,
+    plan_repair_round,
+)
 from penshot.core.domain.quality_loop.semantic_review import normalize_semantic_result
 
 
@@ -46,19 +51,38 @@ def test_quality_gate_blocks_on_high_confidence_issue():
     assert report.blocking_findings[0].code == finding.code
 
 
-def test_reflection_plan_is_bounded_and_targeted():
+def test_repair_planner_is_bounded_and_targeted():
     finding = SemanticFinding(
-        code="SCRIPT_DIALOGUE_NOT_COVERED",
+        code="PROMPT_SOURCE_ACTION_LOST",
         severity="blocking",
-        message="缺失对白",
+        message="缺失动作",
         confidence=0.99,
         source_refs=["e2"],
+        target_refs=["frag_001"],
+        expected="补回动作",
+        source="llm_audit",
     )
-    plan = plan_reflection([finding], max_rounds=2)
-    assert plan.status == "repair_planned"
-    assert plan.rounds[0].actions[0].target_refs == ["e2"]
-    exhausted = plan_reflection([finding], max_rounds=2, round_index=2)
-    assert exhausted.requires_human_review
+    state = RepairState()
+    plan = plan_repair_round(
+        [finding],
+        state,
+        expected_revision=1,
+        llm_enabled=True,
+        stage_targets={"convert_prompt": ["frag_001"]},
+        budget_limits={"max_rounds": 1, "max_actions": 1},
+    )
+    assert plan.round is not None
+    assert plan.round["actions"][0]["target_refs"] == ["frag_001"]
+    exhausted = plan_repair_round(
+        [finding],
+        state,
+        expected_revision=1,
+        llm_enabled=True,
+        stage_targets={"convert_prompt": ["frag_001"]},
+        budget_limits={"max_rounds": 1},
+    )
+    assert exhausted.reason is not None
+    assert exhausted.manual_findings
 
 
 def test_evaluation_summary_reports_coverage_and_invention():
@@ -80,58 +104,62 @@ def test_evaluation_summary_reports_coverage_and_invention():
     assert report.failed_case_ids == ["c1"]
 
 
-def test_reflection_cycle_records_actions_and_requires_receipt():
+def test_repair_planner_stops_when_attempt_limit_reached():
     finding = SemanticFinding(
-        code="SCRIPT_DIALOGUE_NOT_COVERED",
+        code="PROMPT_SOURCE_ACTION_LOST",
         severity="blocking",
-        message="缺失对白",
-        confidence=0.99,
-        source_refs=["e9"],
-        target_refs=["shot-2"],
-    )
-    plan, ledger = prepare_reflection_cycle([finding], max_rounds=3)
-    assert plan.status == "repair_planned"
-    assert ledger["execution_status"] == "not_executed"
-    marked = mark_reflection_execution(ledger, executed_action_ids=[])
-    assert marked["status"] == "human_review_required"
-    assert marked["execution_status"] == "not_executed"
-
-
-def test_reflection_cycle_stops_repeated_identical_findings():
-    finding = SemanticFinding(
-        code="SCRIPT_EVENT_NOT_COVERED",
-        severity="blocking",
-        message="缺失事件",
-        confidence=0.99,
+        message="缺失动作",
         source_refs=["e1"],
-        target_refs=[],
+        target_refs=["frag_001"],
+        expected="补回动作",
+        source="llm_audit",
     )
-    _, first = prepare_reflection_cycle([finding], max_rounds=3)
-    second_plan, second = prepare_reflection_cycle([finding], [first], max_rounds=3)
-    assert second_plan.requires_human_review is True
-    assert second_plan.status == "human_review_required"
-    assert second["planned_action_ids"] == []
+    state = RepairState()
+    state.phase = "reauditing"
+    state.ledger[finding.fingerprint] = {"attempt": 2}
+    plan = plan_repair_round(
+        [finding],
+        state,
+        expected_revision=1,
+        llm_enabled=True,
+        stage_targets={"convert_prompt": ["frag_001"]},
+        budget_limits={"max_attempts_per_finding": 2},
+    )
+    assert plan.round is None
+    assert plan.reason == "max_attempts_per_finding"
 
 
-def test_reflection_cycle_marks_partial_execution_as_unresolved():
+def test_repair_planner_routes_registered_rule_code_to_registry():
+    from penshot.core.domain.quality_loop.domain_repairers import (
+        build_default_domain_repair_registry,
+    )
+
+    registry = build_default_domain_repair_registry()
     finding = SemanticFinding(
-        code="SCRIPT_EVENT_NOT_COVERED",
+        code="PROMPT_EMPTY",
         severity="blocking",
-        message="缺失事件",
-        confidence=0.99,
-        source_refs=["e1"],
+        message="提示词为空",
+        target_refs=["frag_001"],
+        expected="补齐提示词",
     )
-    _, ledger = prepare_reflection_cycle([finding], max_rounds=3)
-    marked = mark_reflection_execution(ledger, executed_action_ids=[])
-    assert marked["status"] == "human_review_required"
+    state = RepairState()
+    plan = plan_repair_round(
+        [finding],
+        state,
+        expected_revision=1,
+        llm_enabled=False,
+        stage_targets={"convert_prompt": ["frag_001"]},
+        registry=registry,
+        include_rule=True,
+    )
+    assert plan.round is not None
+    action = plan.round["actions"][0]
+    assert action["executor_kind"] == "rule"
+    assert action["executor_ref"] == "PROMPT_EMPTY"
 
 
 def test_repair_executor_registry_executes_only_registered_issue_code():
-    from penshot.core.domain.quality_loop.repair_executors import (
-        RepairExecutionResult,
-        RepairExecutorRegistry,
-        RepairStatus,
-    )
+    from types import SimpleNamespace
 
     registry = RepairExecutorRegistry()
     finding = SemanticFinding(
@@ -141,8 +169,20 @@ def test_repair_executor_registry_executes_only_registered_issue_code():
         confidence=0.99,
         source_refs=["dialogue-1"],
     )
-    plan = plan_reflection([finding]).model_dump(mode="json")
-    from types import SimpleNamespace
+    plan = {
+        "rounds": [
+            {
+                "actions": [
+                    {
+                        "action_id": "a1",
+                        "issue_code": finding.code,
+                        "target_refs": ["dialogue-1"],
+                        "instruction": "补齐对白",
+                    }
+                ]
+            }
+        ]
+    }
 
     class State:
         def __init__(self):
@@ -162,8 +202,6 @@ def test_repair_executor_registry_executes_only_registered_issue_code():
         )
 
     registry.register("SCRIPT_DIALOGUE_NOT_COVERED", repair, name="dialogue-repair")
-    from penshot.core.domain.quality_loop.repair_executors import execute_repair_plan
-
     results = execute_repair_plan(plan, [finding], state, registry, round_index=1)
     assert results[0].status == RepairStatus.REPAIRED
     assert results[0].modified_refs == ["dialogue-1"]
@@ -171,13 +209,6 @@ def test_repair_executor_registry_executes_only_registered_issue_code():
 
 
 def test_repair_executor_rejects_out_of_scope_modified_refs():
-    from penshot.core.domain.quality_loop.repair_executors import (
-        RepairExecutionResult,
-        RepairExecutorRegistry,
-        RepairStatus,
-        execute_repair_plan,
-    )
-
     finding = SemanticFinding(
         code="SCRIPT_EVENT_NOT_COVERED",
         severity="blocking",
@@ -185,7 +216,20 @@ def test_repair_executor_rejects_out_of_scope_modified_refs():
         confidence=0.99,
         source_refs=["event-1"],
     )
-    plan = plan_reflection([finding]).model_dump(mode="json")
+    plan = {
+        "rounds": [
+            {
+                "actions": [
+                    {
+                        "action_id": "a1",
+                        "issue_code": finding.code,
+                        "target_refs": ["event-1"],
+                        "instruction": "补齐动作",
+                    }
+                ]
+            }
+        ]
+    }
     registry = RepairExecutorRegistry()
 
     def bad_executor(ctx):
@@ -204,12 +248,6 @@ def test_repair_executor_rejects_out_of_scope_modified_refs():
 
 
 def test_repair_executor_missing_handler_requires_manual_review():
-    from penshot.core.domain.quality_loop.repair_executors import (
-        RepairExecutorRegistry,
-        RepairStatus,
-        execute_repair_plan,
-    )
-
     finding = SemanticFinding(
         code="SCRIPT_EVENT_NOT_COVERED",
         severity="blocking",
@@ -217,7 +255,20 @@ def test_repair_executor_missing_handler_requires_manual_review():
         confidence=0.99,
         source_refs=["event-1"],
     )
-    plan = plan_reflection([finding]).model_dump(mode="json")
+    plan = {
+        "rounds": [
+            {
+                "actions": [
+                    {
+                        "action_id": "a1",
+                        "issue_code": finding.code,
+                        "target_refs": ["event-1"],
+                        "instruction": "补齐动作",
+                    }
+                ]
+            }
+        ]
+    }
     results = execute_repair_plan(
         plan, [finding], {}, RepairExecutorRegistry(), round_index=1
     )

@@ -617,8 +617,9 @@ def test_fidelity_repair_uses_repair_state_ledger_without_reflection_ledger():
     }
     assert repair_state.history
     assert repair_state.history[-1]["outcome"] == "passed"
-    assert state.domain.reflection_history == []
-    assert state.domain.reflection_plan is None
-    assert state.domain.reflection_loop_report is None
-    assert state.domain.fidelity_rebuild_pending is True
+    assert repair_state.rebuild_pending is True
+    assert repair_state.rebuild_from == "split_video"
+    assert repair_state.reaudit_pending is True
+    assert not hasattr(state.domain, "reflection_history")
+    assert not hasattr(state.domain, "fidelity_rebuild_pending")
     assert PipelineDecision().decide_after_audit(state) == "split_video"

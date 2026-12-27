@@ -7,17 +7,12 @@
 - 非法的元素 id 不会写入片段。
 """
 
-import json
 from types import SimpleNamespace
 
 from penshot.agents.script_parser.llm_script_parser import LLMScriptParser
 from penshot.config.shot_config import ShotConfig
-from penshot.core.domain.quality_models import QualityRepairParams, SeverityLevel
+from penshot.core.domain.quality_models import QualityRepairParams
 from penshot.core.domain.script_models import ScriptType
-from penshot.engine.community.workflow.workflow_audit_nodes import (
-    WorkflowAuditNodesMixin,
-)
-from penshot.engine.community.workflow.workflow_models import PipelineNode
 
 
 def test_llm_script_parser_self_reflects_structure_issues():
@@ -336,115 +331,6 @@ def test_repair_params_format_issue_details_for_prompt_context():
     assert "为片段关联对应的剧本元素" in details[0]
 
 
-def _state_for_reflection():
-    character = SimpleNamespace(
-        description="语文老师，温和亲切",
-        key_traits=["温和"],
-        appearance_anchors={"face": "面容温和"},
-    )
-    contract = SimpleNamespace(characters={"语文老师": character})
-    element = SimpleNamespace(
-        id="elem_001",
-        type=SimpleNamespace(value="action"),
-        character="李明",
-        content="李明坐在座位上",
-        description="低头看书",
-    )
-    scene = SimpleNamespace(id="scene_001", elements=[element])
-    parsed_script = SimpleNamespace(
-        scenes=[scene],
-        metadata={"repair_history": [], "repair_status_history": []},
-    )
-    shot = SimpleNamespace(id="shot_001", scene_id="scene_001")
-    shot_sequence = SimpleNamespace(shots=[shot])
-    fragment = SimpleNamespace(
-        id="frag_001",
-        shot_id="shot_001",
-        description="李明坐在座位上",
-        element_ids=[],
-        metadata={"repair_history": [], "repair_status_history": []},
-    )
-    fragment_sequence = SimpleNamespace(
-        fragments=[fragment],
-        metadata={"repair_history": [], "repair_status_history": []},
-    )
-    return SimpleNamespace(
-        domain=SimpleNamespace(
-            contract=contract,
-            parsed_script=parsed_script,
-            shot_sequence=shot_sequence,
-            fragment_sequence=fragment_sequence,
-        )
-    )
-
-
-def test_self_reflect_repair_updates_anchors_and_fragment_elements(monkeypatch):
-    """模型返回自反思修正后，应回写契约锚点与片段元素并记录修复动作"""
-    nodes = object.__new__(type("_Nodes", (WorkflowAuditNodesMixin,), {}))
-    nodes.llm = object()
-    nodes.quality_auditor = SimpleNamespace(config=SimpleNamespace(enable_llm=True))
-    state = _state_for_reflection()
-    report = SimpleNamespace(
-        violations=[
-            SimpleNamespace(
-                issue_code="APPEARANCE_ANCHOR_POLLUTED",
-                issue_desc="外观锚点字段污染",
-                suggestion="重新提取",
-                fragment_id=None,
-                asset_id="char_001",
-                issue_value={
-                    "character": "语文老师",
-                    "field": "face",
-                    "value": "面容温和，的",
-                },
-                severity=SeverityLevel.MAJOR,
-            )
-        ]
-    )
-    residual = {
-        PipelineNode.SPLIT_VIDEO: [
-            SimpleNamespace(
-                issue_code="FRAGMENT_NO_ELEMENTS",
-                issue_desc="片段未关联剧本元素",
-                suggestion="为片段关联对应的剧本元素",
-                fragment_id="frag_001",
-            )
-        ]
-    }
-    captured: list[list[dict[str, str]]] = []
-
-    def fake_chat(llm, messages, **kwargs):
-        captured.append(messages)
-        return json.dumps(
-            {
-                "character_anchors": {"语文老师": {"face": "面容清秀"}},
-                "fragment_element_ids": {"frag_001": ["elem_001", "elem_999"]},
-                "explanation": "修正锚点并关联场景元素",
-            },
-            ensure_ascii=False,
-        )
-
-    monkeypatch.setattr("penshot.providers.client_factory.llm_chat_complete", fake_chat)
-
-    actions = nodes._self_reflect_repair(state, report, residual)
-
-    assert actions == 2
-    assert captured and "FRAGMENT_NO_ELEMENTS" in captured[0][1]["content"]
-    assert (
-        state.domain.contract.characters["语文老师"].appearance_anchors["face"]
-        == "面容清秀"
-    )
-    assert state.domain.fragment_sequence.fragments[0].element_ids == ["elem_001"]
-    assert (
-        state.domain.parsed_script.metadata["repair_history"][-1]["source"]
-        == "self_reflection"
-    )
-    assert (
-        state.domain.fragment_sequence.metadata["repair_history"][-1]["fixed_issues"]
-        == 1
-    )
-
-
 def test_insert_transition_shots_inherit_element_ids():
     """过渡镜头应继承相邻镜头的元素关联，避免下游片段缺元素"""
     from penshot.agents.shot_planner.transition_shots import insert_transition_shots
@@ -475,21 +361,3 @@ def test_insert_transition_shots_inherit_element_ids():
 
     transition = next(shot for shot in repaired.shots if shot.is_transition)
     assert transition.element_ids == ["elem_002"]
-
-
-def test_self_reflect_repair_skipped_when_llm_disabled(monkeypatch):
-    """未启用 LLM 时不得发起自反思请求"""
-    nodes = object.__new__(type("_Nodes", (WorkflowAuditNodesMixin,), {}))
-    nodes.llm = object()
-    nodes.quality_auditor = SimpleNamespace(config=SimpleNamespace(enable_llm=False))
-    state = _state_for_reflection()
-    report = SimpleNamespace(
-        violations=[SimpleNamespace(issue_code="APPEARANCE_ANCHOR_POLLUTED")]
-    )
-
-    def fail_chat(*args, **kwargs):
-        raise AssertionError("LLM 未启用时不应调用模型")
-
-    monkeypatch.setattr("penshot.providers.client_factory.llm_chat_complete", fail_chat)
-
-    assert nodes._self_reflect_repair(state, report, {}) == 0

@@ -4,13 +4,6 @@ import time
 from datetime import datetime
 from typing import Any
 
-from penshot.agents.quality_validator.continuity.contract_repair import (
-    merge_violations,
-)
-from penshot.agents.quality_validator.continuity.contract_validator import (
-    validate_fragment_sequence,
-    validate_shot_sequence,
-)
 from penshot.core.domain.plan_stages import PlanStage
 from penshot.core.domain.quality_models import (
     AuditStatus,
@@ -27,9 +20,6 @@ from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 from penshot.engine.ports.human import normalize_human_response
 from penshot.logger import debug, error, info, warning
 from penshot.plugins import PluginError
-from penshot.providers.model_adapter import (
-    collect_plan_scene_violations,
-)
 from penshot.utils.log_utils import print_log_exception
 
 
@@ -389,23 +379,15 @@ class WorkflowRuntimeNodesMixin:
         # 将人工响应写回对应质量审核记录。批准/继续只解除等待，不代表质量通过。
         review_id = (state.execution.human_intervention_info or {}).get("review_id")
         human_info = state.execution.human_intervention_info or {}
+        repair_state = state.domain.repair_state
         if human_info.get("reason") in {
             "script_fidelity_repair_loop_manual_review",
             "script_fidelity_reaudit_pending",
         }:
             if decision == "CONTINUE" and human_info.get("no_repair_progress"):
-                state.domain.fidelity_stagnant_rounds += 1
+                repair_state.human_continue_no_progress += 1
             elif decision in {"REPAIR", "RETRY", "ABORT", "EDIT_ASSET"}:
-                state.domain.fidelity_stagnant_rounds = 0
-        if human_info.get("reason") == "quality_repair_stagnated" and decision in {
-            "REPAIR",
-            "RETRY",
-            "ABORT",
-            "EDIT_ASSET",
-        }:
-            # 人工明确要求再修一次时允许重新进入一轮自动修复；再次无进展会重新拦截。
-            state.domain.quality_repair_fingerprint = None
-            state.domain.quality_repair_stagnant_rounds = 0
+                repair_state.human_continue_no_progress = 0
         if review_id:
             for record in reversed(state.domain.human_review_records):
                 if (
@@ -430,19 +412,15 @@ class WorkflowRuntimeNodesMixin:
                         }
                     )
                     if decision in {"CONTINUE", "APPROVE", "RETRY", "REPAIR"}:
-                        # 旧反思计划不再作为当前审查结论；保留审批记录供追溯。
                         # 人工批准开启新的有界修复周期，并标记需要重新审计。
-                        state.domain.reflection_plan = None
-                        state.domain.reflection_history = []
-                        repair_state = state.domain.repair_state
                         repair_state.phase = "idle"
                         repair_state.pending_round = None
                         repair_state.stop_reason = None
                         repair_state.rebuild_pending = False
                         repair_state.rebuild_from = None
-                        repair_state.reaudit_pending = False
+                        repair_state.reaudit_pending = True
                         repair_state.baseline_snapshot = None
-                        state.domain.fidelity_reaudit_pending = True
+                        repair_state.human_continue_no_progress = 0
                         state.execution.human_intervention_info["reason"] = (
                             "script_fidelity_reaudit_pending"
                         )
@@ -865,41 +843,6 @@ class WorkflowRuntimeNodesMixin:
             if fragment_id and warnings:
                 reasons[fragment_id] = "；".join(warnings[:2])
         return reasons
-
-    def _recheck_prompt_score(
-        self, state: WorkflowState, result: QualityAuditReport
-    ) -> float:
-        """修复后规则复检评分；复检失败时回退检测分并告警"""
-        try:
-            fresh_violations = (
-                validate_shot_sequence(
-                    state.domain.shot_sequence, state.domain.contract
-                )
-                + validate_fragment_sequence(
-                    state.domain.fragment_sequence,
-                    state.domain.shot_sequence,
-                    state.domain.contract,
-                )
-                + collect_plan_scene_violations(
-                    getattr(state.domain.instructions, "route_plan", None),
-                    getattr(state.domain.fragment_sequence, "fragments", None),
-                    getattr(state.domain.shot_sequence, "shots", None),
-                    state.domain.contract,
-                )
-            )
-            # 与审计节点同口径：只保留修复后仍未收敛的违规项
-            merged = merge_violations(None, fresh_violations)
-            state.domain.contract_violations = merged
-            return float(
-                self.quality_auditor.recheck_rule_score(
-                    state.domain.instructions,
-                    contract=state.domain.contract,
-                    contract_violations=merged,
-                )
-            )
-        except Exception as e:
-            warning(f"修复后规则复检失败，沿用检测分: {e}")
-            return result.detection_score
 
     def _update_task_status(self, task_id: str, status: TaskStatus) -> None:
         """

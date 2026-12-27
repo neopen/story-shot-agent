@@ -143,14 +143,14 @@ def test_audit_repairs_missing_events_then_routes_to_split_video():
         ["e_dialogue_1"],
     ]
     assert [shot.start_time for shot in shots] == [0.0, 2.0, 4.5]
-    assert state.domain.fidelity_rebuild_pending is True
-    assert state.domain.fidelity_reaudit_pending is True
+    assert state.domain.repair_state.rebuild_pending is True
+    assert state.domain.repair_state.reaudit_pending is True
     assert report.status == AuditStatus.NEEDS_REVIEW
     assert saved == []
 
     decision = PipelineDecision().decide_after_audit(state)
     assert decision == PipelineNode.SPLIT_VIDEO.value
-    assert state.domain.fidelity_rebuild_pending is False
+    assert state.domain.repair_state.rebuild_pending is False
 
 
 def test_audit_blocked_without_executor_blocks_ingestion_and_keeps_contract():
@@ -205,61 +205,6 @@ def _parsed_script_with_extra_scene() -> ParsedScript:
     return script
 
 
-def test_post_repair_reaudit_uses_new_products_and_routes_to_segment_shot():
-    """解析修复改变产物后必须重跑审查，并从 SEGMENT_SHOT 重建下游。"""
-    state = _state()
-    audits: list[ParsedScript] = []
-
-    def qa_process(*args, **kwargs):
-        audits.append(state.domain.parsed_script)
-        return _report()
-
-    nodes = _nodes(_report())
-    nodes.quality_auditor = SimpleNamespace(qa_process=qa_process)
-    previous = _report()
-    previous.metadata["repair_status"] = "repaired"
-
-    state.domain.parsed_script = _parsed_script_with_extra_scene()
-
-    result = nodes._reaudit_after_product_change(
-        state, previous, {}, {}, ["parsed_script"]
-    )
-
-    # 复审必须基于修复后的解析产物
-    assert audits and audits[0].scenes[-1].id == "scene_2"
-    assert result.metadata["repair_status"] == "repaired"
-    assert result.metadata["post_repair_reaudit"]["changed_products"] == [
-        "parsed_script"
-    ]
-    assert state.domain.script_fidelity_report is not None
-    assert state.domain.fidelity_rebuild_pending is True
-    assert state.domain.fidelity_rebuild_from == PipelineNode.SEGMENT_SHOT.value
-    assert state.domain.fidelity_reaudit_pending is True
-    assert state.execution.needs_human_review is False
-
-    decision = PipelineDecision().decide_after_audit(state)
-    assert decision == PipelineNode.SEGMENT_SHOT.value
-    assert state.domain.fidelity_rebuild_pending is False
-    assert state.domain.fidelity_rebuild_from is None
-
-
-def test_detect_product_changes_tracks_upstream_replacement():
-    """产物签名必须能识别解析与镜头被替换。"""
-    state = _state()
-    nodes = _nodes(_report())
-    before = nodes._product_signature(state)
-
-    state.domain.parsed_script = _parsed_script_with_extra_scene()
-    changed = nodes._detect_product_changes(before, state)
-    assert changed == ["parsed_script"]
-
-    before = nodes._product_signature(state)
-    state.domain.shot_sequence.shots.append(
-        ShotInfo(id="shot_2", scene_id="scene_2", description="门合上。", duration=1.0)
-    )
-    assert nodes._detect_product_changes(before, state) == ["shot_sequence"]
-
-
 def test_missing_scene_routes_back_to_segment_shot_instead_of_human():
     """场景未被镜头覆盖时回 SEGMENT_SHOT 重新分镜，而不是直接转人工。"""
     state = _state()
@@ -271,8 +216,8 @@ def test_missing_scene_routes_back_to_segment_shot_instead_of_human():
 
     assert state.domain.script_fidelity_report["status"] == "blocked"
     assert report.status == AuditStatus.NEEDS_REVIEW
-    assert state.domain.fidelity_rebuild_pending is True
-    assert state.domain.fidelity_rebuild_from == PipelineNode.SEGMENT_SHOT.value
+    assert state.domain.repair_state.rebuild_pending is True
+    assert state.domain.repair_state.rebuild_from == PipelineNode.SEGMENT_SHOT.value
     assert state.execution.needs_human_review is False
     assert PipelineDecision().decide_after_audit(state) == (
         PipelineNode.SEGMENT_SHOT.value
@@ -287,7 +232,7 @@ def test_repeated_no_progress_continue_is_blocked():
         "no_repair_progress": True,
     }
     state.execution.human_feedback = {"decision": "CONTINUE"}
-    state.domain.fidelity_stagnant_rounds = 2
+    state.domain.repair_state.human_continue_no_progress = 2
 
     decision = PipelineDecision().decide_after_human(state)
 
@@ -306,7 +251,15 @@ def test_human_approval_resets_cycle_and_routes_to_audit():
     state.domain.human_review_records.append(
         {"review_id": "TSK_FIDELITY:script-fidelity:1:0", "status": "pending"}
     )
-    state.domain.reflection_history = [{"round_index": 1, "finding_fingerprint": "old"}]
+    repair_state = state.domain.repair_state
+    repair_state.phase = "done"
+    repair_state.pending_round = {"round_id": "old"}
+    repair_state.stop_reason = "no_measurable_improvement"
+    repair_state.rebuild_pending = True
+    repair_state.rebuild_from = "split_video"
+    repair_state.reaudit_pending = False
+    repair_state.baseline_snapshot = {"revision": 1}
+    repair_state.human_continue_no_progress = 1
 
     nodes = object.__new__(WorkflowNodes)
     nodes.human_intervention = HumanIntervention(timeout_seconds=1)
@@ -316,9 +269,13 @@ def test_human_approval_resets_cycle_and_routes_to_audit():
     decision = PipelineDecision().decide_after_human(state)
 
     assert decision == PipelineNode.AUDIT_QUALITY.value
-    assert state.domain.fidelity_reaudit_pending is True
-    assert state.domain.reflection_history == []
-    assert state.domain.reflection_plan is None
+    assert state.domain.repair_state.reaudit_pending is True
+    assert state.domain.repair_state.phase == "idle"
+    assert state.domain.repair_state.pending_round is None
+    assert state.domain.repair_state.stop_reason is None
+    assert state.domain.repair_state.rebuild_pending is False
+    assert state.domain.repair_state.baseline_snapshot is None
+    assert state.domain.repair_state.human_continue_no_progress == 0
     assert state.execution.human_intervention_info["reason"] == (
         "script_fidelity_reaudit_pending"
     )

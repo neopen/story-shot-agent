@@ -7,9 +7,15 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from typing import Any
 
-from penshot.core.domain.script_models import ElementType
+from penshot.core.domain.script_models import (
+    CharacterInfo,
+    CharacterType,
+    ElementType,
+    SceneInfo,
+)
 from penshot.core.domain.shot_models import ShotInfo, ShotSequence, ShotType
 
 from .repair_executors import (
@@ -20,7 +26,7 @@ from .repair_executors import (
 )
 
 
-def _source_element(context: RepairContext, element_id: str):
+def _source_element(context: RepairContext, element_id: str) -> tuple[Any, Any]:
     parsed = getattr(getattr(context.state, "domain", None), "parsed_script", None)
     if parsed is None:
         return None, None
@@ -125,7 +131,7 @@ def _base_result(
     message: str,
     modified_refs: list[str] | None = None,
     evidence: dict[str, Any] | None = None,
-):
+) -> RepairExecutionResult:
     return RepairExecutionResult(
         action_id=context.action.action_id,
         issue_code=context.action.issue_code,
@@ -343,10 +349,313 @@ class UnsupportedPlotRepairExecutor:
         )
 
 
+class SceneRuleRepairExecutor:
+    """解析阶段通用规则码执行器：仅做不编造剧情的确定性补齐。"""
+
+    name = "scene_rule_repair"
+
+    def __call__(self, context: RepairContext) -> RepairExecutionResult:
+        domain = getattr(context.state, "domain", None)
+        parsed = getattr(domain, "parsed_script", None)
+        if domain is None or parsed is None:
+            return _base_result(
+                context, status=RepairStatus.MANUAL, message="缺少解析剧本。"
+            )
+        working = parsed.model_copy(deep=True)
+        code = context.finding.code
+        changed = False
+        if code == "SCENE_MISSING" and not working.scenes:
+            working.scenes.append(
+                SceneInfo(
+                    id="scene_001",
+                    location="未指定地点",
+                    description="默认场景",
+                    time_of_day="未知",
+                    weather="未知",
+                    elements=[],
+                )
+            )
+            changed = True
+        if code == "CHARACTER_MISSING":
+            known = {character.name for character in working.characters}
+            for scene in working.scenes:
+                for element in scene.elements:
+                    if element.character and element.character not in known:
+                        working.characters.append(
+                            CharacterInfo(
+                                name=element.character,
+                                gender="未知",
+                                role="配角",
+                                type=CharacterType.DEFAULT,
+                                description=f"角色: {element.character}",
+                                key_traits=[],
+                            )
+                        )
+                        known.add(element.character)
+                        changed = True
+        if code == "ELEMENT_SEQUENCE_WRONG":
+            for scene in working.scenes:
+                ordered = sorted(scene.elements, key=lambda item: item.sequence)
+                for index, element in enumerate(ordered, start=1):
+                    if element.sequence != index:
+                        element.sequence = index
+                        changed = True
+                scene.elements = ordered
+        if code in {"ELEMENT_DURATION_TOO_SHORT", "ELEMENT_DURATION_TOO_LONG"}:
+            for scene in working.scenes:
+                for element in scene.elements:
+                    old = element.duration
+                    if code.endswith("TOO_SHORT") and element.duration < 1.0:
+                        element.duration = 2.0
+                    elif code.endswith("TOO_LONG") and element.duration > 10.0:
+                        element.duration = 5.0
+                    if element.duration != old:
+                        changed = True
+        if code == "ACTION_DESC_MISSING":
+            for scene in working.scenes:
+                for element in scene.elements:
+                    if (
+                        element.type == ElementType.ACTION
+                        and not (element.description or "").strip()
+                        and element.content
+                    ):
+                        element.description = element.content[:200]
+                        changed = True
+        if not changed:
+            return _base_result(
+                context,
+                status=RepairStatus.NO_CHANGE,
+                message="没有可安全应用的解析规则修复。",
+            )
+        domain.parsed_script = working
+        return _base_result(
+            context,
+            status=RepairStatus.REPAIRED,
+            message="已执行解析阶段确定性规则修复。",
+            modified_refs=list(dict.fromkeys(context.action.target_refs)),
+        )
+
+
+class ShotRuleRepairExecutor:
+    """分镜阶段通用规则码执行器。"""
+
+    name = "shot_rule_repair"
+
+    def __call__(self, context: RepairContext) -> RepairExecutionResult:
+        domain = getattr(context.state, "domain", None)
+        sequence = getattr(domain, "shot_sequence", None)
+        if domain is None or sequence is None:
+            return _base_result(
+                context, status=RepairStatus.MANUAL, message="缺少当前镜头序列。"
+            )
+        working = sequence.model_copy(deep=True)
+        code = context.finding.code
+        changed = False
+        for shot in working.shots:
+            if code == "SHOT_DURATION_TOO_LONG" and shot.duration > 5.0:
+                shot.duration = 5.0
+                changed = True
+            elif code == "SHOT_DURATION_TOO_SHORT" and shot.duration < 1.0:
+                shot.duration = 1.0
+                changed = True
+            elif (
+                code
+                in {
+                    "SHOT_DESCRIPTION_MISSING",
+                    "SHOT_DESCRIPTION_TOO_SHORT",
+                }
+                and len((shot.description or "").strip()) < 5
+            ):
+                shot.description = (shot.description or "").strip() or f"镜头 {shot.id}"
+                changed = True
+        if (
+            code
+            in {
+                "SHOT_REPETITIVE",
+                "SHOT_TYPE_UNIFORM",
+                "SHOT_TYPE_INVALID",
+            }
+            and len(working.shots) > 1
+        ):
+            pool = [
+                ShotType.LONG_SHOT,
+                ShotType.MEDIUM_SHOT,
+                ShotType.CLOSE_UP,
+                ShotType.WIDE_SHOT,
+            ]
+            for index, shot in enumerate(working.shots):
+                candidate = pool[index % len(pool)]
+                if shot.shot_type != candidate:
+                    shot.shot_type = candidate
+                    changed = True
+        if not changed:
+            return _base_result(
+                context,
+                status=RepairStatus.NO_CHANGE,
+                message="没有可安全应用的分镜规则修复。",
+            )
+        _reflow_timeline(working)
+        _recalculate_stats(working)
+        domain.shot_sequence = working
+        return _base_result(
+            context,
+            status=RepairStatus.REPAIRED,
+            message="已执行分镜阶段确定性规则修复。",
+            modified_refs=list(dict.fromkeys(context.action.target_refs)),
+        )
+
+
+class FragmentRuleRepairExecutor:
+    """视频分割阶段通用规则码执行器。"""
+
+    name = "fragment_rule_repair"
+
+    def __call__(self, context: RepairContext) -> RepairExecutionResult:
+        domain = getattr(context.state, "domain", None)
+        sequence = getattr(domain, "fragment_sequence", None)
+        if domain is None or sequence is None:
+            return _base_result(
+                context, status=RepairStatus.MANUAL, message="缺少当前片段序列。"
+            )
+        working = sequence.model_copy(deep=True)
+        code = context.finding.code
+        changed = False
+        elapsed = 0.0
+        for fragment in working.fragments:
+            old_start, old_duration = fragment.start_time, fragment.duration
+            if code in {"FRAGMENT_DURATION_TOO_LONG", "FRAGMENT_DURATION_LIMIT"}:
+                fragment.duration = min(fragment.duration, 5.0)
+            elif code == "FRAGMENT_DURATION_TOO_SHORT" and fragment.duration < 1.0:
+                fragment.duration = 1.0
+            if (
+                code
+                in {
+                    "FRAGMENT_TIME_GAP",
+                    "FRAGMENT_OVERLAP",
+                    "TIME_GAP",
+                    "TIME_OVERLAP",
+                    "FRAGMENT_CONTINUITY_BROKEN",
+                }
+                or fragment.duration != old_duration
+            ):
+                fragment.start_time = round(elapsed, 3)
+                elapsed += float(fragment.duration)
+            else:
+                elapsed = float(fragment.start_time) + float(fragment.duration)
+            if fragment.start_time != old_start or fragment.duration != old_duration:
+                changed = True
+            if code in {"FRAGMENT_NO_CONTINUITY", "FRAGMENT_CONTINUITY_BROKEN"}:
+                notes = dict(fragment.continuity_notes or {})
+                if not notes.get("main_action"):
+                    notes["main_action"] = fragment.description or "连续画面"
+                    fragment.continuity_notes = notes
+                    changed = True
+        if not changed:
+            return _base_result(
+                context,
+                status=RepairStatus.NO_CHANGE,
+                message="没有可安全应用的片段规则修复。",
+            )
+        if hasattr(working, "update_stats"):
+            working.update_stats()
+        domain.fragment_sequence = working
+        return _base_result(
+            context,
+            status=RepairStatus.REPAIRED,
+            message="已执行视频分割阶段确定性规则修复。",
+            modified_refs=list(dict.fromkeys(context.action.target_refs)),
+        )
+
+
+class PromptRuleRepairExecutor:
+    """提示词阶段通用规则码执行器。"""
+
+    name = "prompt_rule_repair"
+
+    def __call__(self, context: RepairContext) -> RepairExecutionResult:
+        domain = getattr(context.state, "domain", None)
+        instructions = getattr(domain, "instructions", None)
+        if domain is None or instructions is None:
+            return _base_result(
+                context, status=RepairStatus.MANUAL, message="缺少当前提示词指令。"
+            )
+        working = instructions.model_copy(deep=True)
+        code = context.finding.code
+        changed = False
+        default_negative = "blurry, distorted, low quality, cartoonish, bad anatomy"
+        first_style = next(
+            (fragment.style for fragment in working.fragments if fragment.style),
+            None,
+        )
+        for fragment in working.fragments:
+            prompt = fragment.prompt or ""
+            if code in {"PROMPT_EMPTY", "PROMPT_MISSING"} and not prompt.strip():
+                fragment.prompt = f"电影感画面，{fragment.fragment_id}"
+                changed = True
+            elif (
+                code
+                in {
+                    "PROMPT_TOO_LONG",
+                    "PROMPT_TRUNCATED",
+                    "TEXT_TRUNCATED",
+                }
+                and len(prompt) > 300
+            ):
+                fragment.prompt = prompt[:300]
+                changed = True
+            elif (
+                code in {"PROMPT_TOO_SHORT", "PROMPT_INCOMPLETE"}
+                and len(prompt.strip()) < 10
+            ):
+                fragment.prompt = f"{prompt}，电影质感，画面细节清晰".strip("，")
+                changed = True
+            if code in {"NEGATIVE_PROMPT_MISSING", "NEGATIVE_PROMPT_INSUFFICIENT"}:
+                if (
+                    not (fragment.negative_prompt or "").strip()
+                    or code == "NEGATIVE_PROMPT_INSUFFICIENT"
+                ):
+                    if fragment.negative_prompt != default_negative:
+                        fragment.negative_prompt = default_negative
+                        changed = True
+            if code in {"STYLE_MISSING", "STYLE_INVALID", "STYLE_INCONSISTENT"}:
+                target = first_style or "cinematic"
+                if fragment.style != target or not fragment.style:
+                    fragment.style = target
+                    changed = True
+        if not changed:
+            return _base_result(
+                context,
+                status=RepairStatus.NO_CHANGE,
+                message="没有可安全应用的提示词规则修复。",
+            )
+        domain.instructions = working
+        return _base_result(
+            context,
+            status=RepairStatus.REPAIRED,
+            message="已执行提示词阶段确定性规则修复。",
+            modified_refs=list(dict.fromkeys(context.action.target_refs)),
+        )
+
+
 def build_default_domain_repair_registry() -> RepairExecutorRegistry:
-    """创建社区版内置的、保守执行的领域修复器注册表。"""
+    """创建社区版内置的规则修复器注册表，覆盖所有带阶段的规则码。"""
+    from penshot.core.domain.quality_loop.finding_codes import FINDING_CODES
+
     registry = RepairExecutorRegistry()
     registry.register("SCRIPT_EVENT_NOT_COVERED", MissingEventRepairExecutor())
     registry.register("SCRIPT_DIALOGUE_NOT_COVERED", MissingDialogueRepairExecutor())
     registry.register("UNSUPPORTED_PLOT_ADDITION", UnsupportedPlotRepairExecutor())
+    stage_executors: dict[str, Callable[[RepairContext], RepairExecutionResult]] = {
+        "parse_script": SceneRuleRepairExecutor(),
+        "segment_shot": ShotRuleRepairExecutor(),
+        "split_video": FragmentRuleRepairExecutor(),
+        "convert_prompt": PromptRuleRepairExecutor(),
+    }
+    for code, spec in FINDING_CODES.items():
+        if spec.repair_kind != "rule":
+            continue
+        executor = stage_executors.get(spec.stage or "")
+        if executor is None or registry.has_executor(code):
+            continue
+        registry.register(code, executor)
     return registry

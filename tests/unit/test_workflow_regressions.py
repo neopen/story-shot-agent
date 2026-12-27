@@ -42,7 +42,6 @@ from penshot.engine.community.workflow.workflow_models import (
     PipelineNode,
     PipelineState,
 )
-from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
 # ===================== 历史统计包装解包 =====================
@@ -141,37 +140,6 @@ def test_stage_issues_cleared_when_round_has_none():
     workflow_memory.store_stage_issues("segment_shot", [])
 
     assert workflow_memory.get_memory_list(key, MemoryLevel.SHORT_TERM) == []
-
-
-class _CleanSegmenter:
-    """修复后已无问题的分镜器桩，记录重算调用次数"""
-
-    def __init__(self):
-        self.calls = 0
-
-    def detect_issues(self, shot_sequence, parsed_script):
-        self.calls += 1
-        return []
-
-
-def test_refresh_stage_issues_clears_fixed_issues():
-    """修复后必须重算阶段问题，避免已修复的 shot_repetitive 残留并触发空转。"""
-    memory = _FakeMemory()
-    nodes = object.__new__(WorkflowNodes)
-    nodes.workflow_memory = WorkflowMemory("SN", memory, None)
-    nodes.shot_segmenter = _CleanSegmenter()
-    state = SimpleNamespace(
-        domain=SimpleNamespace(shot_sequence=object(), parsed_script=object())
-    )
-    key = stage_issues_key("segment_shot")
-
-    nodes.workflow_memory.store_stage_issues(
-        "segment_shot", [_issue("shot_repetitive", "重复镜头", fragment_id="shot_006")]
-    )
-    nodes._refresh_stage_issues(state, [PipelineNode.SEGMENT_SHOT])
-
-    assert nodes.shot_segmenter.calls == 1
-    assert nodes.workflow_memory.get_memory_list(key, MemoryLevel.SHORT_TERM) == []
 
 
 # ===================== 动作判定与跨轮缓存 =====================
@@ -541,35 +509,3 @@ def test_parse_scene_insufficient_not_flagged_for_natural_single_scene():
     issues = agent.detect_parse_issues(script, "周宁：你还没睡？")
 
     assert "scene_insufficient" not in {issue.issue_code for issue in issues}
-
-
-def test_quality_repair_convergence_escalates_repeated_findings():
-    """同一批高优问题修复后重复出现时停止自动重试并转人工"""
-    nodes = object.__new__(WorkflowNodes)
-    state = WorkflowState.from_raw_script("测试剧本")
-    violation = BasicViolation.create(
-        "llm_action_frag_001",
-        IssueType.ACTION,
-        "手指悬停动作不明确",
-        severity=SeverityLevel.MAJOR,
-        fragment_id="frag_001",
-    )
-    report = QualityAuditReport(
-        status=AuditStatus.MAJOR_ISSUES, score=65.0, violations=[violation]
-    )
-
-    nodes._check_quality_repair_convergence(state, report, [])
-    assert state.execution.needs_human_review is False
-
-    nodes._check_quality_repair_convergence(state, report, [])
-    assert state.execution.needs_human_review is True
-    assert report.metadata["repair_stagnated"] is True
-    assert report.metadata["repair_stagnated_findings"][0]["issue_code"] == (
-        "llm_action_frag_001"
-    )
-    assert state.execution.human_intervention_info["reason"] == (
-        "quality_repair_stagnated"
-    )
-
-    state.domain.audit_report = report
-    assert PipelineDecision().decide_after_audit(state) == PipelineState.NEEDS_HUMAN

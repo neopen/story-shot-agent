@@ -1,63 +1,11 @@
-"""Phase B 修复闭环调度：预算、排序、冲突隔离、复审差异与停止策略。"""
+"""Finding 排序、冲突批次与修复前后差异比较（纯领域工具）。"""
 
 from __future__ import annotations
 
-import time
-from collections.abc import Callable
-from dataclasses import dataclass, field
 from typing import Any
 
-from .cycle import (
-    finding_fingerprint,
-    mark_reflection_execution,
-    prepare_reflection_cycle,
-)
 from .finding_codes import derive_fingerprint, get_finding_spec
 from .models import ReviewSeverity, SemanticFinding
-from .repair_executors import RepairExecutorRegistry, RepairStatus, execute_repair_plan
-
-
-@dataclass(frozen=True)
-class RepairBudget:
-    max_rounds: int = 3
-    max_actions: int = 12
-    max_elapsed_seconds: float = 60.0
-
-    def __post_init__(self) -> None:
-        if self.max_rounds < 1 or self.max_actions < 1 or self.max_elapsed_seconds <= 0:
-            raise ValueError("修复预算必须为正数")
-
-
-@dataclass
-class RepairLoopReport:
-    status: str
-    rounds: int = 0
-    actions_planned: int = 0
-    actions_executed: int = 0
-    resolved_issue_codes: list[str] = field(default_factory=list)
-    unresolved_issue_codes: list[str] = field(default_factory=list)
-    introduced_issue_codes: list[str] = field(default_factory=list)
-    history: list[dict[str, Any]] = field(default_factory=list)
-    execution_results: list[dict[str, Any]] = field(default_factory=list)
-    reflection_plan: dict[str, Any] | None = None
-    requires_human_review: bool = False
-    stop_reason: str | None = None
-
-    def model_dump(self) -> dict[str, Any]:
-        return {
-            "status": self.status,
-            "rounds": self.rounds,
-            "actions_planned": self.actions_planned,
-            "actions_executed": self.actions_executed,
-            "resolved_issue_codes": list(self.resolved_issue_codes),
-            "unresolved_issue_codes": list(self.unresolved_issue_codes),
-            "introduced_issue_codes": list(self.introduced_issue_codes),
-            "history": list(self.history),
-            "execution_results": list(self.execution_results),
-            "reflection_plan": self.reflection_plan,
-            "requires_human_review": self.requires_human_review,
-            "stop_reason": self.stop_reason,
-        }
 
 
 def group_findings_by_root_cause(
@@ -69,44 +17,6 @@ def group_findings_by_root_cause(
         root = spec.root_cause if spec is not None else "unclassified"
         grouped.setdefault(root, []).append(finding)
     return grouped
-
-
-@dataclass
-class HumanReviewRecord:
-    review_id: str
-    status: str = "pending"
-    reviewer: str | None = None
-    decision: str | None = None
-    comment: str | None = None
-    approved_action_ids: list[str] = field(default_factory=list)
-    rejected_action_ids: list[str] = field(default_factory=list)
-    requires_reaudit: bool = True
-
-    def resolve(
-        self,
-        *,
-        reviewer: str,
-        decision: str,
-        comment: str = "",
-        approved_action_ids: list[str] | None = None,
-        rejected_action_ids: list[str] | None = None,
-    ) -> None:
-        if self.status != "pending":
-            raise ValueError("人工审核记录已经处理，不允许重复审批")
-        if decision not in {"approve", "reject", "partial"}:
-            raise ValueError("decision 必须为 approve/reject/partial")
-        approved = list(approved_action_ids or [])
-        rejected = list(rejected_action_ids or [])
-        if set(approved) & set(rejected):
-            raise ValueError("同一修复动作不能同时批准和拒绝")
-        self.reviewer = reviewer
-        self.decision = decision
-        self.comment = comment
-        self.approved_action_ids = approved
-        self.rejected_action_ids = rejected
-        self.status = "resolved"
-        # 人工批准只授权执行/继续，不等同于质量通过。
-        self.requires_reaudit = True
 
 
 def _priority(finding: SemanticFinding) -> tuple[int, int, float, str]:
@@ -139,7 +49,7 @@ def prioritize_findings(findings: list[SemanticFinding]) -> list[SemanticFinding
 def order_actions_by_dependencies(
     actions: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """穩定拓撲排序；依賴缺失或存在循環時拒絕自動執行。"""
+    """稳定拓扑排序；依赖缺失或存在循环时拒绝自动执行。"""
     by_id = {str(action.get("action_id")): action for action in actions}
     indegree = {action_id: 0 for action_id in by_id}
     children: dict[str, list[str]] = {action_id: [] for action_id in by_id}
@@ -217,188 +127,10 @@ def compare_findings(
     }
 
 
-def decide_cycle(
-    *,
-    diff: dict[str, Any],
-    round_index: int,
-    budget: RepairBudget,
-    elapsed_seconds: float,
-    previous_fingerprints: set[str],
-) -> tuple[str, str]:
-    """返回 continue / passed / human_review 与停止原因。"""
-    if diff["clean"]:
-        return "passed", "no_blocking_findings"
-    if diff["introduced_count"]:
-        return "human_review", "repair_introduced_new_blocking_findings"
-    if round_index >= budget.max_rounds:
-        return "human_review", "round_budget_exhausted"
-    if elapsed_seconds >= budget.max_elapsed_seconds:
-        return "human_review", "time_budget_exhausted"
-    if not diff["improved"]:
-        return "human_review", "no_measurable_improvement"
-    return "continue", "remaining_budget_and_improvement"
-
-
-def run_repair_loop(
-    state: Any,
-    findings: list[SemanticFinding],
-    registry: RepairExecutorRegistry,
-    audit_fn: Callable[[Any], list[SemanticFinding]],
-    *,
-    budget: RepairBudget | None = None,
-    history: list[dict[str, Any]] | None = None,
-) -> RepairLoopReport:
-    """执行有界修复循环；每批修复后复审，只有复审无阻断才通过。"""
-    budget = budget or RepairBudget()
-    report = RepairLoopReport(status="running")
-    started = time.monotonic()
-    previous = list(history or [])
-    fingerprints = {str(item.get("finding_fingerprint")) for item in previous}
-    current = prioritize_findings(findings)
-    for _local_round in range(1, budget.max_rounds + 1):
-        # 预算按当前修复周期计算，历史账本只用于重复指纹/审计追溯，不占用新周期预算。
-        round_index = report.rounds + 1
-        if not any(f.severity == ReviewSeverity.BLOCKING for f in current):
-            report.status = "passed"
-            report.stop_reason = "no_blocking_findings"
-            break
-        if round_index > budget.max_rounds:
-            report.status = "human_review_required"
-            report.requires_human_review = True
-            report.stop_reason = "round_budget_exhausted"
-            report.unresolved_issue_codes = sorted(
-                {f.code for f in current if f.severity == ReviewSeverity.BLOCKING}
-            )
-            break
-        fingerprint = finding_fingerprint(current)
-        if fingerprint in fingerprints:
-            report.status = "human_review_required"
-            report.requires_human_review = True
-            report.stop_reason = "repeated_finding_fingerprint"
-            report.unresolved_issue_codes = sorted(
-                {f.code for f in current if f.severity == ReviewSeverity.BLOCKING}
-            )
-            break
-        fingerprints.add(fingerprint)
-        plan, ledger = prepare_reflection_cycle(
-            current, report.history, max_rounds=budget.max_rounds + 1
-        )
-        report.reflection_plan = plan.model_dump(mode="json")
-        actions = [a.model_dump() for r in plan.rounds for a in r.actions]
-        remaining_actions = budget.max_actions - report.actions_planned
-        if remaining_actions <= 0:
-            report.status = "human_review_required"
-            report.requires_human_review = True
-            report.stop_reason = "action_budget_exhausted"
-            report.unresolved_issue_codes = sorted(
-                {f.code for f in current if f.severity == ReviewSeverity.BLOCKING}
-            )
-            break
-        actions = actions[:remaining_actions]
-        report.actions_planned += len(actions)
-        if not actions:
-            report.status = "human_review_required"
-            report.requires_human_review = True
-            report.stop_reason = "no_safe_repair_action"
-            report.unresolved_issue_codes = sorted(
-                {f.code for f in current if f.severity == ReviewSeverity.BLOCKING}
-            )
-            break
-        # 动作预算截断后同步账本，避免未计划执行的尾部动作拖累执行状态。
-        ledger["planned_action_ids"] = [str(a.get("action_id")) for a in actions]
-        ledger["attempted_issue_codes"] = sorted(
-            {str(a.get("issue_code")) for a in actions}
-        )
-        # 计划按冲突批次执行；同一批次内动作目标不重叠。
-        execution_results = []
-        try:
-            action_batches = build_non_conflicting_batches(actions)
-        except ValueError as exc:
-            report.status = "human_review_required"
-            report.requires_human_review = True
-            report.stop_reason = f"invalid_repair_dependency_graph: {exc}"
-            report.unresolved_issue_codes = sorted(
-                {f.code for f in current if f.severity == ReviewSeverity.BLOCKING}
-            )
-            break
-        action_plan = {"rounds": [{"actions": batch} for batch in action_batches]}
-        for batch in action_plan["rounds"]:
-            if time.monotonic() - started >= budget.max_elapsed_seconds:
-                break
-            execution_results.extend(
-                execute_repair_plan(
-                    {"rounds": [batch]},
-                    current,
-                    state,
-                    registry,
-                    round_index=round_index,
-                )
-            )
-        report.execution_results.extend(
-            result.model_dump() for result in execution_results
-        )
-        report.actions_executed += sum(
-            r.status == RepairStatus.REPAIRED for r in execution_results
-        )
-        executed_ids = [
-            r.action_id for r in execution_results if r.status == RepairStatus.REPAIRED
-        ]
-        failed_ids = [
-            r.action_id
-            for r in execution_results
-            if r.status
-            in (RepairStatus.FAILED, RepairStatus.REJECTED, RepairStatus.MANUAL)
-        ]
-        ledger = mark_reflection_execution(
-            ledger, executed_action_ids=executed_ids, failed_action_ids=failed_ids
-        )
-        after = audit_fn(state)
-        diff = compare_findings(current, after)
-        ledger.update(
-            {
-                "review_diff": diff,
-                "execution_results": [r.model_dump() for r in execution_results],
-            }
-        )
-        report.history.append(ledger)
-        report.rounds = round_index
-        report.resolved_issue_codes = sorted(
-            set(report.resolved_issue_codes) | set(diff["resolved_issue_codes"])
-        )
-        report.introduced_issue_codes = sorted(
-            set(report.introduced_issue_codes) | set(diff["introduced_issue_codes"])
-        )
-        decision, reason = decide_cycle(
-            diff=diff,
-            round_index=round_index,
-            budget=budget,
-            elapsed_seconds=time.monotonic() - started,
-            previous_fingerprints=fingerprints,
-        )
-        if decision == "passed":
-            report.status = "passed"
-            report.stop_reason = reason
-            report.unresolved_issue_codes = []
-            break
-        if decision == "human_review":
-            report.status = "human_review_required"
-            report.requires_human_review = True
-            report.stop_reason = reason
-            report.unresolved_issue_codes = sorted(
-                {f.code for f in after if f.severity == ReviewSeverity.BLOCKING}
-            )
-            break
-        current = prioritize_findings(after)
-    else:
-        report.status = "human_review_required"
-        report.requires_human_review = True
-        report.stop_reason = "round_budget_exhausted"
-        report.unresolved_issue_codes = sorted(
-            {f.code for f in current if f.severity == ReviewSeverity.BLOCKING}
-        )
-    if report.status == "running":
-        report.status = "human_review_required"
-        report.requires_human_review = True
-    if report.status == "passed":
-        report.reflection_plan = None
-    return report
+__all__ = [
+    "build_non_conflicting_batches",
+    "compare_findings",
+    "group_findings_by_root_cause",
+    "order_actions_by_dependencies",
+    "prioritize_findings",
+]

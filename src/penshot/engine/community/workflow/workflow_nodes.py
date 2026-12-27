@@ -121,16 +121,6 @@ class WorkflowNodes(
     # 允许部分初始化场景（测试/恢复）在未调用 __init__ 时安全读取
     model_adapter: Any = None
 
-    # 可由审计修复回路重算问题的产物阶段
-    _STAGE_REPAIR_NODES = frozenset(
-        {
-            PipelineNode.PARSE_SCRIPT,
-            PipelineNode.SEGMENT_SHOT,
-            PipelineNode.SPLIT_VIDEO,
-            PipelineNode.CONVERT_PROMPT,
-        }
-    )
-
     def __init__(
         self,
         script_id,

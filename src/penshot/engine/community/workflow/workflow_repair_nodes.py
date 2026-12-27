@@ -9,6 +9,11 @@ from typing import Any
 from penshot.agents.common.tools.json_parser_tool import parse_json_response
 from penshot.core.domain.prompt_converter_models import AIVideoPrompt
 from penshot.core.domain.quality_loop.models import SemanticFinding
+from penshot.core.domain.quality_loop.repair_executors import (
+    RepairExecutorRegistry,
+    RepairStatus,
+    execute_repair_plan,
+)
 from penshot.core.domain.quality_loop.repair_patch import (
     ConvertPromptPatchResponse,
     PatchValidationError,
@@ -51,6 +56,9 @@ from penshot.core.domain.quality_loop.repair_state import (
 from penshot.engine.community.workflow.workflow_models import PipelineNode
 from penshot.engine.community.workflow.workflow_repair_context import (
     build_finding_audit_context,
+)
+from penshot.engine.community.workflow.workflow_rule_repairers import (
+    build_workflow_repair_registry,
 )
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 from penshot.logger import info
@@ -205,6 +213,23 @@ class WorkflowRepairNodesMixin:
             info(
                 f"结构化 rebuild 轮次已提交: round={pending.get('round_id')}, "
                 f"rebuild_from={target_stage}"
+            )
+            return state
+
+        actions = list(pending.get("actions") or [])
+        executor_kinds = {
+            str(action.get("executor_kind") or "llm") for action in actions
+        }
+        if actions and executor_kinds == {"rule"}:
+            return self._execute_rule_round(
+                state, repair_state, pending, expected_revision
+            )
+        if any(kind not in {"llm", "rule", "rebuild"} for kind in executor_kinds):
+            self._fail_pending_round(
+                repair_state,
+                pending,
+                "unsupported_executor_kind:"
+                + ",".join(sorted(executor_kinds - {"llm", "rule", "rebuild"})),
             )
             return state
 
@@ -476,6 +501,163 @@ class WorkflowRepairNodesMixin:
         info(
             f"结构化修复已提交: round={pending.get('round_id')}, "
             f"actions={len(action_results)}, revision={new_revision}"
+        )
+        return state
+
+    @staticmethod
+    def _downstream_rebuild_scope(state: WorkflowState, rebuild_from: str) -> list[str]:
+        shot_ids = (
+            {shot.id for shot in state.domain.shot_sequence.shots}
+            if state.domain.shot_sequence is not None
+            else set()
+        )
+        fragment_ids = (
+            {fragment.id for fragment in state.domain.fragment_sequence.fragments}
+            if state.domain.fragment_sequence is not None
+            else set()
+        )
+        instruction_ids = (
+            {fragment.fragment_id for fragment in state.domain.instructions.fragments}
+            if state.domain.instructions is not None
+            else set()
+        )
+        if rebuild_from == "segment_shot":
+            return sorted(shot_ids | fragment_ids | instruction_ids)
+        if rebuild_from == "split_video":
+            return sorted(fragment_ids | instruction_ids)
+        return sorted(fragment_ids | instruction_ids)
+
+    def _execute_rule_round(
+        self,
+        state: WorkflowState,
+        repair_state: Any,
+        pending: dict[str, Any],
+        expected_revision: int,
+    ) -> WorkflowState:
+        del expected_revision
+        actions = list(pending.get("actions") or [])
+        registry = getattr(self, "repair_executor_registry", None)
+        if not isinstance(registry, RepairExecutorRegistry):
+            registry = build_workflow_repair_registry(self)
+        findings: list[SemanticFinding] = []
+        for action in actions:
+            payload = action.get("finding")
+            if not payload:
+                self._fail_pending_round(repair_state, pending, "invalid_finding")
+                return state
+            try:
+                findings.append(SemanticFinding.model_validate(payload))
+            except Exception as exc:
+                self._fail_pending_round(
+                    repair_state, pending, "invalid_finding", detail=str(exc)
+                )
+                return state
+        before_snapshot = state.domain.snapshot_film_plan()
+        results = execute_repair_plan(
+            {"rounds": [{"actions": actions}]},
+            findings,
+            state,
+            registry,
+            round_index=int(pending.get("round_index", 0) or 0),
+        )
+        repair_state.budget.used_actions += len(actions)
+        statuses = [result.status.value for result in results]
+        if not results or any(
+            result.status != RepairStatus.REPAIRED for result in results
+        ):
+            if before_snapshot:
+                state.domain.restore_film_plan_snapshot(before_snapshot)
+            self._fail_pending_round(
+                repair_state,
+                pending,
+                "rule_repair_failed",
+                detail=",".join(statuses) or "no_result",
+            )
+            return state
+
+        results_by_action = {item.action_id: item for item in results}
+        action_results: list[dict[str, Any]] = []
+        for action in actions:
+            executed = results_by_action.get(str(action.get("action_id")))
+            if executed is None:
+                continue
+            action_results.append(
+                {
+                    "action_id": action.get("action_id"),
+                    "issue_code": action.get("issue_code"),
+                    "executor_kind": "rule",
+                    "executor_ref": action.get("executor_ref")
+                    or action.get("issue_code"),
+                    "target_id": (action.get("target_refs") or [""])[0],
+                    "finding_id": action.get("finding_id"),
+                    "fingerprint": action.get("fingerprint"),
+                    "status": executed.status.value,
+                    "modified_refs": list(executed.modified_refs),
+                    "reason": executed.message,
+                    "evidence": dict(executed.evidence or {}),
+                }
+            )
+        for target in pending.get("targets") or []:
+            fingerprint = str(target.get("fingerprint") or "")
+            if not fingerprint:
+                continue
+            previous = dict(repair_state.ledger.get(fingerprint) or {})
+            fp_actions = [
+                item
+                for item in action_results
+                if item.get("fingerprint") == fingerprint
+            ]
+            first = fp_actions[0] if fp_actions else {}
+            repair_state.ledger[fingerprint] = {
+                "code": target.get("code"),
+                "target_refs": list(target.get("target_refs") or []),
+                "attempt": int(previous.get("attempt", 0)) + 1,
+                "executor_kind": "rule",
+                "executor_ref": first.get("executor_ref") or target.get("code"),
+                "patch_summary": {
+                    "execution_statuses": [item.get("status") for item in fp_actions]
+                },
+                "outcome": "applied",
+                "failure_reason": None,
+                "round_index": pending.get("round_index"),
+            }
+
+        stage = str(pending.get("stage") or "")
+        rebuild_from = pending.get("rebuild_from")
+        if not rebuild_from and stage in {
+            "parse_script",
+            "segment_shot",
+            "split_video",
+        }:
+            rebuild_from = {
+                "parse_script": "segment_shot",
+                "segment_shot": "split_video",
+                "split_video": "convert_prompt",
+            }.get(stage)
+        pending["status"] = "applied"
+        pending["applied_actions"] = action_results
+        pending["deterministic_checks"] = {}
+        pending["applied_revision"] = state.domain.current_revision()
+        pending["rebuild_from"] = rebuild_from
+        pending["rebuild_scope"] = (
+            self._downstream_rebuild_scope(state, str(rebuild_from))
+            if rebuild_from
+            else []
+        )
+        if rebuild_from:
+            repair_state.rebuild_pending = True
+            repair_state.rebuild_from = str(rebuild_from)
+            repair_state.reaudit_pending = True
+            repair_state.phase = "rebuilding"
+        else:
+            repair_state.rebuild_pending = False
+            repair_state.rebuild_from = None
+            repair_state.reaudit_pending = False
+            repair_state.phase = "applied"
+        info(
+            f"结构化规则修复已提交: round={pending.get('round_id')}, "
+            f"actions={len(action_results)}, stage={stage}, "
+            f"rebuild_from={rebuild_from}"
         )
         return state
 

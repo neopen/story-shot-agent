@@ -22,7 +22,6 @@ from penshot.core.domain.quality_loop import (
     project_finding_to_violation,
     spec_for_code,
 )
-from penshot.core.domain.quality_loop.cycle import finding_fingerprint
 from penshot.core.domain.quality_loop.models import (
     ReviewDimension,
     ReviewSeverity,
@@ -81,7 +80,7 @@ def test_unknown_or_missing_code_falls_into_unclassified():
     assert get_finding_spec("not_a_real_code") is None
 
 
-def test_resolve_route_covers_manual_rebuild_rule_legacy_semantic():
+def test_resolve_route_covers_manual_rebuild_rule_and_semantic():
     from penshot.core.domain.quality_loop.finding_codes import resolve_route
 
     manual = resolve_route(SemanticFinding(code="APPEARANCE_CHANGE", message="m"))
@@ -102,9 +101,16 @@ def test_resolve_route_covers_manual_rebuild_rule_legacy_semantic():
     assert rule.executor_kind == "rule"
     assert rule.executor_ref == "SCRIPT_EVENT_NOT_COVERED"
 
-    legacy = resolve_route(SemanticFinding(code="PROMPT_EMPTY", message="m"))
-    assert legacy.executor_kind == "legacy_rule"
-    assert legacy.executor_ref == "stage_repair:convert_prompt"
+    no_registry = resolve_route(SemanticFinding(code="PROMPT_EMPTY", message="m"))
+    assert no_registry.executor_kind == "manual"
+    assert no_registry.manual_reason == "no_executor"
+
+    registered_rule = resolve_route(
+        SemanticFinding(code="PROMPT_EMPTY", message="m"),
+        registry=_Registry({"PROMPT_EMPTY"}),
+    )
+    assert registered_rule.executor_kind == "rule"
+    assert registered_rule.executor_ref == "PROMPT_EMPTY"
 
     no_executor = resolve_route(
         SemanticFinding(code="SCRIPT_DIALOGUE_NOT_COVERED", message="m")
@@ -176,27 +182,19 @@ def test_rewording_preserves_fingerprint_but_target_change_does_not():
     )
     assert moved.fingerprint != first.fingerprint
 
-    baseline = finding_fingerprint(
-        [
-            SemanticFinding(
-                code="PROMPT_SOURCE_ACTION_LOST",
-                message="旧描述",
-                severity=ReviewSeverity.BLOCKING,
-                target_refs=["frag_001"],
-            )
-        ]
+    baseline = SemanticFinding(
+        code="PROMPT_SOURCE_ACTION_LOST",
+        message="旧描述",
+        severity=ReviewSeverity.BLOCKING,
+        target_refs=["frag_001"],
     )
-    reworded = finding_fingerprint(
-        [
-            SemanticFinding(
-                code="PROMPT_SOURCE_ACTION_LOST",
-                message="复审后的新描述",
-                severity=ReviewSeverity.BLOCKING,
-                target_refs=["frag_001"],
-            )
-        ]
+    reworded = SemanticFinding(
+        code="PROMPT_SOURCE_ACTION_LOST",
+        message="复审后的新描述",
+        severity=ReviewSeverity.BLOCKING,
+        target_refs=["frag_001"],
     )
-    assert baseline == reworded
+    assert baseline.fingerprint == reworded.fingerprint
 
 
 def test_severity_normalization_only_escalates_and_projection_maps_fields():

@@ -14,7 +14,7 @@
 v0.2.0 固化了以下评审结论，正文按此展开：
 
 - **D1 路由词表**：新建 `FindingCodeSpec` 码表模块作为唯一路由词表；canonical 码统一为 `UPPER_SNAKE`，一码一概念；码决定目标阶段、维度、默认严重度与修复类型，目标对象只放在 `target_refs`。现有 `RuleType` 小写码与忠实度大写码在阶段 1 一次性并入/迁移，不保留长期别名层。
-- **D2 LLM 可输出规则码**：LLM 审查允许输出规则码并复用既有码定义；命中已注册规则执行器的码优先走规则修复（“先规则后模型”）。阶段 1–4 中尚无注册执行器的规则码回退到既有 `repair_params` 阶段修复分支，阶段 5 迁入统一注册表。
+- **D2 LLM 可输出规则码**：LLM 审查允许输出规则码并复用既有码定义；命中已注册规则执行器的码优先走规则修复（“先规则后模型”）。阶段 5 已将所有带阶段规则码迁入统一 registry 执行器，不再保留 `repair_params` 阶段修复分支。
 - **D3 废弃 LLM 合成码**：`llm_<type>_<fragment_id>` 在代码中无执行器或修复分支消费，且把目标对象嵌入码中，破坏稳定性与可路由性，直接删除；未命中码表的 LLM 输出统一归入 `UNCLASSIFIED` 人工项，不再合成新码。
 - **D4 控制流方案 A**：采用图内状态机。新增持久化 `RepairState`（挂 `DomainState`，随检查点保存）与 `REPAIR_EXECUTE` 节点；审计节点只负责审查、归一化、规划与复审裁决；`convert_prompt` patch 走 `AUDIT_QUALITY → REPAIR_EXECUTE → AUDIT_QUALITY` 自环，其余阶段经 `rebuild_from` 复用既有阶段节点重建。
 - **D5 不考虑兼容**：项目尚未定版，不设计旧码别名、旧检查点迁移或旧字段兼容；模型、调用点与测试在对应阶段一次性更新。
@@ -134,7 +134,7 @@ class FindingCodeSpec:
 
 其他 `repair_kind` 的初始归属：
 
-- `rule`：已有确定性规则分支的问题码；阶段 1–4 未注册执行器的码由既有 `repair_params` 阶段修复分支消化（迁移期映射表，阶段 5 删除）。
+- `rule`：已有确定性规则分支的问题码；阶段 5 已统一迁入 registry 执行器，迁移期映射表与 `repair_params` 阶段修复分支已删除。
 - `rebuild`：`SCRIPT_SCENE_NOT_COVERED`（`stage=segment_shot`，`rebuild_from=segment_shot`），替代审计节点中的代码特判。
 - `manual`：`UNKNOWN_SOURCE_ELEMENT_REFERENCE`、`SOURCE_EVENT_ORDER_INVERSION`、`SCRIPT_PARSE_COVERAGE_LOW`、`SCRIPT_SCENE_HEADER_LOSS`、`SCRIPT_DIALOGUE_LOSS`、`UNCLASSIFIED` 等当前无自动修复能力的码。
 
@@ -164,7 +164,6 @@ resolve_route(finding):
   2. spec.repair_kind == "rebuild"            → rebuild：rebuild_from = spec.stage
   3. spec.repair_kind == "rule"
        registry.has_executor(spec.code)       → rule：executor_ref = spec.code
-       否则且迁移期该码有阶段修复分支         → legacy_rule：executor_ref = f"stage_repair:{spec.stage}"
        否则                                   → 人工项
   4. spec.repair_kind == "semantic"
        finding.source == "llm_audit"
@@ -290,13 +289,13 @@ LLM 审查器除现有片段信息外，必须携带结构化依据，才能填�
    |---|---|
    | `action_id` | `repair:{cycle_id}:{round}:{index}` |
    | `issue_code` | canonical 码 |
-   | `executor_kind` | `rule` / `legacy_rule` / `llm` / `rebuild` |
-   | `executor_ref` | registry 查找键：`code` 或 `llm:<stage>` 或 `stage_repair:<stage>` |
+   | `executor_kind` | `rule` / `llm` / `rebuild` |
+   | `executor_ref` | registry 查找键：`code` 或 `llm:<stage>` 或 `rebuild:<stage>` |
    | `target_stage` / `target_refs` | 目标阶段与对象 |
    | `finding_ids` | 关联本轮 Finding（审计内 ID） |
    | `expected_revision` | 规划时的 `FilmPlan.revision`（同轮所有动作一致） |
 
-5. 依赖与顺序：`spec.depends_on_codes` 生成 `depends_on`；同阶段内 `rule` / `legacy_rule` 先于 `llm`。
+5. 依赖与顺序：`spec.depends_on_codes` 生成 `depends_on`；同阶段内 `rule` / `rebuild` 先于 `llm`，单独成轮。
 6. 预算裁剪：超出单 Finding 尝试上限、轮次或动作预算的 Finding 直接登记人工项，不得用空动作占位。
 7. 阶段内动作按冲突批次计算授权闭包（见 §7.3）；`rebuild` 动作不生成 patch，只写 `rebuild_from`。
 
@@ -512,8 +511,8 @@ flowchart TD
 | `REPAIR_EXECUTE` 节点 | 新增，挂在 `AUDIT_QUALITY` 之后（见 §8.3） |
 | 质量审计 LLM | 审计算子与修复算子使用独立 prompt 与配置，两者模型/prompt 版本写入观测数据 |
 | `DomainState` / 检查点 | 新增 `repair_state` 并替换旧反思/收敛字段；检查点恢复依赖 `round_id` + `expected_revision` 保证幂等（§7.4） |
-| 质量门禁 | 忠实度阻断 Finding 与主质量 Finding 共用归一化、路由解析、`RepairState` 账本与收敛判定（阶段 4 完成账本并入，阶段 5 完成 legacy 下线） |
-| `repair_params` 阶段修复分支 | 阶段 1–4 只承接尚未迁入 registry 的 `rule` 码（迁移期映射表）；阶段 5 删除分支与映射表 |
+| 质量门禁 | 忠实度阻断 Finding 与主质量 Finding 共用归一化、路由解析、`RepairState` 账本与收敛判定（阶段 4 完成账本并入，阶段 5 完成 legacy 下线，规则码统一走 registry） |
+| `repair_params` 阶段修复分支 | 阶段 1–4 只承接尚未迁入 registry 的 `rule` 码（迁移期映射表）；阶段 5 已删除审计修复分支与映射表，规则码改由 registry 执行器承接 |
 
 ---
 
@@ -539,7 +538,7 @@ flowchart TD
 4. **`parse_script` / `segment_shot` 与忠实度并入**
    - 范围：replace-only patch 扩展到两阶段；确认 `parse_script` 重建起点（结论：资产锚点不依赖元素文本，不包含 `GENERATE_ASSETS`）；`run_repair_loop` 账本并入 `RepairState` 并移除节点内专用循环。
    - 验收：现有忠实度用例经新账本全部通过；上游 patch → 下游重建 → 复审端到端通过；无第二套反思账本。
-5. **统一路由与 legacy 下线**
+5. **统一路由与 legacy 下线（已完成）**
    - 范围：规则码迁入 registry 执行器；删除 `repair_params` 修复分支、迁移期映射表及 `quality_repair_fingerprint` / `quality_repair_stagnant_rounds` 等旧字段；质量门禁统一路由。
    - 验收：代码中不再存在第二套修复账本与 legacy 码匹配分支；全量测试、lint、类型检查与端到端场景通过。
 

@@ -634,49 +634,6 @@ def _build_catalog() -> dict[str, FindingCodeSpec]:
 
 FINDING_CODES: dict[str, FindingCodeSpec] = _build_catalog()
 
-# 阶段 1–4 仍由既有 repair_params 阶段修复分支消费的规则码（迁移期映射，阶段 5 删除）。
-LEGACY_STAGE_REPAIR_CODES: frozenset[str] = frozenset(
-    {
-        # parse_script
-        "SCENE_INSUFFICIENT",
-        "SCENE_MISSING",
-        "CHARACTER_MISSING",
-        # segment_shot
-        "SHOT_INSUFFICIENT",
-        "SHOT_DURATION_TOO_LONG",
-        "SHOT_REPETITIVE",
-        "SCENE_JUMP",
-        # split_video
-        "FRAGMENT_TIME_GAP",
-        "TIME_GAP",
-        "FRAGMENT_OVERLAP",
-        "TIME_OVERLAP",
-        "FRAGMENT_NO_CONTINUITY",
-        "FRAGMENT_CONTINUITY_BROKEN",
-        # convert_prompt
-        "PROMPT_EMPTY",
-        "PROMPT_MISSING",
-        "PROMPT_TOO_LONG",
-        "PROMPT_TOO_SHORT",
-        "PROMPT_TRUNCATED",
-        "PROMPT_INCOMPLETE",
-        "TEXT_TRUNCATED",
-        "STYLE_INCONSISTENT",
-        "STYLE_MISSING",
-        "STYLE_INVALID",
-        "STYLE_SUDDEN_CHANGE",
-        "LIGHTING_CHANGE",
-        "COLOR_INCONSISTENT",
-        "NEGATIVE_PROMPT_MISSING",
-        "NEGATIVE_PROMPT_INSUFFICIENT",
-        "AUDIO_PROMPT_MISSING",
-        "AUDIO_PROMPT_TOO_SHORT",
-        "AUDIO_DURATION_MISMATCH",
-        "AUDIO_MISSING",
-        "AUDIO_TOO_SHORT",
-    }
-)
-
 
 def normalize_code(raw: str | None) -> str:
     """把外部码归一化为 canonical 码；未命中码表统一归入 UNCLASSIFIED。"""
@@ -706,7 +663,7 @@ def resolve_route(
     registry: Any | None = None,
     llm_enabled: bool = False,
 ) -> FindingRoute:
-    """按码表解析执行通道：manual → rebuild → rule（注册表/迁移期）→ semantic（LLM）。"""
+    """按码表解析执行通道：manual → rebuild → rule（注册表）→ semantic（LLM）。"""
     spec = get_finding_spec(finding.code)
     if spec is None or spec.repair_kind == "manual":
         return FindingRoute(
@@ -718,11 +675,6 @@ def resolve_route(
     if spec.repair_kind == "rule":
         if registry is not None and registry.has_executor(spec.code):
             return FindingRoute(executor_kind="rule", executor_ref=spec.code)
-        if spec.code in LEGACY_STAGE_REPAIR_CODES and spec.stage:
-            return FindingRoute(
-                executor_kind="legacy_rule",
-                executor_ref=f"stage_repair:{spec.stage}",
-            )
         return FindingRoute(executor_kind="manual", manual_reason="no_executor")
     if spec.repair_kind == "semantic":
         if finding.source == "llm_audit" and llm_enabled and spec.stage:
@@ -739,7 +691,6 @@ def resolve_route(
 
 __all__ = [
     "FINDING_CODES",
-    "LEGACY_STAGE_REPAIR_CODES",
     "STAGES",
     "UNCLASSIFIED_CODE",
     "FindingCodeSpec",

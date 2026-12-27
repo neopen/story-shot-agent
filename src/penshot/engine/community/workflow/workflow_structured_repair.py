@@ -7,7 +7,6 @@ from collections.abc import Callable
 from typing import Any
 
 from penshot.core.domain.quality_loop.finding_codes import (
-    FINDING_CODES,
     UNCLASSIFIED_CODE,
     normalize_code,
 )
@@ -30,13 +29,9 @@ from penshot.core.domain.quality_loop.repair_state import (
     repair_elapsed_seconds,
     repair_state_summary,
 )
-from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 from penshot.logger import info, warning
 
-_SEMANTIC_CODES = {
-    code for code, spec in FINDING_CODES.items() if spec.repair_kind == "semantic"
-}
 _STAGE_LABEL = "提示词转换"
 _SUGGESTED_ACTIONS = ["REPAIR", "RETRY", "APPROVE", "CONTINUE", "ABORT"]
 
@@ -77,48 +72,6 @@ def collect_audit_findings(result: Any) -> list[SemanticFinding]:
             continue
         _add(finding)
     return [by_fp[key] for key in ordered]
-
-
-def filter_semantic_repair_params(
-    params_by_node: dict[PipelineNode, Any] | None,
-) -> dict[PipelineNode, Any]:
-    """从 legacy repair_params 中剥离 semantic 码，避免被阶段修复分支空转消费。"""
-    if not params_by_node:
-        return {}
-    filtered: dict[PipelineNode, Any] = {}
-    for node, params in params_by_node.items():
-        if not getattr(params, "fix_needed", False):
-            continue
-        codes = list(getattr(params, "issue_codes", None) or [])
-        issues = list(getattr(params, "issues", None) or [])
-        hit_semantic = any(
-            normalize_code(code) in _SEMANTIC_CODES for code in codes
-        ) or any(
-            normalize_code(getattr(issue, "issue_code", "")) in _SEMANTIC_CODES
-            for issue in issues
-        )
-        if not hit_semantic:
-            filtered[node] = params
-            continue
-        kept_codes = [
-            code for code in codes if normalize_code(code) not in _SEMANTIC_CODES
-        ]
-        kept_issues = [
-            issue
-            for issue in issues
-            if normalize_code(getattr(issue, "issue_code", "")) not in _SEMANTIC_CODES
-        ]
-        if not kept_codes and not kept_issues:
-            continue
-        updated = params.model_copy(
-            update={
-                "issue_codes": kept_codes,
-                "issues": kept_issues,
-                "issue_count": len(kept_issues) or len(kept_codes),
-            }
-        )
-        filtered[node] = updated
-    return filtered
 
 
 def sync_repair_expected_revision(state: WorkflowState) -> None:
@@ -254,9 +207,10 @@ def _mark_manual(
     info(f"结构化修复转人工: reason={reason}, stop_reason={stop_reason}")
 
 
-def _has_semantic_findings(findings: list[SemanticFinding]) -> bool:
+def _has_actionable_findings(findings: list[SemanticFinding]) -> bool:
     return any(
-        spec_for_code(finding.code).repair_kind == "semantic" for finding in findings
+        spec_for_code(finding.code).repair_kind in {"semantic", "rule", "rebuild"}
+        for finding in findings
     )
 
 
@@ -269,6 +223,9 @@ def _finalize_failed_round(
 ) -> None:
     reason = str(pending.get("failure_reason") or pending.get("status") or "failed")
     detail = pending.get("failure_detail")
+    first_action = next(iter(pending.get("actions") or []), {})
+    default_kind = str(first_action.get("executor_kind") or "llm")
+    default_ref = str(first_action.get("executor_ref") or "llm:convert_prompt")
     for target in pending.get("targets") or []:
         fingerprint = str(target.get("fingerprint") or "")
         if not fingerprint:
@@ -277,8 +234,8 @@ def _finalize_failed_round(
         entry.setdefault("code", target.get("code"))
         entry.setdefault("target_refs", list(target.get("target_refs") or []))
         entry.setdefault("attempt", 0)
-        entry.setdefault("executor_kind", "llm")
-        entry.setdefault("executor_ref", "llm:convert_prompt")
+        entry.setdefault("executor_kind", default_kind)
+        entry.setdefault("executor_ref", default_ref)
         entry["outcome"] = "failed"
         entry["failure_reason"] = reason
         repair_state.ledger[fingerprint] = entry
@@ -354,6 +311,7 @@ def _plan_next_round(
     findings: list[SemanticFinding],
     *,
     llm_enabled: bool,
+    registry: RepairExecutorRegistry | None = None,
 ) -> None:
     plan = plan_repair_round(
         findings,
@@ -363,7 +321,9 @@ def _plan_next_round(
         stage_targets=_stage_targets(state),
         baseline_snapshot=state.domain.snapshot_film_plan(),
         now=time.time(),
+        registry=registry,
         budget_limits=_budget_limits(state),
+        include_rule=True,
     )
     if plan.round is not None:
         if plan.manual_findings:
@@ -382,7 +342,7 @@ def _plan_next_round(
 
     repair_state.pending_round = None
     repair_state.open_findings = _serialize_findings(findings)
-    if plan.reason == "no_semantic_findings":
+    if plan.reason == "no_actionable_findings":
         if repair_state.cycle_id:
             repair_state.phase = "done"
             repair_state.baseline_snapshot = None
@@ -438,8 +398,6 @@ def apply_fidelity_repair_cycle(
     """用统一 RepairState 账本执行忠实度确定性修复，替代节点内专用循环。"""
     del result
     repair_state = state.domain.repair_state
-    state.domain.reflection_history = []
-    state.domain.reflection_plan = None
     baseline_snapshot = state.domain.snapshot_film_plan()
     plan = plan_repair_round(
         findings,
@@ -622,12 +580,22 @@ def apply_fidelity_repair_cycle(
 
 
 def apply_structured_repair_cycle(
-    state: WorkflowState, result: Any, *, llm_enabled: bool
+    state: WorkflowState,
+    result: Any,
+    *,
+    llm_enabled: bool,
+    registry: RepairExecutorRegistry | None = None,
 ) -> dict[str, Any] | None:
     """审计节点入口：执行复审裁决、生成下一轮计划或转人工。"""
     repair_state = state.domain.repair_state
     findings = collect_audit_findings(result)
     pending = repair_state.pending_round
+
+    if pending is None and (
+        repair_state.rebuild_pending or repair_state.reaudit_pending
+    ):
+        result.metadata["repair_state"] = repair_state_summary(repair_state)
+        return result.metadata["repair_state"]
 
     if pending and pending.get("status") == "planned":
         repair_state.open_findings = _serialize_findings(findings)
@@ -699,12 +667,19 @@ def apply_structured_repair_cycle(
         repair_state.reaudit_pending = False
         repair_state.baseline_snapshot = state.domain.snapshot_film_plan()
         repair_state.open_findings = _serialize_findings(findings)
-        if verdict["action"] == "passed" and not _has_semantic_findings(findings):
+        if verdict["action"] == "passed" and not _has_actionable_findings(findings):
             repair_state.phase = "done"
             repair_state.stop_reason = "passed"
             result.metadata["repair_state"] = repair_state_summary(repair_state)
             return result.metadata["repair_state"]
-        _plan_next_round(state, result, repair_state, findings, llm_enabled=llm_enabled)
+        _plan_next_round(
+            state,
+            result,
+            repair_state,
+            findings,
+            llm_enabled=llm_enabled,
+            registry=registry,
+        )
         return repair_state_summary(repair_state)
 
     if state.execution.needs_human_review:
@@ -716,12 +691,19 @@ def apply_structured_repair_cycle(
     ):
         return None
 
-    if not _has_semantic_findings(findings):
+    if not _has_actionable_findings(findings):
         if repair_state.cycle_id:
             result.metadata["repair_state"] = repair_state_summary(repair_state)
         return None
 
-    _plan_next_round(state, result, repair_state, findings, llm_enabled=llm_enabled)
+    _plan_next_round(
+        state,
+        result,
+        repair_state,
+        findings,
+        llm_enabled=llm_enabled,
+        registry=registry,
+    )
     return repair_state_summary(repair_state)
 
 
@@ -750,7 +732,6 @@ __all__ = [
     "apply_fidelity_repair_cycle",
     "apply_structured_repair_cycle",
     "collect_audit_findings",
-    "filter_semantic_repair_params",
     "llm_repair_enabled",
     "sync_repair_expected_revision",
 ]

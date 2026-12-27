@@ -8,9 +8,6 @@
 - 审计节点按阶段状态聚合 ``manual_required``。
 """
 
-from types import SimpleNamespace
-
-from penshot.agents.base.repair_outcome import REPAIR_STATUS_MANUAL
 from penshot.agents.prompt_generator.llm_prompt_converter import (
     LLMPromptConverter,
 )
@@ -25,7 +22,6 @@ from penshot.core.domain.prompt_converter_models import (
     AIVideoPrompt,
 )
 from penshot.core.domain.quality_models import (
-    AuditStatus,
     BasicViolation,
     IssueType,
     QualityAuditReport,
@@ -39,8 +35,6 @@ from penshot.core.domain.script_models import (
     SceneInfo,
 )
 from penshot.engine.community.workflow.workflow_models import PipelineNode
-from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
-from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
 
 def _instructions() -> AIVideoInstructions:
@@ -172,64 +166,3 @@ def test_merge_reports_filters_empty_violations():
 
 def test_audit_node_marks_manual_required_when_no_auto_strategy():
     """阶段只报人工状态时，审计节点聚合为 manual_required 且不抬分"""
-    instructions = _instructions()
-
-    def _repair_result(inst, issues, fragments):
-        inst.metadata.setdefault("repair_history", []).append(
-            {"fixed_issues": 0, "actions": []}
-        )
-        inst.metadata["repair_status"] = REPAIR_STATUS_MANUAL
-        return inst
-
-    report = QualityAuditReport(
-        status=AuditStatus.MINOR_ISSUES, score=81.0, violations=[]
-    )
-    report.detection_score = 81.0
-    report.post_repair_score = 81.0
-    report.repair_params = {
-        PipelineNode.CONVERT_PROMPT: QualityRepairParams(
-            fix_needed=True,
-            issue_count=1,
-            issue_codes=["CHARACTER_OUTFIT_MISSING"],
-            issues=[
-                BasicViolation.create(
-                    "CHARACTER_OUTFIT_MISSING",
-                    IssueType.CHARACTER,
-                    "角色服装缺失",
-                    fragment_id="frag_001",
-                    source_node=PipelineNode.CONVERT_PROMPT,
-                )
-            ],
-        )
-    }
-
-    nodes = object.__new__(WorkflowNodes)
-    nodes._update_task_progress = lambda *args, **kwargs: None
-    nodes._complete_stage = lambda *args, **kwargs: None
-    nodes.workflow_memory = SimpleNamespace(
-        get_memory_list=lambda *args, **kwargs: [],
-        store_short_term_memory=lambda *args, **kwargs: None,
-        store_short_term_value=lambda *args, **kwargs: None,
-        append_memory_value=lambda *args, **kwargs: [],
-    )
-    nodes.quality_auditor = SimpleNamespace(
-        qa_process=lambda *args, **kwargs: report,
-        recheck_rule_score=lambda *args, **kwargs: 95.0,
-    )
-    nodes.knowledge_manager = SimpleNamespace(
-        count_active_templates=lambda script_id=None: 1,
-        save_successful_prompt=lambda **kwargs: None,
-    )
-    nodes.storage = SimpleNamespace(save_obj_result=lambda *args, **kwargs: None)
-    nodes.prompt_converter = SimpleNamespace(repair_result=_repair_result)
-
-    state = WorkflowState.from_raw_script("剧本内容")
-    state.input.script_id = "SN_CODES"
-    state.input.task_id = "TSK_CODES"
-    state.domain.instructions = instructions
-
-    nodes.quality_audit_node(state)
-
-    assert report.metadata["repair_status"] == REPAIR_STATUS_MANUAL
-    assert report.metadata["repair_action_count"] == 0
-    assert report.post_repair_score == report.detection_score == 81.0

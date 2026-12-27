@@ -64,6 +64,7 @@ class RepairState(BaseModel):
     rebuild_from: str | None = None
     reaudit_pending: bool = False
     stop_reason: str | None = None
+    human_continue_no_progress: int = 0
 
 
 @dataclass
@@ -199,6 +200,7 @@ def _reset_for_new_cycle(
     repair_state.rebuild_from = None
     repair_state.reaudit_pending = False
     repair_state.stop_reason = None
+    repair_state.human_continue_no_progress = 0
     if budget_limits:
         for key, value in budget_limits.items():
             if hasattr(repair_state.budget, key) and value is not None:
@@ -279,7 +281,7 @@ def plan_repair_round(
         if spec_for_code(finding.code).repair_kind in actionable_kinds
     ]
     if not semantic_findings:
-        return RepairPlan(reason="no_semantic_findings")
+        return RepairPlan(reason="no_actionable_findings")
 
     selected_stage = stage or _select_stage(semantic_findings)
     if selected_stage is None:
@@ -298,6 +300,22 @@ def plan_repair_round(
             reason="unsupported_stage",
             stage=selected_stage,
         )
+    if include_rule:
+        rebuild_findings = [
+            finding
+            for finding in stage_findings
+            if spec_for_code(finding.code).repair_kind == "rebuild"
+        ]
+        rule_findings = [
+            finding
+            for finding in stage_findings
+            if spec_for_code(finding.code).repair_kind == "rule"
+        ]
+        # 同阶段先规则后模型：规则/重建动作单独成轮，避免与 LLM patch 混用事务语义。
+        if rebuild_findings:
+            stage_findings = rebuild_findings
+        elif rule_findings:
+            stage_findings = rule_findings
 
     # phase=reauditing 且 pending 已清空，表示复审裁决要求继续同一修复周期
     in_progress = repair_state.phase in {"planned", "applied", "rebuilding"} or (

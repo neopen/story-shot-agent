@@ -78,23 +78,12 @@ class QualityGateReport(BaseModel):
 class RepairAction(BaseModel):
     action_id: str
     issue_code: str
+    executor_kind: str | None = None
+    executor_ref: str | None = None
+    target_stage: str | None = None
     target_refs: list[str] = Field(default_factory=list)
     instruction: str
+    finding_id: str | None = None
+    finding_ids: list[str] = Field(default_factory=list)
     expected_invariants: list[str] = Field(default_factory=list)
     depends_on: list[str] = Field(default_factory=list)
-
-
-class ReflectionRound(BaseModel):
-    round_index: int
-    detected_issue_codes: list[str]
-    actions: list[RepairAction] = Field(default_factory=list)
-    unresolved_issue_codes: list[str] = Field(default_factory=list)
-    status: str
-
-
-class ReflectionPlan(BaseModel):
-    status: str
-    max_rounds: int
-    rounds: list[ReflectionRound] = Field(default_factory=list)
-    unresolved_issue_codes: list[str] = Field(default_factory=list)
-    requires_human_review: bool = False
