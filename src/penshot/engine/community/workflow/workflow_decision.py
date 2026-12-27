@@ -1238,7 +1238,12 @@ class PipelineDecision:
             return PipelineState.NEEDS_ASSET_EDIT
 
         # 剧本忠实度修复闭环的人工批准只能恢复到修复/审查路径，不能直接生成输出。
-        human_reason = (state.execution.human_intervention_info or {}).get("reason")
+        human_info = state.execution.human_intervention_info or {}
+        human_reason = human_info.get("reason")
+        human_decision = (state.execution.human_feedback or {}).get("decision")
+        no_progress_continue = human_decision == "CONTINUE" and bool(
+            human_info.get("no_repair_progress")
+        )
         fidelity_resume = human_reason in {
             "script_fidelity_repair_loop_manual_review",
             "script_fidelity_reaudit_pending",
@@ -1254,7 +1259,7 @@ class PipelineDecision:
                 "script_fidelity_repair_loop_manual_review",
                 "script_fidelity_reaudit_pending",
             }
-            and (state.execution.human_feedback or {}).get("decision") == "CONTINUE"
+            and no_progress_continue
             and state.domain.repair_state.human_continue_no_progress >= 2
         )
         if fidelity_stagnant:
@@ -1281,7 +1286,8 @@ class PipelineDecision:
             repair_state.rebuild_from = None
             repair_state.reaudit_pending = True
             repair_state.baseline_snapshot = None
-            repair_state.human_continue_no_progress = 0
+            if not no_progress_continue:
+                repair_state.human_continue_no_progress = 0
             info(
                 "剧本忠实度人工确认完成，返回质量审查重新执行修复/复审，禁止直接输出。"
             )

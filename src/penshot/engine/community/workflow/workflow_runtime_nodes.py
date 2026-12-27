@@ -380,11 +380,20 @@ class WorkflowRuntimeNodesMixin:
         review_id = (state.execution.human_intervention_info or {}).get("review_id")
         human_info = state.execution.human_intervention_info or {}
         repair_state = state.domain.repair_state
+        stagnant_continue = (
+            decision == "CONTINUE"
+            and bool(human_info.get("no_repair_progress"))
+            and human_info.get("reason")
+            in {
+                "script_fidelity_repair_loop_manual_review",
+                "script_fidelity_reaudit_pending",
+            }
+        )
         if human_info.get("reason") in {
             "script_fidelity_repair_loop_manual_review",
             "script_fidelity_reaudit_pending",
         }:
-            if decision == "CONTINUE" and human_info.get("no_repair_progress"):
+            if stagnant_continue:
                 repair_state.human_continue_no_progress += 1
             elif decision in {"REPAIR", "RETRY", "ABORT", "EDIT_ASSET"}:
                 repair_state.human_continue_no_progress = 0
@@ -420,7 +429,8 @@ class WorkflowRuntimeNodesMixin:
                         repair_state.rebuild_from = None
                         repair_state.reaudit_pending = True
                         repair_state.baseline_snapshot = None
-                        repair_state.human_continue_no_progress = 0
+                        if not stagnant_continue:
+                            repair_state.human_continue_no_progress = 0
                         state.execution.human_intervention_info["reason"] = (
                             "script_fidelity_reaudit_pending"
                         )
