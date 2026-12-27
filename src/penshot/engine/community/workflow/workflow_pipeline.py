@@ -540,10 +540,20 @@ class MultiAgentPipeline:
             },
         )
 
-        # 结构化修复执行完成后回到质量审查做复审裁决
-        orchestrator.add_edge(
+        # 结构化修复执行后：仅 convert_prompt 直接复审，上游阶段先重建下游再复审
+        orchestrator.add_conditional_edge(
             PipelineNode.REPAIR_EXECUTE.value,
-            PipelineNode.AUDIT_QUALITY.value,
+            self._wrap_decision(
+                PipelineNode.REPAIR_EXECUTE.value,
+                self.decision_funcs.decide_after_repair_execute,
+            ),
+            {
+                PipelineNode.AUDIT_QUALITY.value: PipelineNode.AUDIT_QUALITY.value,
+                PipelineNode.CONVERT_PROMPT.value: PipelineNode.CONVERT_PROMPT.value,
+                PipelineNode.SPLIT_VIDEO.value: PipelineNode.SPLIT_VIDEO.value,
+                PipelineNode.SEGMENT_SHOT.value: PipelineNode.SEGMENT_SHOT.value,
+                PipelineNode.PARSE_SCRIPT.value: PipelineNode.PARSE_SCRIPT.value,
+            },
         )
 
         # 连续性检查后的分支

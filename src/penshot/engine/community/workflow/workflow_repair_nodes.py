@@ -16,9 +16,19 @@ from penshot.core.domain.quality_loop.repair_patch import (
     deterministic_check_results,
     patch_summary,
 )
+from penshot.core.domain.quality_loop.repair_split_patch import (
+    PatchValidationError as SplitPatchValidationError,
+)
+from penshot.core.domain.quality_loop.repair_split_patch import (
+    SplitVideoPatchResponse,
+    apply_split_video_patch,
+    split_deterministic_check_results,
+    split_patch_summary,
+)
 from penshot.core.domain.quality_loop.repair_state import (
     budget_exhausted_reason,
     record_tokens,
+    repair_elapsed_seconds,
 )
 from penshot.engine.community.workflow.workflow_models import PipelineNode
 from penshot.engine.community.workflow.workflow_repair_context import (
@@ -28,6 +38,7 @@ from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 from penshot.logger import info
 
 REPAIR_PROMPT_VERSION = "convert_prompt_patch_v1"
+SPLIT_REPAIR_PROMPT_VERSION = "split_video_patch_v1"
 
 _SYSTEM_PROMPT = (
     "你是 PenShot 的提示词修复执行器。你只能输出严格的 JSON 对象，不要输出解释文本或 Markdown 代码块。\n"
@@ -38,6 +49,19 @@ _SYSTEM_PROMPT = (
     "patch 语义：缺省字段表示不修改，出现字段表示整值替换；不允许新增或删除片段对象。\n"
     "finding_id、target_id、expected_revision 必须与输入上下文完全一致。\n"
     "修复必须满足与该码绑定的确定性检查，必要时保留源剧本元素中的原文关键短语。"
+)
+
+_SPLIT_SYSTEM_PROMPT = (
+    "你是 PenShot 的视频片段边界修复执行器。你只能输出严格的 JSON 对象，"
+    "不要输出解释文本或 Markdown 代码块。\n"
+    "JSON 字段必须包含：finding_id、target_id、expected_revision、patch、reason。\n"
+    "patch 只允许以下字段：duration、adjacent（相邻片段列表，元素只允许 "
+    "fragment_id、duration、start_time）。\n"
+    "禁止修改片段 id、shot_id、scene_id、element_ids、片段顺序以及对白归属；"
+    "禁止新增或删除片段对象，禁止修改非相邻片段。\n"
+    "修改目标片段时长时必须同步调整相邻片段边界，保证整条时间线连续无空隙、"
+    "无重叠，且所有片段时长在允许范围内。\n"
+    "finding_id、target_id、expected_revision 必须与输入上下文完全一致。"
 )
 
 
@@ -82,6 +106,17 @@ class WorkflowRepairNodesMixin:
                     f"expected_revision={expected_revision}, "
                     f"current_revision={current_revision}"
                 ),
+            )
+            return state
+
+        stage = str(pending.get("stage") or "convert_prompt")
+        if stage == "split_video":
+            return self._execute_split_video_round(
+                state, repair_state, pending, expected_revision
+            )
+        if stage != "convert_prompt":
+            self._fail_pending_round(
+                repair_state, pending, f"unsupported_stage:{stage}"
             )
             return state
 
@@ -319,18 +354,423 @@ class WorkflowRepairNodesMixin:
         pending["applied_actions"] = action_results
         pending["deterministic_checks"] = deterministic_checks
         pending["applied_revision"] = new_revision
+        pending["rebuild_from"] = None
         pending["llm"] = {
             "model": self._repair_model_name(state),
             "prompt_version": REPAIR_PROMPT_VERSION,
             "tokens": total_tokens,
             "estimated": True,
+            "elapsed_seconds": repair_elapsed_seconds(repair_state),
         }
+        repair_state.rebuild_pending = False
+        repair_state.rebuild_from = None
+        repair_state.reaudit_pending = False
         repair_state.phase = "applied"
         info(
             f"结构化修复已提交: round={pending.get('round_id')}, "
             f"actions={len(action_results)}, revision={new_revision}"
         )
         return state
+
+    def _execute_split_video_round(
+        self,
+        state: WorkflowState,
+        repair_state: Any,
+        pending: dict[str, Any],
+        expected_revision: int,
+    ) -> WorkflowState:
+        fragment_sequence = state.domain.fragment_sequence
+        if fragment_sequence is None or not fragment_sequence.fragments:
+            self._fail_pending_round(repair_state, pending, "fragment_sequence_missing")
+            return state
+
+        context = build_finding_audit_context(state)
+        targets_by_fp = {
+            str(target.get("fingerprint")): target
+            for target in (pending.get("targets") or [])
+            if target.get("fingerprint")
+        }
+        baseline_sequence = fragment_sequence
+        working_sequence = fragment_sequence.model_copy(deep=True)
+        authorized_refs = set(pending.get("authorized_refs") or [])
+        deterministic_checks: dict[str, dict[str, Any]] = {}
+        action_results: list[dict[str, Any]] = []
+        total_tokens = 0
+
+        for action in pending.get("actions") or []:
+            action_budget = budget_exhausted_reason(repair_state)
+            if action_budget:
+                self._fail_pending_round(
+                    repair_state,
+                    pending,
+                    f"budget_exhausted:{action_budget}",
+                )
+                return state
+            fingerprint = str(action.get("fingerprint") or "")
+            target_refs = list(action.get("target_refs") or [])
+            if not target_refs:
+                self._fail_pending_round(repair_state, pending, "missing_target_refs")
+                return state
+            target_id = str(target_refs[0])
+            target_info = targets_by_fp.get(fingerprint) or {}
+            finding_payload = action.get("finding") or target_info
+            try:
+                finding = SemanticFinding.model_validate(finding_payload)
+            except Exception as exc:
+                self._fail_pending_round(
+                    repair_state,
+                    pending,
+                    "invalid_finding",
+                    detail=str(exc),
+                )
+                return state
+            finding_id = str(action.get("finding_id") or finding.finding_id)
+            target_index = next(
+                (
+                    index
+                    for index, fragment in enumerate(working_sequence.fragments)
+                    if fragment.id == target_id
+                ),
+                None,
+            )
+            if target_index is None:
+                self._fail_pending_round(
+                    repair_state,
+                    pending,
+                    "target_not_found",
+                    detail=target_id,
+                )
+                return state
+
+            response, error_reason, token_cost = self._request_split_patch_response(
+                action=action,
+                finding=finding,
+                finding_id=finding_id,
+                target_id=target_id,
+                target_index=target_index,
+                sequence=working_sequence,
+                context=context,
+                recent_failures=self._recent_failures(repair_state, fingerprint),
+                expected_revision=expected_revision,
+            )
+            total_tokens += token_cost
+            record_tokens(repair_state, token_cost, estimated=True)
+            if response is None:
+                self._fail_pending_round(
+                    repair_state,
+                    pending,
+                    error_reason or "llm_patch_failed",
+                    detail=error_reason,
+                )
+                return state
+            if response.finding_id != finding_id:
+                self._fail_pending_round(
+                    repair_state,
+                    pending,
+                    "finding_mismatch",
+                    detail=(f"expected={finding_id}, actual={response.finding_id}"),
+                )
+                return state
+            if response.expected_revision != expected_revision:
+                self._fail_pending_round(
+                    repair_state,
+                    pending,
+                    "stale_revision",
+                    detail=(
+                        f"expected={expected_revision}, "
+                        f"response={response.expected_revision}"
+                    ),
+                )
+                return state
+            if response.target_id != target_id:
+                reason = (
+                    "out_of_bounds"
+                    if any(
+                        fragment.id == response.target_id
+                        for fragment in working_sequence.fragments
+                    )
+                    else "target_not_found"
+                )
+                self._fail_pending_round(
+                    repair_state,
+                    pending,
+                    reason,
+                    detail=(f"expected={target_id}, actual={response.target_id}"),
+                )
+                return state
+
+            try:
+                applied = apply_split_video_patch(
+                    working_sequence, target_id, response.patch
+                )
+            except SplitPatchValidationError as exc:
+                self._fail_pending_round(
+                    repair_state,
+                    pending,
+                    "patch_rejected",
+                    detail=str(exc),
+                )
+                return state
+            if not applied.modified_refs:
+                self._fail_pending_round(repair_state, pending, "no_change")
+                return state
+            allowed = authorized_refs or set(target_refs)
+            if not set(applied.modified_refs).issubset(allowed):
+                self._fail_pending_round(
+                    repair_state,
+                    pending,
+                    "out_of_bounds",
+                    detail=str(applied.modified_refs),
+                )
+                return state
+
+            working_sequence = applied.sequence
+            checks = split_deterministic_check_results(
+                finding.code,
+                sequence=working_sequence,
+                finding=finding,
+                baseline_sequence=baseline_sequence,
+            )
+            failed_checks = [name for name, passed in checks.items() if not passed]
+            existing = deterministic_checks.get(fingerprint)
+            if existing is None:
+                deterministic_checks[fingerprint] = {
+                    "passed": not failed_checks,
+                    "checks": checks,
+                    "failed": failed_checks,
+                }
+            else:
+                merged_checks = {**existing["checks"], **checks}
+                merged_failed = sorted(
+                    {name for name, passed in merged_checks.items() if not passed}
+                )
+                deterministic_checks[fingerprint] = {
+                    "passed": not merged_failed,
+                    "checks": merged_checks,
+                    "failed": merged_failed,
+                }
+
+            digest = _patch_digest(response.patch.model_dump(mode="json"))
+            action_results.append(
+                {
+                    "action_id": action.get("action_id"),
+                    "issue_code": action.get("issue_code"),
+                    "executor_kind": action.get("executor_kind"),
+                    "executor_ref": action.get("executor_ref"),
+                    "target_id": target_id,
+                    "finding_id": finding_id,
+                    "fingerprint": fingerprint,
+                    "changed_fields": list(applied.changed_fields),
+                    "modified_refs": list(applied.modified_refs),
+                    "patch_digest": digest,
+                    "patch_summary": split_patch_summary(response.patch),
+                    "reason": response.reason,
+                }
+            )
+            repair_state.budget.used_actions += 1
+
+        state.domain.fragment_sequence = working_sequence
+        new_revision = state.domain.current_revision()
+        for target in pending.get("targets") or []:
+            fingerprint = str(target.get("fingerprint") or "")
+            if not fingerprint:
+                continue
+            previous = dict(repair_state.ledger.get(fingerprint) or {})
+            attempt = int(previous.get("attempt", 0)) + 1
+            fp_actions = [
+                item
+                for item in action_results
+                if item.get("fingerprint") == fingerprint
+            ]
+            digest = _patch_digest([item.get("patch_digest") for item in fp_actions])
+            summary = (
+                fp_actions[0]["patch_summary"]
+                if len(fp_actions) == 1
+                else {"patches": [item["patch_summary"] for item in fp_actions]}
+            )
+            repair_state.ledger[fingerprint] = {
+                "code": target.get("code"),
+                "target_refs": list(target.get("target_refs") or []),
+                "attempt": attempt,
+                "executor_kind": "llm",
+                "executor_ref": "llm:split_video",
+                "patch_digest": digest,
+                "patch_summary": summary,
+                "outcome": "applied",
+                "failure_reason": None,
+                "round_index": pending.get("round_index"),
+                "deterministic_checks": deterministic_checks.get(fingerprint),
+                "model": self._repair_model_name(state),
+                "prompt_version": SPLIT_REPAIR_PROMPT_VERSION,
+                "tokens_estimated": True,
+            }
+
+        rebuild_from = "convert_prompt"
+        instruction_ids = (
+            {fragment.fragment_id for fragment in state.domain.instructions.fragments}
+            if state.domain.instructions is not None
+            else set()
+        )
+        rebuild_scope = sorted(
+            {fragment.id for fragment in working_sequence.fragments} | instruction_ids
+        )
+        pending["status"] = "applied"
+        pending["applied_actions"] = action_results
+        pending["deterministic_checks"] = deterministic_checks
+        pending["applied_revision"] = new_revision
+        pending["rebuild_from"] = rebuild_from
+        pending["rebuild_scope"] = rebuild_scope
+        pending["llm"] = {
+            "model": self._repair_model_name(state),
+            "prompt_version": SPLIT_REPAIR_PROMPT_VERSION,
+            "tokens": total_tokens,
+            "estimated": True,
+            "elapsed_seconds": repair_elapsed_seconds(repair_state),
+        }
+        repair_state.rebuild_pending = True
+        repair_state.rebuild_from = rebuild_from
+        repair_state.reaudit_pending = True
+        repair_state.phase = "rebuilding"
+        info(
+            f"结构化 split_video 修复已提交: round={pending.get('round_id')}, "
+            f"actions={len(action_results)}, revision={new_revision}, "
+            f"rebuild_from={rebuild_from}"
+        )
+        return state
+
+    def _request_split_patch_response(
+        self,
+        *,
+        action: dict[str, Any],
+        finding: SemanticFinding,
+        finding_id: str,
+        target_id: str,
+        target_index: int,
+        sequence: Any,
+        context: dict[str, Any],
+        recent_failures: list[dict[str, Any]],
+        expected_revision: int,
+    ) -> tuple[SplitVideoPatchResponse | None, str | None, int]:
+        llm_client = getattr(self, "llm", None)
+        if llm_client is None:
+            return None, "llm_unavailable", 0
+        fragment = sequence.fragments[target_index]
+        neighbors = []
+        for index in (target_index - 1, target_index + 1):
+            if 0 <= index < len(sequence.fragments):
+                neighbor = sequence.fragments[index]
+                neighbors.append(
+                    {
+                        "fragment_id": neighbor.id,
+                        "start_time": neighbor.start_time,
+                        "duration": neighbor.duration,
+                        "shot_id": neighbor.shot_id,
+                    }
+                )
+        elements = context.get("elements") or {}
+        relevant_elements = {
+            ref: elements[ref] for ref in finding.source_refs if ref in elements
+        }
+        linked_refs = list(fragment.element_ids or [])
+        relevant_elements.update(
+            {
+                ref: elements[ref]
+                for ref in linked_refs
+                if ref in elements and ref not in relevant_elements
+            }
+        )
+        payload = {
+            "finding_id": finding_id,
+            "target_id": target_id,
+            "expected_revision": expected_revision,
+            "finding": {
+                "code": finding.code,
+                "severity": finding.severity.value,
+                "message": finding.message,
+                "target_refs": list(finding.target_refs),
+                "source_refs": list(finding.source_refs),
+                "evidence": dict(finding.evidence),
+                "expected": finding.expected,
+            },
+            "target": {
+                "fragment_id": fragment.id,
+                "start_time": fragment.start_time,
+                "duration": fragment.duration,
+                "shot_id": fragment.shot_id,
+                "scene_id": fragment.scene_id,
+                "element_ids": list(fragment.element_ids or []),
+                "description": fragment.description,
+                "neighbors": neighbors,
+                "fragment_count": len(sequence.fragments),
+            },
+            "source_context": {
+                "elements": relevant_elements,
+                "scene_summaries": context.get("scene_summaries") or {},
+                "character_anchors": context.get("character_anchors") or {},
+                "style_constraints": context.get("style_constraints") or [],
+            },
+            "allowed_patch_fields": [
+                "duration",
+                "adjacent[].fragment_id/duration/start_time",
+            ],
+            "recent_failures": recent_failures,
+            "prompt_version": SPLIT_REPAIR_PROMPT_VERSION,
+        }
+        constraints = (
+            "\n输出必须严格符合以下结构（所有字段均为实际值）：\n"
+            f'- finding_id = "{finding_id}"\n'
+            f'- target_id = "{target_id}"\n'
+            f"- expected_revision = {expected_revision}\n"
+            "- patch 至少包含 duration 或 adjacent 中的一项；\n"
+            "- adjacent 只能引用 neighbors 中给出的相邻片段；\n"
+            "- 必须保持时间线连续：所有片段 start_time + duration 与下一片段 "
+            "start_time 对齐，片段时长在允许范围内；\n"
+            "- 只返回 JSON 对象，不要添加解释或 Markdown 代码块。"
+        )
+        base_user_prompt = (
+            "请根据以下结构化 Finding 与片段边界上下文生成受约束 patch：\n"
+            + json.dumps(payload, ensure_ascii=False, default=str)
+            + constraints
+        )
+        messages = [
+            {"role": "system", "content": _SPLIT_SYSTEM_PROMPT},
+            {"role": "user", "content": base_user_prompt},
+        ]
+        estimated_total = _estimate_tokens(_SPLIT_SYSTEM_PROMPT, base_user_prompt)
+        last_error = "llm_patch_parse_failed"
+        for attempt in range(2):
+            try:
+                from penshot.providers.client_factory import llm_chat_complete
+
+                raw = llm_chat_complete(llm_client, messages)
+            except Exception as exc:
+                last_error = f"llm_call_failed:{type(exc).__name__}"
+                if attempt == 0:
+                    continue
+                return None, last_error, estimated_total
+            estimated_total += _estimate_tokens(str(raw))
+            try:
+                parsed = parse_json_response(raw) if isinstance(raw, str) else raw
+                response = SplitVideoPatchResponse.model_validate(parsed)
+            except Exception as exc:
+                last_error = "llm_patch_parse_failed"
+                if attempt == 0:
+                    messages = [
+                        *messages,
+                        {"role": "assistant", "content": str(raw)[:2000]},
+                        {
+                            "role": "user",
+                            "content": (
+                                "上一次输出未通过严格 JSON/schema 校验："
+                                f"{type(exc).__name__}: {exc}。"
+                                "请只返回符合规定字段的 JSON 对象。"
+                            ),
+                        },
+                    ]
+                    continue
+                return None, last_error, estimated_total
+            return response, None, estimated_total
+        return None, last_error, estimated_total
 
     @staticmethod
     def _fail_pending_round(

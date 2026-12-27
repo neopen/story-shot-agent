@@ -23,6 +23,12 @@ _SEVERITY_RANK = {
     ReviewSeverity.BLOCKING: 2,
 }
 _HISTORY_LIMIT = 50
+_STAGE_ORDER = ("parse_script", "segment_shot", "split_video", "convert_prompt")
+_REBUILD_FROM_BY_STAGE = {
+    "split_video": "convert_prompt",
+    "segment_shot": "split_video",
+    "parse_script": "segment_shot",
+}
 
 
 class RepairBudgetState(BaseModel):
@@ -54,7 +60,9 @@ class RepairState(BaseModel):
     history: list[dict[str, Any]] = Field(default_factory=list)
     baseline_snapshot: dict[str, Any] | None = None
     pending_round: dict[str, Any] | None = None
+    rebuild_pending: bool = False
     rebuild_from: str | None = None
+    reaudit_pending: bool = False
     stop_reason: str | None = None
 
 
@@ -65,6 +73,7 @@ class RepairPlan:
     round: dict[str, Any] | None = None
     manual_findings: list[SemanticFinding] = field(default_factory=list)
     reason: str | None = None
+    stage: str | None = None
 
 
 def severity_rank(severity: ReviewSeverity | str) -> int:
@@ -104,6 +113,13 @@ def record_tokens(
         repair_state.budget.tokens_estimated = True
 
 
+def repair_elapsed_seconds(
+    repair_state: RepairState, *, now: float | None = None
+) -> float:
+    current = time.time() if now is None else now
+    return round(max(0.0, current - repair_state.started_at), 3)
+
+
 def repair_state_summary(repair_state: RepairState) -> dict[str, Any]:
     """写入审计元数据的精简摘要（不含完整 patch 正文）。"""
     return {
@@ -111,15 +127,21 @@ def repair_state_summary(repair_state: RepairState) -> dict[str, Any]:
         "phase": repair_state.phase,
         "round_index": repair_state.round_index,
         "budget": repair_state.budget.model_dump(),
+        "elapsed_seconds": repair_elapsed_seconds(repair_state),
         "stop_reason": repair_state.stop_reason,
+        "rebuild_pending": repair_state.rebuild_pending,
+        "rebuild_from": repair_state.rebuild_from,
+        "reaudit_pending": repair_state.reaudit_pending,
         "pending_round": (
             {
                 "round_id": repair_state.pending_round.get("round_id"),
                 "round_index": repair_state.pending_round.get("round_index"),
+                "stage": repair_state.pending_round.get("stage"),
                 "status": repair_state.pending_round.get("status"),
                 "expected_revision": repair_state.pending_round.get(
                     "expected_revision"
                 ),
+                "rebuild_from": repair_state.pending_round.get("rebuild_from"),
                 "actions": [
                     {
                         "action_id": action.get("action_id"),
@@ -173,7 +195,9 @@ def _reset_for_new_cycle(
     repair_state.ledger = {}
     repair_state.baseline_snapshot = None
     repair_state.pending_round = None
+    repair_state.rebuild_pending = False
     repair_state.rebuild_from = None
+    repair_state.reaudit_pending = False
     repair_state.stop_reason = None
     if budget_limits:
         for key, value in budget_limits.items():
@@ -185,6 +209,49 @@ def _reset_for_new_cycle(
     repair_state.budget.tokens_estimated = False
 
 
+def _select_stage(semantic_findings: list[SemanticFinding]) -> str | None:
+    stages = [
+        spec_for_code(finding.code).stage
+        for finding in semantic_findings
+        if spec_for_code(finding.code).stage in _STAGE_ORDER
+    ]
+    if not stages:
+        return None
+    return min(stages, key=_STAGE_ORDER.index)
+
+
+def _stage_targets(
+    *,
+    stage: str,
+    stage_targets: Mapping[str, list[str]] | None,
+    valid_targets: set[str] | None,
+) -> tuple[set[str] | None, list[str]]:
+    if stage_targets is not None:
+        ordered = [str(item) for item in (stage_targets.get(stage) or [])]
+        return set(ordered), ordered
+    if valid_targets is not None:
+        ordered = sorted(str(item) for item in valid_targets)
+        return set(ordered), ordered
+    return None, []
+
+
+def _split_closure_refs(
+    planned_actions: list[dict[str, Any]], ordered_targets: list[str]
+) -> set[str]:
+    index_by_id = {target_id: index for index, target_id in enumerate(ordered_targets)}
+    closure: set[str] = set()
+    for action in planned_actions:
+        for ref in action.get("target_refs") or []:
+            index = index_by_id.get(str(ref))
+            if index is None:
+                continue
+            if index > 0:
+                closure.add(ordered_targets[index - 1])
+            if index + 1 < len(ordered_targets):
+                closure.add(ordered_targets[index + 1])
+    return closure
+
+
 def plan_repair_round(
     findings: list[SemanticFinding],
     repair_state: RepairState,
@@ -192,13 +259,14 @@ def plan_repair_round(
     expected_revision: int,
     llm_enabled: bool,
     valid_targets: set[str] | None = None,
+    stage_targets: Mapping[str, list[str]] | None = None,
     baseline_snapshot: dict[str, Any] | None = None,
     now: float | None = None,
     registry: Any | None = None,
     budget_limits: Mapping[str, Any] | None = None,
-    stage: str = "convert_prompt",
+    stage: str | None = None,
 ) -> RepairPlan:
-    """按码表与预算生成一轮 convert_prompt 修复动作。"""
+    """按最早可行动阶段与预算生成一轮受约束修复动作。"""
     current_time = time.time() if now is None else now
     normalized = _normalize_findings(findings)
     semantic_findings = [
@@ -209,14 +277,33 @@ def plan_repair_round(
     if not semantic_findings:
         return RepairPlan(reason="no_semantic_findings")
 
+    selected_stage = stage or _select_stage(semantic_findings)
+    if selected_stage is None:
+        return RepairPlan(
+            manual_findings=semantic_findings,
+            reason="unsupported_stage",
+        )
+    stage_findings = [
+        finding
+        for finding in semantic_findings
+        if spec_for_code(finding.code).stage == selected_stage
+    ]
+    if not stage_findings:
+        return RepairPlan(
+            manual_findings=semantic_findings,
+            reason="unsupported_stage",
+            stage=selected_stage,
+        )
+
     # phase=reauditing 且 pending 已清空，表示复审裁决要求继续同一修复周期
     in_progress = repair_state.phase in {"planned", "applied", "rebuilding"} or (
         repair_state.phase == "reauditing" and repair_state.pending_round is not None
     )
     if in_progress:
         return RepairPlan(
-            manual_findings=semantic_findings,
+            manual_findings=stage_findings,
             reason="round_in_progress",
+            stage=selected_stage,
         )
     if (
         repair_state.phase == "done"
@@ -224,8 +311,9 @@ def plan_repair_round(
         and repair_state.stop_reason != "passed"
     ):
         return RepairPlan(
-            manual_findings=semantic_findings,
+            manual_findings=stage_findings,
             reason=repair_state.stop_reason,
+            stage=selected_stage,
         )
 
     if repair_state.phase in {"idle", "done"}:
@@ -236,10 +324,16 @@ def plan_repair_round(
     budget_reason = budget_exhausted_reason(repair_state, now=current_time)
     if budget_reason:
         return RepairPlan(
-            manual_findings=semantic_findings,
+            manual_findings=stage_findings,
             reason=f"budget_exhausted:{budget_reason}",
+            stage=selected_stage,
         )
 
+    allowed_targets, ordered_targets = _stage_targets(
+        stage=selected_stage,
+        stage_targets=stage_targets,
+        valid_targets=valid_targets,
+    )
     manual_findings: list[SemanticFinding] = []
     planned_actions: list[dict[str, Any]] = []
     planned_targets: list[dict[str, Any]] = []
@@ -247,12 +341,8 @@ def plan_repair_round(
     next_round = repair_state.round_index + 1
     budget = repair_state.budget
 
-    for index, finding in enumerate(semantic_findings, start=1):
+    for index, finding in enumerate(stage_findings, start=1):
         spec = spec_for_code(finding.code)
-        if spec.stage != stage:
-            manual_findings.append(finding)
-            manual_reason = manual_reason or "unsupported_stage"
-            continue
         if not llm_enabled:
             manual_findings.append(finding)
             manual_reason = manual_reason or "llm_repair_disabled"
@@ -269,7 +359,7 @@ def plan_repair_round(
         invalid_refs = [
             ref
             for ref in finding.target_refs
-            if valid_targets is not None and ref not in valid_targets
+            if allowed_targets is not None and ref not in allowed_targets
         ]
         if invalid_refs:
             manual_findings.append(finding)
@@ -318,7 +408,7 @@ def plan_repair_round(
                     "issue_code": finding.code,
                     "executor_kind": route.executor_kind,
                     "executor_ref": route.executor_ref,
-                    "target_stage": stage,
+                    "target_stage": selected_stage,
                     "target_refs": [target_ref],
                     "finding_id": finding_id,
                     "fingerprint": finding.fingerprint,
@@ -331,9 +421,20 @@ def plan_repair_round(
 
     if not planned_actions:
         return RepairPlan(
-            manual_findings=manual_findings or semantic_findings,
+            manual_findings=manual_findings or stage_findings,
             reason=manual_reason or "no_actionable",
+            stage=selected_stage,
         )
+
+    closure_refs = (
+        _split_closure_refs(planned_actions, ordered_targets)
+        if selected_stage == "split_video"
+        else set()
+    )
+    authorized_refs = sorted(
+        {ref for action in planned_actions for ref in (action.get("target_refs") or [])}
+        | closure_refs
+    )
 
     repair_state.round_index = next_round
     repair_state.budget.used_rounds = max(repair_state.budget.used_rounds, next_round)
@@ -348,25 +449,23 @@ def plan_repair_round(
     round_data: dict[str, Any] = {
         "round_id": round_id,
         "round_index": next_round,
-        "stage": stage,
+        "stage": selected_stage,
         "expected_revision": int(expected_revision),
         "actions": planned_actions,
         "targets": planned_targets,
-        "authorized_refs": sorted(
-            {
-                ref
-                for action in planned_actions
-                for ref in (action.get("target_refs") or [])
-            }
-        ),
-        "closure_refs": [],
-        "rebuild_from": None,
+        "authorized_refs": authorized_refs,
+        "closure_refs": sorted(closure_refs),
+        "rebuild_from": _REBUILD_FROM_BY_STAGE.get(selected_stage),
         "rebuild_scope": [],
         "status": "planned",
         "created_at": current_time,
     }
     repair_state.pending_round = round_data
-    return RepairPlan(round=round_data, manual_findings=manual_findings)
+    return RepairPlan(
+        round=round_data,
+        manual_findings=manual_findings,
+        stage=selected_stage,
+    )
 
 
 def _index_findings(findings: list[SemanticFinding]) -> dict[str, SemanticFinding]:
@@ -443,6 +542,7 @@ def evaluate_reaudit(
             persistent.append(fingerprint)
 
     authorized = set(pending_round.get("authorized_refs") or [])
+    rebuild_from = pending_round.get("rebuild_from")
     rebuild_scope = set(pending_round.get("rebuild_scope") or [])
     introduced_in_target: list[str] = []
     introduced_in_rebuilt: list[str] = []
@@ -455,9 +555,17 @@ def evaluate_reaudit(
             residual_warnings.append(fingerprint)
             continue
         refs = set(finding.target_refs)
-        if refs and refs.issubset(authorized):
+        finding_stage = spec_for_code(finding.code).stage
+        in_rebuilt = bool(rebuild_scope and (refs & rebuild_scope or not refs))
+        if rebuild_from and in_rebuilt and finding_stage == rebuild_from:
+            introduced_in_rebuilt.append(fingerprint)
+        elif (
+            refs
+            and refs.issubset(authorized)
+            and not (rebuild_from and in_rebuilt and finding_stage == rebuild_from)
+        ):
             introduced_in_target.append(fingerprint)
-        elif rebuild_scope and refs & rebuild_scope:
+        elif in_rebuilt:
             introduced_in_rebuilt.append(fingerprint)
         else:
             introduced_outside.append(fingerprint)
@@ -549,6 +657,8 @@ def apply_verdict_to_state(
         "introduced_outside": list(verdict.get("introduced_outside") or []),
         "severity_escalations": list(verdict.get("severity_escalations") or []),
         "failure_reasons": failure_reasons,
+        "tokens": repair_state.budget.used_tokens,
+        "elapsed_seconds": repair_elapsed_seconds(repair_state, now=current_time),
         "timestamp": current_time,
     }
     repair_state.history.append(history_entry)
@@ -566,6 +676,7 @@ __all__ = [
     "evaluate_reaudit",
     "plan_repair_round",
     "record_tokens",
+    "repair_elapsed_seconds",
     "repair_state_summary",
     "severity_rank",
 ]

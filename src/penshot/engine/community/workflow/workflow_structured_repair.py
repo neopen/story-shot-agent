@@ -21,6 +21,7 @@ from penshot.core.domain.quality_loop.repair_state import (
     apply_verdict_to_state,
     evaluate_reaudit,
     plan_repair_round,
+    repair_elapsed_seconds,
     repair_state_summary,
 )
 from penshot.core.domain.workflow_vocabulary import PipelineNode
@@ -236,6 +237,9 @@ def _mark_manual(
         ],
         "attempted_patches": _attempted_patches(repair_state),
         "suggested_actions": list(_SUGGESTED_ACTIONS),
+        "tokens_used": repair_state.budget.used_tokens,
+        "tokens_estimated": repair_state.budget.tokens_estimated,
+        "elapsed_seconds": repair_elapsed_seconds(repair_state),
         "message": message,
     }
     _append_manual_entries(result, findings, stop_reason)
@@ -285,6 +289,9 @@ def _finalize_failed_round(
     repair_state.history = repair_state.history[-50:]
     repair_state.pending_round = None
     repair_state.baseline_snapshot = None
+    repair_state.rebuild_pending = False
+    repair_state.rebuild_from = None
+    repair_state.reaudit_pending = False
     repair_state.phase = "done"
     repair_state.stop_reason = reason
     repair_state.open_findings = _serialize_findings(findings)
@@ -304,6 +311,23 @@ def _finalize_failed_round(
     )
 
 
+def _stage_targets(state: WorkflowState) -> dict[str, list[str]]:
+    instructions = state.domain.instructions
+    fragment_sequence = state.domain.fragment_sequence
+    return {
+        "convert_prompt": (
+            [fragment.fragment_id for fragment in instructions.fragments]
+            if instructions is not None
+            else []
+        ),
+        "split_video": (
+            [fragment.id for fragment in fragment_sequence.fragments]
+            if fragment_sequence is not None
+            else []
+        ),
+    }
+
+
 def _plan_next_round(
     state: WorkflowState,
     result: Any,
@@ -312,18 +336,12 @@ def _plan_next_round(
     *,
     llm_enabled: bool,
 ) -> None:
-    instructions = state.domain.instructions
-    valid_targets = (
-        {fragment.fragment_id for fragment in instructions.fragments}
-        if instructions is not None
-        else set()
-    )
     plan = plan_repair_round(
         findings,
         repair_state,
         expected_revision=state.domain.current_revision(),
         llm_enabled=llm_enabled,
-        valid_targets=valid_targets,
+        stage_targets=_stage_targets(state),
         baseline_snapshot=state.domain.snapshot_film_plan(),
         now=time.time(),
         budget_limits=_budget_limits(state),
@@ -337,7 +355,8 @@ def _plan_next_round(
             )
         result.metadata["repair_state"] = repair_state_summary(repair_state)
         info(
-            f"结构化修复规划完成: round={plan.round['round_index']}, "
+            f"结构化修复规划完成: stage={plan.stage}, "
+            f"round={plan.round['round_index']}, "
             f"actions={len(plan.round['actions'])}"
         )
         return
@@ -359,6 +378,9 @@ def _plan_next_round(
     reason = plan.reason or "manual_required"
     repair_state.phase = "done"
     repair_state.baseline_snapshot = None
+    repair_state.rebuild_pending = False
+    repair_state.rebuild_from = None
+    repair_state.reaudit_pending = False
     repair_state.stop_reason = reason
     repair_state.history.append(
         {
@@ -410,9 +432,19 @@ def apply_structured_repair_cycle(
             pending, findings, deterministic_checks=deterministic
         )
         apply_verdict_to_state(repair_state, pending, verdict)
-        result.metadata["structured_repair_reaudit"] = {
+        reaudit_summary = {
             key: value for key, value in verdict.items() if key != "open_findings"
         }
+        reaudit_summary.update(
+            {
+                "tokens_used": repair_state.budget.used_tokens,
+                "tokens_estimated": repair_state.budget.tokens_estimated,
+                "elapsed_seconds": repair_elapsed_seconds(repair_state),
+                "stage": pending.get("stage"),
+                "rebuild_from": pending.get("rebuild_from"),
+            }
+        )
+        result.metadata["structured_repair_reaudit"] = reaudit_summary
         if verdict["action"] == "rollback":
             snapshot = repair_state.baseline_snapshot
             restored_revision = None
@@ -422,6 +454,9 @@ def apply_structured_repair_cycle(
                 warning("回滚缺少基线快照，无法恢复产物")
             repair_state.pending_round = None
             repair_state.baseline_snapshot = None
+            repair_state.rebuild_pending = False
+            repair_state.rebuild_from = None
+            repair_state.reaudit_pending = False
             repair_state.phase = "done"
             repair_state.stop_reason = verdict.get("reason") or "rollback"
             repair_state.open_findings = _serialize_findings(findings)
@@ -446,6 +481,9 @@ def apply_structured_repair_cycle(
 
         repair_state.pending_round = None
         repair_state.phase = "reauditing"
+        repair_state.rebuild_pending = False
+        repair_state.rebuild_from = None
+        repair_state.reaudit_pending = False
         repair_state.baseline_snapshot = state.domain.snapshot_film_plan()
         repair_state.open_findings = _serialize_findings(findings)
         if verdict["action"] == "passed" and not _has_semantic_findings(findings):

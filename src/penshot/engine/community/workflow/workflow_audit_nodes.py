@@ -182,8 +182,11 @@ class WorkflowAuditNodesMixin:
             # 忠实度修复/结构化修复轮次后必须重新审计，不能被 10 秒回放保护跳过。
             pending_round = state.domain.repair_state.pending_round
             structured_reaudit = bool(
-                pending_round
-                and pending_round.get("status") in {"applied", "failed", "rejected"}
+                (
+                    pending_round
+                    and pending_round.get("status") in {"applied", "failed", "rejected"}
+                )
+                or state.domain.repair_state.reaudit_pending
             )
             pending_reaudit = (
                 state.domain.fidelity_rebuild_pending
@@ -431,6 +434,11 @@ class WorkflowAuditNodesMixin:
                             PipelineNode.SEGMENT_SHOT.value
                         )
                         state.domain.fidelity_reaudit_pending = True
+                        state.domain.repair_state.rebuild_pending = True
+                        state.domain.repair_state.rebuild_from = (
+                            PipelineNode.SEGMENT_SHOT.value
+                        )
+                        state.domain.repair_state.reaudit_pending = True
                         state.execution.needs_human_review = False
                         state.execution.human_intervention_info = {}
                         result.metadata["fidelity_rebuild_from"] = (
@@ -486,6 +494,11 @@ class WorkflowAuditNodesMixin:
                             PipelineNode.SPLIT_VIDEO.value
                         )
                         state.domain.fidelity_reaudit_pending = True
+                        state.domain.repair_state.rebuild_pending = True
+                        state.domain.repair_state.rebuild_from = (
+                            PipelineNode.SPLIT_VIDEO.value
+                        )
+                        state.domain.repair_state.reaudit_pending = True
                         state.domain.fidelity_stagnant_rounds = 0
                         state.execution.needs_human_review = False
                         state.execution.human_intervention_info = {}
@@ -579,6 +592,10 @@ class WorkflowAuditNodesMixin:
                 # 注意：本节点刚标记的 rebuild/reaudit 挂起不能被自己清理。
                 if reaudit_was_pending and gate_report.status != "blocked":
                     state.domain.fidelity_reaudit_pending = False
+                    if state.domain.repair_state.pending_round is None:
+                        state.domain.repair_state.rebuild_pending = False
+                        state.domain.repair_state.rebuild_from = None
+                        state.domain.repair_state.reaudit_pending = False
                     human_info = state.execution.human_intervention_info or {}
                     if human_info.get("reason") in {
                         "script_fidelity_reaudit_pending",
@@ -601,6 +618,10 @@ class WorkflowAuditNodesMixin:
                 if state.domain.fidelity_reaudit_pending:
                     # 缺少解析剧本时无法完成忠实度复审；清理挂起标记并交由后续状态决定路由。
                     state.domain.fidelity_reaudit_pending = False
+                    if state.domain.repair_state.pending_round is None:
+                        state.domain.repair_state.rebuild_pending = False
+                        state.domain.repair_state.rebuild_from = None
+                        state.domain.repair_state.reaudit_pending = False
                     state.execution.human_intervention_info = {}
                     state.execution.needs_human_review = False
 
@@ -1130,6 +1151,9 @@ class WorkflowAuditNodesMixin:
             state.domain.fidelity_rebuild_pending = True
             state.domain.fidelity_rebuild_from = rebuild_from
             state.domain.fidelity_reaudit_pending = True
+            state.domain.repair_state.rebuild_pending = True
+            state.domain.repair_state.rebuild_from = rebuild_from
+            state.domain.repair_state.reaudit_pending = True
             result.metadata["fidelity_rebuild_from"] = rebuild_from
             result.conclusion = (
                 f"上游产物已变化，需从 {rebuild_from} 重建下游片段与提示词后复审。"
@@ -1188,7 +1212,12 @@ class WorkflowAuditNodesMixin:
         ):
             return
         repair_state = state.domain.repair_state
-        if repair_state.pending_round is not None or repair_state.stop_reason:
+        if (
+            repair_state.pending_round is not None
+            or repair_state.rebuild_pending
+            or repair_state.reaudit_pending
+            or repair_state.stop_reason
+        ):
             return
         if result.status in {AuditStatus.PASSED, AuditStatus.MINOR_ISSUES}:
             state.domain.quality_repair_fingerprint = None
@@ -1267,6 +1296,8 @@ class WorkflowAuditNodesMixin:
             state.domain.instructions
             and not state.domain.fidelity_rebuild_pending
             and not state.domain.fidelity_reaudit_pending
+            and not state.domain.repair_state.rebuild_pending
+            and not state.domain.repair_state.reaudit_pending
             and not (pending_repair and pending_repair.get("status") == "planned")
             and result.status != AuditStatus.NEEDS_REVIEW
         ):
@@ -1301,7 +1332,7 @@ class WorkflowAuditNodesMixin:
                     state.domain.script_fidelity_report
                 )
             result.metadata["quality_gate"] = quality_gate_payload
-            if decision.allowed:
+            if decision.allowed and not state.execution.needs_human_review:
                 for fragment in state.domain.instructions.fragments:
                     self.knowledge_manager.save_successful_prompt(
                         fragment_id=fragment.fragment_id,

@@ -26,6 +26,9 @@ from penshot.agents.quality_validator.continuity.contract_validator import (
     validate_fragment_sequence,
     validate_shot_sequence,
 )
+from penshot.core.domain.quality_loop.repair_state import (
+    budget_exhausted_reason,
+)
 from penshot.core.domain.quality_models import (
     AuditStatus,
     QualityAuditReport,
@@ -433,15 +436,21 @@ class PipelineDecision:
         Returns:
             PipelineState: 决策结果
         """
-        # 检查节点循环限制
-        loop_decision, loop_reason = self._check_and_increment_node_loop(
-            state, PipelineNode.CONVERT_PROMPT
-        )
-        if loop_decision != PipelineState.SUCCESS:
-            state.errors.error_messages.append(
-                f"提示词生成节点循环检查失败: {loop_reason}"
+        # 结构化修复驱动的阶段重建：先判定修复预算，且不重复计入图节点循环上限
+        if self._structured_rebuild_active(state):
+            budget_reason = budget_exhausted_reason(state.domain.repair_state)
+            if budget_reason:
+                return self._block_on_structured_budget(state, budget_reason)
+        else:
+            # 检查节点循环限制
+            loop_decision, loop_reason = self._check_and_increment_node_loop(
+                state, PipelineNode.CONVERT_PROMPT
             )
-            return loop_decision
+            if loop_decision != PipelineState.SUCCESS:
+                state.errors.error_messages.append(
+                    f"提示词生成节点循环检查失败: {loop_reason}"
+                )
+                return loop_decision
 
         # 检查阶段重试限制
         can_retry, retry_reason = self._can_retry_stage(
@@ -507,14 +516,15 @@ class PipelineDecision:
 
         路由为确定性步骤：成功则进入循环检查，失败不阻断主流程（仅记录告警）。
         """
-        loop_decision, loop_reason = self._check_and_increment_node_loop(
-            state, PipelineNode.ROUTE_MODEL
-        )
-        if loop_decision != PipelineState.SUCCESS:
-            state.errors.error_messages.append(
-                f"目标模型路由节点循环检查失败: {loop_reason}"
+        if not self._structured_rebuild_active(state):
+            loop_decision, loop_reason = self._check_and_increment_node_loop(
+                state, PipelineNode.ROUTE_MODEL
             )
-            return loop_decision
+            if loop_decision != PipelineState.SUCCESS:
+                state.errors.error_messages.append(
+                    f"目标模型路由节点循环检查失败: {loop_reason}"
+                )
+                return loop_decision
 
         instructions = state.domain.instructions
         if not instructions or not instructions.fragments:
@@ -525,6 +535,57 @@ class PipelineDecision:
             warning("目标模型路由结果为空，跳过路由并继续质量审查")
 
         return PipelineState.VALID
+
+    @staticmethod
+    def _structured_rebuild_active(state: WorkflowState) -> bool:
+        repair_state = state.domain.repair_state
+        if repair_state.reaudit_pending:
+            return True
+        pending = repair_state.pending_round
+        return bool(
+            pending
+            and pending.get("status") == "applied"
+            and pending.get("rebuild_from")
+        )
+
+    def _block_on_structured_budget(
+        self, state: WorkflowState, budget_reason: str
+    ) -> PipelineState:
+        repair_state = state.domain.repair_state
+        stop_reason = f"budget_exhausted:{budget_reason}"
+        repair_state.stop_reason = stop_reason
+        repair_state.phase = "done"
+        repair_state.rebuild_pending = False
+        repair_state.rebuild_from = None
+        repair_state.reaudit_pending = False
+        state.execution.needs_human_review = True
+        state.execution.human_intervention_info = {
+            **(state.execution.human_intervention_info or {}),
+            "reason": "llm_repair_manual_required",
+            "stop_reason": stop_reason,
+            "message": "结构化修复预算耗尽，已停止自动重建并转人工确认。",
+        }
+        warning(f"结构化修复预算耗尽，停止自动重建: {stop_reason}")
+        return PipelineState.NEEDS_HUMAN
+
+    def decide_after_repair_execute(self, state: WorkflowState) -> str:
+        """REPAIR_EXECUTE 提交后：需要重建下游则回到最早失效阶段，否则回审计复审。"""
+        repair_state = state.domain.repair_state
+        pending = repair_state.pending_round
+        target: str | None = None
+        if (
+            pending
+            and pending.get("status") == "applied"
+            and pending.get("rebuild_from")
+        ):
+            target = str(pending["rebuild_from"])
+        elif repair_state.rebuild_pending and repair_state.rebuild_from:
+            target = repair_state.rebuild_from
+        if target:
+            repair_state.rebuild_pending = False
+            info(f"结构化修复结果待重建：路由到 {target} 重建下游后复审")
+            return target
+        return PipelineNode.AUDIT_QUALITY.value
 
     def decide_after_audit(self, state: WorkflowState) -> PipelineState | str:
         """质量审查后的决策
@@ -553,7 +614,8 @@ class PipelineDecision:
         report = state.domain.audit_report
 
         # 结构化修复规划了新轮次时先进入 REPAIR_EXECUTE（不占用审计节点循环配额）
-        pending_repair = state.domain.repair_state.pending_round
+        repair_state = state.domain.repair_state
+        pending_repair = repair_state.pending_round
         if pending_repair and pending_repair.get("status") == "planned":
             info(
                 "质量审查规划了结构化修复轮次："
@@ -562,14 +624,18 @@ class PipelineDecision:
             )
             return PipelineNode.REPAIR_EXECUTE.value
 
-        # 忠实度修复或上游阶段修复改变了产物；必须从最早失效阶段重建下游后再复审。
-        if state.domain.fidelity_rebuild_pending:
+        # 泛化重建标记：忠实度或结构化修复待重建时，回到最早失效阶段
+        if repair_state.rebuild_pending or state.domain.fidelity_rebuild_pending:
             target = (
-                state.domain.fidelity_rebuild_from or PipelineNode.SPLIT_VIDEO.value
+                repair_state.rebuild_from
+                or state.domain.fidelity_rebuild_from
+                or PipelineNode.SPLIT_VIDEO.value
             )
+            repair_state.rebuild_pending = False
+            repair_state.rebuild_from = None
             state.domain.fidelity_rebuild_pending = False
             state.domain.fidelity_rebuild_from = None
-            info(f"剧本质检要求重建：路由到 {target} 重建片段与提示词后复审")
+            info(f"修复结果要求重建：路由到 {target} 重建下游产物后复审")
             return target
 
         # Phase B：剧本忠实度阻断项必须经过显式的反思/人工确认路径。

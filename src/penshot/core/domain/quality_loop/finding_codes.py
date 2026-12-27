@@ -343,6 +343,21 @@ def _extra_specs() -> list[FindingCodeSpec]:
         ),
         # 语义修复码（LLM patch 通道）
         _spec(
+            "FRAGMENT_BOUNDARY_MISALIGNED",
+            "split_video",
+            D.CONTINUITY,
+            S.WARNING,
+            "semantic_drift",
+            "semantic",
+            "片段边界切断了连续动作或节奏分配失衡，相邻片段时长与边界需要重新对齐。",
+            checks=(
+                "fragment_duration_within_bounds",
+                "fragment_timeline_contiguous",
+                "fragment_element_coverage_preserved",
+            ),
+            issue_type=T.CONTINUITY,
+        ),
+        _spec(
             "PROMPT_SOURCE_ACTION_LOST",
             "convert_prompt",
             D.PROMPT_ALIGNMENT,

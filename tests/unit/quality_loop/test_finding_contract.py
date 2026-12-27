@@ -61,7 +61,7 @@ def test_code_catalog_is_unique_canonical_and_covered_by_stages():
         assert isinstance(spec.severity, ReviewSeverity)
         if spec.repair_kind == "semantic":
             assert spec.deterministic_checks, f"{code} 缺少确定性检查"
-            assert spec.stage == "convert_prompt"
+            assert spec.stage in {"split_video", "convert_prompt"}
     for rule in RuleType:
         assert rule.code == rule.code.strip().upper()
         assert get_finding_spec(rule.code) is not None

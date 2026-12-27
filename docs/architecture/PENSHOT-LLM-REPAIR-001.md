@@ -128,6 +128,8 @@ class FindingCodeSpec:
 | `PROMPT_VISUAL_DETAIL_LOST` | convert_prompt | completeness | `named_entities_present` | 源场景/道具/角色关键视觉细节（名称集合）在提示词中缺失 |
 | `PROMPT_DIALOGUE_CUE_MISMATCH` | convert_prompt | fidelity | `dialogue_speaker_set_preserved` | 对白 cue 的说话人、数量或语义与源对白不一致 |
 
+阶段 3 为 `split_video` 增加语义码 `FRAGMENT_BOUNDARY_MISALIGNED`，其 patch 仅允许目标片段 `duration` 与相邻片段 `adjacent[].{fragment_id,duration,start_time}`（`neighbors` / `adjacent_fragments` 为兼容输入别名），并校验时长范围、时间线连续与元素覆盖不变。
+
 其他 `repair_kind` 的初始归属：
 
 - `rule`：已有确定性规则分支的问题码；阶段 1–4 未注册执行器的码由既有 `repair_params` 阶段修复分支消化（迁移期映射表，阶段 5 删除）。

@@ -64,6 +64,15 @@ from .repair_patch import (
     deterministic_check_results,
     patch_summary,
 )
+from .repair_split_patch import (
+    SplitAdjacentPatch,
+    SplitPatchApplyResult,
+    SplitVideoPatch,
+    SplitVideoPatchResponse,
+    apply_split_video_patch,
+    split_deterministic_check_results,
+    split_patch_summary,
+)
 from .repair_state import (
     RepairBudgetState,
     RepairPlan,
@@ -73,6 +82,7 @@ from .repair_state import (
     evaluate_reaudit,
     plan_repair_round,
     record_tokens,
+    repair_elapsed_seconds,
     repair_state_summary,
 )
 from .semantic_review import (
@@ -113,8 +123,13 @@ __all__ = [
     "SemanticFinding",
     "SemanticReviewResult",
     "SemanticReviewer",
+    "SplitAdjacentPatch",
+    "SplitPatchApplyResult",
+    "SplitVideoPatch",
+    "SplitVideoPatchResponse",
     "UnsupportedPlotRepairExecutor",
     "apply_convert_prompt_patch",
+    "apply_split_video_patch",
     "apply_verdict_to_state",
     "budget_exhausted_reason",
     "build_default_domain_repair_registry",
@@ -140,8 +155,11 @@ __all__ = [
     "prioritize_findings",
     "project_finding_to_violation",
     "record_tokens",
+    "repair_elapsed_seconds",
     "repair_state_summary",
     "resolve_route",
     "run_repair_loop",
     "spec_for_code",
+    "split_deterministic_check_results",
+    "split_patch_summary",
 ]
