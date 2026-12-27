@@ -475,8 +475,8 @@ def test_decide_after_audit_minor_issues_over_three_still_release():
 # ===================== 修复反复失败根因回归 =====================
 
 
-def test_llm_violation_without_code_gets_stable_code():
-    """LLM 未返回问题码时需生成稳定码，避免修复参数 issue_codes 为空"""
+def test_llm_violation_without_code_falls_into_unclassified():
+    """LLM 未返回问题码时归入 UNCLASSIFIED，不再生成合成码"""
     auditor = _CountingAuditor()
 
     normalized = auditor._normalize_llm_result(
@@ -484,18 +484,20 @@ def test_llm_violation_without_code_gets_stable_code():
             "status": "NEEDS_REVIEW",
             "issues": [
                 {
-                    "fragment_id": "frag_001",
-                    "type": "ACTION",
-                    "description": "手指悬停动作不明确",
+                    "target_refs": ["frag_001"],
+                    "message": "手指悬停动作不明确",
                     "severity": "MAJOR",
-                    "suggestion": "补充手指细节",
+                    "expected": "补充手指细节",
                 }
             ],
         },
-        [],
+        [{"id": "frag_001", "prompt": "a hand hovering near a door"}],
     )
 
-    assert normalized["issues"][0]["code"] == "llm_action_frag_001"
+    issue = normalized["issues"][0]
+    assert issue["code"] == "UNCLASSIFIED"
+    assert issue["target_refs"] == ["frag_001"]
+    assert normalized["normalization"]["unclassified"] == 1
 
 
 def test_parse_scene_insufficient_not_flagged_for_natural_single_scene():

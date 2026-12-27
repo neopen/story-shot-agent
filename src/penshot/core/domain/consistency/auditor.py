@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from penshot.core.domain.quality_loop.finding_normalization import normalize_finding
 from penshot.core.domain.quality_loop.models import (
     ReviewDimension,
     ReviewSeverity,
@@ -56,13 +57,13 @@ class BasicConsistencyAuditor:
                                 if e.type == ElementType.ACTION
                                 and e.character == source_actor
                             ],
-                            output_refs=[shot.id],
+                            target_refs=[shot.id],
                             evidence={
                                 "script_actor": source_actor,
                                 "shot_main_character": shot.main_character,
                             },
                             confidence=0.9,
-                            repair_hint="核对画面主体是否与剧本动作执行者一致；若为反应镜头，请调整来源引用或明确镜头意图。",
+                            expected="核对画面主体是否与剧本动作执行者一致；若为反应镜头，请调整来源引用或明确镜头意图。",
                         )
                     )
 
@@ -79,13 +80,13 @@ class BasicConsistencyAuditor:
                             severity=ReviewSeverity.WARNING,
                             message=f"剧本元素 {element.id} 明确涉及道具“{prop_name}”，但关联镜头 {shot.id} 的描述未呈现该道具。",
                             source_refs=[element.id],
-                            output_refs=[shot.id],
+                            target_refs=[shot.id],
                             evidence={
                                 "prop_name": prop_name,
                                 "source_character": element.character,
                             },
                             confidence=0.85,
-                            repair_hint="确认该道具是否应出现在画面中；若需要呈现，请在镜头描述中明确道具及其使用状态。",
+                            expected="确认该道具是否应出现在画面中；若需要呈现，请在镜头描述中明确道具及其使用状态。",
                         )
                     )
 
@@ -95,7 +96,7 @@ class BasicConsistencyAuditor:
             key = (
                 finding.code,
                 ",".join(finding.source_refs),
-                ",".join(finding.output_refs),
+                ",".join(finding.target_refs),
             )
-            unique.setdefault(key, finding)
+            unique.setdefault(key, normalize_finding(finding, source="rule"))
         return list(unique.values())

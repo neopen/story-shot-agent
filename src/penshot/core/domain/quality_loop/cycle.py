@@ -18,17 +18,13 @@ from penshot.core.domain.quality_loop.reflection import plan_reflection
 
 
 def finding_fingerprint(findings: list[SemanticFinding]) -> str:
-    payload = [
-        {
-            "code": f.code,
-            "source_refs": sorted(f.source_refs),
-            "output_refs": sorted(f.output_refs),
-            "message": f.message,
-        }
+    """按码与目标指纹生成集合指纹；不含 message 等自由文本，改写措辞不改变指纹。"""
+    payload = sorted(
+        f"{f.code}|{','.join(sorted(set(f.target_refs)))}"
         for f in findings
         if f.severity == ReviewSeverity.BLOCKING
-    ]
-    encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    )
+    encoded = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
 

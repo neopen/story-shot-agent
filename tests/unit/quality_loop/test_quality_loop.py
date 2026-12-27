@@ -39,7 +39,7 @@ def test_quality_gate_blocks_on_high_confidence_issue():
         message="新增情节",
         confidence=0.98,
         source_refs=["e1"],
-        output_refs=["s2"],
+        target_refs=["s2"],
     )
     report = build_quality_gate([finding])
     assert report.status == "blocked"
@@ -87,7 +87,7 @@ def test_reflection_cycle_records_actions_and_requires_receipt():
         message="缺失对白",
         confidence=0.99,
         source_refs=["e9"],
-        output_refs=["shot-2"],
+        target_refs=["shot-2"],
     )
     plan, ledger = prepare_reflection_cycle([finding], max_rounds=3)
     assert plan.status == "repair_planned"
@@ -104,7 +104,7 @@ def test_reflection_cycle_stops_repeated_identical_findings():
         message="缺失事件",
         confidence=0.99,
         source_refs=["e1"],
-        output_refs=[],
+        target_refs=[],
     )
     _, first = prepare_reflection_cycle([finding], max_rounds=3)
     second_plan, second = prepare_reflection_cycle([finding], [first], max_rounds=3)

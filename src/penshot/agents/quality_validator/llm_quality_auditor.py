@@ -24,11 +24,21 @@ from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
+from penshot.core.domain.quality_loop.finding_codes import (
+    FINDING_CODES,
+    UNCLASSIFIED_CODE,
+    normalize_code,
+)
+from penshot.core.domain.quality_loop.finding_normalization import (
+    normalize_finding,
+    project_finding_to_violation,
+    spec_for_code,
+)
+from penshot.core.domain.quality_loop.models import SemanticFinding
 from penshot.core.domain.quality_models import (
     AuditStatus,
     IssueType,
     QualityAuditReport,
-    SeverityLevel,
 )
 from penshot.logger import debug, error, info
 from penshot.utils.log_utils import print_log_exception
@@ -81,19 +91,18 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
         """调用LLM进行审查"""
         fragments_data = []
         for i, frag in enumerate(instructions.fragments):
-            frag_data = {
-                "id": frag.fragment_id,
-                "duration": frag.duration,
-                "prompt": frag.prompt[:300] + "..."
-                if len(frag.prompt) > 300
-                else frag.prompt,
-                "model": frag.model,
-                "index": i,
-            }
-            fragments_data.append(frag_data)
+            fragments_data.append(
+                {
+                    "id": frag.fragment_id,
+                    "duration": frag.duration,
+                    "prompt": frag.prompt[: self._PROMPT_PREVIEW_LIMIT],
+                    "model": frag.model,
+                    "index": i,
+                }
+            )
 
-        # 构建基础用户提示词
-        user_prompt = self._build_audit_prompt(instructions)
+        source_context = (historical_context or {}).get("finding_audit_context") or {}
+        user_prompt = self._build_audit_prompt(instructions, source_context)
 
         # 构建历史上下文提示
         history_hint = self._build_history_hint(historical_context)
@@ -119,7 +128,9 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
             else:
                 result = response
 
-            return self._normalize_llm_result(result, fragments_data)
+            return self._normalize_llm_result(
+                result, fragments_data, source_context=source_context
+            )
 
         except Exception as e:
             error(f"LLM审查调用失败: {e!s}")
@@ -225,9 +236,24 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
 
     @staticmethod
     def _content_signature(instructions: AIVideoInstructions) -> str:
-        """片段内容指纹：修复重跑后提示词变化必须触发复审"""
+        """片段内容指纹：修复重跑后提示词/负面提示词/对白 cue 变化都必须触发复审"""
         payload = "\n".join(
-            f"{frag.fragment_id}|{frag.duration}|{frag.prompt}"
+            "|".join(
+                [
+                    frag.fragment_id,
+                    str(frag.duration),
+                    frag.prompt,
+                    frag.negative_prompt,
+                    json.dumps(
+                        [
+                            cue.model_dump(mode="json")
+                            for cue in (frag.audio.dialogue_cues if frag.audio else [])
+                        ],
+                        ensure_ascii=False,
+                        sort_keys=True,
+                    ),
+                ]
+            )
             for frag in instructions.fragments
         )
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
@@ -246,43 +272,131 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
             self.last_llm_result.get("fragments_checked", [])
         )
 
-    def _build_audit_prompt(self, instructions: AIVideoInstructions) -> str:
-        """构建审查提示词"""
+    _PROMPT_PREVIEW_LIMIT = 400
+
+    def _build_audit_prompt(
+        self,
+        instructions: AIVideoInstructions,
+        source_context: dict[str, Any] | None = None,
+    ) -> str:
+        """构建审查提示词：片段 + 源剧本依据 + 本阶段可选问题码。"""
+        source_context = source_context or {}
+        fragment_sources = source_context.get("fragments") or {}
         fragments_list = []
         for i, frag in enumerate(instructions.fragments):
             prompt_preview = (
-                frag.prompt[:200] + "..." if len(frag.prompt) > 200 else frag.prompt
+                frag.prompt[: self._PROMPT_PREVIEW_LIMIT] + "…"
+                if len(frag.prompt) > self._PROMPT_PREVIEW_LIMIT
+                else frag.prompt
             )
+            linked = (fragment_sources.get(frag.fragment_id) or {}).get(
+                "element_ids", []
+            ) or []
+            link_text = (
+                f" | 关联元素: {', '.join(str(ref) for ref in linked)}"
+                if linked
+                else ""
+            )
+            cue_text = self._format_dialogue_cues(frag)
             fragments_list.append(
-                f"  {i + 1}. [{frag.fragment_id}] {frag.duration}秒: {prompt_preview}"
+                f"  {i + 1}. [{frag.fragment_id}] {frag.duration}秒: "
+                f"{prompt_preview}{link_text}{cue_text}"
             )
-
-        fragments_text = "\n".join(fragments_list)
 
         prompt_template = self._get_prompt_template("quality_auditor_user")
-
         return prompt_template.format(
             title=instructions.project_info.get("title", "未命名项目"),
             fragment_count=len(instructions.fragments),
             total_duration=instructions.project_info.get("total_duration", 0.0),
-            fragments_list=fragments_text,
+            fragments_list="\n".join(fragments_list),
+            source_context=self._format_source_context(source_context),
+            code_catalog=self._format_code_catalog(),
+        )
+
+    @staticmethod
+    def _format_dialogue_cues(fragment: AIVideoPrompt) -> str:
+        audio = getattr(fragment, "audio", None)
+        cues = getattr(audio, "dialogue_cues", None) if audio is not None else None
+        if not cues:
+            return ""
+        rendered = [
+            f"{getattr(cue, 'speaker_id', '') or getattr(cue, 'speaker', '')}: "
+            f"{str(getattr(cue, 'text', ''))[:80]}"
+            for cue in cues[:6]
+        ]
+        return f" | 对白cue: {' / '.join(rendered)}"
+
+    @staticmethod
+    def _format_source_context(source_context: dict[str, Any]) -> str:
+        lines: list[str] = []
+        summaries = source_context.get("scene_summaries") or {}
+        if summaries:
+            lines.append("【场景摘要】")
+            for scene_id, info in list(summaries.items())[:30]:
+                lines.append(
+                    f"  - [{scene_id}] {info.get('location', '')} "
+                    f"{info.get('time_of_day', '')} {info.get('weather', '')} "
+                    f"{str(info.get('description', ''))[:160]}"
+                )
+        elements = source_context.get("elements") or {}
+        if elements:
+            lines.append("【源剧本元素】")
+            for element_id, info in list(elements.items())[:80]:
+                lines.append(
+                    f"  - [{element_id}] {info.get('type', '')} "
+                    f"{info.get('character', '')}: {str(info.get('content', ''))[:200]}"
+                )
+        anchors = source_context.get("character_anchors") or {}
+        if anchors:
+            lines.append("【角色外观锚点】")
+            for name, anchor in list(anchors.items())[:30]:
+                lines.append(f"  - {name}: {str(anchor)[:160]}")
+        styles = source_context.get("style_constraints") or []
+        if styles:
+            lines.append("【全局风格约束】")
+            lines.extend(f"  - {item}" for item in list(styles)[:20])
+        return (
+            "\n".join(lines)
+            if lines
+            else "  （未提供源剧本结构化上下文；无依据时 source_refs 留空，不得编造。）"
+        )
+
+    @staticmethod
+    def _format_code_catalog() -> str:
+        specs = [
+            spec
+            for spec in FINDING_CODES.values()
+            if spec.stage == "convert_prompt"
+            and spec.repair_kind in {"rule", "semantic"}
+            and spec.code != UNCLASSIFIED_CODE
+        ]
+        return "\n".join(
+            f"  - {spec.code}: {spec.description}"
+            for spec in sorted(specs, key=lambda item: item.code)
         )
 
     def _validate_llm_result(
         self, llm_result: dict, instructions: AIVideoInstructions
     ) -> dict:
-        """验证LLM结果，过滤误报"""
+        """验证LLM结果，过滤目标不存在与规则可判定的误报"""
         validated_issues = []
         false_positive_count = 0
 
         for issue in llm_result.get("issues", []):
-            fragment = self._find_fragment(instructions, issue.get("fragment_id"))
-            if not fragment:
+            fragments = [
+                fragment
+                for fragment in (
+                    self._find_fragment(instructions, str(ref))
+                    for ref in (issue.get("target_refs") or [])
+                )
+                if fragment is not None
+            ]
+            if not fragments:
                 false_positive_count += 1
                 continue
 
-            if self._is_false_positive(issue, fragment):
-                debug(f"检测到误报: {issue.get('description', '')[:50]}...")
+            if self._is_false_positive(issue, fragments[0]):
+                debug(f"检测到误报: {str(issue.get('message', ''))[:50]}...")
                 false_positive_count += 1
                 continue
 
@@ -294,8 +408,7 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
 
     def _is_false_positive(self, issue: dict, fragment: AIVideoPrompt) -> bool:
         """判断是否为误报"""
-        issue_type = issue.get("type", "")
-        issue.get("description", "").lower()
+        issue_type = spec_for_code(issue.get("code")).report_issue_type
 
         if issue_type == IssueType.TRUNCATION:
             if not self._is_truly_truncated(fragment.prompt):
@@ -388,43 +501,146 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
                 return frag
         return None
 
-    def _normalize_llm_result(self, result: dict, fragments_data: list[dict]) -> dict:
-        """规范化LLM结果"""
-        normalized = {
+    def _normalize_llm_result(
+        self,
+        result: dict,
+        fragments_data: list[dict],
+        *,
+        source_context: dict[str, Any] | None = None,
+    ) -> dict:
+        """按结构化 Finding 契约归一化 LLM 输出；未知码归入 UNCLASSIFIED。"""
+        fragment_prompts = {
+            str(item.get("id")): str(item.get("prompt") or "")
+            for item in (fragments_data or [])
+            if item.get("id") is not None
+        }
+        fragment_ids = set(fragment_prompts)
+        source_context = source_context or {}
+        elements = source_context.get("elements") or {}
+        known_source_ids = set(elements)
+        for scene_id in source_context.get("scenes") or []:
+            known_source_ids.add(str(scene_id))
+
+        normalized: dict[str, Any] = {
             "status": self._normalize_status(result.get("status", "NEEDS_REVIEW")),
             "summary": result.get("summary", "LLM审查完成"),
             "issues": [],
             "fragments_checked": [f["id"] for f in fragments_data],
             "quality_score": result.get("quality_score", 80.0),
             "timestamp": time.time(),
+            "normalization": {"dropped": [], "unclassified": 0},
         }
 
-        issues = result.get("issues", [])
-        if isinstance(issues, list):
-            for issue in issues:
-                if isinstance(issue, dict):
-                    fragment_id = str(issue.get("fragment_id", "unknown") or "unknown")
-                    issue_type = self._normalize_issue_type(issue.get("type", "OTHER"))
-                    # 保留 LLM 返回的问题码；缺失时按类型与片段生成稳定码，
-                    # 否则下游修复参数的问题码为空，修复器无法定位问题。
-                    issue_code = str(
-                        issue.get("code") or issue.get("issue_code") or ""
-                    ).strip()
-                    if not issue_code:
-                        issue_code = f"llm_{issue_type}_{fragment_id}"
-                    normalized_issue = {
-                        "fragment_id": fragment_id,
-                        "code": issue_code,
-                        "type": issue_type,
-                        "description": issue.get("description", ""),
-                        "severity": self._normalize_severity(
-                            issue.get("severity", "WARNING")
-                        ),
-                        "suggestion": issue.get("suggestion", ""),
-                    }
-                    normalized["issues"].append(normalized_issue)
+        raw_issues = result.get("issues", [])
+        if not isinstance(raw_issues, list):
+            return normalized
 
+        dropped: list[dict[str, Any]] = normalized["normalization"]["dropped"]
+        for index, raw in enumerate(raw_issues, start=1):
+            if not isinstance(raw, dict):
+                continue
+            raw_code = str(raw.get("code") or "").strip()
+            code = normalize_code(raw_code)
+            spec = spec_for_code(code)
+            if code == UNCLASSIFIED_CODE:
+                normalized["normalization"]["unclassified"] += 1
+
+            target_refs = [
+                str(ref).strip()
+                for ref in (raw.get("target_refs") or [])
+                if str(ref).strip()
+            ]
+            if fragment_ids:
+                target_refs = [ref for ref in target_refs if ref in fragment_ids]
+            if not target_refs:
+                dropped.append(
+                    {"index": index, "code": code, "reason": "unresolved_target_refs"}
+                )
+                continue
+
+            source_refs = [
+                str(ref).strip()
+                for ref in (raw.get("source_refs") or [])
+                if str(ref).strip()
+            ]
+            if source_refs and any(ref not in known_source_ids for ref in source_refs):
+                dropped.append(
+                    {"index": index, "code": code, "reason": "invalid_source_refs"}
+                )
+                continue
+
+            evidence = (
+                raw.get("evidence") if isinstance(raw.get("evidence"), dict) else {}
+            )
+            if not self._evidence_is_verbatim(
+                evidence, target_refs, source_refs, fragment_prompts, elements
+            ):
+                dropped.append(
+                    {"index": index, "code": code, "reason": "evidence_not_verbatim"}
+                )
+                continue
+
+            expected = str(raw.get("expected") or "").strip()
+            if spec.repair_kind == "semantic" and not expected:
+                dropped.append(
+                    {"index": index, "code": code, "reason": "missing_expected"}
+                )
+                continue
+
+            message = str(
+                raw.get("message") or raw.get("description") or spec.description
+            ).strip()
+            bounded_evidence = {
+                str(key): str(value)[:400]
+                for key, value in evidence.items()
+                if value is not None
+            }
+            finding = normalize_finding(
+                {
+                    "code": code,
+                    "message": (message or spec.description)[:1000],
+                    "severity": raw.get("severity"),
+                    "target_refs": target_refs,
+                    "source_refs": source_refs,
+                    "evidence": bounded_evidence,
+                    "expected": (expected or spec.description)[:1000],
+                    "confidence": raw.get("confidence", 0.8),
+                },
+                finding_id=f"llm:{index}",
+                source="llm_audit",
+            )
+            normalized["issues"].append(finding.model_dump(mode="json"))
         return normalized
+
+    @staticmethod
+    def _evidence_is_verbatim(
+        evidence: dict[str, Any],
+        target_refs: list[str],
+        source_refs: list[str],
+        fragment_prompts: dict[str, str],
+        elements: dict[str, dict[str, Any]],
+    ) -> bool:
+        target_excerpt = str(evidence.get("target_excerpt") or "").strip()
+        if target_excerpt and fragment_prompts:
+            target_texts = [
+                fragment_prompts[ref] for ref in target_refs if ref in fragment_prompts
+            ]
+            if target_texts and not any(
+                target_excerpt in text for text in target_texts
+            ):
+                return False
+        source_excerpt = str(evidence.get("source_excerpt") or "").strip()
+        if source_excerpt and elements:
+            source_texts = [
+                str((elements.get(ref) or {}).get("content") or "")
+                for ref in source_refs
+            ]
+            source_texts = [text for text in source_texts if text]
+            if source_texts and not any(
+                source_excerpt in text for text in source_texts
+            ):
+                return False
+        return True
 
     def _normalize_status(self, status: str) -> str:
         if not status:
@@ -435,28 +651,10 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
                 return status_enum.value
         return AuditStatus.NEEDS_REVIEW.value
 
-    def _normalize_issue_type(self, issue_type: str) -> str:
-        if not issue_type:
-            return IssueType.OTHER.value
-        issue_type_upper = issue_type.upper()
-        for issue_enum in IssueType:
-            if issue_enum.name == issue_type_upper:
-                return issue_enum.value
-        return IssueType.OTHER.value
-
-    def _normalize_severity(self, severity: str) -> str:
-        if not severity:
-            return SeverityLevel.WARNING.value
-        severity_upper = severity.upper()
-        for severity_enum in SeverityLevel:
-            if severity_enum.name == severity_upper:
-                return severity_enum.value
-        return SeverityLevel.WARNING.value
-
     def _convert_to_report(
         self, llm_result: dict, instructions: AIVideoInstructions
     ) -> QualityAuditReport:
-        """转换为报告格式（不包含基本规则结果）"""
+        """转换为报告格式：Finding 作为内部契约，BasicViolation 作为报告投影。"""
         report = QualityAuditReport(
             project_info={
                 "title": instructions.project_info.get("title", "未命名项目"),
@@ -469,15 +667,11 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
         )
 
         for issue in llm_result.get("issues", []):
-            self._add_base_violation(
-                report=report,
-                issue_code=issue.get("code", ""),
-                issue_type=issue.get("type", IssueType.OTHER),
-                issue_desc=issue.get("description", ""),
-                severity=issue.get("severity", SeverityLevel.WARNING),
-                fragment_id=issue.get("fragment_id"),
-                suggestion=issue.get("suggestion"),
-            )
+            finding = SemanticFinding.model_validate(issue)
+            report.violations.append(project_finding_to_violation(finding))
+        report.metadata["llm_findings"] = list(llm_result.get("issues", []))
+        if "normalization" in llm_result:
+            report.metadata["finding_normalization"] = llm_result["normalization"]
 
         report.score = llm_result.get("quality_score", 80.0)
         return report

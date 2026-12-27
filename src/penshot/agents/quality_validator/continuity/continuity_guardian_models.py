@@ -26,41 +26,41 @@ class ContinuityIssueType(str, Enum):
     """连续性问题类型枚举"""
 
     # 角色相关
-    CHARACTER_MISSING = "character_missing"  # 角色缺失
-    CHARACTER_APPEARANCE_CHANGE = "appearance_change"  # 角色外观变化
-    CHARACTER_DISAPPEAR = "character_disappear"  # 角色突然消失
+    CHARACTER_MISSING = "CHARACTER_MISSING"  # 角色缺失
+    CHARACTER_APPEARANCE_CHANGE = "APPEARANCE_CHANGE"  # 角色外观变化
+    CHARACTER_DISAPPEAR = "CHARACTER_DISAPPEAR"  # 角色突然消失
 
     # 场景相关
-    SCENE_JUMP = "scene_jump"  # 场景跳跃
-    SCENE_TOO_FREQUENT = "scene_too_frequent"  # 场景切换过于频繁
-    SCENE_INCONSISTENT = "scene_inconsistent"  # 场景不一致
+    SCENE_JUMP = "SCENE_JUMP"  # 场景跳跃
+    SCENE_TOO_FREQUENT = "SCENE_TOO_FREQUENT"  # 场景切换过于频繁
+    SCENE_INCONSISTENT = "SCENE_INCONSISTENT"  # 场景不一致
 
     # 动作相关
-    ACTION_BREAK = "action_break"  # 动作中断
-    ACTION_ILLOGICAL = "action_illogical"  # 动作不合逻辑
-    ACTION_INCOMPLETE = "action_incomplete"  # 动作不完整
+    ACTION_BREAK = "ACTION_BREAK"  # 动作中断
+    ACTION_ILLOGICAL = "ACTION_ILLOGICAL"  # 动作不合逻辑
+    ACTION_INCOMPLETE = "ACTION_INCOMPLETE"  # 动作不完整
 
     # 风格相关
-    STYLE_INCONSISTENT = "style_inconsistent"  # 风格不一致
-    STYLE_SUDDEN_CHANGE = "style_sudden_change"  # 风格突变
+    STYLE_INCONSISTENT = "STYLE_INCONSISTENT"  # 风格不一致
+    STYLE_SUDDEN_CHANGE = "STYLE_SUDDEN_CHANGE"  # 风格突变
 
     # 时间相关
-    TIME_GAP = "time_gap"  # 时间间隙
-    TIME_OVERLAP = "time_overlap"  # 时间重叠
-    TIME_REVERSE = "time_reverse"  # 时间倒流
+    TIME_GAP = "TIME_GAP"  # 时间间隙
+    TIME_OVERLAP = "TIME_OVERLAP"  # 时间重叠
+    TIME_REVERSE = "TIME_REVERSE"  # 时间倒流
 
     # 道具相关
-    PROP_CHANGE = "prop_change"  # 道具变化
-    PROP_DISAPPEAR = "prop_disappear"  # 道具消失
-    PROP_APPEAR = "prop_appear"  # 道具突然出现
+    PROP_CHANGE = "PROP_CHANGE"  # 道具变化
+    PROP_DISAPPEAR = "PROP_DISAPPEAR"  # 道具消失
+    PROP_APPEAR = "PROP_APPEAR"  # 道具突然出现
 
     # 视觉相关
-    LIGHTING_CHANGE = "lighting_change"  # 光照变化
-    COLOR_INCONSISTENT = "color_inconsistent"  # 色彩不一致
-    COMPOSITION_BREAK = "composition_break"  # 构图断裂
+    LIGHTING_CHANGE = "LIGHTING_CHANGE"  # 光照变化
+    COLOR_INCONSISTENT = "COLOR_INCONSISTENT"  # 色彩不一致
+    COMPOSITION_BREAK = "COMPOSITION_BREAK"  # 构图断裂
 
     # 其他
-    GENERAL = "general"  # 一般连续性问题
+    GENERAL = "GENERAL"  # 一般连续性问题
 
 
 class ContinuitySeverity(str, Enum):

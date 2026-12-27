@@ -67,20 +67,20 @@ def _state():
     )
 
 
-def _run(code, source_refs, output_refs=None, evidence=None):
+def _run(code, source_refs, target_refs=None, evidence=None):
     state = _state()
     finding = SemanticFinding(
         code=code,
         severity=ReviewSeverity.BLOCKING,
         message="test finding",
         source_refs=source_refs,
-        output_refs=output_refs or [],
+        target_refs=target_refs or [],
         evidence=evidence or {},
     )
     action = RepairAction(
         action_id=f"repair:{code}",
         issue_code=code,
-        target_refs=source_refs + (output_refs or []),
+        target_refs=source_refs + (target_refs or []),
         instruction="repair",
     )
     registry = build_default_domain_repair_registry()

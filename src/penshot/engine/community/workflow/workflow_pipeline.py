@@ -347,6 +347,16 @@ class MultiAgentPipeline:
         )
 
         orchestrator.add_node(
+            PipelineNode.REPAIR_EXECUTE.value,
+            self._wrap_node(
+                PipelineNode.REPAIR_EXECUTE.value,
+                lambda graph_state: self.workflow_nodes.repair_execute_node(
+                    graph_state
+                ),
+            ),
+        )
+
+        orchestrator.add_node(
             PipelineNode.CONTINUITY_CHECK.value,
             self._wrap_node(
                 PipelineNode.CONTINUITY_CHECK.value,
@@ -526,7 +536,14 @@ class MultiAgentPipeline:
                 PipelineNode.SEGMENT_SHOT.value: PipelineNode.SEGMENT_SHOT.value,
                 PipelineNode.SPLIT_VIDEO.value: PipelineNode.SPLIT_VIDEO.value,
                 PipelineNode.CONVERT_PROMPT.value: PipelineNode.CONVERT_PROMPT.value,
+                PipelineNode.REPAIR_EXECUTE.value: PipelineNode.REPAIR_EXECUTE.value,
             },
+        )
+
+        # 结构化修复执行完成后回到质量审查做复审裁决
+        orchestrator.add_edge(
+            PipelineNode.REPAIR_EXECUTE.value,
+            PipelineNode.AUDIT_QUALITY.value,
         )
 
         # 连续性检查后的分支

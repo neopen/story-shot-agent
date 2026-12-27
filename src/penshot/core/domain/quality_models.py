@@ -162,8 +162,8 @@ class QualityRepairParams(BaseModel):
             self.issue_types.append(type_str)
 
     def add_issue_code(self, issue_code: Any) -> None:
-        """添加确定性问题码（自动转换为字符串并去重）"""
-        code_str = str(getattr(issue_code, "value", issue_code) or "").strip()
+        """添加确定性问题码（canonical 大写并去重）"""
+        code_str = str(getattr(issue_code, "value", issue_code) or "").strip().upper()
         if code_str and code_str not in self.issue_codes:
             self.issue_codes.append(code_str)
 

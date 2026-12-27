@@ -27,9 +27,9 @@ from penshot.core.domain.quality_enums import IssueType
 from penshot.core.domain.quality_loop.domain_repairers import (
     build_default_domain_repair_registry,
 )
+from penshot.core.domain.quality_loop.finding_normalization import normalize_finding
 from penshot.core.domain.quality_loop.gate import build_quality_gate
 from penshot.core.domain.quality_loop.models import (
-    ReviewDimension,
     ReviewSeverity,
     SemanticFinding,
 )
@@ -49,7 +49,16 @@ from penshot.engine.community.retrieval.memory.memory_models import (
     MemoryLevel,
 )
 from penshot.engine.community.workflow.workflow_models import AgentStage, PipelineNode
+from penshot.engine.community.workflow.workflow_repair_context import (
+    build_finding_audit_context as _build_finding_audit_context,
+)
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+from penshot.engine.community.workflow.workflow_structured_repair import (
+    apply_structured_repair_cycle,
+    filter_semantic_repair_params,
+    llm_repair_enabled,
+    sync_repair_expected_revision,
+)
 from penshot.logger import debug, error, info, warning
 from penshot.providers.model_adapter import (
     collect_plan_scene_violations,
@@ -57,37 +66,30 @@ from penshot.providers.model_adapter import (
 from penshot.utils.log_utils import print_log_exception
 
 
-def _fidelity_issue_to_finding(issue: Any) -> SemanticFinding:
-    """把忠实度问题转换为统一语义 finding，供门禁与反思闭环复用。"""
-    completeness = (
-        "NOT_COVERED" in issue.code
-        or "COVERAGE" in issue.code
-        or issue.code.endswith("_LOSS")
-    )
-    return SemanticFinding(
-        code=issue.code,
-        dimension=(
-            ReviewDimension.COMPLETENESS if completeness else ReviewDimension.FIDELITY
-        ),
-        severity=(
-            ReviewSeverity.BLOCKING
-            if issue.severity.value == "blocking"
-            else ReviewSeverity.WARNING
-            if issue.severity.value == "warning"
-            else ReviewSeverity.INFO
-        ),
-        message=issue.message,
-        source_refs=list(issue.source_refs),
-        output_refs=list(issue.output_refs),
-        evidence=dict(issue.evidence),
-        confidence=1.0 if issue.severity.value == "blocking" else 0.75,
-        repair_hint=issue.repair_hint,
+def _fidelity_issue_to_finding(issue: Any, *, finding_id: str = "") -> SemanticFinding:
+    """把忠实度问题归一化为统一 Finding，供门禁与反思闭环复用。"""
+    return normalize_finding(
+        {
+            "code": issue.code,
+            "severity": issue.severity.value,
+            "message": issue.message,
+            "source_refs": list(issue.source_refs),
+            "target_refs": list(issue.output_refs),
+            "evidence": dict(issue.evidence),
+            "expected": issue.repair_hint or "",
+            "confidence": 1.0 if issue.severity.value == "blocking" else 0.75,
+        },
+        finding_id=finding_id,
+        source="rule",
     )
 
 
 def _fidelity_report_findings(report: Any) -> list[SemanticFinding]:
     """将忠实度报告中的问题批量转换为语义 finding。"""
-    return [_fidelity_issue_to_finding(issue) for issue in report.issues]
+    return [
+        _fidelity_issue_to_finding(issue, finding_id=f"fidelity:{index}")
+        for index, issue in enumerate(report.issues, start=1)
+    ]
 
 
 def _fidelity_blocking_violations(report: Any) -> list[BasicViolation]:
@@ -177,10 +179,16 @@ class WorkflowAuditNodesMixin:
                 if state.domain.repair_params
                 else False
             )
-            # 忠实度修复/人工批准后必须重新审计，不能被 10 秒回放保护跳过。
+            # 忠实度修复/结构化修复轮次后必须重新审计，不能被 10 秒回放保护跳过。
+            pending_round = state.domain.repair_state.pending_round
+            structured_reaudit = bool(
+                pending_round
+                and pending_round.get("status") in {"applied", "failed", "rejected"}
+            )
             pending_reaudit = (
                 state.domain.fidelity_rebuild_pending
                 or state.domain.fidelity_reaudit_pending
+                or structured_reaudit
             )
 
             if time_diff < 10 and not has_new_repair and not pending_reaudit:
@@ -190,7 +198,7 @@ class WorkflowAuditNodesMixin:
                 )
                 return state
             elif time_diff < 10:
-                # 产物已变化（新修复参数或忠实度待复审），必须重新审计，不能回放旧报告
+                # 产物已变化（新修复参数、忠实度或结构化修复轮次），必须重新审计
                 info(
                     "质量审查重新执行 "
                     f"(修复参数: {list((state.domain.repair_params or {}).keys())}, "
@@ -235,6 +243,7 @@ class WorkflowAuditNodesMixin:
         historical_context = {
             "historical_audit_results": historical_audit_results,
             "successful_repair_patterns": successful_repair_patterns,
+            "finding_audit_context": _build_finding_audit_context(state),
         }
 
         # 更新状态：审查中
@@ -615,7 +624,8 @@ class WorkflowAuditNodesMixin:
                 },
             )
 
-            # 更新执行标志
+            # 更新执行标志：semantic 码交给结构化修复自环，legacy 分支只处理其余码
+            result.repair_params = filter_semantic_repair_params(result.repair_params)
             state.domain.audit_executed = True
             state.domain.repair_params = result.repair_params
             state.domain.audit_timestamp = datetime.now().isoformat()
@@ -843,6 +853,9 @@ class WorkflowAuditNodesMixin:
                     historical_context,
                     changed_products,
                 )
+                result.repair_params = filter_semantic_repair_params(
+                    result.repair_params
+                )
                 state.domain.repair_params = result.repair_params
 
             # 阶段修复与复审完成后，若忠实度已通过则清零停滞计数。
@@ -850,6 +863,13 @@ class WorkflowAuditNodesMixin:
                 state.domain.script_fidelity_report or {}
             ).get("status") in {"passed", "review_required"}:
                 state.domain.fidelity_stagnant_rounds = 0
+
+            # 结构化修复（阶段 2）：复审裁决 / 规划下一轮 / 预算与人工升级
+            apply_structured_repair_cycle(
+                state,
+                result,
+                llm_enabled=llm_repair_enabled(state, getattr(self, "llm", None)),
+            )
 
             # 修复与复审完成后再判定入库并登记错误，确保基于最终产物与最终结论
             self._record_ingestion_and_errors(state, result)
@@ -873,6 +893,8 @@ class WorkflowAuditNodesMixin:
                 )
 
             state.domain.audit_report = result
+            # 审计报告写入会 bump revision；同步 pending 的 expected_revision 与基线快照
+            sync_repair_expected_revision(state)
             state.execution.current_stage = AgentStage.AUDITOR
             state.execution.current_node = PipelineNode.AUDIT_QUALITY
 
@@ -1039,6 +1061,9 @@ class WorkflowAuditNodesMixin:
                 if item.severity.value == "blocking"
             ]
 
+        historical_context["finding_audit_context"] = _build_finding_audit_context(
+            state
+        )
         result = self.quality_auditor.qa_process(
             state.domain.instructions,
             all_stage_issues,
@@ -1162,6 +1187,9 @@ class WorkflowAuditNodesMixin:
             or state.domain.fidelity_reaudit_pending
         ):
             return
+        repair_state = state.domain.repair_state
+        if repair_state.pending_round is not None or repair_state.stop_reason:
+            return
         if result.status in {AuditStatus.PASSED, AuditStatus.MINOR_ISSUES}:
             state.domain.quality_repair_fingerprint = None
             state.domain.quality_repair_stagnant_rounds = 0
@@ -1234,10 +1262,12 @@ class WorkflowAuditNodesMixin:
         _sync_audit_stats(result)
         # 入库策略与 WorkflowMemory 共用；按整批审计结果判定一次（FR-045）
         # 忠实度修复等待重建/复审期间不得提前把旧提示词入库。
+        pending_repair = state.domain.repair_state.pending_round
         if (
             state.domain.instructions
             and not state.domain.fidelity_rebuild_pending
             and not state.domain.fidelity_reaudit_pending
+            and not (pending_repair and pending_repair.get("status") == "planned")
             and result.status != AuditStatus.NEEDS_REVIEW
         ):
             fidelity_gate_dict = result.metadata.get("fidelity_gate") or {}
@@ -1439,15 +1469,15 @@ class WorkflowAuditNodesMixin:
             return 0
 
         supported_codes = {
-            "appearance_anchor_polluted",
-            "fragment_no_elements",
-            "fragment_element_mismatch",
+            "APPEARANCE_ANCHOR_POLLUTED",
+            "FRAGMENT_NO_ELEMENTS",
+            "FRAGMENT_ELEMENT_MISMATCH",
         }
 
         def _code_of(item: Any) -> str:
             if isinstance(item, dict):
-                return str(item.get("issue_code") or "")
-            return str(getattr(item, "issue_code", "") or "")
+                return str(item.get("issue_code") or "").strip().upper()
+            return str(getattr(item, "issue_code", "") or "").strip().upper()
 
         def _issue_to_dict(item: Any) -> dict[str, Any]:
             if isinstance(item, dict):

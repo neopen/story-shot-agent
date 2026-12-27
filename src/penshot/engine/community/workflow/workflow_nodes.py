@@ -63,6 +63,9 @@ from penshot.engine.community.workflow.workflow_memory import (
 )
 from penshot.engine.community.workflow.workflow_models import AgentStage, PipelineNode
 from penshot.engine.community.workflow.workflow_output import WorkflowOutputWriter
+from penshot.engine.community.workflow.workflow_repair_nodes import (
+    WorkflowRepairNodesMixin,
+)
 from penshot.engine.community.workflow.workflow_runtime_nodes import (
     WorkflowRuntimeNodesMixin,
 )
@@ -97,6 +100,7 @@ class WorkflowNodes(
     WorkflowAuditNodesMixin,
     WorkflowContinuityNodesMixin,
     WorkflowRuntimeNodesMixin,
+    WorkflowRepairNodesMixin,
 ):
     """
     工作流节点集合，封装所有工作流执行功能

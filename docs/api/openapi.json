@@ -1341,6 +1341,36 @@
             "title": "Prompt Length Min Threshold",
             "type": "integer"
           },
+          "repair_llm_mode": {
+            "default": "auto",
+            "title": "Repair Llm Mode",
+            "type": "string"
+          },
+          "repair_max_actions": {
+            "default": 12,
+            "title": "Repair Max Actions",
+            "type": "integer"
+          },
+          "repair_max_attempts_per_finding": {
+            "default": 2,
+            "title": "Repair Max Attempts Per Finding",
+            "type": "integer"
+          },
+          "repair_max_elapsed_seconds": {
+            "default": 300.0,
+            "title": "Repair Max Elapsed Seconds",
+            "type": "number"
+          },
+          "repair_max_rounds": {
+            "default": 3,
+            "title": "Repair Max Rounds",
+            "type": "integer"
+          },
+          "repair_max_tokens": {
+            "default": 20000,
+            "title": "Repair Max Tokens",
+            "type": "integer"
+          },
           "required_capabilities": {
             "items": {
               "type": "string"

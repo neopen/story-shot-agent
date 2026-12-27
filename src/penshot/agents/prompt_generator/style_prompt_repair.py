@@ -31,12 +31,12 @@ _STYLE_PREFIX_RE = re.compile(r"\[Style:[^\]]*\]", re.IGNORECASE)
 
 # 需要确定性风格修复的问题码；续写前缀兼容 ``continuity_style_inconsistent``
 _STYLE_ISSUE_CODES = (
-    "style_inconsistent",
-    "style_missing",
-    "style_invalid",
-    "style_sudden_change",
-    "lighting_change",
-    "color_inconsistent",
+    "STYLE_INCONSISTENT",
+    "STYLE_MISSING",
+    "STYLE_INVALID",
+    "STYLE_SUDDEN_CHANGE",
+    "LIGHTING_CHANGE",
+    "COLOR_INCONSISTENT",
 )
 
 
@@ -71,7 +71,7 @@ def is_style_issue(issue: Any) -> bool:
     """判断问题是否属于风格类，需要走确定性风格修复"""
     if getattr(issue, "issue_type", None) == IssueType.STYLE:
         return True
-    code = str(getattr(issue, "issue_code", "") or "")
+    code = str(getattr(issue, "issue_code", "") or "").strip().upper()
     return any(code == suffix or code.endswith(suffix) for suffix in _STYLE_ISSUE_CODES)
 
 
@@ -188,7 +188,7 @@ def repair_style_from_codes(
     instructions: AIVideoInstructions, issue_codes: Iterable[str]
 ) -> StyleRepairResult:
     """按修复参数中的风格问题码触发全局风格收敛（供生成路径复用）"""
-    codes = [str(code) for code in issue_codes or ()]
+    codes = [str(code).strip().upper() for code in issue_codes or ()]
     if not any(
         code == suffix or code.endswith(suffix)
         for code in codes

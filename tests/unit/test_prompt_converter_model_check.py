@@ -30,7 +30,7 @@ def test_routed_registered_model_does_not_crash_or_flag():
 
     issues = _agent().detect_issues(instructions, FragmentSequence())
 
-    assert [i for i in issues if i.issue_code == "model_unsupported"] == []
+    assert [i for i in issues if i.issue_code == "MODEL_UNSUPPORTED"] == []
 
 
 def test_unknown_model_reported_with_registered_suggestion():
@@ -38,7 +38,7 @@ def test_unknown_model_reported_with_registered_suggestion():
     instructions = AIVideoInstructions(fragments=[_prompt("totally_unknown_model")])
 
     issues = _agent().detect_issues(instructions, FragmentSequence())
-    violations = [i for i in issues if i.issue_code == "model_unsupported"]
+    violations = [i for i in issues if i.issue_code == "MODEL_UNSUPPORTED"]
 
     assert len(violations) == 1
     assert "kling_3" in violations[0].suggestion

@@ -312,7 +312,7 @@ class UnsupportedPlotRepairExecutor:
                     "required_evidence": ["safe_to_remove=true", "removable_shot_ids"]
                 },
             )
-        allowed = set(context.action.target_refs) & set(context.finding.output_refs)
+        allowed = set(context.action.target_refs) & set(context.finding.target_refs)
         targets = set(removable)
         if not targets or not targets.issubset(allowed):
             return _base_result(

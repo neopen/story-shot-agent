@@ -131,7 +131,9 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
         params = self.current_repair_params
         if not params or not params.fix_needed:
             return None
-        if set(params.issue_codes or []) != {"scene_jump"}:
+        if {str(code).strip().upper() for code in (params.issue_codes or [])} != {
+            "SCENE_JUMP"
+        }:
             return None
         if self.last_shot_sequence is None or len(self.last_shot_sequence.shots) < 2:
             return None
@@ -182,7 +184,10 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
         self._prefer_shorter_shots = False
 
         # 根据问题码设置标志
-        issue_codes = set(self.current_repair_params.issue_codes or [])
+        issue_codes = {
+            str(code).strip().upper()
+            for code in (self.current_repair_params.issue_codes or [])
+        }
         if RuleType.SHOT_INSUFFICIENT.code in issue_codes:
             self._increase_shot_count = True
             debug("修复参数：将增加镜头数量")
@@ -199,22 +204,25 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
         insights = self.get_historical_insights()
 
         # 使用基类方法获取高频问题
-        high_freq_issues = insights.get("high_freq_issues", {})
+        high_freq_issues = {
+            str(key).strip().upper(): value
+            for key, value in (insights.get("high_freq_issues") or {}).items()
+        }
 
-        if "shot_insufficient" in high_freq_issues:
+        if "SHOT_INSUFFICIENT" in high_freq_issues:
             info("根据历史经验，镜头数量不足问题频繁，将增加每个场景的镜头数")
             self._focus_on_shot_variety = True
             self._increase_shot_count = True
 
-        if "shot_duration_too_long" in high_freq_issues:
+        if "SHOT_DURATION_TOO_LONG" in high_freq_issues:
             info("根据历史经验，镜头时长过长问题频繁，将缩短镜头时长")
             self._prefer_shorter_shots = True
 
-        if "shot_type_uniform" in high_freq_issues:
+        if "SHOT_TYPE_UNIFORM" in high_freq_issues:
             info("根据历史经验，镜头类型单一问题频繁，将增加镜头类型多样性")
             self._focus_on_shot_variety = True
 
-        if "character_not_in_shots" in high_freq_issues:
+        if "CHARACTER_NOT_IN_SHOTS" in high_freq_issues:
             info("根据历史经验，角色缺失问题频繁，将加强角色识别")
             self._focus_on_character_consistency = True
 
@@ -540,17 +548,18 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
             for i in basic_issues
             if i.issue_type == IssueType.PROMPT
             and (
-                "description" in (i.issue_code or "") or "desc" in (i.issue_code or "")
+                "DESCRIPTION" in (i.issue_code or "").upper()
+                or "DESC" in (i.issue_code or "").upper()
             )
         ]
         type_issues = [
             i
             for i in basic_issues
             if i.issue_code
-            in ["shot_type_uniform", "shot_type_invalid", "shot_type_mismatch"]
+            in ["SHOT_TYPE_UNIFORM", "SHOT_TYPE_INVALID", "SHOT_TYPE_MISMATCH"]
         ]
         repetitive_issues = [
-            i for i in basic_issues if i.issue_code == "shot_repetitive"
+            i for i in basic_issues if i.issue_code == "SHOT_REPETITIVE"
         ]
         character_issues = [
             i for i in basic_issues if i.issue_type == IssueType.CHARACTER
@@ -776,10 +785,10 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
             # 角色服装/外观信息缺失等 CHARACTER 问题无法在镜头层自动补齐，
             # 不纳入自动覆盖范围，交由最终输出标记 requires_manual_fix
             auto_codes={
-                "shot_repetitive",
-                "shot_type_uniform",
-                "shot_type_invalid",
-                "shot_type_mismatch",
+                "SHOT_REPETITIVE",
+                "SHOT_TYPE_UNIFORM",
+                "SHOT_TYPE_INVALID",
+                "SHOT_TYPE_MISMATCH",
             },
             auto_types={
                 IssueType.DURATION.value,

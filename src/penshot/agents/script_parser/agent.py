@@ -263,16 +263,19 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
         insights = self.get_historical_insights()
 
         # 使用基类方法获取高频问题
-        high_freq_issues = insights.get("high_freq_issues", {})
+        high_freq_issues = {
+            str(key).strip().upper(): value
+            for key, value in (insights.get("high_freq_issues") or {}).items()
+        }
 
-        if "scene_insufficient" in high_freq_issues:
+        if "SCENE_INSUFFICIENT" in high_freq_issues:
             info("根据历史经验，将加强场景识别")
             # 可以设置内部标志或调整提示词
 
-        if "character_missing" in high_freq_issues:
+        if "CHARACTER_MISSING" in high_freq_issues:
             info("根据历史经验，将加强角色识别")
 
-        if "dialogue_missing" in high_freq_issues:
+        if "DIALOGUE_MISSING" in high_freq_issues:
             info("根据历史经验，将加强对话识别")
 
         # 根据质量等级调整
@@ -296,10 +299,13 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
         )
 
         # 可根据修复参数调整解析策略
-        issue_codes = set(self.current_repair_params.issue_codes or [])
-        if "scene_insufficient" in issue_codes:
+        issue_codes = {
+            str(code).strip().upper()
+            for code in (self.current_repair_params.issue_codes or [])
+        }
+        if "SCENE_INSUFFICIENT" in issue_codes:
             self._focus_on_scene_detection = True
-        if "character_missing" in issue_codes:
+        if "CHARACTER_MISSING" in issue_codes:
             self._focus_on_character_detection = True
 
     def parser_process(self, script_text: str) -> ParsedScript | None:

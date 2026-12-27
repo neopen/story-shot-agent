@@ -363,29 +363,32 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
 
         info(f"应用修复参数调整片段，问题码: {self.current_repair_params.issue_codes}")
 
-        issue_types = set(self.current_repair_params.issue_codes or [])
+        issue_types = {
+            str(code).strip().upper()
+            for code in (self.current_repair_params.issue_codes or [])
+        }
 
         # 1. 修复时长问题
         if (
-            "fragment_duration_too_short" in issue_types
-            or "fragment_duration_too_long" in issue_types
+            "FRAGMENT_DURATION_TOO_SHORT" in issue_types
+            or "FRAGMENT_DURATION_TOO_LONG" in issue_types
         ):
             fragments = self._fix_duration_issues(fragments)
 
         # 2. 修复描述问题
-        if "fragment_description_missing" in issue_types:
+        if "FRAGMENT_DESCRIPTION_MISSING" in issue_types:
             fragments = self._fix_description_issues(fragments, shot_sequence)
 
         # 3. 修复时间间隔问题（兼容连续性问题码 time_gap）
-        if "fragment_time_gap" in issue_types or "time_gap" in issue_types:
+        if "FRAGMENT_TIME_GAP" in issue_types or "TIME_GAP" in issue_types:
             fragments = self._fix_time_gap_issues(fragments)
 
         # 4. 修复重叠问题（兼容连续性问题码 time_overlap）
-        if "fragment_overlap" in issue_types or "time_overlap" in issue_types:
+        if "FRAGMENT_OVERLAP" in issue_types or "TIME_OVERLAP" in issue_types:
             fragments = self._fix_overlap_issues(fragments)
 
         # 5. 修复连续性注释
-        if "fragment_no_continuity" in issue_types:
+        if "FRAGMENT_NO_CONTINUITY" in issue_types:
             fragments = self._fix_continuity_issues(fragments)
 
         return fragments

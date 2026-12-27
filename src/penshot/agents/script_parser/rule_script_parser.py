@@ -131,10 +131,12 @@ class RuleScriptParser(BaseScriptParser):
             return parsed_script
 
         repair_actions = []
-        issue_types = set(repair_params.issue_codes or [])
+        issue_types = {
+            str(code).strip().upper() for code in (repair_params.issue_codes or [])
+        }
 
         # 1. 场景问题修复
-        if "scene_insufficient" in issue_types or "scene_missing" in issue_types:
+        if "SCENE_INSUFFICIENT" in issue_types or "SCENE_MISSING" in issue_types:
             if len(parsed_script.scenes) < 2:
                 # 尝试从原始文本中提取更多场景
                 repair_actions.append(
@@ -148,7 +150,7 @@ class RuleScriptParser(BaseScriptParser):
                     repair_actions.append(f"为场景 {scene.id} 添加默认描述")
 
         # 2. 角色问题修复
-        if "character_missing" in issue_types:
+        if "CHARACTER_MISSING" in issue_types:
             # 从元素中收集未定义的角色
             undefined_chars = set()
             for scene in parsed_script.scenes:
@@ -173,7 +175,7 @@ class RuleScriptParser(BaseScriptParser):
                 repair_actions.append(f"创建未定义角色: {char_name}")
 
         # 3. 对话问题修复
-        if "dialogue_missing" in issue_types or "dialogue_insufficient" in issue_types:
+        if "DIALOGUE_MISSING" in issue_types or "DIALOGUE_INSUFFICIENT" in issue_types:
             for scene in parsed_script.scenes:
                 for elem in scene.elements:
                     if elem.type == ElementType.DIALOGUE:
@@ -192,7 +194,7 @@ class RuleScriptParser(BaseScriptParser):
                                 )
 
         # 4. 动作问题修复
-        if "action_insufficient" in issue_types:
+        if "ACTION_INSUFFICIENT" in issue_types:
             for scene in parsed_script.scenes:
                 for elem in scene.elements:
                     if elem.type == ElementType.ACTION:
@@ -211,7 +213,7 @@ class RuleScriptParser(BaseScriptParser):
                                 )
 
         # 5. 时长问题修复
-        if "duration_invalid" in issue_types:
+        if "DURATION_INVALID" in issue_types:
             for scene in parsed_script.scenes:
                 for elem in scene.elements:
                     # 调整过短时长
@@ -230,7 +232,7 @@ class RuleScriptParser(BaseScriptParser):
                         )
 
         # 6. 顺序问题修复
-        if "element_sequence_wrong" in issue_types:
+        if "ELEMENT_SEQUENCE_WRONG" in issue_types:
             for scene in parsed_script.scenes:
                 # 按 sequence 排序
                 scene.elements.sort(key=lambda x: x.sequence)

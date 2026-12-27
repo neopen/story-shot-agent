@@ -3,7 +3,7 @@
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class ReviewDimension(str, Enum):
@@ -22,15 +22,32 @@ class ReviewSeverity(str, Enum):
 
 
 class SemanticFinding(BaseModel):
+    """结构化 Finding：码决定阶段与修复类型，目标对象只放在 target_refs。"""
+
+    finding_id: str = ""
     code: str
     dimension: ReviewDimension = ReviewDimension.FIDELITY
     severity: ReviewSeverity = ReviewSeverity.WARNING
+    stage: str | None = None
     message: str
     source_refs: list[str] = Field(default_factory=list)
-    output_refs: list[str] = Field(default_factory=list)
+    target_refs: list[str] = Field(default_factory=list)
     evidence: dict[str, Any] = Field(default_factory=dict)
+    expected: str = ""
+    fingerprint: str = ""
+    source: str = "rule"
     confidence: float = Field(default=0.5, ge=0, le=1)
-    repair_hint: str | None = None
+
+    @model_validator(mode="after")
+    def _fill_fingerprint(self) -> "SemanticFinding":
+        # 指纹只由 canonical 码与目标引用派生，改写措辞不会改变指纹。
+        if not self.fingerprint:
+            from penshot.core.domain.quality_loop.finding_codes import (
+                derive_fingerprint,
+            )
+
+            self.fingerprint = derive_fingerprint(self.code, self.target_refs)
+        return self
 
 
 class SemanticReviewResult(BaseModel):

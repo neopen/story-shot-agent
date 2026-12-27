@@ -441,29 +441,32 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
         info(f"应用修复参数调整分镜，问题码: {self.current_repair_params.issue_codes}")
 
         # 根据问题码进行确定性调整
-        issue_types = set(self.current_repair_params.issue_codes or [])
+        issue_types = {
+            str(code).strip().upper()
+            for code in (self.current_repair_params.issue_codes or [])
+        }
 
-        if "shot_insufficient" in issue_types:
+        if "SHOT_INSUFFICIENT" in issue_types:
             # 镜头不足：增加更多镜头
             shot_sequence = self._add_more_shots(shot_sequence, parsed_script)
 
-        if "shot_duration_too_long" in issue_types:
+        if "SHOT_DURATION_TOO_LONG" in issue_types:
             # 时长过长：拆分长镜头
             shot_sequence = self._split_long_shots(shot_sequence)
 
-        if "shot_type_uniform" in issue_types:
+        if "SHOT_TYPE_UNIFORM" in issue_types:
             # 镜头类型单一：调整类型
             shot_sequence = self._diversify_shot_types(shot_sequence)
 
-        if "shot_repetitive" in issue_types:
+        if "SHOT_REPETITIVE" in issue_types:
             # 重复镜头：调整相邻镜头
             shot_sequence = self._fix_repetitive_shots(shot_sequence)
 
-        if "shot_description_missing" in issue_types:
+        if "SHOT_DESCRIPTION_MISSING" in issue_types:
             # 描述缺失：补充描述
             shot_sequence = self._enhance_descriptions(shot_sequence, parsed_script)
 
-        if "scene_jump" in issue_types:
+        if "SCENE_JUMP" in issue_types:
             # 场景跳转：在突兀的场景边界插入过渡镜头
             shot_sequence = self._insert_transition_shots(shot_sequence)
 

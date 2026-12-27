@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -14,6 +12,7 @@ from .cycle import (
     mark_reflection_execution,
     prepare_reflection_cycle,
 )
+from .finding_codes import derive_fingerprint, get_finding_spec
 from .models import ReviewSeverity, SemanticFinding
 from .repair_executors import RepairExecutorRegistry, RepairStatus, execute_repair_plan
 
@@ -61,23 +60,13 @@ class RepairLoopReport:
         }
 
 
-ROOT_CAUSE_BY_ISSUE = {
-    "SCRIPT_EVENT_NOT_COVERED": "source_coverage",
-    "SCRIPT_DIALOGUE_NOT_COVERED": "source_coverage",
-    "UNKNOWN_SOURCE_ELEMENT_REFERENCE": "traceability",
-    "SOURCE_EVENT_ORDER_INVERSION": "narrative_order",
-    "UNSUPPORTED_PLOT_ADDITION": "unsupported_generation",
-    "DIALOGUE_MEANING_DRIFT": "semantic_drift",
-    "CONTINUITY_CONFLICT": "continuity",
-}
-
-
 def group_findings_by_root_cause(
     findings: list[SemanticFinding],
 ) -> dict[str, list[SemanticFinding]]:
     grouped: dict[str, list[SemanticFinding]] = {}
     for finding in prioritize_findings(findings):
-        root = ROOT_CAUSE_BY_ISSUE.get(finding.code, "unclassified")
+        spec = get_finding_spec(finding.code)
+        root = spec.root_cause if spec is not None else "unclassified"
         grouped.setdefault(root, []).append(finding)
     return grouped
 
@@ -206,17 +195,10 @@ def build_non_conflicting_batches(
 def compare_findings(
     before: list[SemanticFinding], after: list[SemanticFinding]
 ) -> dict[str, Any]:
-    """按问题指纹比较修复前后审查结果，识别解决、残留和新引入问题。"""
+    """按 Finding 指纹比较修复前后审查结果，识别解决、残留和新引入问题。"""
 
     def key(f: SemanticFinding) -> str:
-        payload = {
-            "code": f.code,
-            "source": sorted(f.source_refs),
-            "output": sorted(f.output_refs),
-        }
-        return hashlib.sha256(
-            json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()
-        ).hexdigest()
+        return f.fingerprint or derive_fingerprint(f.code, f.target_refs)
 
     old = {key(f): f for f in before if f.severity == ReviewSeverity.BLOCKING}
     new = {key(f): f for f in after if f.severity == ReviewSeverity.BLOCKING}

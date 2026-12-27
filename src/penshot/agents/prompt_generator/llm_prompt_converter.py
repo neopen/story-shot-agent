@@ -144,7 +144,10 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
             f"应用修复参数调整提示词，问题码: {self.current_repair_params.issue_codes}"
         )
 
-        issue_codes = set(self.current_repair_params.issue_codes or [])
+        issue_codes = {
+            str(code).strip().upper()
+            for code in (self.current_repair_params.issue_codes or [])
+        }
         applied: list[dict[str, Any]] = []
 
         def apply_repair(
@@ -169,36 +172,36 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
             return updated
 
         # 1. 修复空提示词
-        if "prompt_empty" in issue_codes:
+        if "PROMPT_EMPTY" in issue_codes:
             instructions = apply_repair(
-                "prompt_empty",
+                "PROMPT_EMPTY",
                 lambda i: self._fix_empty_prompts(i, fragment_sequence),
             )
 
         # 2. 修复长度问题
-        if "prompt_too_long" in issue_codes:
-            instructions = apply_repair("prompt_too_long", self._fix_length_issues)
-        if "prompt_too_short" in issue_codes:
-            instructions = apply_repair("prompt_too_short", self._fix_length_issues)
+        if "PROMPT_TOO_LONG" in issue_codes:
+            instructions = apply_repair("PROMPT_TOO_LONG", self._fix_length_issues)
+        if "PROMPT_TOO_SHORT" in issue_codes:
+            instructions = apply_repair("PROMPT_TOO_SHORT", self._fix_length_issues)
 
         # 3. 修复截断问题
-        if "prompt_truncated" in issue_codes:
-            instructions = apply_repair("prompt_truncated", self._fix_truncated_prompts)
+        if "PROMPT_TRUNCATED" in issue_codes:
+            instructions = apply_repair("PROMPT_TRUNCATED", self._fix_truncated_prompts)
 
         # 4. 修复风格不一致
-        if "style_inconsistent" in issue_codes:
+        if "STYLE_INCONSISTENT" in issue_codes:
             instructions = apply_repair(
-                "style_inconsistent", self._fix_style_consistency
+                "STYLE_INCONSISTENT", self._fix_style_consistency
             )
 
         # 5. 修复负面提示词
-        if "negative_prompt_missing" in issue_codes:
+        if "NEGATIVE_PROMPT_MISSING" in issue_codes:
             instructions = apply_repair(
-                "negative_prompt_missing", self._fix_negative_prompts
+                "NEGATIVE_PROMPT_MISSING", self._fix_negative_prompts
             )
 
         # 6. 修复音频问题（兼容 audio_missing/audio_prompt_missing 等具体问题码）
-        audio_codes = sorted(code for code in issue_codes if "audio" in code)
+        audio_codes = sorted(code for code in issue_codes if "AUDIO" in code)
         for audio_code in audio_codes:
             instructions = apply_repair(audio_code, self._fix_audio_issues)
 

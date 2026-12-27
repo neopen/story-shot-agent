@@ -24,10 +24,10 @@ from penshot.core.domain.prompt_converter_models import (
 from penshot.core.domain.quality_models import SeverityLevel
 
 NEW_RULE_CODES = {
-    "appearance_anchor_polluted",
-    "shot_type_prompt_mismatch",
-    "style_lighting_conflict",
-    "asset_usage_missing",
+    "APPEARANCE_ANCHOR_POLLUTED",
+    "SHOT_TYPE_PROMPT_MISMATCH",
+    "STYLE_LIGHTING_CONFLICT",
+    "ASSET_USAGE_MISSING",
 }
 
 CLOSE_UP_PROMPT = (
@@ -150,7 +150,7 @@ def test_appearance_anchor_pollution_detected_with_asset_locator():
     violations = [
         v
         for v in _new_rule_violations(report)
-        if v.issue_code == "appearance_anchor_polluted"
+        if v.issue_code == "APPEARANCE_ANCHOR_POLLUTED"
     ]
 
     assert len(violations) == 3
@@ -181,7 +181,7 @@ def test_appearance_anchor_complete_word_not_flagged_as_dangling():
     violations = [
         v
         for v in _new_rule_violations(report)
-        if v.issue_code == "appearance_anchor_polluted"
+        if v.issue_code == "APPEARANCE_ANCHOR_POLLUTED"
     ]
 
     assert violations == []
@@ -201,7 +201,7 @@ def test_shot_type_prompt_mismatch_detected_with_fragment_id():
     violations = [
         v
         for v in _new_rule_violations(report)
-        if v.issue_code == "shot_type_prompt_mismatch"
+        if v.issue_code == "SHOT_TYPE_PROMPT_MISMATCH"
     ]
 
     assert len(violations) == 1
@@ -226,7 +226,7 @@ def test_style_lighting_conflict_detected_once_per_style():
     violations = [
         v
         for v in _new_rule_violations(report)
-        if v.issue_code == "style_lighting_conflict"
+        if v.issue_code == "STYLE_LIGHTING_CONFLICT"
     ]
 
     assert len(violations) == 1
@@ -245,7 +245,7 @@ def test_asset_usage_missing_detected_with_fragment_and_asset_id():
 
     report = _auditor().audit(instructions)
     violations = [
-        v for v in _new_rule_violations(report) if v.issue_code == "asset_usage_missing"
+        v for v in _new_rule_violations(report) if v.issue_code == "ASSET_USAGE_MISSING"
     ]
 
     assert len(violations) == 1
@@ -265,7 +265,7 @@ def test_registered_routed_models_not_flagged_unsupported():
 
     report = _auditor().audit(_instructions(fragments=fragments))
 
-    assert [v for v in report.violations if v.issue_code == "model_unsupported"] == []
+    assert [v for v in report.violations if v.issue_code == "MODEL_UNSUPPORTED"] == []
 
 
 def test_unknown_model_flagged_with_registered_model_suggestion():
@@ -273,7 +273,7 @@ def test_unknown_model_flagged_with_registered_model_suggestion():
     fragment = _fragment(model="totally_unknown_model")
 
     report = _auditor().audit(_instructions(fragments=[fragment]))
-    violations = [v for v in report.violations if v.issue_code == "model_unsupported"]
+    violations = [v for v in report.violations if v.issue_code == "MODEL_UNSUPPORTED"]
 
     assert len(violations) == 1
     assert "kling_3" in violations[0].suggestion
@@ -295,7 +295,7 @@ def test_clean_inputs_produce_no_new_rule_violations():
 
 def _motion_violations(report):
     return [
-        v for v in report.violations if v.issue_code == "camera_motion_prompt_mismatch"
+        v for v in report.violations if v.issue_code == "CAMERA_MOTION_PROMPT_MISMATCH"
     ]
 
 

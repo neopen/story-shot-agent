@@ -2,7 +2,13 @@
 
 from typing import Any, Protocol
 
-from penshot.core.domain.quality_loop.models import SemanticReviewResult
+from penshot.core.domain.quality_loop.finding_codes import derive_fingerprint
+from penshot.core.domain.quality_loop.finding_normalization import normalize_finding
+from penshot.core.domain.quality_loop.models import (
+    ReviewSeverity,
+    SemanticFinding,
+    SemanticReviewResult,
+)
 
 
 class SemanticReviewer(Protocol):
@@ -24,14 +30,21 @@ def normalize_semantic_result(
         )
     else:
         raise TypeError("语义审查器必须返回 SemanticReviewResult 或兼容字典")
-    # 无证据、低置信度的问题只能提示复核，不能自动触发破坏性修复。
-    for finding in result.findings:
-        if finding.confidence < 0.85 or not (
-            finding.source_refs or finding.output_refs
-        ):
-            finding.severity = (
-                "warning" if finding.severity == "blocking" else finding.severity
+    normalized: list[SemanticFinding] = []
+    for index, finding in enumerate(result.findings):
+        item = normalize_finding(
+            finding,
+            finding_id=finding.finding_id or f"{result.provider}:{index}",
+        )
+        # 无证据、低置信度的问题只能提示复核，不能自动触发破坏性修复。
+        if item.confidence < 0.85 or not (item.source_refs or item.target_refs):
+            item.severity = (
+                ReviewSeverity.WARNING
+                if item.severity == ReviewSeverity.BLOCKING
+                else item.severity
             )
+        normalized.append(item)
+    result.findings = normalized
     return result
 
 
@@ -40,8 +53,6 @@ def merge_semantic_reviews(
 ) -> SemanticReviewResult:
     """合并多个独立审查器的结论；分歧采取保守策略，不把单票升级为自动阻断。"""
     from collections import defaultdict
-
-    from penshot.core.domain.quality_loop.models import ReviewSeverity
 
     if minimum_blocking_votes < 1:
         raise ValueError("minimum_blocking_votes 必须至少为 1")
@@ -57,12 +68,12 @@ def merge_semantic_reviews(
             key = (
                 finding.code,
                 tuple(sorted(finding.source_refs)),
-                tuple(sorted(finding.output_refs)),
+                tuple(sorted(finding.target_refs)),
             )
             grouped[key].append((result.provider, finding))
 
     merged = []
-    for (code, source_refs, output_refs), votes in grouped.items():
+    for (code, source_refs, target_refs), votes in grouped.items():
         blocking_votes = [
             item for item in votes if item[1].severity == ReviewSeverity.BLOCKING
         ]
@@ -76,7 +87,8 @@ def merge_semantic_reviews(
             # 有审查器判定阻断但未达共识，降为 warning 并保留人工复核。
             best.severity = ReviewSeverity.WARNING
         best.source_refs = list(source_refs)
-        best.output_refs = list(output_refs)
+        best.target_refs = list(target_refs)
+        best.fingerprint = derive_fingerprint(best.code, best.target_refs)
         best.confidence = round(
             sum(item[1].confidence for item in votes) / len(votes), 4
         )

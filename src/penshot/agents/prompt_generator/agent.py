@@ -67,19 +67,19 @@ from penshot.utils.str_count_utils import only_count_en
 # 提示词修复器可自动处理的 issue_code；其余问题必须标记为人工处理
 _PROMPT_REPAIR_AUTO_CODES = frozenset(
     {
-        "prompt_empty",
-        "prompt_missing",
-        "prompt_too_long",
-        "prompt_too_short",
-        "prompt_truncated",
-        "prompt_incomplete",
-        "text_truncated",
+        "PROMPT_EMPTY",
+        "PROMPT_MISSING",
+        "PROMPT_TOO_LONG",
+        "PROMPT_TOO_SHORT",
+        "PROMPT_TRUNCATED",
+        "PROMPT_INCOMPLETE",
+        "TEXT_TRUNCATED",
         # 风格问题由确定性收敛处理：未收敛时转人工，不计入自动修复覆盖率
-        "negative_prompt_missing",
-        "negative_prompt_insufficient",
-        "audio_prompt_missing",
-        "audio_missing",
-        "audio_duration_mismatch",
+        "NEGATIVE_PROMPT_MISSING",
+        "NEGATIVE_PROMPT_INSUFFICIENT",
+        "AUDIO_PROMPT_MISSING",
+        "AUDIO_MISSING",
+        "AUDIO_DURATION_MISMATCH",
         RuleType.CAMERA_MOTION_PROMPT_MISMATCH.code,
         RuleType.SHOT_TYPE_PROMPT_MISMATCH.code,
     }
@@ -167,27 +167,30 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
         insights = self.get_historical_insights()
 
         # 使用基类方法获取高频问题
-        high_freq_issues = insights.get("high_freq_issues", {})
+        high_freq_issues = {
+            str(key).strip().upper(): value
+            for key, value in (insights.get("high_freq_issues") or {}).items()
+        }
 
-        if "prompt_too_long" in high_freq_issues:
+        if "PROMPT_TOO_LONG" in high_freq_issues:
             info("根据历史经验，提示词过长问题频繁，将加强长度控制")
             self._focus_on_prompt_quality = True
 
-        if "prompt_too_short" in high_freq_issues:
+        if "PROMPT_TOO_SHORT" in high_freq_issues:
             info("根据历史经验，提示词过短问题频繁，将加强描述完整性")
             self._focus_on_prompt_quality = True
 
-        if "prompt_truncated" in high_freq_issues:
+        if "PROMPT_TRUNCATED" in high_freq_issues:
             info("根据历史经验，提示词截断问题频繁，将确保输出完整性")
             self._focus_on_prompt_quality = True
 
-        if "style_inconsistent" in high_freq_issues:
+        if "STYLE_INCONSISTENT" in high_freq_issues:
             info("根据历史经验，风格不一致问题频繁，将加强风格统一")
             self._focus_on_style_consistency = True
 
         if (
-            "audio_prompt_missing" in high_freq_issues
-            or "audio_prompt_too_short" in high_freq_issues
+            "AUDIO_PROMPT_MISSING" in high_freq_issues
+            or "AUDIO_PROMPT_TOO_SHORT" in high_freq_issues
         ):
             info("根据历史经验，音频提示词问题频繁，将加强音频生成质量")
             self._focus_on_audio_quality = True
@@ -676,27 +679,27 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
 
         # 问题分类 - 使用 issue_type 进行主分类，更精确和类型安全
         empty_issues = [
-            i for i in issues if i.issue_code in ["prompt_empty", "prompt_missing"]
+            i for i in issues if i.issue_code in ["PROMPT_EMPTY", "PROMPT_MISSING"]
         ]
         length_issues = [
             i
             for i in issues
             if i.issue_type == IssueType.PROMPT
-            and i.issue_code in ["prompt_too_long", "prompt_too_short"]
+            and i.issue_code in ["PROMPT_TOO_LONG", "PROMPT_TOO_SHORT"]
         ]
         truncated_issues = [
             i
             for i in issues
             if i.issue_type == IssueType.TRUNCATION
             or i.issue_code
-            in ["prompt_truncated", "prompt_incomplete", "text_truncated"]
+            in ["PROMPT_TRUNCATED", "PROMPT_INCOMPLETE", "TEXT_TRUNCATED"]
         ]
         style_issues = [i for i in issues if is_style_issue(i)]
         negative_issues = [
             i
             for i in issues
             if i.issue_code
-            in ["negative_prompt_missing", "negative_prompt_insufficient"]
+            in ["NEGATIVE_PROMPT_MISSING", "NEGATIVE_PROMPT_INSUFFICIENT"]
         ]
         audio_issues = [i for i in issues if i.issue_type == IssueType.AUDIO]
 
@@ -866,7 +869,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
 
                 if (
                     issue.issue_type == IssueType.AUDIO
-                    and "missing" in issue.issue_code
+                    and "MISSING" in (issue.issue_code or "").upper()
                 ):
                     # 创建默认音频提示词
                     from penshot.core.domain.prompt_converter_models import (
@@ -884,7 +887,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
                     )
                     repair_actions.append(f"创建默认音频提示词: {fragment_id}")
 
-                elif "duration_mismatch" in issue.issue_code:
+                elif "DURATION_MISMATCH" in (issue.issue_code or "").upper():
                     # 修复音频时长
                     if prompt.audio:
                         prompt.audio.duration_seconds = prompt.duration

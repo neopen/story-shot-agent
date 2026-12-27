@@ -315,7 +315,7 @@ def test_llm_script_parser_normalizes_global_element_sequence(caplog):
 def test_repair_params_format_issue_details_for_prompt_context():
     """修复参数应把具体问题条目压缩进模型上下文"""
     issue = SimpleNamespace(
-        issue_code="fragment_no_elements",
+        issue_code="FRAGMENT_NO_ELEMENTS",
         issue_desc="片段未关联剧本元素",
         fragment_id="frag_006",
         suggestion="为片段关联对应的剧本元素",
@@ -324,14 +324,14 @@ def test_repair_params_format_issue_details_for_prompt_context():
         fix_needed=True,
         issue_count=1,
         issue_types=["fragment"],
-        issue_codes=["fragment_no_elements"],
+        issue_codes=["FRAGMENT_NO_ELEMENTS"],
         issues=[issue],
     )
 
     details = params.format_issue_details()
 
     assert len(details) == 1
-    assert "fragment_no_elements" in details[0]
+    assert "FRAGMENT_NO_ELEMENTS" in details[0]
     assert "frag_006" in details[0]
     assert "为片段关联对应的剧本元素" in details[0]
 
@@ -387,7 +387,7 @@ def test_self_reflect_repair_updates_anchors_and_fragment_elements(monkeypatch):
     report = SimpleNamespace(
         violations=[
             SimpleNamespace(
-                issue_code="appearance_anchor_polluted",
+                issue_code="APPEARANCE_ANCHOR_POLLUTED",
                 issue_desc="外观锚点字段污染",
                 suggestion="重新提取",
                 fragment_id=None,
@@ -404,7 +404,7 @@ def test_self_reflect_repair_updates_anchors_and_fragment_elements(monkeypatch):
     residual = {
         PipelineNode.SPLIT_VIDEO: [
             SimpleNamespace(
-                issue_code="fragment_no_elements",
+                issue_code="FRAGMENT_NO_ELEMENTS",
                 issue_desc="片段未关联剧本元素",
                 suggestion="为片段关联对应的剧本元素",
                 fragment_id="frag_001",
@@ -429,7 +429,7 @@ def test_self_reflect_repair_updates_anchors_and_fragment_elements(monkeypatch):
     actions = nodes._self_reflect_repair(state, report, residual)
 
     assert actions == 2
-    assert captured and "fragment_no_elements" in captured[0][1]["content"]
+    assert captured and "FRAGMENT_NO_ELEMENTS" in captured[0][1]["content"]
     assert (
         state.domain.contract.characters["语文老师"].appearance_anchors["face"]
         == "面容清秀"
@@ -484,7 +484,7 @@ def test_self_reflect_repair_skipped_when_llm_disabled(monkeypatch):
     nodes.quality_auditor = SimpleNamespace(config=SimpleNamespace(enable_llm=False))
     state = _state_for_reflection()
     report = SimpleNamespace(
-        violations=[SimpleNamespace(issue_code="appearance_anchor_polluted")]
+        violations=[SimpleNamespace(issue_code="APPEARANCE_ANCHOR_POLLUTED")]
     )
 
     def fail_chat(*args, **kwargs):

@@ -183,7 +183,7 @@ def test_continuity_repair_loop_writes_reports(tmp_path):
     assert continuity_report["comparison"]["final_issue_count"] == 0
     assert continuity_report["comparison"]["resolved_issue_count"] == 1
     assert continuity_report["detected_issue_count"] == 1
-    assert continuity_report["detected_issues_by_type"] == {"style_inconsistent": 1}
+    assert continuity_report["detected_issues_by_type"] == {"STYLE_INCONSISTENT": 1}
     assert continuity_report["repair_count"] == 1
     assert continuity_report["repairs"][0]["stage"] == "convert_prompt"
     assert continuity_report["issues"] == []

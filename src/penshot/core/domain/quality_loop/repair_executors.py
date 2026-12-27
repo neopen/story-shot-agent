@@ -184,13 +184,13 @@ def _resolve_action_finding(
         return None
     action_refs = set(action.target_refs)
     for finding in candidates:
-        finding_refs = set(finding.source_refs) | set(finding.output_refs)
+        finding_refs = set(finding.source_refs) | set(finding.target_refs)
         if finding_refs == action_refs:
             return finding
     if len(candidates) == 1:
         return candidates[0]
     for finding in candidates:
-        finding_refs = set(finding.source_refs) | set(finding.output_refs)
+        finding_refs = set(finding.source_refs) | set(finding.target_refs)
         if finding_refs and finding_refs.issubset(action_refs):
             return finding
     return None

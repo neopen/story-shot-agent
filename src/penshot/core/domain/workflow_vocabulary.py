@@ -86,6 +86,7 @@ class PipelineNode(str, Enum):
     CONTINUITY_CHECK = "continuity_check"  # 连续性检查节点
 
     # 调整修复阶段
+    REPAIR_EXECUTE = "repair_execute"  # 结构化修复执行节点（patch / rebuild）
     HUMAN_INTERVENTION = "human_intervention"  # 人工干预节点
     ERROR_HANDLER = "error_handler"  # 错误处理节点
 

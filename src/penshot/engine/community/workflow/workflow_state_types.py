@@ -36,6 +36,7 @@ from penshot.core.domain.consistency_contract import (
 from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
 )
+from penshot.core.domain.quality_loop.repair_state import RepairState
 from penshot.core.domain.quality_models import (
     QualityAuditReport,
     QualityRepairParams,
@@ -141,6 +142,7 @@ class DomainState(BaseModel):
 
     fix_summary: dict[str, Any] = Field(default_factory=dict)
     repair_params: dict[PipelineNode, QualityRepairParams] = Field(default_factory=dict)
+    repair_state: RepairState = Field(default_factory=RepairState)
     node_execution_history: list[dict[str, Any]] = Field(default_factory=list)
 
     _context_script_id: str = PrivateAttr(default="pending_script")
@@ -324,6 +326,32 @@ class DomainState(BaseModel):
                 "timestamp": datetime.now().isoformat(),
             }
         )
+
+    def current_revision(self) -> int:
+        """返回 FilmPlan 当前 revision（未初始化时先绑定输入）。"""
+        if self.film_plan is None:
+            self.bind_input(
+                self._context_script_id,
+                self._context_raw_script or "待解析剧本",
+                self._context_task_id,
+            )
+        return int(self.film_plan.revision) if self.film_plan is not None else 0
+
+    def snapshot_film_plan(self) -> dict[str, Any] | None:
+        """导出可供回滚的 FilmPlan 快照。"""
+        if self.film_plan is None:
+            return None
+        return self.film_plan.model_dump(mode="json", by_alias=True)
+
+    def restore_film_plan_snapshot(self, snapshot: dict[str, Any]) -> int:
+        """从快照恢复 FilmPlan，并生成新的 revision（不复用旧号）。"""
+        data = dict(snapshot)
+        current_revision = int(self.film_plan.revision) if self.film_plan else 0
+        snapshot_revision = int(data.get("revision", 0) or 0)
+        data["revision"] = max(current_revision, snapshot_revision) + 1
+        self.film_plan = FilmPlan.model_validate(data)
+        self._invalidate_views()
+        return int(self.film_plan.revision)
 
 
 # ============================================================================

@@ -29,27 +29,27 @@ from .contract_repair import (
 
 # 需要角色契约锚点驱动的连续性问题类型
 _CHARACTER_ISSUE_TYPES = {
-    "character_missing",
-    "character_disappear",
-    "appearance_change",
+    "CHARACTER_MISSING",
+    "CHARACTER_DISAPPEAR",
+    "APPEARANCE_CHANGE",
 }
 # 需要风格契约锚点驱动的连续性问题类型
 _STYLE_ISSUE_TYPES = {
-    "style_inconsistent",
-    "style_sudden_change",
-    "color_inconsistent",
-    "lighting_change",
+    "STYLE_INCONSISTENT",
+    "STYLE_SUDDEN_CHANGE",
+    "COLOR_INCONSISTENT",
+    "LIGHTING_CHANGE",
 }
 # 需要场景契约锚点驱动的连续性问题类型
-_SCENE_ISSUE_TYPES = {"scene_jump", "scene_inconsistent", "scene_too_frequent"}
+_SCENE_ISSUE_TYPES = {"SCENE_JUMP", "SCENE_INCONSISTENT", "SCENE_TOO_FREQUENT"}
 # 需要道具资产锚点驱动的连续性问题类型
-_PROP_ISSUE_TYPES = {"prop_change", "prop_disappear", "prop_appear"}
+_PROP_ISSUE_TYPES = {"PROP_CHANGE", "PROP_DISAPPEAR", "PROP_APPEAR"}
 
 # 连续性问题类型到分割阶段修复参数码的映射
 # 分割器消费质量审查器的 fragment_* 风格问题码，未映射会导致修复参数被忽略
 _ISSUE_TYPE_ALIASES = {
-    "time_gap": "fragment_time_gap",
-    "time_overlap": "fragment_overlap",
+    "TIME_GAP": "FRAGMENT_TIME_GAP",
+    "TIME_OVERLAP": "FRAGMENT_OVERLAP",
 }
 
 
@@ -58,21 +58,21 @@ class ContinuityRepairGenerator:
 
     def __init__(self):
         self.repair_strategies = {
-            "character_missing": self._repair_character_missing,
-            "character_disappear": self._repair_character_disappear,
-            "appearance_change": self._repair_character_appearance_change,
-            "scene_jump": self._repair_scene_jump,
-            "scene_inconsistent": self._repair_scene_inconsistent,
-            "action_break": self._repair_action_break,
-            "style_inconsistent": self._repair_style_inconsistent,
-            "style_sudden_change": self._repair_style_sudden_change,
-            "lighting_change": self._repair_style_inconsistent,
-            "color_inconsistent": self._repair_style_inconsistent,
-            "time_gap": self._repair_time_gap,
-            "time_overlap": self._repair_time_overlap,
-            "prop_change": self._repair_prop_change,
-            "prop_disappear": self._repair_prop_change,
-            "prop_appear": self._repair_prop_change,
+            "CHARACTER_MISSING": self._repair_character_missing,
+            "CHARACTER_DISAPPEAR": self._repair_character_disappear,
+            "APPEARANCE_CHANGE": self._repair_character_appearance_change,
+            "SCENE_JUMP": self._repair_scene_jump,
+            "SCENE_INCONSISTENT": self._repair_scene_inconsistent,
+            "ACTION_BREAK": self._repair_action_break,
+            "STYLE_INCONSISTENT": self._repair_style_inconsistent,
+            "STYLE_SUDDEN_CHANGE": self._repair_style_sudden_change,
+            "LIGHTING_CHANGE": self._repair_style_inconsistent,
+            "COLOR_INCONSISTENT": self._repair_style_inconsistent,
+            "TIME_GAP": self._repair_time_gap,
+            "TIME_OVERLAP": self._repair_time_overlap,
+            "PROP_CHANGE": self._repair_prop_change,
+            "PROP_DISAPPEAR": self._repair_prop_change,
+            "PROP_APPEAR": self._repair_prop_change,
         }
 
     def generate_repair_params(

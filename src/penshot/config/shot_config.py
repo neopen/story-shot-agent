@@ -70,6 +70,15 @@ class ShotConfig(AIConfig):
         min_prompt_length - 10
     )  # 提示词长度警告阈值，超过该值将发出警告
 
+    # ======================结构化修复（阶段 2）
+    # auto: 仅在配置了可用 LLM 且存在 semantic Finding 时启用；off: 始终禁用
+    repair_llm_mode: str = "auto"
+    repair_max_rounds: int = 3
+    repair_max_actions: int = 12
+    repair_max_attempts_per_finding: int = 2
+    repair_max_elapsed_seconds: float = 300.0
+    repair_max_tokens: int = 20000
+
     # ======================其他
     # enable_caching: bool = True  # 是否启用缓存机制，避免重复计算
     # cache_expiry_seconds: int = 3600  # 缓存过期时间

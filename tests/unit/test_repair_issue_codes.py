@@ -15,14 +15,6 @@ from penshot.agents.prompt_generator.llm_prompt_converter import (
     LLMPromptConverter,
 )
 from penshot.agents.quality_validator.agent import QualityAuditorAgent
-from penshot.core.domain.quality_models import (
-    AuditStatus,
-    BasicViolation,
-    IssueType,
-    QualityAuditReport,
-    QualityRepairParams,
-    SeverityLevel,
-)
 from penshot.agents.script_parser.rule_script_parser import RuleScriptParser
 from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
@@ -31,6 +23,14 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
 from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
+)
+from penshot.core.domain.quality_models import (
+    AuditStatus,
+    BasicViolation,
+    IssueType,
+    QualityAuditReport,
+    QualityRepairParams,
+    SeverityLevel,
 )
 from penshot.core.domain.script_models import (
     BaseElement,
@@ -80,12 +80,12 @@ def test_issue_codes_dedupe_and_accept_enum():
     """问题码支持枚举与字符串，重复值只保留一次"""
     params = QualityRepairParams(fix_needed=True)
 
-    params.add_issue_code("prompt_empty")
+    params.add_issue_code("PROMPT_EMPTY")
     params.add_issue_code(IssueType.PROMPT)
-    params.add_issue_code("prompt_empty")
+    params.add_issue_code("PROMPT_EMPTY")
     params.add_issue_code("")
 
-    assert params.issue_codes == ["prompt_empty", "prompt"]
+    assert params.issue_codes == ["PROMPT_EMPTY", "PROMPT"]
 
 
 def test_rule_parser_repairs_from_issue_codes():
@@ -94,13 +94,13 @@ def test_rule_parser_repairs_from_issue_codes():
 
     repaired = parser._apply_repair(
         _short_action_script(),
-        QualityRepairParams(fix_needed=True, issue_codes=["duration_invalid"]),
+        QualityRepairParams(fix_needed=True, issue_codes=["DURATION_INVALID"]),
     )
     assert repaired.scenes[0].elements[0].duration == 2.0
 
     untouched = parser._apply_repair(
         _short_action_script(),
-        QualityRepairParams(fix_needed=True, issue_types=["duration_invalid"]),
+        QualityRepairParams(fix_needed=True, issue_types=["DURATION_INVALID"]),
     )
     assert untouched.scenes[0].elements[0].duration == 0.5
 
@@ -109,7 +109,7 @@ def test_llm_converter_records_actual_fixed_fragments():
     """提示词转换器按实际变动片段数写入修复历史"""
     converter = object.__new__(LLMPromptConverter)
     converter.current_repair_params = QualityRepairParams(
-        fix_needed=True, issue_codes=["prompt_empty"]
+        fix_needed=True, issue_codes=["PROMPT_EMPTY"]
     )
     instructions = AIVideoInstructions(
         fragments=[
@@ -130,7 +130,7 @@ def test_llm_converter_records_actual_fixed_fragments():
     history = result.metadata["repair_history"]
     assert len(history) == 1
     assert history[0]["fixed_issues"] == 1
-    assert history[0]["applied"][0]["issue_code"] == "prompt_empty"
+    assert history[0]["applied"][0]["issue_code"] == "PROMPT_EMPTY"
     assert history[0]["applied"][0]["fragments"] == ["frag_001"]
 
 
@@ -138,7 +138,7 @@ def test_enhance_report_fills_issue_codes():
     """增强报告按来源阶段汇总去重后的确定性问题码"""
     agent = QualityAuditorAgent(None, None)
     violation = BasicViolation.create(
-        "style_inconsistent",
+        "STYLE_INCONSISTENT",
         IssueType.STYLE,
         "片段风格不一致",
         severity=SeverityLevel.WARNING,
@@ -150,7 +150,7 @@ def test_enhance_report_fills_issue_codes():
     enhanced = agent._enhance_report(report, _instructions(), {})
 
     params = enhanced.repair_params[PipelineNode.CONVERT_PROMPT]
-    assert params.issue_codes == ["style_inconsistent"]
+    assert params.issue_codes == ["STYLE_INCONSISTENT"]
     assert params.issue_types == ["style"]
 
 
@@ -190,10 +190,10 @@ def test_audit_node_marks_manual_required_when_no_auto_strategy():
         PipelineNode.CONVERT_PROMPT: QualityRepairParams(
             fix_needed=True,
             issue_count=1,
-            issue_codes=["character_outfit_missing"],
+            issue_codes=["CHARACTER_OUTFIT_MISSING"],
             issues=[
                 BasicViolation.create(
-                    "character_outfit_missing",
+                    "CHARACTER_OUTFIT_MISSING",
                     IssueType.CHARACTER,
                     "角色服装缺失",
                     fragment_id="frag_001",

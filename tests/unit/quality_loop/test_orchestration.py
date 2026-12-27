@@ -35,7 +35,7 @@ def finding(
         severity=severity,
         message=code,
         source_refs=[source] if source else [],
-        output_refs=[output] if output else [],
+        target_refs=[output] if output else [],
         confidence=0.95,
     )
 

@@ -52,7 +52,7 @@ def _repair_params() -> QualityRepairParams:
     return QualityRepairParams(
         fix_needed=True,
         issue_count=1,
-        issue_types=["style_inconsistent"],
+        issue_types=["STYLE_INCONSISTENT"],
         fragments=["frag_001"],
         suggestions={"frag_001": ["统一风格契约锚点"]},
         severity_summary={"moderate": 1},
@@ -63,7 +63,7 @@ def test_issue_to_dict_serializes_enums():
     """问题结构化为可 JSON 序列化的字典"""
     data = issue_to_dict(_issue())
 
-    assert data["type"] == "style_inconsistent"
+    assert data["type"] == "STYLE_INCONSISTENT"
     assert data["severity"] == "moderate"
     assert data["fragment_id"] == "frag_001"
     assert data["source_stage"] == "convert_prompt"
@@ -95,7 +95,7 @@ def test_build_round_record_counts_and_contract():
 
     assert record["phase"] == "needs_repair"
     assert record["total_issues"] == 1
-    assert record["issues_by_type"] == {"style_inconsistent": 1}
+    assert record["issues_by_type"] == {"STYLE_INCONSISTENT": 1}
     assert record["issues_by_stage"] == {"convert_prompt": 1}
     assert record["contract_violations"]["total"] == 1
     assert record["contract_violations"]["by_stage"] == {"segment_shot": 1}
@@ -140,9 +140,9 @@ def test_report_passed_after_repair():
     assert report["comparison"]["final_issue_count"] == 0
     assert report["comparison"]["resolved_issue_count"] == 1
     assert report["comparison"]["issue_count_trend"] == [1, 0]
-    assert report["comparison"]["resolved_types"] == ["style_inconsistent"]
+    assert report["comparison"]["resolved_types"] == ["STYLE_INCONSISTENT"]
     assert report["detected_issue_count"] == 1
-    assert report["detected_issues_by_type"] == {"style_inconsistent": 1}
+    assert report["detected_issues_by_type"] == {"STYLE_INCONSISTENT": 1}
     assert report["remaining_issues_by_type"] == {}
     assert report["repair_count"] == 1
     assert report["repairs"][0]["stage"] == "convert_prompt"

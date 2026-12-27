@@ -552,6 +552,16 @@ class PipelineDecision:
         # 审计结果必须按当前报告重新决策；上游修复后旧结论不能短路路由
         report = state.domain.audit_report
 
+        # 结构化修复规划了新轮次时先进入 REPAIR_EXECUTE（不占用审计节点循环配额）
+        pending_repair = state.domain.repair_state.pending_round
+        if pending_repair and pending_repair.get("status") == "planned":
+            info(
+                "质量审查规划了结构化修复轮次："
+                f"round={pending_repair.get('round_id')}, "
+                f"actions={len(pending_repair.get('actions') or [])}"
+            )
+            return PipelineNode.REPAIR_EXECUTE.value
+
         # 忠实度修复或上游阶段修复改变了产物；必须从最早失效阶段重建下游后再复审。
         if state.domain.fidelity_rebuild_pending:
             target = (
