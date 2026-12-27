@@ -103,6 +103,12 @@ class RepairExecutorRegistry:
     def has_executor(self, issue_code: str) -> bool:
         return issue_code.strip().upper() in self._executors
 
+    def get_executor(
+        self, issue_code: str
+    ) -> Callable[[RepairContext], RepairExecutionResult] | None:
+        entry = self._executors.get(issue_code.strip().upper())
+        return entry[1] if entry is not None else None
+
     def execute(self, context: RepairContext) -> RepairExecutionResult:
         lookup_key = (
             (context.action.executor_ref or context.action.issue_code).strip().upper()

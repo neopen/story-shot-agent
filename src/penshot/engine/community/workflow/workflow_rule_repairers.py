@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
+from penshot.agents.base.repair_outcome import (
+    REPAIR_STATUS_MANUAL,
+    REPAIR_STATUS_NO_ACTION,
+)
 from penshot.core.domain.quality_enums import SeverityLevel
 from penshot.core.domain.quality_loop.domain_repairers import (
     build_default_domain_repair_registry,
@@ -47,11 +52,15 @@ def _violation_for(finding: SemanticFinding) -> BasicViolation:
     target = next(iter(finding.target_refs), None) or next(
         iter(finding.source_refs), None
     )
+    spec = spec_for_code(finding.code)
+    message = str(finding.message or "").strip()
+    # 阶段修复器部分分支通过中文描述词判断过短/过长，码表描述必须一并带入。
+    issue_desc = spec.description if not message else f"{spec.description}：{message}"
     return BasicViolation(
-        issue_type=spec_for_code(finding.code).report_issue_type,
+        issue_type=spec.report_issue_type,
         issue_code=finding.code,
-        issue_desc=finding.message,
-        description=finding.message,
+        issue_desc=issue_desc,
+        description=message or spec.description,
         severity=severity,
         fragment_id=target,
         suggestion=finding.expected or None,
@@ -59,12 +68,35 @@ def _violation_for(finding: SemanticFinding) -> BasicViolation:
     )
 
 
+def _meaningful_payload(product: Any) -> dict[str, Any]:
+    """忽略修复簿记 metadata/stats，只比较真实产物字段。"""
+    payload = product.model_dump(mode="json")
+    for key in ("metadata", "stats"):
+        payload.pop(key, None)
+    return payload
+
+
+def _repair_status_history(product: Any) -> list[Any]:
+    metadata = getattr(product, "metadata", None)
+    if not isinstance(metadata, dict):
+        return []
+    history = metadata.get("repair_status_history")
+    return list(history) if isinstance(history, list) else []
+
+
 class StageRuleRepairExecutor:
     """调用阶段 Agent 的 repair_result 执行规则码修复。"""
 
-    def __init__(self, nodes: Any, stage: str) -> None:
+    def __init__(
+        self,
+        nodes: Any,
+        stage: str,
+        *,
+        fallback: Callable[[RepairContext], RepairExecutionResult] | None = None,
+    ) -> None:
         self._nodes = nodes
         self._stage = stage
+        self._fallback = fallback
         self.name = f"stage_rule:{stage}"
 
     def __call__(self, context: RepairContext) -> RepairExecutionResult:
@@ -92,24 +124,28 @@ class StageRuleRepairExecutor:
                 target_refs=list(context.action.target_refs),
             )
         violation = _violation_for(context.finding)
-        before = product.model_dump(mode="json")
+        before = _meaningful_payload(product)
+        history_before = _repair_status_history(product)
+        working_product = product.model_copy(deep=True)
         try:
             if self._stage == "parse_script":
                 raw_script = getattr(
                     getattr(context.state, "input", None), "raw_script", ""
                 )
-                updated = repair_result(product, [violation], raw_script)
+                updated = repair_result(working_product, [violation], raw_script)
             elif self._stage == "segment_shot":
                 updated = repair_result(
-                    product, [violation], getattr(domain, "parsed_script", None)
+                    working_product, [violation], getattr(domain, "parsed_script", None)
                 )
             elif self._stage == "split_video":
                 updated = repair_result(
-                    product, [violation], getattr(domain, "shot_sequence", None)
+                    working_product, [violation], getattr(domain, "shot_sequence", None)
                 )
             else:
                 updated = repair_result(
-                    product, [violation], getattr(domain, "fragment_sequence", None)
+                    working_product,
+                    [violation],
+                    getattr(domain, "fragment_sequence", None),
                 )
         except Exception as exc:
             return RepairExecutionResult(
@@ -129,17 +165,41 @@ class StageRuleRepairExecutor:
                 message="阶段修复器未返回产物。",
                 target_refs=list(context.action.target_refs),
             )
-        setattr(domain, product_name, updated)
-        after = getattr(domain, product_name).model_dump(mode="json")
-        if after == before:
+        new_history = _repair_status_history(updated)
+        last_status = None
+        if len(new_history) > len(history_before) and isinstance(new_history[-1], dict):
+            last_status = str(new_history[-1].get("status") or "")
+        after = _meaningful_payload(updated)
+        repaired = after != before and last_status not in {
+            REPAIR_STATUS_MANUAL,
+            REPAIR_STATUS_NO_ACTION,
+        }
+        if not repaired:
+            if self._fallback is not None:
+                fallback_result = self._fallback(context)
+                if (
+                    isinstance(fallback_result, RepairExecutionResult)
+                    and fallback_result.status == RepairStatus.REPAIRED
+                ):
+                    return fallback_result
+            if last_status == REPAIR_STATUS_MANUAL:
+                return RepairExecutionResult(
+                    action_id=context.action.action_id,
+                    issue_code=context.action.issue_code,
+                    executor=self.name,
+                    status=RepairStatus.MANUAL,
+                    message="阶段修复器无自动策略可用，转人工审核。",
+                    target_refs=list(context.action.target_refs),
+                )
             return RepairExecutionResult(
                 action_id=context.action.action_id,
                 issue_code=context.action.issue_code,
                 executor=self.name,
                 status=RepairStatus.NO_CHANGE,
-                message="阶段修复未改变目标产物。",
+                message="阶段修复未对目标产物产生有效变更。",
                 target_refs=list(context.action.target_refs),
             )
+        setattr(domain, product_name, updated)
         allowed = set(context.action.target_refs)
         modified = [
             ref
@@ -165,6 +225,7 @@ class StageRuleRepairExecutor:
 def build_workflow_repair_registry(nodes: Any) -> RepairExecutorRegistry:
     """构建工作流默认规则修复注册表：保留领域修复器，其余规则码走阶段修复器。"""
     registry = build_default_domain_repair_registry()
+    fallback_registry = build_default_domain_repair_registry()
     for code, spec in FINDING_CODES.items():
         if (
             spec.repair_kind != "rule"
@@ -174,7 +235,11 @@ def build_workflow_repair_registry(nodes: Any) -> RepairExecutorRegistry:
             continue
         registry.register(
             code,
-            StageRuleRepairExecutor(nodes, spec.stage or ""),
+            StageRuleRepairExecutor(
+                nodes,
+                spec.stage or "",
+                fallback=fallback_registry.get_executor(code),
+            ),
             replace=True,
         )
     return registry
