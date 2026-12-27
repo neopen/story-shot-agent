@@ -49,7 +49,7 @@ from penshot.core.domain.script_models import ElementType, ParsedScript
 from penshot.core.domain.shot_language import get_language
 from penshot.logger import error, info, warning
 from penshot.utils.log_utils import print_log_exception
-from penshot.utils.str_count_utils import only_count_en
+from penshot.utils.str_count_utils import count_prompt_length
 
 
 class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
@@ -244,7 +244,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
     ) -> AIVideoInstructions:
         """修复长度问题"""
         for prompt in instructions.fragments:
-            prompt_length = only_count_en(prompt.prompt)
+            prompt_length = count_prompt_length(prompt.prompt)
 
             if prompt_length > self.config.prompt_length_max_threshold:
                 # 截断
@@ -261,7 +261,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
                 extension = "，高清画质，电影级质感"
                 prompt.prompt = prompt.prompt + extension
                 info(
-                    f"扩展过短提示词: {prompt.fragment_id} {prompt_length} -> {only_count_en(prompt.prompt)}"
+                    f"扩展过短提示词: {prompt.fragment_id} {prompt_length} -> {count_prompt_length(prompt.prompt)}"
                 )
 
         return instructions

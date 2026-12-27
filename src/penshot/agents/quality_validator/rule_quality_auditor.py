@@ -42,7 +42,7 @@ from penshot.providers.model_adapter.capability_registry import (
     get_capability,
     list_model_names,
 )
-from penshot.utils.str_count_utils import only_count_en
+from penshot.utils.str_count_utils import count_prompt_length
 
 # 半截词尾部标记：子句边界截断不应以这些标记结尾（FR-060）
 _DANGLING_TAIL_MARKERS = ("的", "和", "与", "或", "及", "、", "，", ",", "(", "（")
@@ -219,7 +219,7 @@ class RuleQualityAuditor(BaseQualityAuditor):
         too_short_count = 0
 
         for fragment in instructions.fragments:
-            prompt_length = only_count_en(fragment.prompt)
+            prompt_length = count_prompt_length(fragment.prompt)
 
             if prompt_length > self.config.prompt_length_max_threshold:
                 self._add_violation(

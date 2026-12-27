@@ -62,7 +62,7 @@ from penshot.providers.model_adapter.capability_registry import (
     list_model_names,
 )
 from penshot.utils.log_utils import print_log_exception
-from penshot.utils.str_count_utils import only_count_en
+from penshot.utils.str_count_utils import count_prompt_length
 
 # 提示词修复器可自动处理的 issue_code；其余问题必须标记为人工处理
 _PROMPT_REPAIR_AUTO_CODES = frozenset(
@@ -483,7 +483,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
 
         # 2. 检查提示词长度
         for prompt in prompts:
-            prompt_length = only_count_en(prompt.prompt)
+            prompt_length = count_prompt_length(prompt.prompt)
 
             if prompt_length > self.config.prompt_length_max_threshold:
                 issues.append(
@@ -736,7 +736,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
                 if not prompt:
                     continue
 
-                prompt_length = only_count_en(prompt.prompt)
+                prompt_length = count_prompt_length(prompt.prompt)
                 if (
                     "过长" in (issue.issue_desc or "")
                     and prompt_length > self.config.prompt_length_max_threshold
@@ -763,7 +763,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
                         )
                         prompt.prompt = prompt.prompt + extension
                         repair_actions.append(
-                            f"扩展过短提示词: {fragment_id} {prompt_length} -> {only_count_en(prompt.prompt)} 个单词"
+                            f"扩展过短提示词: {fragment_id} {prompt_length} -> {count_prompt_length(prompt.prompt)} 个单词"
                         )
 
         # ========== 3. 修复截断问题 ==========
