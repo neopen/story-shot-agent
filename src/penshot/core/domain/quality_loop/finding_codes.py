@@ -343,6 +343,32 @@ def _extra_specs() -> list[FindingCodeSpec]:
         ),
         # 语义修复码（LLM patch 通道）
         _spec(
+            "SCRIPT_ELEMENT_TEXT_DRIFT",
+            "parse_script",
+            D.FIDELITY,
+            S.WARNING,
+            "semantic_drift",
+            "semantic",
+            "解析出的元素文本偏离原剧本，需要在原文可查的前提下替换元素文本。",
+            checks=("script_structure_preserved", "script_element_text_verbatim"),
+            issue_type=T.COMPLETENESS,
+        ),
+        _spec(
+            "SHOT_DESCRIPTION_SOURCE_DRIFT",
+            "segment_shot",
+            D.FIDELITY,
+            S.WARNING,
+            "semantic_drift",
+            "semantic",
+            "镜头描述偏离源剧本或遗漏关联源元素，需要在保留镜头结构的前提下修正描述或追加引用。",
+            checks=(
+                "shot_count_preserved",
+                "shot_element_ids_preserved",
+                "shot_element_ids_valid",
+            ),
+            issue_type=T.SHOT,
+        ),
+        _spec(
             "FRAGMENT_BOUNDARY_MISALIGNED",
             "split_video",
             D.CONTINUITY,

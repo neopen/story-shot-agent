@@ -169,12 +169,19 @@ class PipelineDecision:
         stage = PipelineNode.GENERATE_ASSETS
         state.execution.last_node = stage
 
-        loop_decision, loop_reason = self._check_and_increment_node_loop(state, stage)
-        if loop_decision != PipelineState.SUCCESS:
-            state.errors.error_messages.append(
-                f"资产锚点生成节点循环检查失败: {loop_reason}"
+        if self._structured_rebuild_active(state):
+            budget_reason = budget_exhausted_reason(state.domain.repair_state)
+            if budget_reason:
+                return self._block_on_structured_budget(state, budget_reason)
+        else:
+            loop_decision, loop_reason = self._check_and_increment_node_loop(
+                state, stage
             )
-            return PipelineState.FAILED
+            if loop_decision != PipelineState.SUCCESS:
+                state.errors.error_messages.append(
+                    f"资产锚点生成节点循环检查失败: {loop_reason}"
+                )
+                return PipelineState.FAILED
 
         if state.domain.parsed_script is None:
             error("资产锚点生成后，剧本解析结果为空")
@@ -213,16 +220,21 @@ class PipelineDecision:
         Returns:
             PipelineState: 决策结果
         """
-        # 检查节点循环限制
-        loop_decision, loop_reason = self._check_and_increment_node_loop(
-            state, PipelineNode.SEGMENT_SHOT
-        )
-        if loop_decision != PipelineState.SUCCESS:
-            state.errors.error_messages.append(
-                f"镜头拆分节点循环检查失败: {loop_reason}"
+        # 检查节点循环限制：结构化修复驱动的重建只判预算，不消耗图节点循环配额
+        if self._structured_rebuild_active(state):
+            budget_reason = budget_exhausted_reason(state.domain.repair_state)
+            if budget_reason:
+                return self._block_on_structured_budget(state, budget_reason)
+        else:
+            loop_decision, loop_reason = self._check_and_increment_node_loop(
+                state, PipelineNode.SEGMENT_SHOT
             )
-            # 保留决策层原始语义（NEEDS_HUMAN / FAILED），避免把人工干预改写成错误处理
-            return loop_decision
+            if loop_decision != PipelineState.SUCCESS:
+                state.errors.error_messages.append(
+                    f"镜头拆分节点循环检查失败: {loop_reason}"
+                )
+                # 保留决策层原始语义（NEEDS_HUMAN / FAILED），避免把人工干预改写成错误处理
+                return loop_decision
 
         # 检查阶段重试限制
         can_retry, retry_reason = self._can_retry_stage(
@@ -314,13 +326,20 @@ class PipelineDecision:
         Returns:
             PipelineState: 决策结果
         """
-        # 检查节点循环限制
-        loop_decision, loop_reason = self._check_and_increment_node_loop(
-            state, PipelineNode.SPLIT_VIDEO
-        )
-        if loop_decision != PipelineState.SUCCESS:
-            state.errors.error_messages.append(f"AI分段节点循环检查失败: {loop_reason}")
-            return loop_decision
+        # 检查节点循环限制：结构化修复驱动的重建只判预算，不消耗图节点循环配额
+        if self._structured_rebuild_active(state):
+            budget_reason = budget_exhausted_reason(state.domain.repair_state)
+            if budget_reason:
+                return self._block_on_structured_budget(state, budget_reason)
+        else:
+            loop_decision, loop_reason = self._check_and_increment_node_loop(
+                state, PipelineNode.SPLIT_VIDEO
+            )
+            if loop_decision != PipelineState.SUCCESS:
+                state.errors.error_messages.append(
+                    f"AI分段节点循环检查失败: {loop_reason}"
+                )
+                return loop_decision
 
         # 检查阶段重试限制
         can_retry, retry_reason = self._can_retry_stage(state, PipelineNode.SPLIT_VIDEO)
@@ -1267,9 +1286,17 @@ class PipelineDecision:
             state.execution.human_intervention_info["reason"] = (
                 "script_fidelity_reaudit_pending"
             )
-            # 人工批准开启新的有界修复周期；历史账本保留在 loop report 中。
+            # 人工批准开启新的有界修复周期；历史账本保留在 RepairState 中。
             state.domain.reflection_plan = None
             state.domain.reflection_history = []
+            repair_state = state.domain.repair_state
+            repair_state.phase = "idle"
+            repair_state.pending_round = None
+            repair_state.stop_reason = None
+            repair_state.rebuild_pending = False
+            repair_state.rebuild_from = None
+            repair_state.reaudit_pending = False
+            repair_state.baseline_snapshot = None
             state.domain.fidelity_reaudit_pending = True
             info(
                 "剧本忠实度人工确认完成，返回质量审查重新执行修复/复审，禁止直接输出。"

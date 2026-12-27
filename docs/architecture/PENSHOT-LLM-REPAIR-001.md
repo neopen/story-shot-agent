@@ -18,7 +18,7 @@ v0.2.0 固化了以下评审结论，正文按此展开：
 - **D3 废弃 LLM 合成码**：`llm_<type>_<fragment_id>` 在代码中无执行器或修复分支消费，且把目标对象嵌入码中，破坏稳定性与可路由性，直接删除；未命中码表的 LLM 输出统一归入 `UNCLASSIFIED` 人工项，不再合成新码。
 - **D4 控制流方案 A**：采用图内状态机。新增持久化 `RepairState`（挂 `DomainState`，随检查点保存）与 `REPAIR_EXECUTE` 节点；审计节点只负责审查、归一化、规划与复审裁决；`convert_prompt` patch 走 `AUDIT_QUALITY → REPAIR_EXECUTE → AUDIT_QUALITY` 自环，其余阶段经 `rebuild_from` 复用既有阶段节点重建。
 - **D5 不考虑兼容**：项目尚未定版，不设计旧码别名、旧检查点迁移或旧字段兼容；模型、调用点与测试在对应阶段一次性更新。
-- **D6 忠实度确定性 loop**：现有节点内同步 `run_repair_loop` 作为确定性快路径保留到阶段 4；阶段 5 并入 `RepairState` 账本并移除专用循环。
+- **D6 忠实度确定性 loop**：现有节点内同步 `run_repair_loop` 作为确定性快路径保留到阶段 3，阶段 4 并入 `RepairState` 账本并移除节点内专用循环。
 
 ---
 
@@ -129,6 +129,8 @@ class FindingCodeSpec:
 | `PROMPT_DIALOGUE_CUE_MISMATCH` | convert_prompt | fidelity | `dialogue_speaker_set_preserved` | 对白 cue 的说话人、数量或语义与源对白不一致 |
 
 阶段 3 为 `split_video` 增加语义码 `FRAGMENT_BOUNDARY_MISALIGNED`，其 patch 仅允许目标片段 `duration` 与相邻片段 `adjacent[].{fragment_id,duration,start_time}`（`neighbors` / `adjacent_fragments` 为兼容输入别名），并校验时长范围、时间线连续与元素覆盖不变。
+
+阶段 4 为 `segment_shot` 增加语义码 `SHOT_DESCRIPTION_SOURCE_DRIFT`（只允许替换 `description` 或追加 `element_ids`，校验镜头数量、原元素子集与新增元素来源合法），为 `parse_script` 增加语义码 `SCRIPT_ELEMENT_TEXT_DRIFT`（只允许替换已有元素的 `content` / `description`，校验新文本为原剧本归一化子串且场景/元素/角色结构不变）。`parse_script` 的 replace-only patch 不改场景、角色与全局元数据，因此不需要触发 `GENERATE_ASSETS` 刷新资产锚点，`rebuild_from = segment_shot`。
 
 其他 `repair_kind` 的初始归属：
 
@@ -418,7 +420,7 @@ flowchart TD
   | `convert_prompt` | 无（提示词 patch 不影响 `route_plan`，直接回 `AUDIT_QUALITY`复审） |
   | `split_video` | `CONVERT_PROMPT` |
   | `segment_shot` | `SPLIT_VIDEO` |
-  | `parse_script` | `SEGMENT_SHOT`（阶段 4 实施前确认是否需要包含资产锚点生成以刷新角色/道具锚点） |
+  | `parse_script` | `SEGMENT_SHOT`（已确认：replace-only patch 只替换已有元素文本，不改角色/场景/道具元数据，无需 `GENERATE_ASSETS` 刷新资产锚点） |
   | `rebuild` 动作 | `spec.stage`（如 `SCRIPT_SCENE_NOT_COVERED` → `SEGMENT_SHOT`） |
 
 - 现有 `fidelity_rebuild_pending` / `fidelity_rebuild_from` / `fidelity_reaudit_pending` 泛化并重命名为 `rebuild_pending` / `rebuild_from` / `reaudit_pending`，决策路由复用 `decide_after_audit` 现有出口。
@@ -505,12 +507,12 @@ flowchart TD
 | LLM 审查器 | 阶段 1 增加结构化依据上下文与输出 schema，删除 `llm_<type>_<fragment_id>` 合成码，校验与投影见 §6 |
 | `ReflectionPlan` / `RepairAction` | 增加 `target_stage`、`target_refs`、`executor_kind`、`executor_ref`、`finding_ids`；规划逻辑改由 spec + `resolve_route` 驱动 |
 | `RepairExecutorRegistry` | 查找键改用 `executor_ref`；新增按阶段注册 `llm:<stage>`；提交通道扩展到五类产物；授权范围按闭包计算 |
-| `run_repair_loop` | 作为确定性快路径保留到阶段 4；阶段 5 账本并入 `RepairState` 后移除专用循环 |
+| `run_repair_loop` | 作为确定性快路径保留到阶段 3；阶段 4 账本并入 `RepairState` 并移除审计节点内专用循环 |
 | 阶段重建机制 | 复用并泛化 `fidelity_rebuild_pending` / `_from` / `_reaudit_pending` 为 `rebuild_pending` / `rebuild_from` / `reaudit_pending`，归入 `RepairState`；`SCRIPT_SCENE_NOT_COVERED` 特判改为码表 `rebuild` 动作 |
 | `REPAIR_EXECUTE` 节点 | 新增，挂在 `AUDIT_QUALITY` 之后（见 §8.3） |
 | 质量审计 LLM | 审计算子与修复算子使用独立 prompt 与配置，两者模型/prompt 版本写入观测数据 |
 | `DomainState` / 检查点 | 新增 `repair_state` 并替换旧反思/收敛字段；检查点恢复依赖 `round_id` + `expected_revision` 保证幂等（§7.4） |
-| 质量门禁 | 忠实度阻断 Finding 与主质量 Finding 共用归一化、路由解析、`RepairState` 账本与收敛判定（阶段 5 完成） |
+| 质量门禁 | 忠实度阻断 Finding 与主质量 Finding 共用归一化、路由解析、`RepairState` 账本与收敛判定（阶段 4 完成账本并入，阶段 5 完成 legacy 下线） |
 | `repair_params` 阶段修复分支 | 阶段 1–4 只承接尚未迁入 registry 的 `rule` 码（迁移期映射表）；阶段 5 删除分支与映射表 |
 
 ---
@@ -535,7 +537,7 @@ flowchart TD
    - 范围：泛化 `rebuild_pending` / `rebuild_from` / `reaudit_pending` 与路由；`split_video` 边界 patch 与闭包；`rebuild_side_effect` 分桶；预算先于图循环上限判定；持久化耗时与 token 计量。
    - 验收：`split_video` 修复后重建 `convert_prompt` 并复审；重建噪声不触发误回滚；跨检查点恢复不重复应用。
 4. **`parse_script` / `segment_shot` 与忠实度并入**
-   - 范围：replace-only patch 扩展到两阶段；确认 `parse_script` 重建起点是否包含资产锚点刷新；`run_repair_loop` 账本并入 `RepairState` 并移除节点内专用循环。
+   - 范围：replace-only patch 扩展到两阶段；确认 `parse_script` 重建起点（结论：资产锚点不依赖元素文本，不包含 `GENERATE_ASSETS`）；`run_repair_loop` 账本并入 `RepairState` 并移除节点内专用循环。
    - 验收：现有忠实度用例经新账本全部通过；上游 patch → 下游重建 → 复审端到端通过；无第二套反思账本。
 5. **统一路由与 legacy 下线**
    - 范围：规则码迁入 registry 执行器；删除 `repair_params` 修复分支、迁移期映射表及 `quality_repair_fingerprint` / `quality_repair_stagnant_rounds` 等旧字段；质量门禁统一路由。
@@ -555,4 +557,4 @@ flowchart TD
 | R6 | 上游 patch 引发下游全量重建的噪声误回滚 | `introduced` 按引用范围分桶：仅 `target` 内倒退或 `outside` 越界触发回滚，重建下游的新问题记为 `rebuild_side_effect` 进入下一轮 |
 | R7 | 跨节点/恢复的幂等与陈旧检查 | `pending_round.round_id` + patch 摘要 + `expected_revision`（`FilmPlan.revision`）；已提交轮次跳过应用仅补路由 |
 | R8 | token 计量缺失导致预算失效 | 优先 Provider usage；缺失时按字符估算并标记 `estimated=true`；超限在动作边界停止并转人工 |
-| R9 | `parse_script` 重建起点 | 阶段 4 实施前按资产契约确认 `rebuild_from` 是否需要包含资产锚点刷新阶段 |
+| R9 | `parse_script` 重建起点 | 已按资产契约确认：`parse_script` patch 只改既有元素文本，不触碰角色/场景/全球元数据；资产规划不读取元素文本，因此 `rebuild_from=segment_shot` 不包含 `GENERATE_ASSETS`（若未来 patch 扩展修改角色/场景/道具元数据，需重新评估） |

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from typing import Any
 
 from penshot.core.domain.quality_loop.finding_codes import (
@@ -15,7 +16,12 @@ from penshot.core.domain.quality_loop.finding_normalization import (
     normalize_finding,
     spec_for_code,
 )
-from penshot.core.domain.quality_loop.models import SemanticFinding
+from penshot.core.domain.quality_loop.models import ReviewSeverity, SemanticFinding
+from penshot.core.domain.quality_loop.repair_executors import (
+    RepairExecutorRegistry,
+    RepairStatus,
+    execute_repair_plan,
+)
 from penshot.core.domain.quality_loop.repair_state import (
     RepairState,
     apply_verdict_to_state,
@@ -314,7 +320,20 @@ def _finalize_failed_round(
 def _stage_targets(state: WorkflowState) -> dict[str, list[str]]:
     instructions = state.domain.instructions
     fragment_sequence = state.domain.fragment_sequence
+    shot_sequence = state.domain.shot_sequence
+    parsed_script = state.domain.parsed_script
+    element_ids: list[str] = []
+    if parsed_script is not None:
+        for scene in parsed_script.scenes:
+            for element in sorted(scene.elements, key=lambda item: item.sequence):
+                element_ids.append(element.id)
     return {
+        "parse_script": element_ids,
+        "segment_shot": (
+            [shot.id for shot in shot_sequence.shots]
+            if shot_sequence is not None
+            else []
+        ),
         "convert_prompt": (
             [fragment.fragment_id for fragment in instructions.fragments]
             if instructions is not None
@@ -406,6 +425,200 @@ def _plan_next_round(
         ),
     )
     result.metadata["repair_state"] = repair_state_summary(repair_state)
+
+
+def apply_fidelity_repair_cycle(
+    state: WorkflowState,
+    result: Any,
+    findings: list[SemanticFinding],
+    registry: RepairExecutorRegistry,
+    *,
+    audit_fn: Callable[[WorkflowState], list[SemanticFinding]],
+) -> dict[str, Any]:
+    """用统一 RepairState 账本执行忠实度确定性修复，替代节点内专用循环。"""
+    del result
+    repair_state = state.domain.repair_state
+    state.domain.reflection_history = []
+    state.domain.reflection_plan = None
+    baseline_snapshot = state.domain.snapshot_film_plan()
+    plan = plan_repair_round(
+        findings,
+        repair_state,
+        expected_revision=state.domain.current_revision(),
+        llm_enabled=False,
+        stage_targets={},
+        baseline_snapshot=baseline_snapshot,
+        now=time.time(),
+        registry=registry,
+        budget_limits=_budget_limits(state),
+        include_rule=True,
+    )
+    if plan.round is None:
+        reason = plan.reason or "no_safe_repair_action"
+        repair_state.pending_round = None
+        repair_state.baseline_snapshot = None
+        repair_state.phase = "done"
+        repair_state.stop_reason = reason
+        repair_state.rebuild_pending = False
+        repair_state.rebuild_from = None
+        repair_state.reaudit_pending = False
+        repair_state.open_findings = _serialize_findings(findings)
+        repair_state.history.append(
+            {
+                "round_index": repair_state.round_index,
+                "outcome": "human_review_required",
+                "reason": reason,
+                "timestamp": time.time(),
+            }
+        )
+        repair_state.history = repair_state.history[-50:]
+        unresolved = sorted(
+            {
+                finding.code
+                for finding in (plan.manual_findings or findings)
+                if finding.severity == ReviewSeverity.BLOCKING
+            }
+        )
+        return {
+            "status": "human_review_required",
+            "stop_reason": reason,
+            "actions_executed": 0,
+            "execution_results": [],
+            "unresolved_issue_codes": unresolved,
+            "manual_findings": [
+                finding.model_dump(mode="json")
+                for finding in (plan.manual_findings or findings)
+            ],
+        }
+
+    round_data = plan.round
+    action_results = execute_repair_plan(
+        {"rounds": [{"actions": round_data["actions"]}]},
+        findings,
+        state,
+        registry,
+        round_index=int(round_data["round_index"]),
+    )
+    repair_state.budget.used_actions += len(round_data["actions"])
+    results_by_action = {item.action_id: item for item in action_results}
+    round_data["status"] = "applied"
+    round_data["applied_actions"] = [item.model_dump() for item in action_results]
+    round_data["applied_revision"] = state.domain.current_revision()
+    actions_by_fp: dict[str, list[dict[str, Any]]] = {}
+    for action in round_data["actions"]:
+        actions_by_fp.setdefault(str(action.get("fingerprint") or ""), []).append(
+            action
+        )
+    failure_reasons: dict[str, str] = {}
+    for target in round_data.get("targets") or []:
+        fingerprint = str(target.get("fingerprint") or "")
+        if not fingerprint:
+            continue
+        previous = dict(repair_state.ledger.get(fingerprint) or {})
+        attempt = int(previous.get("attempt", 0)) + 1
+        fp_actions = actions_by_fp.get(fingerprint) or []
+        statuses = []
+        for action in fp_actions:
+            executed = results_by_action.get(str(action.get("action_id")))
+            if executed is not None and executed.status != RepairStatus.REPAIRED:
+                failure_reasons[fingerprint] = executed.status.value
+            if executed is not None:
+                statuses.append(executed.status.value)
+        first_action = fp_actions[0] if fp_actions else {}
+        repair_state.ledger[fingerprint] = {
+            "code": target.get("code"),
+            "target_refs": list(target.get("target_refs") or []),
+            "source_refs": list(target.get("source_refs") or []),
+            "attempt": attempt,
+            "executor_kind": first_action.get("executor_kind"),
+            "executor_ref": first_action.get("executor_ref"),
+            "patch_summary": {"execution_statuses": statuses},
+            "outcome": "applied",
+            "failure_reason": None,
+            "round_index": round_data.get("round_index"),
+        }
+
+    after_findings = list(audit_fn(state))
+    verdict = evaluate_reaudit(round_data, after_findings)
+    verdict["failure_reasons"] = {
+        **(verdict.get("failure_reasons") or {}),
+        **failure_reasons,
+    }
+    executed_count = sum(
+        item.status == RepairStatus.REPAIRED for item in action_results
+    )
+    blocking_after = [
+        finding
+        for finding in after_findings
+        if finding.severity == ReviewSeverity.BLOCKING
+    ]
+    passed = not (
+        blocking_after
+        or verdict["persistent"]
+        or verdict["severity_escalations"]
+        or verdict["introduced_in_target"]
+        or verdict["introduced_outside"]
+    )
+
+    if passed:
+        verdict["action"] = "passed"
+        verdict["reason"] = "no_blocking_findings"
+        apply_verdict_to_state(repair_state, round_data, verdict)
+        repair_state.pending_round = None
+        repair_state.baseline_snapshot = None
+        repair_state.phase = "reauditing"
+        repair_state.stop_reason = None
+        repair_state.rebuild_pending = False
+        repair_state.rebuild_from = None
+        repair_state.reaudit_pending = True
+        repair_state.open_findings = _serialize_findings(after_findings)
+        return {
+            "status": "passed",
+            "stop_reason": "no_blocking_findings",
+            "actions_executed": executed_count,
+            "execution_results": round_data["applied_actions"],
+            "unresolved_issue_codes": [],
+            "round_index": round_data.get("round_index"),
+        }
+
+    restored_revision = None
+    if verdict["rollback_reasons"]:
+        stop_reason = ",".join(verdict["rollback_reasons"])
+        verdict["action"] = "rollback"
+        verdict["reason"] = stop_reason
+        if baseline_snapshot:
+            restored_revision = state.domain.restore_film_plan_snapshot(
+                baseline_snapshot
+            )
+    else:
+        stop_reason = "no_measurable_improvement"
+        verdict["action"] = "manual_review"
+        verdict["reason"] = stop_reason
+    apply_verdict_to_state(repair_state, round_data, verdict)
+    repair_state.pending_round = None
+    repair_state.baseline_snapshot = None
+    repair_state.phase = "done"
+    repair_state.stop_reason = stop_reason
+    repair_state.rebuild_pending = False
+    repair_state.rebuild_from = None
+    repair_state.reaudit_pending = False
+    repair_state.open_findings = _serialize_findings(after_findings or findings)
+    unresolved = sorted(
+        {
+            finding.code
+            for finding in (after_findings or findings)
+            if finding.severity == ReviewSeverity.BLOCKING
+        }
+    )
+    return {
+        "status": "human_review_required",
+        "stop_reason": stop_reason,
+        "actions_executed": executed_count,
+        "execution_results": round_data["applied_actions"],
+        "unresolved_issue_codes": unresolved,
+        "round_index": round_data.get("round_index"),
+        "restored_revision": restored_revision,
+    }
 
 
 def apply_structured_repair_cycle(
@@ -534,6 +747,7 @@ def llm_repair_enabled(state: WorkflowState, llm_client: Any) -> bool:
 
 
 __all__ = [
+    "apply_fidelity_repair_cycle",
     "apply_structured_repair_cycle",
     "collect_audit_findings",
     "filter_semantic_repair_params",

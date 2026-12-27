@@ -27,14 +27,12 @@ from penshot.core.domain.quality_enums import IssueType
 from penshot.core.domain.quality_loop.domain_repairers import (
     build_default_domain_repair_registry,
 )
+from penshot.core.domain.quality_loop.finding_codes import resolve_route
 from penshot.core.domain.quality_loop.finding_normalization import normalize_finding
 from penshot.core.domain.quality_loop.gate import build_quality_gate
-from penshot.core.domain.quality_loop.models import (
-    ReviewSeverity,
-    SemanticFinding,
-)
-from penshot.core.domain.quality_loop.orchestration import RepairBudget, run_repair_loop
+from penshot.core.domain.quality_loop.models import SemanticFinding
 from penshot.core.domain.quality_loop.repair_executors import RepairExecutorRegistry
+from penshot.core.domain.quality_loop.repair_state import repair_state_summary
 from penshot.core.domain.quality_models import (
     AuditStatus,
     BasicViolation,
@@ -54,6 +52,7 @@ from penshot.engine.community.workflow.workflow_repair_context import (
 )
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 from penshot.engine.community.workflow.workflow_structured_repair import (
+    apply_fidelity_repair_cycle,
     apply_structured_repair_cycle,
     filter_semantic_repair_params,
     llm_repair_enabled,
@@ -68,13 +67,16 @@ from penshot.utils.log_utils import print_log_exception
 
 def _fidelity_issue_to_finding(issue: Any, *, finding_id: str = "") -> SemanticFinding:
     """把忠实度问题归一化为统一 Finding，供门禁与反思闭环复用。"""
+    # 忠实度问题常以源元素定位（缺失事件/对白/场景尚无输出对象），
+    # 无 output_refs 时回退到 source_refs，保证指纹可按来源元素区分。
+    target_refs = list(issue.output_refs) or list(issue.source_refs)
     return normalize_finding(
         {
             "code": issue.code,
             "severity": issue.severity.value,
             "message": issue.message,
             "source_refs": list(issue.source_refs),
-            "target_refs": list(issue.output_refs),
+            "target_refs": target_refs,
             "evidence": dict(issue.evidence),
             "expected": issue.repair_hint or "",
             "confidence": 1.0 if issue.severity.value == "blocking" else 0.75,
@@ -389,196 +391,211 @@ class WorkflowAuditNodesMixin:
                     if not isinstance(registry, RepairExecutorRegistry):
                         registry = build_default_domain_repair_registry()
 
-                    # 每轮修复后重新运行忠实度审计；预算、重复问题、无进展和新问题均会停止并升级人工。
-                    loop_report = run_repair_loop(
-                        state,
-                        fidelity_findings,
-                        registry,
-                        audit_fn=lambda current_state: _fidelity_report_findings(
-                            ScriptFidelityAuditor().audit(
-                                build_script_intent(
-                                    current_state.domain.parsed_script,
-                                    script_id=state.input.script_id,
-                                    raw_script=current_state.input.raw_script,
-                                ),
-                                current_state.domain.shot_sequence,
+                    state.domain.reflection_history = []
+                    state.domain.reflection_plan = None
+                    repair_state = state.domain.repair_state
+                    rebuild_from = next(
+                        (
+                            route.rebuild_from
+                            for finding in gate_report.blocking_findings
+                            for route in [
+                                resolve_route(
+                                    finding, registry=registry, llm_enabled=False
+                                )
+                            ]
+                            if route.executor_kind == "rebuild" and route.rebuild_from
+                        ),
+                        None,
+                    )
+                    if rebuild_from:
+                        # 码表 rebuild 动作：不生成 patch，直接回到目标阶段重建后复审。
+                        if repair_state.pending_round is None:
+                            repair_state.history.append(
+                                {
+                                    "round_index": repair_state.round_index,
+                                    "outcome": "rebuild_requested",
+                                    "reason": "rebuild_required",
+                                    "stage": rebuild_from,
+                                    "timestamp": time.time(),
+                                }
                             )
-                        ),
-                        budget=RepairBudget(
-                            max_rounds=3, max_actions=12, max_elapsed_seconds=60.0
-                        ),
-                        history=state.domain.reflection_history,
-                    )
-                    loop_dump = loop_report.model_dump()
-                    state.domain.reflection_loop_report = loop_dump
-                    state.domain.reflection_history.extend(loop_report.history)
-                    state.domain.reflection_plan = loop_report.reflection_plan
-                    state.domain.reflection_round += loop_report.rounds
-                    state.domain.reflection_execution_results.extend(
-                        loop_report.execution_results
-                    )
-                    result.metadata["reflection_loop"] = loop_dump
-
-                    scene_rebuild_needed = any(
-                        finding.code == "SCRIPT_SCENE_NOT_COVERED"
-                        and finding.severity == ReviewSeverity.BLOCKING
-                        for finding in fidelity_findings
-                    )
-                    if scene_rebuild_needed:
-                        # 场景未被任何镜头覆盖时确定性修复器无法补镜，
-                        # 必须回到 SEGMENT_SHOT 重新分镜，而不是直接转人工。
-                        state.domain.reflection_history = []
-                        state.domain.reflection_plan = None
+                            repair_state.history = repair_state.history[-50:]
                         state.domain.fidelity_rebuild_pending = True
-                        state.domain.fidelity_rebuild_from = (
-                            PipelineNode.SEGMENT_SHOT.value
-                        )
+                        state.domain.fidelity_rebuild_from = rebuild_from
                         state.domain.fidelity_reaudit_pending = True
-                        state.domain.repair_state.rebuild_pending = True
-                        state.domain.repair_state.rebuild_from = (
-                            PipelineNode.SEGMENT_SHOT.value
-                        )
-                        state.domain.repair_state.reaudit_pending = True
+                        repair_state.rebuild_pending = True
+                        repair_state.rebuild_from = rebuild_from
+                        repair_state.reaudit_pending = True
                         state.execution.needs_human_review = False
                         state.execution.human_intervention_info = {}
-                        result.metadata["fidelity_rebuild_from"] = (
-                            PipelineNode.SEGMENT_SHOT.value
-                        )
+                        result.metadata["fidelity_rebuild_from"] = rebuild_from
                         result.status = AuditStatus.NEEDS_REVIEW
-                        result.conclusion = "存在未被镜头覆盖的剧本场景，返回 SEGMENT_SHOT 重新分镜后复审。"
+                        result.conclusion = f"忠实度门禁触发重建：返回 {rebuild_from} 重新生成下游产物后复审。"
                         result.repair_params = {}
-                        info("忠实度门禁发现场景缺失，路由到 SEGMENT_SHOT 重新分镜。")
-                    elif loop_report.status == "passed":
-                        # 修复只改镜头；必须回到 SPLIT_VIDEO 重建片段/提示词后再复审。
-                        fidelity_report = ScriptFidelityAuditor().audit(
-                            build_script_intent(
-                                state.domain.parsed_script,
-                                script_id=state.input.script_id,
-                                raw_script=state.input.raw_script,
+                        info(
+                            f"忠实度门禁触发 rebuild 动作，路由到 {rebuild_from} 重建。"
+                        )
+                    else:
+                        # 忠实度确定性修复同步执行，但账本统一写入 RepairState。
+                        repair_outcome = apply_fidelity_repair_cycle(
+                            state,
+                            result,
+                            fidelity_findings,
+                            registry,
+                            audit_fn=lambda current_state: _fidelity_report_findings(
+                                ScriptFidelityAuditor().audit(
+                                    build_script_intent(
+                                        current_state.domain.parsed_script,
+                                        script_id=state.input.script_id,
+                                        raw_script=current_state.input.raw_script,
+                                    ),
+                                    current_state.domain.shot_sequence,
+                                )
                             ),
-                            state.domain.shot_sequence,
                         )
-                        state.domain.script_fidelity_report = (
-                            fidelity_report.model_dump(mode="json")
+                        result.metadata["repair_state"] = repair_state_summary(
+                            repair_state
                         )
-                        fidelity_findings = _fidelity_report_findings(fidelity_report)
-                        consistency_findings = []
-                        try:
-                            consistency_findings = BasicConsistencyAuditor().audit(
-                                state.domain.parsed_script,
+                        if repair_outcome["status"] == "passed":
+                            # 修复只改镜头；必须回到 SPLIT_VIDEO 重建片段/提示词后再复审。
+                            fidelity_report = ScriptFidelityAuditor().audit(
+                                build_script_intent(
+                                    state.domain.parsed_script,
+                                    script_id=state.input.script_id,
+                                    raw_script=state.input.raw_script,
+                                ),
                                 state.domain.shot_sequence,
                             )
-                            result.metadata["basic_consistency_audit"] = (
-                                _consistency_metadata(consistency_findings)
+                            state.domain.script_fidelity_report = (
+                                fidelity_report.model_dump(mode="json")
                             )
-                        except Exception as consistency_error:
-                            warning(f"角色/道具一致性复审失败：{consistency_error}")
-                            result.metadata["basic_consistency_audit"] = {
-                                "status": "error",
-                                "error": str(consistency_error),
+                            fidelity_findings = _fidelity_report_findings(
+                                fidelity_report
+                            )
+                            consistency_findings = []
+                            try:
+                                consistency_findings = BasicConsistencyAuditor().audit(
+                                    state.domain.parsed_script,
+                                    state.domain.shot_sequence,
+                                )
+                                result.metadata["basic_consistency_audit"] = (
+                                    _consistency_metadata(consistency_findings)
+                                )
+                            except Exception as consistency_error:
+                                warning(f"角色/道具一致性复审失败：{consistency_error}")
+                                result.metadata["basic_consistency_audit"] = {
+                                    "status": "error",
+                                    "error": str(consistency_error),
+                                }
+                            gate_report = build_quality_gate(
+                                [*fidelity_findings, *consistency_findings]
+                            )
+                            state.domain.audit_warnings = [
+                                item.message
+                                for item in fidelity_report.issues
+                                if item.severity.value != "blocking"
+                            ] + [item.message for item in consistency_findings]
+                            state.domain.audit_failures = []
+                            state.domain.fidelity_rebuild_pending = True
+                            state.domain.fidelity_rebuild_from = (
+                                PipelineNode.SPLIT_VIDEO.value
+                            )
+                            state.domain.fidelity_reaudit_pending = True
+                            repair_state.rebuild_pending = True
+                            repair_state.rebuild_from = PipelineNode.SPLIT_VIDEO.value
+                            repair_state.reaudit_pending = True
+                            repair_state.phase = "rebuilding"
+                            state.domain.fidelity_stagnant_rounds = 0
+                            state.execution.needs_human_review = False
+                            state.execution.human_intervention_info = {}
+                            result.metadata["fidelity_gate"] = gate_report.model_dump(
+                                mode="json"
+                            )
+                            result.metadata["script_fidelity"] = (
+                                fidelity_report.model_dump(mode="json")
+                            )
+                            # 复用当前报告结构但明确标记待重建复审；主质量审查在重建后重新执行。
+                            result.status = AuditStatus.NEEDS_REVIEW
+                            result.conclusion = (
+                                "剧本忠实度修复已应用，等待片段与提示词重建后复审。"
+                            )
+                            result.repair_params = {}
+                            info(
+                                "剧本忠实度修复已应用到镜头序列，准备重建片段与提示词。"
+                            )
+                        else:
+                            result.status = AuditStatus.CRITICAL_ISSUES
+                            result.conclusion = (
+                                "自动修复未能安全收敛，已停止循环并要求人工审核："
+                                + str(repair_outcome.get("stop_reason"))
+                            )
+                            blocking_violations = _fidelity_blocking_violations(
+                                fidelity_report
+                            )
+                            existing_codes = {
+                                violation.issue_code for violation in result.violations
                             }
-                        gate_report = build_quality_gate(
-                            [*fidelity_findings, *consistency_findings]
-                        )
-                        state.domain.audit_warnings = [
-                            item.message
-                            for item in fidelity_report.issues
-                            if item.severity.value != "blocking"
-                        ] + [item.message for item in consistency_findings]
-                        state.domain.audit_failures = []
-                        # 本周期已收敛，重置预算与计划；重建后重新进入一个完整审计周期。
-                        state.domain.reflection_history = []
-                        state.domain.reflection_plan = None
-                        state.domain.fidelity_rebuild_pending = True
-                        state.domain.fidelity_rebuild_from = (
-                            PipelineNode.SPLIT_VIDEO.value
-                        )
-                        state.domain.fidelity_reaudit_pending = True
-                        state.domain.repair_state.rebuild_pending = True
-                        state.domain.repair_state.rebuild_from = (
-                            PipelineNode.SPLIT_VIDEO.value
-                        )
-                        state.domain.repair_state.reaudit_pending = True
-                        state.domain.fidelity_stagnant_rounds = 0
-                        state.execution.needs_human_review = False
-                        state.execution.human_intervention_info = {}
-                        result.metadata["fidelity_gate"] = gate_report.model_dump(
-                            mode="json"
-                        )
-                        result.metadata["script_fidelity"] = fidelity_report.model_dump(
-                            mode="json"
-                        )
-                        # 复用当前报告结构但明确标记待重建复审；主质量审查在重建后重新执行。
-                        result.status = AuditStatus.NEEDS_REVIEW
-                        result.conclusion = (
-                            "剧本忠实度修复已应用，等待片段与提示词重建后复审。"
-                        )
-                        result.repair_params = {}
-                        info("剧本忠实度修复已应用到镜头序列，准备重建片段与提示词。")
-                    else:
-                        result.status = AuditStatus.CRITICAL_ISSUES
-                        result.conclusion = (
-                            "自动修复未能安全收敛，已停止循环并要求人工审核："
-                            + str(loop_report.stop_reason)
-                        )
-                        blocking_violations = _fidelity_blocking_violations(
-                            fidelity_report
-                        )
-                        existing_codes = {
-                            violation.issue_code for violation in result.violations
-                        }
-                        result.violations.extend(
-                            violation
-                            for violation in blocking_violations
-                            if violation.issue_code not in existing_codes
-                        )
-                        state.domain.audit_failures = [
-                            violation.issue_desc or ""
-                            for violation in blocking_violations
-                        ]
-                        result.score = min(
-                            float(result.score), float(gate_report.score)
-                        )
-                        result.detection_score = min(
-                            float(result.detection_score), float(result.score)
-                        )
-                        review_id = (
-                            f"{state.input.task_id}:script-fidelity:"
-                            f"{len(state.domain.human_review_records) + 1}:"
-                            f"{state.domain.reflection_round}"
-                        )
-                        pending_review = {
-                            "review_id": review_id,
-                            "status": "pending",
-                            "task_id": state.input.task_id,
-                            "reason": loop_report.stop_reason,
-                            "unresolved_issue_codes": list(
-                                loop_report.unresolved_issue_codes
-                            ),
-                            "action_ids": [
-                                item.get("action_id")
-                                for item in loop_report.execution_results
-                            ],
-                            "created_at": datetime.now().isoformat(),
-                            "requires_reaudit": True,
-                        }
-                        state.domain.human_review_records.append(pending_review)
-                        state.domain.fidelity_rebuild_pending = False
-                        state.domain.fidelity_reaudit_pending = False
-                        state.execution.needs_human_review = True
-                        state.execution.human_intervention_info = {
-                            **(state.execution.human_intervention_info or {}),
-                            "reason": "script_fidelity_repair_loop_manual_review",
-                            "review_id": review_id,
-                            "reflection_loop": loop_dump,
-                            "no_repair_progress": loop_report.actions_executed == 0,
-                            "message": "自动修复达到停止条件或仍有阻断问题；需要人工审批，审批后必须重新审查。",
-                        }
-                        state.errors.error_source = PipelineNode.AUDIT_QUALITY
-                        state.errors.error_messages.extend(
-                            f"[SCRIPT_FIDELITY] {finding.message}"
-                            for finding in gate_report.blocking_findings
-                        )
+                            result.violations.extend(
+                                violation
+                                for violation in blocking_violations
+                                if violation.issue_code not in existing_codes
+                            )
+                            state.domain.audit_failures = [
+                                violation.issue_desc or ""
+                                for violation in blocking_violations
+                            ]
+                            result.score = min(
+                                float(result.score), float(gate_report.score)
+                            )
+                            result.detection_score = min(
+                                float(result.detection_score), float(result.score)
+                            )
+                            round_index = repair_outcome.get("round_index") or (
+                                repair_state.round_index
+                            )
+                            review_id = (
+                                f"{state.input.task_id}:script-fidelity:"
+                                f"{len(state.domain.human_review_records) + 1}:"
+                                f"{round_index}"
+                            )
+                            pending_review = {
+                                "review_id": review_id,
+                                "status": "pending",
+                                "task_id": state.input.task_id,
+                                "reason": repair_outcome.get("stop_reason"),
+                                "unresolved_issue_codes": list(
+                                    repair_outcome.get("unresolved_issue_codes") or []
+                                ),
+                                "action_ids": [
+                                    item.get("action_id")
+                                    for item in repair_outcome.get("execution_results")
+                                    or []
+                                ],
+                                "created_at": datetime.now().isoformat(),
+                                "requires_reaudit": True,
+                            }
+                            state.domain.human_review_records.append(pending_review)
+                            state.domain.fidelity_rebuild_pending = False
+                            state.domain.fidelity_reaudit_pending = False
+                            repair_state.rebuild_pending = False
+                            repair_state.rebuild_from = None
+                            repair_state.reaudit_pending = False
+                            state.execution.needs_human_review = True
+                            state.execution.human_intervention_info = {
+                                **(state.execution.human_intervention_info or {}),
+                                "reason": "script_fidelity_repair_loop_manual_review",
+                                "review_id": review_id,
+                                "repair_state": repair_state_summary(repair_state),
+                                "no_repair_progress": (
+                                    repair_outcome.get("actions_executed", 0) == 0
+                                ),
+                                "message": "自动修复达到停止条件或仍有阻断问题；需要人工审批，审批后必须重新审查。",
+                            }
+                            state.errors.error_source = PipelineNode.AUDIT_QUALITY
+                            state.errors.error_messages.extend(
+                                f"[SCRIPT_FIDELITY] {finding.message}"
+                                for finding in gate_report.blocking_findings
+                            )
                 elif (
                     gate_report.status == "review_required"
                     and result.status == AuditStatus.PASSED
@@ -596,6 +613,9 @@ class WorkflowAuditNodesMixin:
                         state.domain.repair_state.rebuild_pending = False
                         state.domain.repair_state.rebuild_from = None
                         state.domain.repair_state.reaudit_pending = False
+                        if state.domain.repair_state.phase == "rebuilding":
+                            state.domain.repair_state.phase = "done"
+                            state.domain.repair_state.stop_reason = "passed"
                     human_info = state.execution.human_intervention_info or {}
                     if human_info.get("reason") in {
                         "script_fidelity_reaudit_pending",
@@ -968,7 +988,11 @@ class WorkflowAuditNodesMixin:
                 tuple(scene.id for scene in parsed.scenes) if parsed else (),
                 sum(len(scene.elements) for scene in parsed.scenes) if parsed else 0,
                 tuple(
-                    (element.id, len(element.content or ""))
+                    (
+                        element.id,
+                        element.content or "",
+                        element.description or "",
+                    )
                     for scene in parsed.scenes
                     for element in scene.elements
                 )
@@ -978,7 +1002,12 @@ class WorkflowAuditNodesMixin:
             "shot_sequence": (
                 len(shots.shots) if shots else 0,
                 tuple(
-                    (shot.id, shot.scene_id, len(shot.element_ids or ()))
+                    (
+                        shot.id,
+                        shot.scene_id,
+                        shot.description or "",
+                        tuple(shot.element_ids or ()),
+                    )
                     for shot in (shots.shots if shots else [])
                 ),
             ),

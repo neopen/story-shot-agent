@@ -265,14 +265,18 @@ def plan_repair_round(
     registry: Any | None = None,
     budget_limits: Mapping[str, Any] | None = None,
     stage: str | None = None,
+    include_rule: bool = False,
 ) -> RepairPlan:
     """按最早可行动阶段与预算生成一轮受约束修复动作。"""
     current_time = time.time() if now is None else now
     normalized = _normalize_findings(findings)
+    actionable_kinds = {"semantic"}
+    if include_rule:
+        actionable_kinds.update({"rule", "rebuild"})
     semantic_findings = [
         finding
         for finding in normalized
-        if spec_for_code(finding.code).repair_kind == "semantic"
+        if spec_for_code(finding.code).repair_kind in actionable_kinds
     ]
     if not semantic_findings:
         return RepairPlan(reason="no_semantic_findings")
@@ -343,28 +347,55 @@ def plan_repair_round(
 
     for index, finding in enumerate(stage_findings, start=1):
         spec = spec_for_code(finding.code)
-        if not llm_enabled:
-            manual_findings.append(finding)
-            manual_reason = manual_reason or "llm_repair_disabled"
-            continue
-        route = resolve_route(finding, registry=registry, llm_enabled=llm_enabled)
-        if route.executor_kind != "llm":
-            manual_findings.append(finding)
-            manual_reason = manual_reason or (route.manual_reason or "not_routable")
-            continue
-        if not finding.target_refs:
-            manual_findings.append(finding)
-            manual_reason = manual_reason or "missing_target_refs"
-            continue
-        invalid_refs = [
-            ref
-            for ref in finding.target_refs
-            if allowed_targets is not None and ref not in allowed_targets
-        ]
-        if invalid_refs:
-            manual_findings.append(finding)
-            manual_reason = manual_reason or "unresolved_target_refs"
-            continue
+        is_rule_channel = spec.repair_kind in {"rule", "rebuild"}
+        if is_rule_channel:
+            if not include_rule:
+                manual_findings.append(finding)
+                manual_reason = manual_reason or "not_routable"
+                continue
+            route = resolve_route(finding, registry=registry, llm_enabled=llm_enabled)
+            if route.executor_kind not in {"rule", "rebuild"}:
+                manual_findings.append(finding)
+                manual_reason = manual_reason or (route.manual_reason or "not_routable")
+                continue
+            action_refs = sorted(
+                {ref for ref in finding.target_refs + finding.source_refs if ref}
+            )
+            if not action_refs:
+                manual_findings.append(finding)
+                manual_reason = manual_reason or "missing_target_refs"
+                continue
+            action_groups = [action_refs]
+            executor_ref = route.executor_ref or (
+                f"rebuild:{route.rebuild_from}"
+                if route.executor_kind == "rebuild"
+                else None
+            )
+        else:
+            if not llm_enabled:
+                manual_findings.append(finding)
+                manual_reason = manual_reason or "llm_repair_disabled"
+                continue
+            route = resolve_route(finding, registry=registry, llm_enabled=llm_enabled)
+            if route.executor_kind != "llm":
+                manual_findings.append(finding)
+                manual_reason = manual_reason or (route.manual_reason or "not_routable")
+                continue
+            if not finding.target_refs:
+                manual_findings.append(finding)
+                manual_reason = manual_reason or "missing_target_refs"
+                continue
+            invalid_refs = [
+                ref
+                for ref in finding.target_refs
+                if allowed_targets is not None and ref not in allowed_targets
+            ]
+            if invalid_refs:
+                manual_findings.append(finding)
+                manual_reason = manual_reason or "unresolved_target_refs"
+                continue
+            action_groups = [[target_ref] for target_ref in finding.target_refs]
+            executor_ref = route.executor_ref
         attempt = int(
             (repair_state.ledger.get(finding.fingerprint) or {}).get("attempt", 0)
         )
@@ -394,7 +425,7 @@ def plan_repair_round(
             "confidence": finding.confidence,
         }
         planned_targets.append(target_info)
-        for target_ref in finding.target_refs:
+        for group_refs in action_groups:
             if budget.used_actions + len(planned_actions) >= budget.max_actions:
                 manual_findings.append(finding)
                 manual_reason = manual_reason or "budget_exhausted:max_actions"
@@ -407,9 +438,9 @@ def plan_repair_round(
                     ),
                     "issue_code": finding.code,
                     "executor_kind": route.executor_kind,
-                    "executor_ref": route.executor_ref,
+                    "executor_ref": executor_ref,
                     "target_stage": selected_stage,
-                    "target_refs": [target_ref],
+                    "target_refs": list(group_refs),
                     "finding_id": finding_id,
                     "fingerprint": finding.fingerprint,
                     "finding_ids": [finding_id],
@@ -446,6 +477,19 @@ def plan_repair_round(
     if baseline_snapshot is not None:
         repair_state.baseline_snapshot = baseline_snapshot
     round_id = f"{repair_state.cycle_id}:{next_round}"
+    rebuild_actions = [
+        action for action in planned_actions if action.get("executor_kind") == "rebuild"
+    ]
+    rebuild_from = (
+        str(
+            rebuild_actions[0].get("target_stage")
+            or str(rebuild_actions[0].get("executor_ref") or "").removeprefix(
+                "rebuild:"
+            )
+        )
+        if rebuild_actions
+        else _REBUILD_FROM_BY_STAGE.get(selected_stage)
+    )
     round_data: dict[str, Any] = {
         "round_id": round_id,
         "round_index": next_round,
@@ -455,7 +499,7 @@ def plan_repair_round(
         "targets": planned_targets,
         "authorized_refs": authorized_refs,
         "closure_refs": sorted(closure_refs),
-        "rebuild_from": _REBUILD_FROM_BY_STAGE.get(selected_stage),
+        "rebuild_from": rebuild_from,
         "rebuild_scope": [],
         "status": "planned",
         "created_at": current_time,

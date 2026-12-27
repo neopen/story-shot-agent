@@ -430,10 +430,18 @@ class WorkflowRuntimeNodesMixin:
                         }
                     )
                     if decision in {"CONTINUE", "APPROVE", "RETRY", "REPAIR"}:
-                        # 旧反思计划不再作为当前审查结论；保留 loop report 与审批账本供追溯。
+                        # 旧反思计划不再作为当前审查结论；保留审批记录供追溯。
                         # 人工批准开启新的有界修复周期，并标记需要重新审计。
                         state.domain.reflection_plan = None
                         state.domain.reflection_history = []
+                        repair_state = state.domain.repair_state
+                        repair_state.phase = "idle"
+                        repair_state.pending_round = None
+                        repair_state.stop_reason = None
+                        repair_state.rebuild_pending = False
+                        repair_state.rebuild_from = None
+                        repair_state.reaudit_pending = False
+                        repair_state.baseline_snapshot = None
                         state.domain.fidelity_reaudit_pending = True
                         state.execution.human_intervention_info["reason"] = (
                             "script_fidelity_reaudit_pending"
