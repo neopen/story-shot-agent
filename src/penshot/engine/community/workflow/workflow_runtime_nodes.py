@@ -2,7 +2,7 @@
 
 import time
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from penshot.core.domain.plan_stages import PlanStage
 from penshot.core.domain.quality_models import (
@@ -14,10 +14,14 @@ from penshot.core.validation import require_valid_film_plan
 from penshot.engine.community.retrieval.ingestion_policy import (
     REASON_BELOW_THRESHOLD,
 )
+from penshot.engine.community.workflow.human_decision_intervention import (
+    HumanIntervention,
+)
 from penshot.engine.community.workflow.workflow_models import AgentStage, PipelineNode
 from penshot.engine.community.workflow.workflow_plugin_host import apply_after_workflow
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
-from penshot.engine.ports.human import normalize_human_response
+from penshot.engine.ports.human import HumanDecisionPort, normalize_human_response
+from penshot.harness.human.human_decision_converter import HumanDecisionConverter
 from penshot.logger import debug, error, info, warning
 from penshot.plugins import PluginError
 from penshot.utils.log_utils import print_log_exception
@@ -25,6 +29,25 @@ from penshot.utils.log_utils import print_log_exception
 
 class WorkflowRuntimeNodesMixin:
     """错误处理、人工介入、循环检查与输出组装节点，由 WorkflowNodes 组合复用。"""
+
+    # 依赖由 WorkflowNodes.__init__ 注入；提供默认值以支持测试/恢复的部分初始化场景
+    _memory: Any = None
+    progress_sink: Any = None
+    plugin_registry: Any = None
+    workflow_logger: Any = None
+    script_parser: Any = None
+    shot_segmenter: Any = None
+    video_splitter: Any = None
+    prompt_converter: Any = None
+    human_decision_port: HumanDecisionPort | None = None
+    human_intervention: HumanIntervention | None = None
+    output_writer: Any = None
+
+    if TYPE_CHECKING:
+
+        def _collect_manual_fix_items(
+            self, state: WorkflowState
+        ) -> list[dict[str, Any]]: ...
 
     def error_handler_node(self, graph_state: WorkflowState) -> WorkflowState:
         """
@@ -183,13 +206,18 @@ class WorkflowRuntimeNodesMixin:
             )
 
             # 任务完成，清理该任务的记忆
-            self._memory.clear_script(state.input.script_id)
+            if self._memory is not None:
+                self._memory.clear_script(state.input.script_id)
 
             # 清理所有智能体状态
-            self.script_parser.clear_all_state()
-            self.shot_segmenter.clear_all_state()
-            self.video_splitter.clear_all_state()
-            self.prompt_converter.clear_all_state()
+            for agent in (
+                self.script_parser,
+                self.shot_segmenter,
+                self.video_splitter,
+                self.prompt_converter,
+            ):
+                if agent is not None:
+                    agent.clear_all_state()
 
             state.domain.continuity_issues = []
 
@@ -278,7 +306,8 @@ class WorkflowRuntimeNodesMixin:
                 # 同步社区路径：使用控制台交互
                 try:
                     # 调用 HumanIntervention 实例，它会显示控制台提示并等待输入
-                    state = self.human_intervention(state)
+                    intervention = self._get_human_intervention(180.0)
+                    state = intervention(state)
                 except Exception as e:
                     error(f"人工干预执行失败: {e}")
                     # 发生异常时使用默认继续
@@ -305,6 +334,14 @@ class WorkflowRuntimeNodesMixin:
             }
 
         return state
+
+    def _get_human_intervention(self, timeout_seconds: float) -> HumanIntervention:
+        """获取人工干预节点实例；缺少注入时按当前超时懒创建。"""
+        intervention = self.human_intervention
+        if intervention is None:
+            intervention = HumanIntervention(timeout_seconds=timeout_seconds)
+            self.human_intervention = intervention
+        return intervention
 
     def _build_human_approval_context(self, state: WorkflowState) -> dict[str, Any]:
         """构造可供外部审批的上下文摘要。"""
@@ -351,9 +388,10 @@ class WorkflowRuntimeNodesMixin:
             payload = {"decision": payload}
         payload = normalize_human_response(payload)
 
-        decision = self.human_intervention.converter.normalize_input(
-            payload.get("decision", "CONTINUE")
-        )
+        converter = getattr(self.human_intervention, "converter", None)
+        if converter is None:
+            converter = HumanDecisionConverter()
+        decision = converter.normalize_input(payload.get("decision", "CONTINUE"))
         asset_edits = payload.get("asset_edits") or []
         if not isinstance(asset_edits, list):
             warning("人工审批返回的 asset_edits 不是列表，已忽略")
