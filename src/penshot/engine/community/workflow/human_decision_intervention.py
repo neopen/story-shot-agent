@@ -12,6 +12,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/2/5 17:28
 """
 
+import queue
 import threading
 import time
 from dataclasses import dataclass
@@ -48,65 +49,66 @@ class ConsoleInputHandler:
         "7": "EDIT_ASSET",
     }
 
-    def __init__(self, timeout_seconds: int = 180):
+    def __init__(self, timeout_seconds: float = 180):
         self.timeout_seconds = timeout_seconds
-        self._input_received = False
-        self._user_input: str | None = None
-        self._timeout_occurred = False
-        self._lock = threading.Lock()
 
-    def get_input_with_timeout(self) -> UserInputResult:
-        """获取用户输入（带超时控制）"""
-        self._display_prompt()
+    def get_input_with_timeout(
+        self, timeout_seconds: float | None = None
+    ) -> UserInputResult:
+        """获取用户输入（带超时控制）；超时后返回默认继续结果。"""
+        timeout = self.timeout_seconds if timeout_seconds is None else timeout_seconds
+        if timeout is None or timeout <= 0:
+            timeout = self.timeout_seconds if self.timeout_seconds > 0 else 180
+        self._display_prompt(timeout)
 
-        # 启动输入线程
-        input_thread = threading.Thread(target=self._input_thread, daemon=True)
-        input_thread.start()
+        # 输入线程只写入本次调用的局部队列，超时后遗留的输入不会污染下一次人工干预
+        results: queue.Queue[tuple[str, str]] = queue.Queue(maxsize=1)
 
-        # 等待输入或超时
-        start_time = time.time()
-        while (
-            not self._input_received
-            and (time.time() - start_time) < self.timeout_seconds
-        ):
-            time.sleep(0.1)
+        def collect() -> None:
+            try:
+                raw_input = read_console_line().strip()
+                results.put((self._normalize_decision(raw_input), raw_input))
+            except Exception as e:
+                error(f"输入线程异常: {e!s}")
+                results.put(("CONTINUE", ""))
 
-        with self._lock:
-            if self._timeout_occurred:
-                warning("人工输入超时，使用默认继续决策")
-                return UserInputResult(
-                    decision="CONTINUE",
-                    timeout=True,
-                    auto_decision=True,
-                    timestamp=time.time(),
-                    raw_input="",
-                )
-            elif self._user_input:
-                info(f"接收到人工输入: {self._user_input}")
-                return UserInputResult(
-                    decision=self._user_input,
-                    timeout=False,
-                    auto_decision=False,
-                    timestamp=time.time(),
-                    raw_input=self._user_input,
-                )
-            else:
-                warning("未接收到有效输入，使用默认继续决策")
-                return UserInputResult(
-                    decision="CONTINUE",
-                    timeout=False,
-                    auto_decision=True,
-                    timestamp=time.time(),
-                    raw_input="",
-                )
+        threading.Thread(target=collect, daemon=True).start()
+        try:
+            decision, raw_input = results.get(timeout=timeout)
+        except queue.Empty:
+            warning(f"人工输入超时（{timeout}秒），使用默认继续决策")
+            return UserInputResult(
+                decision="CONTINUE",
+                timeout=True,
+                auto_decision=True,
+                timestamp=time.time(),
+                raw_input="",
+            )
 
-    def _display_prompt(self):
+        info(f"接收到人工输入: {raw_input}")
+        return UserInputResult(
+            decision=decision,
+            timeout=False,
+            auto_decision=False,
+            timestamp=time.time(),
+            raw_input=raw_input,
+        )
+
+    @classmethod
+    def _normalize_decision(cls, raw_input: str) -> str:
+        if raw_input.isdigit():
+            return cls.VALID_DECISIONS.get(raw_input, "CONTINUE")
+        upper_input = raw_input.upper() if raw_input else "CONTINUE"
+        valid_values = set(cls.VALID_DECISIONS.values())
+        return upper_input if upper_input in valid_values else "CONTINUE"
+
+    def _display_prompt(self, timeout_seconds: float = 180):
         """显示输入提示"""
         print("\n" + "=" * 60)
         print("AI视频生成系统 - 人工干预节点")
         print("=" * 60)
         print("\n系统需要人工决策以继续处理")
-        print(f"等待时间: {self.timeout_seconds}秒 ({self.timeout_seconds // 60}分钟)")
+        print(f"等待时间: {timeout_seconds}秒 ({int(timeout_seconds) // 60}分钟)")
 
         print("\n请选择下一步操作:")
         options = [
@@ -123,31 +125,6 @@ class ConsoleInputHandler:
 
         print("\n输入选项编号 (1-7) 或输入选项名称: ", end="", flush=True)
 
-    def _input_thread(self):
-        """输入采集线程"""
-        try:
-            # 统一走控制台读取工具，兼容 Windows 的 UTF-16/本地编码输出
-            raw_input = read_console_line().strip()
-
-            with self._lock:
-                if raw_input.isdigit():
-                    self._user_input = self.VALID_DECISIONS.get(raw_input, "CONTINUE")
-                else:
-                    # 验证输入是否为有效决策
-                    upper_input = raw_input.upper() if raw_input else "CONTINUE"
-                    valid_values = set(self.VALID_DECISIONS.values())
-                    self._user_input = (
-                        upper_input if upper_input in valid_values else "CONTINUE"
-                    )
-
-                self._input_received = True
-
-        except Exception as e:
-            error(f"输入线程异常: {e!s}")
-            with self._lock:
-                self._user_input = "CONTINUE"
-                self._input_received = True
-
 
 class HumanIntervention:
     """人工干预工作流节点（控制台版本）
@@ -159,7 +136,7 @@ class HumanIntervention:
     4. 返回更新后的状态
     """
 
-    def __init__(self, timeout_seconds: int = 180):
+    def __init__(self, timeout_seconds: float = 180):
         """
         初始化人工干预节点
 
@@ -170,8 +147,19 @@ class HumanIntervention:
         self.converter = HumanDecisionConverter()
         self.input_handler = ConsoleInputHandler(timeout_seconds)
 
-    def __call__(self, graph_state: WorkflowState) -> WorkflowState:
-        """执行人工干预节点"""
+    def __call__(
+        self,
+        graph_state: WorkflowState,
+        timeout_seconds: float | None = None,
+    ) -> WorkflowState:
+        """执行人工干预节点；超时默认继续，不阻塞流程。"""
+        effective_timeout = (
+            self.timeout_seconds if timeout_seconds is None else timeout_seconds
+        )
+        if effective_timeout is None or effective_timeout <= 0:
+            effective_timeout = (
+                self.timeout_seconds if self.timeout_seconds > 0 else 180
+            )
         print("\n" + "=" * 60)
         print("AI视频生成 - 人工决策节点")
         print("=" * 60)
@@ -180,7 +168,7 @@ class HumanIntervention:
         self._display_state_info(graph_state)
 
         # 获取用户输入
-        result = self.input_handler.get_input_with_timeout()
+        result = self.input_handler.get_input_with_timeout(effective_timeout)
 
         decision = result.decision
         asset_edits = []

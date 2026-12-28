@@ -280,9 +280,14 @@ class WorkflowRuntimeNodesMixin:
                 )
 
             # 检查是否设置了自动继续标志（用于自动化测试）
+            user_config = getattr(state.input, "user_config", None)
             auto_continue = getattr(
-                state.config, "auto_continue_on_human_intervention", False
+                state.config, "auto_continue_on_human_intervention", None
             )
+            if auto_continue is None:
+                auto_continue = getattr(
+                    user_config, "auto_continue_on_human_intervention", False
+                )
 
             if auto_continue:
                 # 自动继续模式
@@ -303,11 +308,11 @@ class WorkflowRuntimeNodesMixin:
                 )
                 state = self._apply_human_decision(state, payload)
             else:
-                # 同步社区路径：使用控制台交互
+                # 同步社区路径：使用控制台交互；等待超时后默认继续
                 try:
-                    # 调用 HumanIntervention 实例，它会显示控制台提示并等待输入
-                    intervention = self._get_human_intervention(180.0)
-                    state = intervention(state)
+                    timeout_seconds = self._human_intervention_timeout(state)
+                    intervention = self._get_human_intervention(timeout_seconds)
+                    state = intervention(state, timeout_seconds=timeout_seconds)
                 except Exception as e:
                     error(f"人工干预执行失败: {e}")
                     # 发生异常时使用默认继续
@@ -334,6 +339,18 @@ class WorkflowRuntimeNodesMixin:
             }
 
         return state
+
+    def _human_intervention_timeout(self, state: WorkflowState) -> float:
+        """读取人工审批等待超时配置；非法值回退到默认 180 秒。"""
+        user_config = getattr(state.input, "user_config", None)
+        timeout = getattr(user_config, "human_intervention_timeout", None)
+        if timeout is None:
+            timeout = getattr(state.config, "human_intervention_timeout", None)
+        try:
+            value = float(timeout) if timeout is not None else 0.0
+        except (TypeError, ValueError):
+            value = 0.0
+        return value if value > 0 else 180.0
 
     def _get_human_intervention(self, timeout_seconds: float) -> HumanIntervention:
         """获取人工干预节点实例；缺少注入时按当前超时懒创建。"""
@@ -401,9 +418,9 @@ class WorkflowRuntimeNodesMixin:
             warning("人工选择编辑资产但未提供有效编辑，回退为继续流程")
             decision = "CONTINUE"
 
-        state.execution.human_feedback = {
+        feedback = {
             "decision": decision,
-            "timeout": False,
+            "timeout": bool(payload.get("timeout", False)),
             "auto_decision": bool(payload.get("auto_decision", False)),
             "timestamp": time.time(),
             "raw_input": payload.get("raw_input") or decision,
@@ -411,6 +428,9 @@ class WorkflowRuntimeNodesMixin:
             "intervention_id": payload.get("intervention_id"),
             "response_type": payload.get("response_type") or decision,
         }
+        if payload.get("reason"):
+            feedback["reason"] = payload["reason"]
+        state.execution.human_feedback = feedback
         if edits:
             state.execution.asset_prompt_edits.extend(edits)
 

@@ -67,12 +67,18 @@ class _Workflow:
 class _ApprovalWorkflow:
     """通过 NeoTask 信号端口等待人工审批的工作流。"""
 
-    def __init__(self, task_id, timeout=5):
+    def __init__(self, task_id, timeout=5, signal_func=None, status_func=None):
         self.task_id = task_id
         self.timeout = timeout
+        self.signal_func = signal_func
+        self.status_func = status_func
 
     async def run_process(self, script, config, asset_manifest=None):
-        port = NeoTaskHumanDecisionPort(timeout=self.timeout)
+        port = NeoTaskHumanDecisionPort(
+            timeout=self.timeout,
+            signal_func=self.signal_func,
+            status_func=self.status_func,
+        )
         payload = await asyncio.to_thread(
             port.request_decision,
             {"task_id": self.task_id, "script": script},
@@ -727,11 +733,16 @@ async def test_startup_with_recovery_restores_waiting_approval(monkeypatch):
     assert fake.calls == ["waiting"]
 
 
-async def test_human_approval_waiting_timeout_marks_interaction_expired(factory):
-    """等待人工审批超时后，任务失败且 HumanInteraction 标记为 EXPIRED。"""
+async def test_human_approval_waiting_timeout_auto_continues(factory):
+    """等待人工审批超时后，任务自动按 CONTINUE 继续而不是永久等待或失败。"""
     instance, _ = factory
     instance.processor._workflow_factory = lambda script_id, task_id, config: (
-        _ApprovalWorkflow(task_id, timeout=0.05)
+        _ApprovalWorkflow(
+            task_id,
+            timeout=0.05,
+            signal_func=instance.processor.signal_task,
+            status_func=instance.processor.get_status,
+        )
     )
 
     _, task_id = instance.submit("approval-timeout")
@@ -740,28 +751,10 @@ async def test_human_approval_waiting_timeout_marks_interaction_expired(factory)
     )
     assert status.status is TaskStatus.WAITING
 
-    await asyncio.sleep(0.1)
-    failed = await instance.processor.pool.cleanup_expired_waiting_async()
-    assert failed == 1
-
-    approval = instance.get_pending_approval(task_id)
-    assert approval is not None
-    interaction = approval["interaction"]
-    assert interaction["interaction_id"] == f"hi-{task_id}"
-    assert interaction["interaction_status"] == "EXPIRED"
-    assert validate_contract(interaction, "human/human-interaction.schema.json") == []
-
     result = await instance.wait_for_result_async(task_id, timeout=5)
-    assert result.success is False
-    assert result.status is TaskStatus.FAILED
-    assert result.error_info is not None
-    assert result.error_info["error_code"] == "WAITING_TIMEOUT"
-    assert result.error_info["error_category"] == "TIMEOUT"
-
-    error = instance.processor.get_error(task_id)
-    assert error is not None
-    assert error["error_code"] == "WAITING_TIMEOUT"
-    assert validate_contract(error, "error/error.schema.json") == []
+    assert result.success is True
+    assert result.data == {"decision": "CONTINUE"}
+    assert instance.get_pending_approval(task_id) is None
     assert instance.processor.signal_task(task_id, {"decision": "APPROVE"}) is False
 
 

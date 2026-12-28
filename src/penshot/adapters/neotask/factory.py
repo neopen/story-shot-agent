@@ -80,6 +80,7 @@ class TaskFactory:
             self._console_bridge = ConsoleApprovalBridge(
                 self.processor.signal_task,
                 status_func=self.processor.get_status,
+                pending_func=self.processor.get_pending_approval,
             )
         return self._console_bridge
 
@@ -122,8 +123,8 @@ class TaskFactory:
         )
 
         timeout = getattr(config, "human_intervention_timeout", None)
-        if timeout is not None and timeout <= 0:
-            timeout = None
+        if timeout is None or timeout <= 0:
+            timeout = ShotConfig().human_intervention_timeout
         human_decision_port = self._human_decision
         if human_decision_port is None:
             # 异步任务统一使用暂停/恢复协议，暂停后由控制台审批桥接管输入

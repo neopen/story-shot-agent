@@ -46,6 +46,9 @@ APPROVAL_CHECKPOINT_TYPE = "human_approval"
 #: 不是真实审批决策，端口收到后必须继续等待人工信号。
 APPROVAL_RESUME_PROBE_KEY = "__penshot_resume__"
 
+#: 人工审批等待的兜底超时时间（秒），超时后自动按 CONTINUE 继续流程
+DEFAULT_APPROVAL_TIMEOUT_SECONDS: float = 300.0
+
 
 def build_approval_resume_probe() -> dict[str, bool]:
     """构造用于重启恢复的探测信号。"""
@@ -174,6 +177,9 @@ class ConsoleApprovalBridge:
         signal_func: Any,
         status_func: Any = None,
         wait_timeout: float | None = None,
+        *,
+        pending_func: Any = None,
+        enable_console: bool = True,
     ) -> None:
         """
         Args:
@@ -181,15 +187,21 @@ class ConsoleApprovalBridge:
             status_func: 可选的 ``status(task_id) -> ProcessingStatus | str``，
                 用于在展示提示或提交输入前确认任务状态
             wait_timeout: 等待任务从运行态进入 waiting 的最长秒数
+            pending_func: 可选的 ``get_pending_approval(task_id)``，用于超时前核对干预标识
+            enable_console: 是否启用控制台输入采集线程（纯超时调度场景可关闭）
         """
         self._signal = signal_func
         self._status = status_func
+        self._pending_lookup = pending_func
+        self._console_enabled = enable_console
         self._wait_timeout = (
             self.WAIT_FOR_SUSPEND_SECONDS if wait_timeout is None else wait_timeout
         )
         self._pending: queue.Queue[tuple[str, dict[str, Any]]] = queue.Queue()
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
+        self._timers: dict[str, tuple[object, threading.Timer]] = {}
+        self._timer_lock = threading.Lock()
         self._stopped = False
 
     def _task_phase(self, task_id: str) -> str:
@@ -236,14 +248,109 @@ class ConsoleApprovalBridge:
 
     def register(self, task_id: str, context: dict[str, Any]) -> None:
         """登记一个待审批任务并确保采集线程已启动"""
-        if not task_id or self._stopped:
+        if not self._console_enabled or not task_id or self._stopped:
             return
         self._pending.put((task_id, dict(context or {})))
         self._ensure_thread()
 
     def stop(self) -> None:
-        """停止采集线程（服务关闭时调用）"""
+        """停止采集线程与超时定时器（服务关闭时调用）"""
         self._stopped = True
+        with self._timer_lock:
+            timers = list(self._timers.values())
+            self._timers.clear()
+        for _, timer in timers:
+            timer.cancel()
+
+    def schedule_timeout(
+        self,
+        task_id: str,
+        context: dict[str, Any],
+        timeout_seconds: float | None,
+    ) -> None:
+        """为等待审批的任务安排超时自动继续定时器。"""
+        if (
+            not task_id
+            or self._stopped
+            or timeout_seconds is None
+            or timeout_seconds <= 0
+        ):
+            return
+        token = object()
+        timer = threading.Timer(
+            timeout_seconds,
+            self._fire_timeout,
+            args=(task_id, dict(context or {}), token),
+        )
+        timer.daemon = True
+        with self._timer_lock:
+            previous = self._timers.pop(task_id, None)
+            if previous is not None:
+                previous[1].cancel()
+            self._timers[task_id] = (token, timer)
+        timer.start()
+
+    def cancel_timeout(self, task_id: str) -> None:
+        """取消任务尚未触发的审批超时定时器。"""
+        if not task_id:
+            return
+        with self._timer_lock:
+            previous = self._timers.pop(task_id, None)
+        if previous is not None:
+            previous[1].cancel()
+
+    def _fire_timeout(
+        self,
+        task_id: str,
+        context: dict[str, Any],
+        token: object,
+    ) -> None:
+        """审批等待超时：发送 CONTINUE 决策，避免任务永久等待。"""
+        with self._timer_lock:
+            current = self._timers.get(task_id)
+            if current is None or current[0] is not token:
+                return
+            self._timers.pop(task_id, None)
+        if self._stopped or self._task_phase(task_id) == "terminal":
+            return
+        if self._pending_lookup is not None:
+            try:
+                pending = self._pending_lookup(task_id)
+            except Exception:
+                pending = None
+            if isinstance(pending, dict):
+                pending_context = pending.get("context")
+                pending_context = (
+                    pending_context if isinstance(pending_context, dict) else {}
+                )
+                expected = context.get("intervention_id")
+                current_intervention = pending_context.get("intervention_id")
+                if (
+                    expected
+                    and current_intervention
+                    and expected != current_intervention
+                ):
+                    return
+        payload = self._build_signal_payload(
+            task_id,
+            "CONTINUE",
+            "AUTO_CONTINUE",
+            context,
+            source="timeout",
+            extra={
+                "timeout": True,
+                "auto_decision": True,
+                "reason": "human_intervention_timeout",
+            },
+        )
+        if self._send_payload_with_retry(
+            task_id,
+            payload,
+            failure_label="人工审批超时默认继续发送失败",
+        ):
+            info(f"任务 {task_id} 人工审批等待超时，已按默认继续处理")
+        else:
+            warning(f"任务 {task_id} 人工审批等待超时，默认继续信号发送失败")
 
     # ==================== 内部实现 ====================
 
@@ -307,6 +414,30 @@ class ConsoleApprovalBridge:
                     f"本次控制台输入 {decision} 已忽略"
                 )
 
+    def _build_signal_payload(
+        self,
+        task_id: str,
+        decision: str,
+        raw_input: str,
+        context: dict[str, Any] | None,
+        *,
+        source: str = "console",
+        extra: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "decision": decision,
+            "raw_input": raw_input,
+            "source": source,
+        }
+        if extra:
+            payload.update(extra)
+        attach_approval_submission(
+            payload,
+            task_id=task_id,
+            context=context or {"task_id": task_id},
+        )
+        return payload
+
     def _signal_with_retry(
         self,
         task_id: str,
@@ -320,14 +451,27 @@ class ConsoleApprovalBridge:
         操作者可能抢在任务转为 waiting 之前输入，此时 ``signal`` 会被拒绝，
         需要等任务状态落定后重试；仅在任务明确超时/结束时提前放弃。
         """
-        payload: dict[str, Any] = {
-            "decision": decision,
-            "raw_input": raw_input,
-            "source": "console",
-        }
-        attach_approval_submission(
-            payload, task_id=task_id, context=context or {"task_id": task_id}
+        payload = self._build_signal_payload(
+            task_id,
+            decision,
+            raw_input,
+            context or {"task_id": task_id},
         )
+        return self._send_payload_with_retry(
+            task_id,
+            payload,
+            failure_label="控制台人工审批发送失败",
+            attempts=attempts,
+        )
+
+    def _send_payload_with_retry(
+        self,
+        task_id: str,
+        payload: dict[str, Any],
+        *,
+        failure_label: str,
+        attempts: int = 20,
+    ) -> bool:
         for attempt in range(attempts):
             if self._task_phase(task_id) == "terminal":
                 return False
@@ -335,7 +479,7 @@ class ConsoleApprovalBridge:
                 if self._signal(task_id, payload):
                     return True
             except Exception as exc:
-                warning(f"控制台人工审批发送失败: {exc}")
+                warning(f"{failure_label}: {exc}")
                 return False
             if attempt < attempts - 1:
                 time.sleep(0.1)
@@ -400,12 +544,39 @@ class NeoTaskHumanDecisionPort:
         self,
         timeout: float | None = None,
         console_bridge: ConsoleApprovalBridge | None = None,
+        signal_func: Any = None,
+        status_func: Any = None,
     ) -> None:
-        self._timeout = timeout
+        effective_timeout = timeout
+        if effective_timeout is None or effective_timeout <= 0:
+            effective_timeout = DEFAULT_APPROVAL_TIMEOUT_SECONDS
+        self._timeout = float(effective_timeout)
         self._console_bridge = console_bridge
+        if console_bridge is None and signal_func is not None:
+            self._console_bridge = ConsoleApprovalBridge(
+                signal_func,
+                status_func=status_func,
+                enable_console=False,
+            )
+
+    def _wait_for_signal(self, task_id: str, context: dict[str, Any]) -> Any:
+        """等待审批信号；有超时调度器时由调度器超时后发 CONTINUE。"""
+        bridge = self._console_bridge
+        use_timeout_scheduler = bridge is not None
+        native_timeout = None if use_timeout_scheduler else self._timeout
+        try:
+            payload = wait_for_signal_sync(APPROVAL_SIGNAL, native_timeout)
+        except TaskSuspended as exc:
+            if bridge is not None and task_id:
+                bridge.schedule_timeout(task_id, context, self._timeout)
+                bridge.register(task_id, context)
+            raise HumanApprovalRequired(exc.signal) from None
+        if bridge is not None and task_id:
+            bridge.cancel_timeout(task_id)
+        return payload
 
     def request_decision(self, context: dict[str, Any]) -> dict[str, Any]:
-        """等待外部审批信号；首次调用会暂停任务。"""
+        """等待外部审批信号；首次调用会暂停任务，超时默认继续。"""
         interaction = build_approval_interaction(context)
         # 审批上下文与规范 HumanInteraction 写入 checkpoint，便于外部查询“在等什么”
         save_checkpoint_sync(
@@ -421,17 +592,12 @@ class NeoTaskHumanDecisionPort:
             "任务等待人工审批: "
             f"task_id={context.get('task_id')}, signal={APPROVAL_SIGNAL}"
         )
-        if self._console_bridge is not None and task_id:
-            self._console_bridge.register(task_id, context)
-        try:
-            payload = wait_for_signal_sync(APPROVAL_SIGNAL, self._timeout)
-            if is_approval_resume_probe(payload):
-                # 重启恢复探测信号只用于让任务从 checkpoint 回到审批节点，
-                # 消费后重新挂起等待真正的人工决策。
-                info(f"任务 {task_id} 已从检查点恢复，重新等待人工审批")
-                payload = wait_for_signal_sync(APPROVAL_SIGNAL, self._timeout)
-        except TaskSuspended as exc:
-            raise HumanApprovalRequired(exc.signal) from None
+        payload = self._wait_for_signal(task_id, context)
+        if is_approval_resume_probe(payload):
+            # 重启恢复探测信号只用于让任务从 checkpoint 回到审批节点，
+            # 消费后重新挂起等待真正的人工决策。
+            info(f"任务 {task_id} 已从检查点恢复，重新等待人工审批")
+            payload = self._wait_for_signal(task_id, context)
         if isinstance(payload, dict):
             return payload
         return {"decision": payload if payload else "CONTINUE"}
