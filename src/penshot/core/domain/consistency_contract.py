@@ -138,6 +138,7 @@ class AssetContract:
     asset_ref: str = ""  # 落盘引用（M0.4.2 填充）
     image_prompt: str = ""  # 生成该资产的提示词
     status: str = "pending"  # pending / generated / failed
+    time_of_day: str = ""  # 场景资产对应的时段（如 下午/傍晚），用于同地点多时段匹配
 
     def to_dict(self) -> dict:
         """序列化"""
@@ -148,6 +149,7 @@ class AssetContract:
             "asset_ref": self.asset_ref,
             "image_prompt": self.image_prompt,
             "status": self.status,
+            "time_of_day": self.time_of_day,
         }
 
 

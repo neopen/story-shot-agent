@@ -882,6 +882,23 @@ def _shot_type(prompt: AIVideoPrompt, fragment: Any) -> str:
     )
 
 
+def _scene_asset_for_scene(
+    contract: Any, location: str, time_of_day: Any
+) -> Any | None:
+    """同地点多时段时匹配对应时间段的场景资产，兼容无时段旧资产"""
+    scene_time = str(time_of_day or "").strip()
+    fallback = None
+    for asset in _contract_assets(contract, SCENE_ASSET_TYPE):
+        if _attr(asset, "owner_name") != location:
+            continue
+        asset_time = str(_attr(asset, "time_of_day") or "").strip()
+        if scene_time and asset_time and asset_time.lower() == scene_time.lower():
+            return asset
+        if not asset_time or fallback is None:
+            fallback = asset
+    return fallback
+
+
 def build_package_references(
     prompt: AIVideoPrompt,
     contract: Any = None,
@@ -933,17 +950,19 @@ def build_package_references(
     resolved_scene = _resolve_scene(contract, prompt, scene)
     location = _attr(resolved_scene, "location")
     if location:
-        for asset in _contract_assets(contract, SCENE_ASSET_TYPE):
-            if _attr(asset, "owner_name") == location:
-                references.append(
-                    PromptReference(
-                        asset_id=_attr(asset, "asset_id"),
-                        role="first_frame",
-                        view="front",
-                        as_first_frame=True,
-                        required=True,
-                    )
+        scene_asset = _scene_asset_for_scene(
+            contract, location, _attr(resolved_scene, "time_of_day")
+        )
+        if scene_asset is not None:
+            references.append(
+                PromptReference(
+                    asset_id=_attr(scene_asset, "asset_id"),
+                    role="first_frame",
+                    view="front",
+                    as_first_frame=True,
+                    required=True,
                 )
+            )
 
     text = f"{_attr(fragment, 'description')} {_attr(prompt, 'prompt')}"
     shot_type = _shot_type(prompt, fragment)

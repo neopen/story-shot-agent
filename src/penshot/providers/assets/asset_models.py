@@ -105,6 +105,7 @@ class AssetSpec(BaseModel):
             asset_ref=self.asset_ref,
             image_prompt=self.image_prompt,
             status=self.status.value,
+            time_of_day=str(self.metadata.get("time_of_day") or ""),
         )
 
 

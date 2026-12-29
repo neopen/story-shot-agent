@@ -200,19 +200,26 @@ def _strip_person_prefix(clause: str, character_name: str = "") -> str:
     return _PERSON_OUTFIT_PREFIX_RE.sub("", text).strip()
 
 
+def extract_character_clothing_annotations(text: str) -> dict[str, list[str]]:
+    """提取片段提示词中所有角色的服装标注（角色名 -> 服装短语列表）"""
+    result: dict[str, list[str]] = {}
+    for match in _CHARACTER_CLOTHING_RE.finditer(str(text or "")):
+        name = match.group(1).strip()
+        phrase = match.group(2).strip(" ，,；;。")
+        if not name or not phrase:
+            continue
+        bucket = result.setdefault(name, [])
+        if phrase not in bucket:
+            bucket.append(phrase)
+    return result
+
+
 def _annotation_outfit_phrases(text: str, character_name: str) -> list[str]:
     """提取片段提示词中属于该角色的服装标注"""
     name = str(character_name or "").strip()
     if not name:
         return []
-    phrases: list[str] = []
-    for match in _CHARACTER_CLOTHING_RE.finditer(str(text or "")):
-        if match.group(1).strip() != name:
-            continue
-        phrase = match.group(2).strip(" ，,；;。")
-        if phrase and phrase not in phrases:
-            phrases.append(phrase)
-    return phrases
+    return extract_character_clothing_annotations(text).get(name, [])
 
 
 def _outfit_clauses(text: str, character_name: str = "") -> list[tuple[str, str]]:
@@ -287,6 +294,7 @@ def _script_outfit_candidate(current: str, outfit: Any) -> tuple[str, str] | Non
 
     if isinstance(outfit, str):
         material, description = _normalize_outfit_value(outfit), ""
+        color = style = ""
     else:
         material = _normalize_outfit_value(
             outfit.get("material") if isinstance(outfit, Mapping) else None
@@ -294,6 +302,16 @@ def _script_outfit_candidate(current: str, outfit: Any) -> tuple[str, str] | Non
         description = _normalize_outfit_value(
             outfit.get("description") if isinstance(outfit, Mapping) else None
         )
+        color = _normalize_outfit_value(
+            outfit.get("color") if isinstance(outfit, Mapping) else None
+        )
+        style = _normalize_outfit_value(
+            outfit.get("style") if isinstance(outfit, Mapping) else None
+        )
+    # 颜色与款式同属剧本结构化服装，补全时一并带入，避免“只有校服+棉质”被误判缺颜色
+    structured_parts = [part for part in (color, description, style) if part]
+    if structured_parts:
+        description = "，".join(dict.fromkeys(structured_parts))
 
     def improves(candidate: str) -> bool:
         """补全后必须比原描述更完整，且确实包含穿着内容"""

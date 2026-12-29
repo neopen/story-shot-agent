@@ -305,6 +305,34 @@ _EN_SHOT_PATTERN = _build_phrase_pattern(_TEXT_ALIASES, cjk=False)
 _ZH_SHOT_PATTERN = _build_phrase_pattern(_TEXT_ALIASES, cjk=True)
 
 
+def _shot_text_body(text: str | None) -> tuple[str, int]:
+    """去掉 ``[Style: ...]`` 前缀并返回（小写正文, 正文在原文中的偏移）。"""
+    raw = str(text or "")
+    style_prefix = _STYLE_PREFIX_PATTERN.match(raw)
+    offset = style_prefix.end() if style_prefix else 0
+    return raw[offset:].lower(), offset
+
+
+def iter_shot_type_mentions(text: str | None) -> list[dict[str, Any]]:
+    """列出文本中出现过的全部景别短语及其归一类型。"""
+    lowered, offset = _shot_text_body(text)
+    if not lowered:
+        return []
+    mentions: list[dict[str, Any]] = []
+    for pattern in (_EN_SHOT_PATTERN, _ZH_SHOT_PATTERN):
+        for match in pattern.finditer(lowered):
+            mentions.append(
+                {
+                    "start": offset + match.start(),
+                    "end": offset + match.end(),
+                    "alias": match.group(0),
+                    "shot_type": _SHOT_ALIAS_TO_TYPE.get(match.group(0).lower(), ""),
+                }
+            )
+    mentions.sort(key=lambda item: (item["start"], -(item["end"] - item["start"])))
+    return mentions
+
+
 def detect_shot_type_from_text(text: str | None) -> str:
     """从最终提示词文本探测景别；无法识别返回空串（FR-031/FR-032）
 
@@ -314,30 +342,51 @@ def detect_shot_type_from_text(text: str | None) -> str:
     质量审查（FR-061）与景别归一（FR-104）复用同一份别名表与匹配顺序，
     保证审计口径与构建口径一致；运镜词不再参与景别判定（FR-106）。
     """
-    lowered = str(text or "").lower()
-    if not lowered:
+    mentions = iter_shot_type_mentions(text)
+    if not mentions:
         return ""
-    style_prefix = _STYLE_PREFIX_PATTERN.match(lowered)
-    if style_prefix:
-        lowered = lowered[style_prefix.end() :]
-    best: re.Match[str] | None = None
-    for pattern in (_EN_SHOT_PATTERN, _ZH_SHOT_PATTERN):
-        match = pattern.search(lowered)
-        if match is not None and (best is None or match.start() < best.start()):
-            best = match
-    if best is None:
-        return ""
-    return _SHOT_ALIAS_TO_TYPE.get(best.group(0).lower(), "")
+    return str(mentions[0]["shot_type"] or "")
+
+
+def _find_shot_match(text: str, start: int = 0) -> tuple[int, int, str, bool] | None:
+    """从 start 起查找最早的景别短语，返回 (start, end, matched, is_cjk)。"""
+    best: tuple[int, int, str, bool] | None = None
+    for pattern, is_cjk in ((_EN_SHOT_PATTERN, False), (_ZH_SHOT_PATTERN, True)):
+        match = pattern.search(text, start)
+        if match is None:
+            continue
+        candidate = (match.start(), match.end(), match.group(0), is_cjk)
+        if (
+            best is None
+            or candidate[0] < best[0]
+            or (candidate[0] == best[0] and candidate[1] > best[1])
+        ):
+            best = candidate
+    return best
+
+
+def _consume_shot_suffix(text: str, end: int, existing: str, is_cjk: bool) -> int:
+    """吃掉景别别名后的 镜头/shot 后缀，避免替换后残留。"""
+    if is_cjk:
+        if existing.endswith("镜头"):
+            return end
+        suffix = re.match(r"镜头", text[end:])
+        return end + suffix.end() if suffix else end
+    if existing.lower().endswith("shot"):
+        return end
+    suffix = re.match(r"[\s-]+shot\b", text[end:], re.IGNORECASE)
+    return end + suffix.end() if suffix else end
 
 
 def _normalize_paragraph_shot(
     paragraph: str, shot_type: str, en_phrase: str, zh_phrase: str
 ) -> tuple[str, str | None]:
-    """归一单个段落开头的景别短语。
+    """归一单个段落开头的景别短语（含中英混写时的连续双语景别）。
 
-    段落含中文时使用中文短语与中文别名，否则使用英文短语与英文别名；
-    已有景别短语与目标一致时保持原样，避免把 ``POV tracking shot``
-    压平成 ``POV shot``。缺景别短语时在段首插入。
+    只在段落起始的景别短语序列上替换，不触碰正文中间作为构图补充的
+    ``then a close-up on hands``；同一段落里紧邻的第二个景别短语（如
+    ``中景镜头，close-up shot, ...``）也会被同步归一，避免审计只看首个
+    短语而漏掉残留冲突。缺景别短语时在段首插入。
 
     Returns:
         ``(处理后的段落, 实际应用的短语)``；未改动时短语为 None
@@ -345,31 +394,37 @@ def _normalize_paragraph_shot(
     if not paragraph.strip():
         return paragraph, None
 
-    is_cjk = _is_cjk_text(paragraph)
-    target_phrase = zh_phrase if is_cjk else en_phrase
-    pattern = _ZH_SHOT_PATTERN if is_cjk else _EN_SHOT_PATTERN
-    match = pattern.search(paragraph)
+    is_cjk_paragraph = _is_cjk_text(paragraph)
+    applied: str | None = None
+    text = paragraph
+    search_from = len(text) - len(text.lstrip())
+    first_match_seen = False
 
-    if match is None:
-        separator = "，" if is_cjk else ", "
+    for _step in range(3):
+        match_info = _find_shot_match(text, search_from)
+        if match_info is None:
+            break
+        start, end, existing, is_cjk = match_info
+        if first_match_seen:
+            between = text[search_from:start]
+            if not re.fullmatch(r"[\s，,、;；:：/\-]*", between):
+                break
+        first_match_seen = True
+        target_phrase = zh_phrase if is_cjk else en_phrase
+        suffix_end = _consume_shot_suffix(text, end, existing, is_cjk)
+        existing_type = _SHOT_ALIAS_TO_TYPE.get(existing.lower(), "")
+        if existing_type == shot_type:
+            search_from = suffix_end
+            continue
+        text = text[:start] + target_phrase + text[suffix_end:]
+        applied = target_phrase
+        search_from = start + len(target_phrase)
+
+    if not first_match_seen:
+        target_phrase = zh_phrase if is_cjk_paragraph else en_phrase
+        separator = "，" if is_cjk_paragraph else ", "
         return f"{target_phrase}{separator}{paragraph.lstrip()}", target_phrase
-
-    existing = match.group(0)
-    if _SHOT_ALIAS_TO_TYPE.get(existing.lower(), "") == shot_type:
-        return paragraph, None
-
-    end = match.end()
-    if is_cjk:
-        if not existing.endswith("镜头"):
-            suffix = re.match(r"镜头", paragraph[end:])
-            if suffix:
-                end += suffix.end()
-    elif not existing.lower().endswith("shot"):
-        suffix = re.match(r"[\s-]+shot\b", paragraph[end:], re.IGNORECASE)
-        if suffix:
-            end += suffix.end()
-
-    return paragraph[: match.start()] + target_phrase + paragraph[end:], target_phrase
+    return text, applied
 
 
 def normalize_prompt_shot_phrase(prompt: str, shot_type: str) -> tuple[str, str | None]:
