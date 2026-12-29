@@ -35,6 +35,8 @@ from penshot.core.domain.camera_builder import build_camera_control
 from penshot.core.domain.dialogue_cues import (
     apply_dialogue_cues,
     build_dialogue_cues,
+    enforce_audio_dialogue_consistency,
+    fragment_element_ids,
 )
 from penshot.core.domain.prompt_converter_models import (
     AIAudioPrompt,
@@ -48,12 +50,16 @@ from penshot.core.domain.quality_models import QualityRepairParams
 from penshot.core.domain.script_models import ElementType, ParsedScript
 from penshot.core.domain.shot_language import get_language
 from penshot.logger import error, info, warning
+from penshot.providers.llm_budget import LLMBudgetExceeded
 from penshot.utils.log_utils import print_log_exception
 from penshot.utils.str_count_utils import count_prompt_length
 
 
 class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
     """基于LLM的提示词转换器 - 音频参数由LLM直接从CharacterInfo解析"""
+
+    AGENT_NAME = "prompt_converter"
+    MIN_AGENT_MAX_TOKENS = 2048
 
     def __init__(self, llm_client, config: ShotConfig):
         BasePromptConverter.__init__(self, config)
@@ -66,9 +72,23 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
         self.element_map = {}  # 元素ID到原始内容的映射
         self.current_repair_params = None
         self.current_historical_context = None
+        self._batch_fragment_count = 0
 
         # 初始化提示词
         self._init_prompts()
+
+    def _resolve_agent_max_tokens(self) -> int | None:
+        """提示词转换按批次规模预留输出预算，避免长批次截断。"""
+        base = super()._resolve_agent_max_tokens()
+        count = int(getattr(self, "_batch_fragment_count", 0) or 0)
+        batch_floor = 2048
+        if count > 8:
+            batch_floor = 4096
+        elif count > 4:
+            batch_floor = 3072
+        if base is None:
+            return batch_floor
+        return max(base, batch_floor)
 
     def _init_prompts(self):
         """初始化提示词模板"""
@@ -105,6 +125,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
 
         # 转换器实例会跨轮复用，音频链必须从本轮首片段重新开始
         self.last_audio_id = None
+        self._batch_fragment_count = len(fragment_sequence.fragments)
 
         prompts = []
         project_info = {
@@ -117,6 +138,8 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
             try:
                 prompt = self._convert_fragment_with_llm(fragment, historical_context)
                 prompts.append(prompt)
+            except LLMBudgetExceeded:
+                raise
             except Exception as e:
                 print_log_exception()
                 error(f"片段{fragment.id}转换失败: {e!s}")
@@ -570,11 +593,9 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
                     scene_audio = scene.audio_context
                     break
 
-        # 获取元素的音频上下文
+        # 获取元素的音频上下文（兼容顶层 element_ids 与 metadata 继承）
         element_audios = []
-        element_ids = []
-        if hasattr(fragment, "metadata") and fragment.metadata:
-            element_ids = fragment.metadata.get("element_ids", [])
+        element_ids = fragment_element_ids(fragment)
 
         for scene in self.parsed_script.scenes:
             for elem in scene.elements:
@@ -665,10 +686,15 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
             audio = normalize_audio_language(audio, dialogue_language)
             # 对白归属以剧本元素为准：多说话人写入 dialogue_cues，
             # 单说话人同步 voice_character，避免 LLM 把不同角色混成一个音色
-            cues = build_dialogue_cues(
-                getattr(self, "parsed_script", None), fragment, dialogue_language
-            )
-            return apply_dialogue_cues(audio, cues)
+            parsed_script = getattr(self, "parsed_script", None)
+            cues = build_dialogue_cues(parsed_script, fragment, dialogue_language)
+            audio = apply_dialogue_cues(audio, cues)
+            if parsed_script is not None:
+                # 以剧本对白元素为准：剥离跨片段/截断台词，补齐本片段结构化台词
+                audio = enforce_audio_dialogue_consistency(
+                    audio, cues, dialogue_language
+                )
+            return audio
 
     def _resolve_dialogue_language(self, declared: Any) -> Literal["zh", "en"]:
         """确定台词语言：LLM声明合法时优先，否则采用剧本推断值"""
@@ -716,18 +742,8 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
         if not self.parsed_script:
             return ""
 
-        # 从fragment的metadata中获取element_ids
-        element_ids = []
-        if hasattr(fragment, "metadata") and fragment.metadata:
-            element_ids = fragment.metadata.get("element_ids", [])
-
-            # 如果有original_element_ids（从video_splitter继承的），也加入
-            original_ids = fragment.metadata.get("original_element_ids", [])
-            if original_ids:
-                element_ids.extend(original_ids)
-
-        # 去重
-        element_ids = list(set(element_ids))
+        # 元素关联以顶层 element_ids + metadata 继承为准，保持首次出现顺序
+        element_ids = fragment_element_ids(fragment)
 
         if not element_ids:
             return "本片段无对应原始元素"

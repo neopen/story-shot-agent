@@ -36,7 +36,7 @@ _QUOTE_RE = re.compile(r"[「『“\"]([^」』”\"]{1,200})[」』”\"]")
 _CLAUSE_SPLIT_RE = re.compile(r"[，,。；;！!？?\n]")
 
 
-def _fragment_element_ids(fragment: Any) -> list[str]:
+def fragment_element_ids(fragment: Any) -> list[str]:
     """汇总片段关联的剧本元素ID（模型字段 + metadata 继承）
 
     ``original_element_ids`` 来自分镜拆分前的镜头，用于保留被拆分片段的
@@ -48,6 +48,9 @@ def _fragment_element_ids(fragment: Any) -> list[str]:
         ids.extend(metadata.get("element_ids") or [])
         ids.extend(metadata.get("original_element_ids") or [])
     return list(dict.fromkeys(str(item) for item in ids if str(item).strip()))
+
+
+_fragment_element_ids = fragment_element_ids
 
 
 def _iter_elements(parsed_script: Any) -> Iterator[Any]:
@@ -259,3 +262,118 @@ def validate_dialogue_attribution(
             f"结构化对白说话人为{'、'.join(cue_speakers)}"
         )
     return list(dict.fromkeys(warnings))
+
+
+# 中文/英文合理语速上限：中文约 4 字/秒，英文约 2.8 词/秒
+MAX_CJK_CHARS_PER_SECOND = 4.0
+MAX_LATIN_WORDS_PER_SECOND = 2.8
+
+_SPEECH_CLAUSE_EN_RE = re.compile(
+    r"(?i)[^,.;\n]*\b(?:speaking|saying|says|said|whispering|shouting|"
+    r"replying|responds|replies|voice)\b[^,.;\n]*"
+    r"['\"「『“][^'\"」』”]*['\"」』”][^,.;\n]*"
+)
+_SPEECH_CLAUSE_ZH_RE = re.compile(
+    r"[^，,。；;\n]*(?:说道|说|问道|问|喊道|喊|低语|回应|回答|声道)"
+    r"[^，,。；;\n]*[「『“\"][^」』”\"]*[」』”\"][^，,。；;\n]*"
+)
+_ANY_QUOTE_RE = re.compile(r"[「『“\"']([^」』”\"']{1,300})[」』”\"']")
+_CJK_CHAR_RE = re.compile(r"[\u4e00-\u9fff]")
+_LATIN_WORD_RE = re.compile(r"[A-Za-z]+")
+
+
+def estimate_dialogue_duration(cues: list[AIAudioDialogueCue]) -> float:
+    """按语速上限估算台词所需最短时长（秒）。"""
+    required = 0.0
+    for cue in cues or []:
+        text = str(cue.text or "")
+        cjk_chars = len(_CJK_CHAR_RE.findall(text))
+        latin_words = len(_LATIN_WORD_RE.findall(text))
+        required += max(
+            cjk_chars / MAX_CJK_CHARS_PER_SECOND,
+            latin_words / MAX_LATIN_WORDS_PER_SECOND,
+        )
+    return round(required, 2)
+
+
+def dialogue_rate_issues(cues: list[AIAudioDialogueCue], duration: float) -> list[str]:
+    """检测台词语速是否超出片段时长可承载范围。"""
+    if not cues or not duration or duration <= 0:
+        return []
+    required = estimate_dialogue_duration(cues)
+    if required <= float(duration) + 0.25:
+        return []
+    total_chars = sum(
+        len(_CJK_CHAR_RE.findall(str(cue.text or "")))
+        + len(_LATIN_WORD_RE.findall(str(cue.text or "")))
+        for cue in cues
+    )
+    rate = total_chars / float(duration)
+    message = (
+        f"片段时长 {duration:g}s 不足以承载对白（预计至少 {required:g}s，"
+        f"当前约 {rate:.1f} 字/词每秒），请拆分片段或精简台词"
+    )
+    return [message]
+
+
+def _strip_all_dialogue(text: str) -> str:
+    """移除音频提示词中的所有对白引号与说话前缀，仅保留环境/音效描述。"""
+    cleaned = _SPEECH_CLAUSE_EN_RE.sub("", text or "")
+    cleaned = _SPEECH_CLAUSE_ZH_RE.sub("", cleaned)
+    cleaned = _ANY_QUOTE_RE.sub("", cleaned)
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+    cleaned = re.sub(r"\s+([,，;；.。])", r"\1", cleaned)
+    cleaned = re.sub(r"(?:[,，;；]\s*){2,}", lambda m: m.group(0)[0], cleaned)
+    cleaned = re.sub(r"(?m)^[\s,，;；:：]+", "", cleaned)
+    cleaned = re.sub(r"[\s,，;；:：]+$", "", cleaned)
+    return "\n\n".join(
+        part.strip(" ,，;；:：") for part in cleaned.split("\n\n") if part.strip()
+    )
+
+
+def _format_cue_line(cue: AIAudioDialogueCue, language: str) -> str:
+    speaker = cue.speaker_id if cue.speaker_id != UNKNOWN_SPEAKER else ""
+    if language == "en":
+        speaker = speaker or "voice"
+        return f'{speaker} says: "{cue.text}"'
+    speaker = speaker or "画外音"
+    return f"{speaker}说：「{cue.text}」"
+
+
+def enforce_audio_dialogue_consistency(
+    audio: AIAudioPrompt,
+    cues: list[AIAudioDialogueCue],
+    language: str = "zh",
+) -> AIAudioPrompt:
+    """让音频提示词只包含本片段的结构化台词，剥离跨片段/截断台词。"""
+    result = audio.model_copy(deep=True)
+    cleaned = _strip_all_dialogue(result.prompt)
+    segments = [part for part in cleaned.split("\n\n") if part.strip()]
+    if not segments:
+        segments = [""]
+    if cues:
+        target_idx = 0
+        if len(segments) > 1:
+            target_idx = (
+                min(range(len(segments)), key=lambda i: _cjk_ratio(segments[i]))
+                if language == "en"
+                else max(range(len(segments)), key=lambda i: _cjk_ratio(segments[i]))
+            )
+        cue_lines = [_format_cue_line(cue, language) for cue in cues]
+        separator = "; " if language == "en" else "；"
+        existing = segments[target_idx].strip()
+        segments[target_idx] = (
+            f"{existing}{separator}{separator.join(cue_lines)}"
+            if existing
+            else separator.join(cue_lines)
+        )
+        result.prompt = "\n\n".join(segment for segment in segments if segment.strip())
+    else:
+        result.prompt = "\n\n".join(segment for segment in segments if segment.strip())
+        if not result.prompt:
+            result.prompt = (
+                "ambient room tone, no spoken dialogue"
+                if language == "en"
+                else "环境底噪，无对白"
+            )
+    return result

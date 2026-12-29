@@ -40,6 +40,9 @@ from penshot.core.domain.camera_builder import (
 from penshot.core.domain.consistency_contract import (
     GlobalConsistencyContract,
 )
+from penshot.core.domain.dialogue_cues import (
+    enforce_audio_dialogue_consistency,
+)
 from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
@@ -61,6 +64,9 @@ from penshot.providers.model_adapter.capability_registry import (
     get_capability,
     list_model_names,
 )
+from penshot.providers.model_adapter.quality_gate import (
+    apply_silhouette_constraints_to_prompt,
+)
 from penshot.utils.log_utils import print_log_exception
 from penshot.utils.str_count_utils import count_prompt_length
 
@@ -80,6 +86,10 @@ _PROMPT_REPAIR_AUTO_CODES = frozenset(
         "AUDIO_PROMPT_MISSING",
         "AUDIO_MISSING",
         "AUDIO_DURATION_MISMATCH",
+        "AUDIO_DIALOGUE_STRAY",
+        "AUDIO_DIALOGUE_CUE_MISMATCH",
+        "PROMPT_SHOT_PHRASE_CONFLICT",
+        "PROMPT_SILHOUETTE_CONFLICT",
         RuleType.CAMERA_MOTION_PROMPT_MISMATCH.code,
         RuleType.SHOT_TYPE_PROMPT_MISMATCH.code,
     }
@@ -938,6 +948,45 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
             repair_actions.append(
                 f"归一景别表述: {fragment_id} -> {applied}（camera.shot_type={shot_type}）"
             )
+
+        # ========== 8.5 对白绑定/残留台词确定性收敛 ==========
+        dialogue_audio_issues = [
+            i
+            for i in issues
+            if i.issue_code in {"AUDIO_DIALOGUE_STRAY", "AUDIO_DIALOGUE_CUE_MISMATCH"}
+        ]
+        for issue in dialogue_audio_issues:
+            fragment_id = issue.fragment_id
+            prompt = (
+                self._find_prompt(instructions, fragment_id) if fragment_id else None
+            )
+            if prompt is None or prompt.audio is None:
+                continue
+            language = getattr(prompt.audio, "dialogue_language", "zh") or "zh"
+            updated_audio = enforce_audio_dialogue_consistency(
+                prompt.audio,
+                list(prompt.audio.dialogue_cues or []),
+                language,
+            )
+            if updated_audio.prompt != prompt.audio.prompt:
+                prompt.audio = updated_audio
+                repair_actions.append(
+                    f"收敛音频对白: {fragment_id} 仅保留本片段 dialogue_cues"
+                )
+
+        # ========== 8.6 剪影降级提示词确定性收敛 ==========
+        silhouette_issues = [
+            i for i in issues if i.issue_code == "PROMPT_SILHOUETTE_CONFLICT"
+        ]
+        for issue in silhouette_issues:
+            fragment_id = issue.fragment_id
+            prompt = (
+                self._find_prompt(instructions, fragment_id) if fragment_id else None
+            )
+            if prompt is None:
+                continue
+            if apply_silhouette_constraints_to_prompt(prompt):
+                repair_actions.append(f"移除剪影片段面部/服装细节: {fragment_id}")
 
         # ========== 9. 全局景别兜底归一（长度截断等修复可能删除开头景别） ==========
         for change in normalize_instructions_shot_phrases(instructions):
