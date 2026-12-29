@@ -579,6 +579,56 @@ def apply_fidelity_repair_cycle(
     }
 
 
+def populate_quality_repair_metadata(result: Any, repair_state: RepairState) -> None:
+    """把结构化修复账本汇总写入审计元数据，供质量/修复报告直接读取。"""
+    metadata = getattr(result, "metadata", None)
+    if not isinstance(metadata, dict):
+        return
+    ledger = repair_state.ledger or {}
+    outcomes = [
+        str(entry.get("outcome") or "")
+        for entry in ledger.values()
+        if isinstance(entry, dict) and entry.get("outcome")
+    ]
+    history_outcomes = [
+        str(item.get("outcome") or "")
+        for item in (repair_state.history or [])
+        if isinstance(item, dict) and item.get("outcome")
+    ]
+    if not ledger and not history_outcomes and not repair_state.budget.used_actions:
+        return
+    issue_count = len(ledger) or len(repair_state.open_findings or [])
+    attempts = sum(
+        int(entry.get("attempt") or 0)
+        for entry in ledger.values()
+        if isinstance(entry, dict)
+    )
+    action_count = max(int(repair_state.budget.used_actions or 0), attempts)
+    metadata["repair_issue_count"] = max(
+        int(metadata.get("repair_issue_count") or 0), issue_count
+    )
+    metadata["repair_action_count"] = max(
+        int(metadata.get("repair_action_count") or 0), action_count
+    )
+    if not metadata.get("repair_status"):
+        stop_reason = repair_state.stop_reason
+        if stop_reason == "passed":
+            metadata["repair_status"] = "repaired"
+        elif stop_reason or any(
+            isinstance(entry, dict) and entry.get("failure_reason")
+            for entry in ledger.values()
+        ):
+            metadata["repair_status"] = "manual_required"
+        elif outcomes:
+            metadata["repair_status"] = (
+                "repaired"
+                if all(item in {"resolved", "applied", "repaired"} for item in outcomes)
+                else "partial"
+            )
+    if not metadata.get("stage_repair_statuses"):
+        metadata["stage_repair_statuses"] = outcomes or history_outcomes
+
+
 def apply_structured_repair_cycle(
     state: WorkflowState,
     result: Any,
@@ -733,5 +783,6 @@ __all__ = [
     "apply_structured_repair_cycle",
     "collect_audit_findings",
     "llm_repair_enabled",
+    "populate_quality_repair_metadata",
     "sync_repair_expected_revision",
 ]

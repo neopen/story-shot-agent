@@ -170,10 +170,18 @@ class StageRuleRepairExecutor:
         if len(new_history) > len(history_before) and isinstance(new_history[-1], dict):
             last_status = str(new_history[-1].get("status") or "")
         after = _meaningful_payload(updated)
-        repaired = after != before and last_status not in {
-            REPAIR_STATUS_MANUAL,
-            REPAIR_STATUS_NO_ACTION,
-        }
+        # 阶段修复器显式声明的 no_action_taken 是权威结论：不得再落到
+        # 通用领域修复器把无效变更包装成 repaired。
+        if last_status == REPAIR_STATUS_NO_ACTION:
+            return RepairExecutionResult(
+                action_id=context.action.action_id,
+                issue_code=context.action.issue_code,
+                executor=self.name,
+                status=RepairStatus.NO_CHANGE,
+                message="阶段修复器未执行任何有效修复动作（no_action_taken）。",
+                target_refs=list(context.action.target_refs),
+            )
+        repaired = after != before and last_status != REPAIR_STATUS_MANUAL
         if not repaired:
             if self._fallback is not None:
                 fallback_result = self._fallback(context)

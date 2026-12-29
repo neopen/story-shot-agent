@@ -450,14 +450,25 @@ class ShotRuleRepairExecutor:
             )
         working = sequence.model_copy(deep=True)
         code = context.finding.code
-        changed = False
-        for shot in working.shots:
+        changed_ids: list[str] = []
+        target_refs = [
+            str(ref)
+            for ref in [
+                *context.action.target_refs,
+                *context.finding.target_refs,
+            ]
+        ]
+        target_set = set(target_refs)
+        eligible = [
+            shot for shot in working.shots if not target_set or shot.id in target_set
+        ]
+        for shot in eligible:
             if code == "SHOT_DURATION_TOO_LONG" and shot.duration > 5.0:
                 shot.duration = 5.0
-                changed = True
+                changed_ids.append(shot.id)
             elif code == "SHOT_DURATION_TOO_SHORT" and shot.duration < 1.0:
                 shot.duration = 1.0
-                changed = True
+                changed_ids.append(shot.id)
             elif (
                 code
                 in {
@@ -467,7 +478,7 @@ class ShotRuleRepairExecutor:
                 and len((shot.description or "").strip()) < 5
             ):
                 shot.description = (shot.description or "").strip() or f"镜头 {shot.id}"
-                changed = True
+                changed_ids.append(shot.id)
         if (
             code
             in {
@@ -483,25 +494,44 @@ class ShotRuleRepairExecutor:
                 ShotType.CLOSE_UP,
                 ShotType.WIDE_SHOT,
             ]
-            for index, shot in enumerate(working.shots):
-                candidate = pool[index % len(pool)]
+            index_by_id = {shot.id: i for i, shot in enumerate(working.shots)}
+            for shot in eligible:
+                index = index_by_id[shot.id]
+                neighbor_types = {
+                    working.shots[n].shot_type
+                    for n in (index - 1, index + 1)
+                    if 0 <= n < len(working.shots)
+                }
+                candidates = [
+                    candidate
+                    for candidate in pool
+                    if candidate != shot.shot_type and candidate not in neighbor_types
+                ] or [candidate for candidate in pool if candidate != shot.shot_type]
+                if not candidates:
+                    continue
+                # 以镜头在序列中的位置稳定选择，避免所有镜头被全局轮转
+                candidate = candidates[index % len(candidates)]
                 if shot.shot_type != candidate:
                     shot.shot_type = candidate
-                    changed = True
-        if not changed:
+                    changed_ids.append(shot.id)
+        if not changed_ids:
             return _base_result(
                 context,
                 status=RepairStatus.NO_CHANGE,
                 message="没有可安全应用的分镜规则修复。",
             )
-        _reflow_timeline(working)
+        if code in {
+            "SHOT_DURATION_TOO_LONG",
+            "SHOT_DURATION_TOO_SHORT",
+        }:
+            _reflow_timeline(working)
         _recalculate_stats(working)
         domain.shot_sequence = working
         return _base_result(
             context,
             status=RepairStatus.REPAIRED,
             message="已执行分镜阶段确定性规则修复。",
-            modified_refs=list(dict.fromkeys(context.action.target_refs)),
+            modified_refs=list(dict.fromkeys(changed_ids)),
         )
 
 

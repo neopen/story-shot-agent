@@ -986,7 +986,91 @@ class WorkflowNodes(
             self._update_task_progress(state.input.task_id, PlanStage.CONVERTING, 50)
 
             # 4. 执行提示词转换（契约存在时注入风格/角色一致性约束）
-            if state.domain.contract:
+            # 结构化修复的局部重建：只重新生成 rebuild_scope 命中的片段提示词，
+            # 未受影响片段直接沿用旧产物，避免全量 LLM 转换。
+            existing_instructions = state.domain.instructions
+            repair_state = state.domain.repair_state
+            pending_round = repair_state.pending_round or {}
+            rebuild_scope = [
+                str(ref)
+                for ref in (pending_round.get("rebuild_scope") or [])
+                if str(ref).startswith("frag_")
+            ]
+            local_scope = (
+                set(rebuild_scope)
+                if (
+                    pending_round.get("status") == "applied"
+                    and rebuild_scope
+                    and existing_instructions is not None
+                    and getattr(existing_instructions, "fragments", None)
+                    and state.domain.fragment_sequence is not None
+                )
+                else set()
+            )
+            scoped_sequence = None
+            if local_scope:
+                scoped_fragments = [
+                    fragment
+                    for fragment in state.domain.fragment_sequence.fragments
+                    if fragment.id in local_scope
+                ]
+                if scoped_fragments:
+                    scoped_sequence = state.domain.fragment_sequence.model_copy(
+                        update={
+                            "fragments": scoped_fragments,
+                            "stats": {},
+                        }
+                    )
+
+            worked_instructions = None
+            if scoped_sequence is not None:
+                try:
+                    if state.domain.contract:
+                        regenerated = (
+                            self.prompt_converter.process_with_style_consistency(
+                                scoped_sequence,
+                                state.domain.parsed_script,
+                                state.domain.contract,
+                            )
+                        )
+                    else:
+                        regenerated = self.prompt_converter.process(
+                            scoped_sequence,
+                            parsed_script=state.domain.parsed_script,
+                        )
+                    if regenerated is not None and getattr(
+                        regenerated, "fragments", None
+                    ):
+                        regenerated_by_id = {
+                            item.fragment_id: item for item in regenerated.fragments
+                        }
+                        merged = existing_instructions.model_copy(deep=True)
+                        merged_fragments = []
+                        for old in merged.fragments:
+                            replacement = regenerated_by_id.get(old.fragment_id)
+                            if (
+                                replacement is not None
+                                and old.fragment_id in local_scope
+                            ):
+                                merged_fragments.append(
+                                    replacement.model_copy(deep=True)
+                                )
+                            else:
+                                merged_fragments.append(old)
+                        merged.fragments = merged_fragments
+                        worked_instructions = merged
+                        info(
+                            f"结构化修复局部重建提示词: "
+                            f"scope={sorted(local_scope)}, "
+                            f"regenerated={len(regenerated_by_id)}"
+                        )
+                except Exception as exc:
+                    warning(f"局部重建提示词失败，回退全量转换: {exc}")
+                    worked_instructions = None
+
+            if worked_instructions is not None:
+                instructions = worked_instructions
+            elif state.domain.contract:
                 instructions = self.prompt_converter.process_with_style_consistency(
                     state.domain.fragment_sequence,
                     state.domain.parsed_script,
@@ -1221,7 +1305,7 @@ class WorkflowNodes(
             # P0-4 Gate 1：结构/逻辑问题回写 warnings，避免生成层自评全绿
             # P0-6：服装关键信息不足的角色资产，引用片段必须带剪影/背影降级约束
             attention_warnings, degraded_assets = apply_asset_attention_constraints(
-                adapted_packages, asset_plan
+                adapted_packages, asset_plan, instructions=instructions
             )
             plan.warnings = (
                 apply_quality_gate(

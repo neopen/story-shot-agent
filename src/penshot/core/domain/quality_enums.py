@@ -384,6 +384,9 @@ class RuleType(str, Enum):
     SHOT_TYPE_PROMPT_MISMATCH = Rule(
         "SHOT_TYPE_PROMPT_MISMATCH", "景别与提示词表述不一致", IssueType.STYLE
     )
+    PROMPT_SHOT_PHRASE_CONFLICT = Rule(
+        "PROMPT_SHOT_PHRASE_CONFLICT", "提示词混用冲突景别短语", IssueType.PROMPT
+    )
     CAMERA_MOTION_PROMPT_MISMATCH = Rule(
         "CAMERA_MOTION_PROMPT_MISMATCH", "运镜与提示词表述不一致", IssueType.STYLE
     )
@@ -513,6 +516,28 @@ class RuleType(str, Enum):
     )
     AUDIO_BGM_MISSING = Rule("AUDIO_BGM_MISSING", "缺少背景音乐描述", IssueType.AUDIO)
     AUDIO_SFX_MISSING = Rule("AUDIO_SFX_MISSING", "缺少音效描述", IssueType.AUDIO)
+    AUDIO_DIALOGUE_STRAY = Rule(
+        "AUDIO_DIALOGUE_STRAY", "音频提示词含未绑定或截断对白", IssueType.AUDIO
+    )
+    AUDIO_DIALOGUE_CUE_MISMATCH = Rule(
+        "AUDIO_DIALOGUE_CUE_MISMATCH", "对白cue与音频提示词不一致", IssueType.AUDIO
+    )
+    AUDIO_DIALOGUE_RATE_EXCEEDED = Rule(
+        "AUDIO_DIALOGUE_RATE_EXCEEDED", "台词语速超出片段时长承载", IssueType.DURATION
+    )
+    PROMPT_SILHOUETTE_CONFLICT = Rule(
+        "PROMPT_SILHOUETTE_CONFLICT", "剪影降级片段仍含面部或服装细节", IssueType.PROMPT
+    )
+    PROMPT_SCENE_ASSET_MISMATCH = Rule(
+        "PROMPT_SCENE_ASSET_MISMATCH",
+        "片段引用的场景资产地点或时段冲突",
+        IssueType.CONTINUITY,
+    )
+    PROMPT_EXECUTION_READINESS_MISMATCH = Rule(
+        "PROMPT_EXECUTION_READINESS_MISMATCH",
+        "路由执行就绪状态与资产待生成状态不一致",
+        IssueType.MODEL,
+    )
 
     # 模型相关
     MODEL_UNSUPPORTED = Rule("MODEL_UNSUPPORTED", "不支持的模型", IssueType.MODEL)

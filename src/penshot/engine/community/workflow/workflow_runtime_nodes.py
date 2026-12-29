@@ -139,12 +139,101 @@ class WorkflowRuntimeNodesMixin:
                 for item in warnings
                 if item.get("type") == "blocked_fragment" and item.get("fragment_id")
             ]
-            blocked_set = set(blocked_fragments)
-            executable_fragments = [
-                fragment.fragment_id
-                for fragment in domain.film_plan.fragments
-                if fragment.fragment_id not in blocked_set
-            ]
+            blocked_reasons = {
+                str(item.get("fragment_id")): str(item.get("reason") or "")
+                for item in warnings
+                if item.get("type") == "blocked_fragment" and item.get("fragment_id")
+            }
+            instructions_obj = getattr(domain, "instructions", None)
+            route_plan = (
+                getattr(instructions_obj, "route_plan", None)
+                if instructions_obj is not None
+                else None
+            )
+            if not isinstance(route_plan, dict):
+                route_plan = {}
+            decision_by_id = {
+                str(item.get("fragment_id")): item
+                for item in (route_plan.get("decisions") or [])
+                if isinstance(item, dict) and item.get("fragment_id")
+            }
+            package_by_id = {
+                str(item.get("fragment_id")): item
+                for item in (route_plan.get("adapted_packages") or [])
+                if isinstance(item, dict) and item.get("fragment_id")
+            }
+            route_blocked = {
+                str(ref) for ref in (route_plan.get("blocked_fragments") or []) if ref
+            }
+            blocked_set = set(blocked_fragments) | route_blocked
+            # 统一按片段声明可执行状态：阻断 / 必需资产待生成 / 可执行
+            pending_assets_fragments: list[str] = []
+            fragment_statuses: dict[str, dict[str, str]] = {}
+            executable_fragments: list[str] = []
+            ordered_fragment_ids = list(
+                dict.fromkeys(
+                    [
+                        *[
+                            fragment.fragment_id
+                            for fragment in domain.film_plan.fragments
+                        ],
+                        *decision_by_id.keys(),
+                        *package_by_id.keys(),
+                        *sorted(blocked_set),
+                    ]
+                )
+            )
+            for fragment_id in ordered_fragment_ids:
+                decision = decision_by_id.get(fragment_id) or {}
+                package = package_by_id.get(fragment_id) or {}
+                status = str(decision.get("status") or package.get("status") or "ready")
+                pending_assets = [
+                    str(asset_id)
+                    for asset_id in (
+                        decision.get("assets_pending")
+                        or package.get("assets_pending")
+                        or []
+                    )
+                    if asset_id
+                ]
+                execution_ready = decision.get(
+                    "execution_ready", package.get("execution_ready", True)
+                )
+                if fragment_id in blocked_set or status in {
+                    "needs_manual_fix",
+                    "blocked",
+                }:
+                    blocked_set.add(fragment_id)
+                    fragment_statuses[fragment_id] = {
+                        "status": "blocked",
+                        "reason": blocked_reasons.get(
+                            fragment_id, "片段被阻断，不进入下游渲染队列"
+                        ),
+                    }
+                elif (
+                    status == "pending_assets"
+                    or pending_assets
+                    or execution_ready is False
+                ):
+                    pending_assets_fragments.append(fragment_id)
+                    reason = (
+                        f"必需资产待生成: {', '.join(pending_assets)}"
+                        if pending_assets
+                        else "片段未满足执行就绪条件"
+                    )
+                    fragment_statuses[fragment_id] = {
+                        "status": "pending_assets",
+                        "reason": reason,
+                    }
+                else:
+                    executable_fragments.append(fragment_id)
+                    fragment_statuses[fragment_id] = {
+                        "status": "ready",
+                        "reason": "",
+                    }
+            blocked_fragments = sorted(blocked_set)
+            pending_assets_fragments = sorted(set(pending_assets_fragments))
+            is_fully_executable = not blocked_fragments and not pending_assets_fragments
             # 最终输出必须通过共享契约校验，插件增强后的结果同样适用
             require_valid_film_plan(domain.film_plan)
             film_plan = domain.film_plan.model_dump(mode="json", by_alias=True)
@@ -180,9 +269,11 @@ class WorkflowRuntimeNodesMixin:
                     "domain_schema": "film-plan-v1",
                     "film_plan_revision": domain.film_plan.revision,
                     "execution_readiness": {
-                        "is_fully_executable": not blocked_fragments,
+                        "is_fully_executable": is_fully_executable,
                         "executable_fragments": executable_fragments,
                         "blocked_fragments": blocked_fragments,
+                        "pending_assets_fragments": pending_assets_fragments,
+                        "fragment_statuses": fragment_statuses,
                     },
                 },
                 "created_at": datetime.now().isoformat(),
@@ -870,6 +961,27 @@ class WorkflowRuntimeNodesMixin:
                         ),
                     }
                 )
+            for decision in route_plan.get("decisions") or []:
+                if not isinstance(decision, dict):
+                    continue
+                fragment_id = decision.get("fragment_id")
+                pending_assets = decision.get("assets_pending") or []
+                if fragment_id and (
+                    decision.get("status") == "pending_assets" or pending_assets
+                ):
+                    warnings.append(
+                        {
+                            "type": "pending_assets",
+                            "stage": "route_model",
+                            "fragment_id": str(fragment_id),
+                            "reason": (
+                                "必需资产待生成: "
+                                + ", ".join(str(item) for item in pending_assets)
+                                if pending_assets
+                                else "必需资产尚未就绪"
+                            ),
+                        }
+                    )
 
         audit_report = state.domain.audit_report
         gate = (

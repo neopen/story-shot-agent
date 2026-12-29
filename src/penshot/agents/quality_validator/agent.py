@@ -31,7 +31,7 @@ from penshot.core.domain.quality_models import (
     SeverityLevel,
 )
 from penshot.core.domain.workflow_vocabulary import PipelineNode
-from penshot.logger import debug, error, info
+from penshot.logger import debug, error, info, warning
 from penshot.utils.log_utils import print_log_exception
 
 
@@ -182,6 +182,37 @@ class QualityAuditorAgent:
                         merged_report.metadata[metadata_key] = llm_report.metadata[
                             metadata_key
                         ]
+                normalization = (
+                    merged_report.metadata.get("finding_normalization") or {}
+                )
+                dropped = list(normalization.get("dropped") or [])
+                if dropped:
+                    diagnostics = [
+                        {
+                            "index": item.get("index"),
+                            "code": item.get("code"),
+                            "reason": item.get("reason"),
+                            "detail": (
+                                "LLM 审查证据无法在目标片段/源元素中逐字定位，已丢弃该 Finding"
+                                if item.get("reason") == "evidence_not_verbatim"
+                                else f"LLM 审查 Finding 未通过归一化校验: {item.get('reason')}"
+                            ),
+                        }
+                        for item in dropped
+                        if isinstance(item, dict)
+                    ]
+                    merged_report.metadata["llm_audit_diagnostics"] = {
+                        "dropped_count": len(diagnostics),
+                        "unclassified": int(normalization.get("unclassified", 0) or 0),
+                        "dropped": diagnostics,
+                    }
+                    warning(
+                        f"LLM 审查有 {len(diagnostics)} 条 Finding 被丢弃："
+                        + ", ".join(
+                            f"{item.get('code')}({item.get('reason')})"
+                            for item in diagnostics[:5]
+                        )
+                    )
 
             # 4. 增强报告：添加问题分类和修复参数
             enhanced_report = self._enhance_report(

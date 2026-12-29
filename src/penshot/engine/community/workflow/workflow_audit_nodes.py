@@ -46,6 +46,7 @@ from penshot.engine.community.workflow.workflow_structured_repair import (
     apply_fidelity_repair_cycle,
     apply_structured_repair_cycle,
     llm_repair_enabled,
+    populate_quality_repair_metadata,
     sync_repair_expected_revision,
 )
 from penshot.logger import debug, error, info, warning
@@ -321,6 +322,14 @@ class WorkflowAuditNodesMixin:
                 contract=state.domain.contract,
                 contract_violations=contract_violations,
             )
+            diagnostics = (result.metadata or {}).get("llm_audit_diagnostics") or {}
+            for item in diagnostics.get("dropped") or []:
+                if not isinstance(item, dict):
+                    continue
+                state.domain.audit_warnings.append(
+                    f"LLM 审查 Finding 被丢弃：code={item.get('code')}, "
+                    f"reason={item.get('reason')}"
+                )
 
             # 将确定性剧本忠实度结果并入统一门禁，避免“忠实度报告 blocked，
             # 但主质量报告仍显示 passed”的双重结论。语义审查器可由上层插件注入。
@@ -688,6 +697,7 @@ class WorkflowAuditNodesMixin:
                     else build_workflow_repair_registry(self)
                 ),
             )
+            populate_quality_repair_metadata(result, state.domain.repair_state)
 
             # 修复与复审完成后再判定入库并登记错误，确保基于最终产物与最终结论
             self._record_ingestion_and_errors(state, result)

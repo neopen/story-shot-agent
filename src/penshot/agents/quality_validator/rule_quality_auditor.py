@@ -11,6 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/1/27 0:00
 """
 
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -25,6 +26,11 @@ from penshot.core.domain.appearance_anchors import (
 from penshot.core.domain.camera_builder import (
     check_motion_consistency,
     detect_shot_type_from_text,
+    iter_shot_type_mentions,
+)
+from penshot.core.domain.dialogue_cues import (
+    dialogue_rate_issues,
+    estimate_dialogue_duration,
 )
 from penshot.core.domain.prompt_converter_models import AIVideoInstructions
 from penshot.core.domain.quality_models import (
@@ -42,7 +48,17 @@ from penshot.providers.model_adapter.capability_registry import (
     get_capability,
     list_model_names,
 )
+from penshot.providers.model_adapter.quality_gate import (
+    find_silhouette_detail_matches,
+)
 from penshot.utils.str_count_utils import count_prompt_length
+
+_DIALOGUE_QUOTE_RE = re.compile(r"[「『“\"]([^」』”\"]{1,300})[」』”\"]")
+_SPEECH_VERB_RE = re.compile(
+    r"(?i)\b(?:says|said|speaking|whispers?|shouts?|replies?|responds?)\b|"
+    r"(?:说道|说|问道|喊道|低语|回应|回答|画外音)[：:\s「『“\"]"
+)
+_WORD_CHAR_RE = re.compile(r"[\u4e00-\u9fffA-Za-z0-9]")
 
 # 半截词尾部标记：子句边界截断不应以这些标记结尾（FR-060）
 _DANGLING_TAIL_MARKERS = ("的", "和", "与", "或", "及", "、", "，", ",", "(", "（")
@@ -134,6 +150,10 @@ class RuleQualityAuditor(BaseQualityAuditor):
         self._check_camera_motion_prompt_consistency(instructions, report)
         self._check_style_lighting_conflict(instructions, report)
         self._check_asset_usage(instructions, report)
+        self._check_dialogue_audio_consistency(instructions, report)
+        self._check_silhouette_prompt_consistency(instructions, report)
+        self._check_scene_asset_time_consistency(instructions, report)
+        self._check_route_execution_readiness(instructions, report)
 
         self.last_audit_result = report
         self.audit_count += 1
@@ -443,6 +463,32 @@ class RuleQualityAuditor(BaseQualityAuditor):
             if not expected:
                 continue
 
+            mentions = iter_shot_type_mentions(fragment.prompt)
+            distinct_types = list(
+                dict.fromkeys(str(item.get("shot_type") or "") for item in mentions)
+            )
+            if len(distinct_types) > 1:
+                mismatch_count += 1
+                self._add_violation(
+                    report=report,
+                    rule_type=RuleType.PROMPT_SHOT_PHRASE_CONFLICT,
+                    source_node=PipelineNode.CONVERT_PROMPT,
+                    issue_value={
+                        "expected_shot_type": expected,
+                        "mentions": [
+                            {
+                                "shot_type": item.get("shot_type"),
+                                "phrase": item.get("alias"),
+                            }
+                            for item in mentions
+                        ],
+                    },
+                    standard_value=expected,
+                    severity=SeverityLevel.WARNING,
+                    fragment_id=fragment.fragment_id,
+                    suggestion=(f"提示词混用多个景别短语，统一为计划景别 {expected}"),
+                )
+
             detected = detect_shot_type_from_text(fragment.prompt)
             if not detected or detected == expected:
                 continue
@@ -630,6 +676,434 @@ class RuleQualityAuditor(BaseQualityAuditor):
         else:
             self._add_check(
                 report, check_name, "failed", f"发现{missing_count}个资产使用范围缺失"
+            )
+
+    @staticmethod
+    def _normalize_dialogue_text(text: str) -> str:
+        return "".join(ch.lower() for ch in str(text or "") if _WORD_CHAR_RE.match(ch))
+
+    @staticmethod
+    def _extract_quotes(text: str) -> list[str]:
+        return [
+            match.group(1).strip()
+            for match in _DIALOGUE_QUOTE_RE.finditer(text or "")
+            if match.group(1).strip()
+        ]
+
+    def _check_dialogue_audio_consistency(
+        self, instructions: AIVideoInstructions, report: QualityAuditReport
+    ) -> None:
+        """检查元素级对白绑定、音频提示词一致性、残留/截断对白与语速预算。"""
+        check_name = "对白与音频一致性检查"
+        issue_count = 0
+
+        for fragment in instructions.fragments:
+            audio = getattr(fragment, "audio", None)
+            cues = list(getattr(audio, "dialogue_cues", None) or []) if audio else []
+            audio_prompt = str(getattr(audio, "prompt", "") or "")
+            quotes = self._extract_quotes(audio_prompt)
+            prompt_quotes = self._extract_quotes(fragment.prompt or "")
+
+            if cues:
+                cue_texts = [
+                    self._normalize_dialogue_text(getattr(cue, "text", ""))
+                    for cue in cues
+                ]
+                cue_texts = [text for text in cue_texts if text]
+                normalized_prompt = self._normalize_dialogue_text(audio_prompt)
+                missing_cues = [
+                    str(getattr(cue, "text", ""))
+                    for cue in cues
+                    if self._normalize_dialogue_text(getattr(cue, "text", ""))
+                    not in normalized_prompt
+                ]
+                unexpected_quotes = [
+                    quote
+                    for quote in quotes
+                    if not any(
+                        cue_text in self._normalize_dialogue_text(quote)
+                        or self._normalize_dialogue_text(quote) in cue_text
+                        for cue_text in cue_texts
+                    )
+                ]
+                if unexpected_quotes:
+                    issue_count += 1
+                    self._add_violation(
+                        report=report,
+                        rule_type=RuleType.AUDIO_DIALOGUE_STRAY,
+                        source_node=PipelineNode.CONVERT_PROMPT,
+                        issue_value={
+                            "reason": "unexpected_or_truncated_dialogue",
+                            "unexpected_quotes": unexpected_quotes,
+                            "expected_cues": [
+                                str(getattr(cue, "text", "")) for cue in cues
+                            ],
+                        },
+                        standard_value="音频提示词仅包含本片段 dialogue_cues 台词",
+                        severity=SeverityLevel.WARNING,
+                        fragment_id=fragment.fragment_id,
+                        suggestion="剥离跨片段/截断台词，仅保留 dialogue_cues 中的结构化对白",
+                    )
+                if missing_cues:
+                    issue_count += 1
+                    self._add_violation(
+                        report=report,
+                        rule_type=RuleType.AUDIO_DIALOGUE_CUE_MISMATCH,
+                        source_node=PipelineNode.CONVERT_PROMPT,
+                        issue_value={
+                            "reason": "cue_missing_in_audio_prompt",
+                            "missing_cues": missing_cues,
+                        },
+                        standard_value="audio.prompt 必须包含全部 dialogue_cues 台词",
+                        severity=SeverityLevel.WARNING,
+                        fragment_id=fragment.fragment_id,
+                        suggestion="将缺失的结构化对白补写进音频提示词",
+                    )
+                rate_issues = dialogue_rate_issues(cues, fragment.duration)
+                if rate_issues:
+                    issue_count += 1
+                    self._add_violation(
+                        report=report,
+                        rule_type=RuleType.AUDIO_DIALOGUE_RATE_EXCEEDED,
+                        source_node=PipelineNode.CONVERT_PROMPT,
+                        issue_value={
+                            "duration": fragment.duration,
+                            "estimated_required": estimate_dialogue_duration(cues),
+                            "detail": rate_issues,
+                        },
+                        standard_value="中文约 4 字/秒、英文约 2.8 词/秒的语速上限",
+                        severity=SeverityLevel.WARNING,
+                        fragment_id=fragment.fragment_id,
+                        suggestion=rate_issues[-1],
+                    )
+            else:
+                has_speech_verb = bool(_SPEECH_VERB_RE.search(audio_prompt))
+                substantive_quotes = [
+                    quote
+                    for quote in quotes
+                    if len(self._normalize_dialogue_text(quote)) >= 2
+                ]
+                if substantive_quotes and (has_speech_verb or audio_prompt):
+                    issue_count += 1
+                    self._add_violation(
+                        report=report,
+                        rule_type=RuleType.AUDIO_DIALOGUE_STRAY,
+                        source_node=PipelineNode.CONVERT_PROMPT,
+                        issue_value={
+                            "reason": "dialogue_without_cues",
+                            "unexpected_quotes": substantive_quotes,
+                        },
+                        standard_value="无对白片段的音频提示词不得包含引号台词",
+                        severity=SeverityLevel.WARNING,
+                        fragment_id=fragment.fragment_id,
+                        suggestion="移除残留台词；如确需对白请补齐 dialogue_cues 元素绑定",
+                    )
+
+            if prompt_quotes:
+                substantive_prompt_quotes = [
+                    quote
+                    for quote in prompt_quotes
+                    if len(self._normalize_dialogue_text(quote)) >= 2
+                ]
+                if substantive_prompt_quotes:
+                    issue_count += 1
+                    self._add_violation(
+                        report=report,
+                        rule_type=RuleType.AUDIO_DIALOGUE_STRAY,
+                        source_node=PipelineNode.CONVERT_PROMPT,
+                        issue_value={
+                            "reason": "dialogue_in_video_prompt",
+                            "unexpected_quotes": substantive_prompt_quotes,
+                        },
+                        standard_value="视频画面提示词不承载台词，台词应仅出现在音频提示词",
+                        severity=SeverityLevel.WARNING,
+                        fragment_id=fragment.fragment_id,
+                        suggestion="从视频提示词中移除台词文本，改为口型/动作描述",
+                    )
+
+        if issue_count == 0:
+            self._add_check(report, check_name, "passed", "对白绑定与音频一致性通过")
+        else:
+            self._add_check(
+                report, check_name, "failed", f"发现{issue_count}个对白/音频问题"
+            )
+
+    def _check_silhouette_prompt_consistency(
+        self, instructions: AIVideoInstructions, report: QualityAuditReport
+    ) -> None:
+        """降级为剪影的片段不得在最终提示词中残留面部/服装细节。"""
+        check_name = "剪影降级提示词一致性检查"
+        route_plan = getattr(instructions, "route_plan", None)
+        if not isinstance(route_plan, dict) or not route_plan.get("decisions"):
+            self._add_check(
+                report, check_name, "skipped", "缺少路由决策，跳过剪影降级校验"
+            )
+            return
+
+        fragments_by_id = {
+            fragment.fragment_id: fragment for fragment in instructions.fragments
+        }
+        issue_count = 0
+        for decision in route_plan.get("decisions") or []:
+            if not isinstance(decision, dict):
+                continue
+            fragment_id = str(decision.get("fragment_id") or "")
+            degraded = decision.get("degraded_assets") or []
+            fragment = fragments_by_id.get(fragment_id)
+            if not degraded or fragment is None:
+                continue
+            matches = find_silhouette_detail_matches(fragment.prompt or "")
+            if not matches:
+                continue
+            issue_count += 1
+            self._add_violation(
+                report=report,
+                rule_type=RuleType.PROMPT_SILHOUETTE_CONFLICT,
+                source_node=PipelineNode.CONVERT_PROMPT,
+                issue_value={
+                    "degraded_assets": [
+                        item.get("asset_id") if isinstance(item, dict) else str(item)
+                        for item in degraded
+                    ],
+                    "detail_matches": matches,
+                },
+                standard_value="剪影降级片段的提示词不得包含面部或服装细节",
+                severity=SeverityLevel.WARNING,
+                fragment_id=fragment_id,
+                suggestion="移除面部/服装细节并补充剪影/背影约束",
+            )
+
+        if issue_count == 0:
+            self._add_check(report, check_name, "passed", "剪影降级片段提示词无冲突")
+        else:
+            self._add_check(
+                report, check_name, "failed", f"发现{issue_count}个剪影提示词冲突"
+            )
+
+    def _check_scene_asset_time_consistency(
+        self, instructions: AIVideoInstructions, report: QualityAuditReport
+    ) -> None:
+        """检查片段引用的场景资产地点/时段是否冲突。"""
+        check_name = "场景资产地点时段一致性检查"
+        route_plan = getattr(instructions, "route_plan", None)
+        asset_plan = getattr(instructions, "asset_plan", None)
+        if not isinstance(route_plan, dict) or not asset_plan:
+            self._add_check(
+                report, check_name, "skipped", "缺少路由计划或资产计划，跳过校验"
+            )
+            return
+
+        scene_assets: dict[str, dict[str, Any]] = {}
+        for spec in self._read_field(asset_plan, "assets", None) or []:
+            asset_id = str(self._read_field(spec, "asset_id", "") or "")
+            if not asset_id:
+                continue
+            asset_type = str(self._read_field(spec, "asset_type", "") or "")
+            metadata = self._read_field(spec, "metadata", None) or {}
+            role = (
+                str(self._read_field(metadata, "role", "") or "")
+                if isinstance(metadata, Mapping)
+                else ""
+            )
+            if "scene" not in asset_type.lower() and role != "environment_anchor":
+                continue
+            location = (
+                str(self._read_field(metadata, "location", "") or "").strip()
+                if isinstance(metadata, Mapping)
+                else ""
+            )
+            time_of_day = (
+                str(self._read_field(metadata, "time_of_day", "") or "").strip()
+                if isinstance(metadata, Mapping)
+                else ""
+            )
+            usage = self._read_field(spec, "usage", None)
+            fragments_used = {
+                str(item)
+                for item in (
+                    self._read_field(usage, "fragments", None) or []
+                    if usage is not None
+                    else []
+                )
+            }
+            scene_assets[asset_id] = {
+                "location": location,
+                "time_of_day": time_of_day,
+                "fragments": fragments_used,
+            }
+
+        issue_count = 0
+        seen_fragment_asset_conflicts: set[tuple[str, str, str]] = set()
+        for decision in route_plan.get("decisions") or []:
+            if not isinstance(decision, dict):
+                continue
+            fragment_id = str(decision.get("fragment_id") or "")
+            referenced: list[tuple[str, str, str]] = []
+            for reference in decision.get("references") or []:
+                if isinstance(reference, Mapping):
+                    asset_id = str(reference.get("asset_id") or "")
+                    role = str(reference.get("role") or "")
+                else:
+                    asset_id = str(getattr(reference, "asset_id", "") or "")
+                    role = str(getattr(reference, "role", "") or "")
+                meta = scene_assets.get(asset_id)
+                if meta is None or role not in {"scene", "environment", "first_frame"}:
+                    continue
+                referenced.append((asset_id, meta["location"], meta["time_of_day"]))
+            if len(referenced) <= 1:
+                continue
+            locations = {item[1] for item in referenced if item[1]}
+            times = {item[2].lower() for item in referenced if item[2]}
+            if len(locations) <= 1 and len(times) <= 1:
+                continue
+            key = (
+                fragment_id,
+                "|".join(sorted(locations)),
+                "|".join(sorted(times)),
+            )
+            if key in seen_fragment_asset_conflicts:
+                continue
+            seen_fragment_asset_conflicts.add(key)
+            issue_count += 1
+            self._add_violation(
+                report=report,
+                rule_type=RuleType.PROMPT_SCENE_ASSET_MISMATCH,
+                source_node=PipelineNode.CONVERT_PROMPT,
+                issue_value={
+                    "fragment_id": fragment_id,
+                    "assets": [item[0] for item in referenced],
+                    "locations": sorted(locations),
+                    "times_of_day": sorted(times),
+                },
+                standard_value="同一片段引用的场景资产地点与时段必须一致",
+                severity=SeverityLevel.WARNING,
+                fragment_id=fragment_id,
+                suggestion="按 fragment.scene_id 重新绑定对应地点/时段的场景资产",
+            )
+
+        # 同一片段被地点相同但时段不同的多个场景资产同时声明使用
+        scene_items = list(scene_assets.items())
+        for index, (asset_a, meta_a) in enumerate(scene_items):
+            for asset_b, meta_b in scene_items[index + 1 :]:
+                if meta_a["location"] != meta_b["location"]:
+                    continue
+                if meta_a["time_of_day"].lower() == meta_b["time_of_day"].lower():
+                    continue
+                overlap = meta_a["fragments"] & meta_b["fragments"]
+                for fragment_id in sorted(overlap):
+                    key = (fragment_id, asset_a, asset_b)
+                    if key in seen_fragment_asset_conflicts:
+                        continue
+                    seen_fragment_asset_conflicts.add(key)
+                    issue_count += 1
+                    self._add_violation(
+                        report=report,
+                        rule_type=RuleType.PROMPT_SCENE_ASSET_MISMATCH,
+                        source_node=PipelineNode.CONVERT_PROMPT,
+                        issue_value={
+                            "fragment_id": fragment_id,
+                            "conflicting_assets": [
+                                {
+                                    "asset_id": asset_a,
+                                    "time_of_day": meta_a["time_of_day"],
+                                },
+                                {
+                                    "asset_id": asset_b,
+                                    "time_of_day": meta_b["time_of_day"],
+                                },
+                            ],
+                            "location": meta_a["location"],
+                        },
+                        standard_value="同一片段只能绑定一个地点时段的场景资产",
+                        severity=SeverityLevel.WARNING,
+                        fragment_id=fragment_id,
+                        suggestion="按片段所在场景的 time_of_day 收敛场景资产使用范围",
+                    )
+
+        if issue_count == 0:
+            self._add_check(report, check_name, "passed", "场景资产地点时段一致")
+        else:
+            self._add_check(
+                report, check_name, "failed", f"发现{issue_count}个场景资产时段冲突"
+            )
+
+    def _check_route_execution_readiness(
+        self, instructions: AIVideoInstructions, report: QualityAuditReport
+    ) -> None:
+        """检查 route_plan 中 execution_ready / pending_assets / status 是否自洽。"""
+        check_name = "路由执行就绪状态一致性检查"
+        route_plan = getattr(instructions, "route_plan", None)
+        if not isinstance(route_plan, dict) or not route_plan.get("decisions"):
+            self._add_check(
+                report, check_name, "skipped", "缺少路由决策，跳过执行就绪校验"
+            )
+            return
+
+        blocked_fragments = {
+            str(ref) for ref in (route_plan.get("blocked_fragments") or []) if ref
+        }
+        issue_count = 0
+        for decision in route_plan.get("decisions") or []:
+            if not isinstance(decision, dict):
+                continue
+            fragment_id = str(decision.get("fragment_id") or "")
+            status = str(decision.get("status") or "ready")
+            pending_assets = [
+                str(item) for item in (decision.get("assets_pending") or []) if item
+            ]
+            execution_ready = decision.get("execution_ready")
+            prompt_ready = decision.get("prompt_ready")
+            reason = None
+            if status == "pending_assets" and not pending_assets:
+                reason = "pending_assets_without_assets"
+            elif pending_assets and execution_ready is True:
+                reason = "execution_ready_with_pending_assets"
+            elif status in {"pending_assets", "needs_manual_fix", "blocked"} and (
+                execution_ready is True
+            ):
+                reason = "non_ready_status_marked_executable"
+            elif (
+                execution_ready is False
+                and status == "ready"
+                and not pending_assets
+                and prompt_ready is not False
+            ):
+                reason = "ready_status_not_executable"
+            elif (
+                fragment_id in blocked_fragments
+                and status == "ready"
+                and execution_ready is not False
+            ):
+                reason = "blocked_fragment_marked_ready"
+            if reason is None:
+                continue
+            issue_count += 1
+            self._add_violation(
+                report=report,
+                rule_type=RuleType.PROMPT_EXECUTION_READINESS_MISMATCH,
+                source_node=PipelineNode.ROUTE_MODEL,
+                issue_value={
+                    "fragment_id": fragment_id,
+                    "reason": reason,
+                    "status": status,
+                    "assets_pending": pending_assets,
+                    "execution_ready": execution_ready,
+                    "prompt_ready": prompt_ready,
+                },
+                standard_value="execution_ready 仅在 prompt_ready 且无待生成必需资产且未阻断时为真",
+                severity=SeverityLevel.WARNING,
+                fragment_id=fragment_id,
+                suggestion="按 prompt_ready / assets_pending / status 重算 execution_ready",
+            )
+
+        if issue_count == 0:
+            self._add_check(report, check_name, "passed", "路由执行就绪状态自洽")
+        else:
+            self._add_check(
+                report,
+                check_name,
+                "failed",
+                f"发现{issue_count}个执行就绪状态矛盾",
             )
 
     @staticmethod

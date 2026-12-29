@@ -505,26 +505,76 @@ class WorkflowRepairNodesMixin:
         return state
 
     @staticmethod
-    def _downstream_rebuild_scope(state: WorkflowState, rebuild_from: str) -> list[str]:
-        shot_ids = (
-            {shot.id for shot in state.domain.shot_sequence.shots}
+    def _downstream_rebuild_scope(
+        state: WorkflowState,
+        rebuild_from: str,
+        modified_refs: list[str] | None = None,
+    ) -> list[str]:
+        shots = (
+            list(state.domain.shot_sequence.shots)
             if state.domain.shot_sequence is not None
-            else set()
+            else []
         )
-        fragment_ids = (
-            {fragment.id for fragment in state.domain.fragment_sequence.fragments}
+        fragments = (
+            list(state.domain.fragment_sequence.fragments)
             if state.domain.fragment_sequence is not None
-            else set()
+            else []
         )
-        instruction_ids = (
-            {fragment.fragment_id for fragment in state.domain.instructions.fragments}
+        instructions = (
+            list(state.domain.instructions.fragments)
             if state.domain.instructions is not None
-            else set()
+            else []
         )
+        shot_ids = {shot.id for shot in shots}
+        fragment_ids = {fragment.id for fragment in fragments}
+        instruction_ids = {fragment.fragment_id for fragment in instructions}
+        refs = {str(ref) for ref in (modified_refs or []) if ref}
+
+        affected_shot_ids = {ref for ref in refs if ref in shot_ids}
+        affected_fragment_ids = {ref for ref in refs if ref in fragment_ids}
+        affected_instruction_ids = {ref for ref in refs if ref in instruction_ids}
+        if affected_shot_ids:
+            mapped = {
+                fragment.id
+                for fragment in fragments
+                if fragment.shot_id in affected_shot_ids
+            }
+            affected_fragment_ids |= mapped
+            affected_instruction_ids |= mapped
+        if affected_fragment_ids:
+            mapped_instructions = {
+                fragment.fragment_id
+                for fragment in instructions
+                if fragment.fragment_id in affected_fragment_ids
+            }
+            affected_instruction_ids |= mapped_instructions
+
         if rebuild_from == "segment_shot":
+            if affected_shot_ids or affected_fragment_ids or affected_instruction_ids:
+                return sorted(
+                    affected_shot_ids | affected_fragment_ids | affected_instruction_ids
+                )
+            if refs:
+                # 引用类型不在镜头/片段/提示词集合内时无法安全做局部重建，回退全量
+                pass
             return sorted(shot_ids | fragment_ids | instruction_ids)
-        if rebuild_from == "split_video":
-            return sorted(fragment_ids | instruction_ids)
+        if affected_fragment_ids or affected_instruction_ids:
+            return sorted(affected_fragment_ids | affected_instruction_ids)
+        if refs:
+            # 只有 shot 级引用时按镜头映射到片段范围
+            if affected_shot_ids:
+                mapped = {
+                    fragment.id
+                    for fragment in fragments
+                    if fragment.shot_id in affected_shot_ids
+                }
+                mapped_instr = {
+                    fragment.fragment_id
+                    for fragment in instructions
+                    if fragment.fragment_id in mapped
+                }
+                if mapped or mapped_instr:
+                    return sorted(mapped | mapped_instr)
         return sorted(fragment_ids | instruction_ids)
 
     def _execute_rule_round(
@@ -640,7 +690,15 @@ class WorkflowRepairNodesMixin:
         pending["applied_revision"] = state.domain.current_revision()
         pending["rebuild_from"] = rebuild_from
         pending["rebuild_scope"] = (
-            self._downstream_rebuild_scope(state, str(rebuild_from))
+            self._downstream_rebuild_scope(
+                state,
+                str(rebuild_from),
+                [
+                    str(ref)
+                    for item in action_results
+                    for ref in (item.get("modified_refs") or [])
+                ],
+            )
             if rebuild_from
             else []
         )
@@ -1594,7 +1652,7 @@ class WorkflowRepairNodesMixin:
             try:
                 from penshot.providers.client_factory import llm_chat_complete
 
-                raw = llm_chat_complete(llm_client, messages)
+                raw = llm_chat_complete(llm_client, messages, agent_name="repair")
             except Exception as exc:
                 last_error = f"llm_call_failed:{type(exc).__name__}"
                 if attempt == 0:
@@ -1728,7 +1786,7 @@ class WorkflowRepairNodesMixin:
             try:
                 from penshot.providers.client_factory import llm_chat_complete
 
-                raw = llm_chat_complete(llm_client, messages)
+                raw = llm_chat_complete(llm_client, messages, agent_name="repair")
             except Exception as exc:
                 last_error = f"llm_call_failed:{type(exc).__name__}"
                 if attempt == 0:
@@ -1915,7 +1973,7 @@ class WorkflowRepairNodesMixin:
             try:
                 from penshot.providers.client_factory import llm_chat_complete
 
-                raw = llm_chat_complete(llm_client, messages)
+                raw = llm_chat_complete(llm_client, messages, agent_name="repair")
             except Exception as exc:
                 last_error = f"llm_call_failed:{type(exc).__name__}"
                 if attempt == 0:
