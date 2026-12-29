@@ -15,12 +15,16 @@ from __future__ import annotations
 
 import json
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any
 
 from penshot.engine.ports.cache import CachePort, make_cache_key
+from penshot.providers.llm_budget import (
+    ensure_llm_budget_available,
+    record_llm_usage,
+)
 
 if TYPE_CHECKING:
     from langchain_core.embeddings import Embeddings
@@ -287,51 +291,142 @@ def _compute_llm_cache_key(
     return make_cache_key(str(model_name), messages_json, kwargs_json)
 
 
+def _llm_agent_label(llm: Any) -> str:
+    return str(getattr(llm, "model_name", None) or type(llm).__name__)
+
+
+def _extract_token_usage(response: Any) -> dict[str, int]:
+    """从 LangChain 响应中提取统一的 token 用量字段。"""
+    usage_metadata = getattr(response, "usage_metadata", None)
+    metadata = getattr(response, "response_metadata", None) or {}
+    candidates = [
+        usage_metadata if isinstance(usage_metadata, Mapping) else {},
+        metadata.get("token_usage") if isinstance(metadata, Mapping) else {},
+        metadata.get("usage") if isinstance(metadata, Mapping) else {},
+    ]
+    mappings = (
+        ("tokens_in", ("input_tokens", "prompt_tokens")),
+        ("tokens_out", ("output_tokens", "completion_tokens")),
+        ("tokens_total", ("total_tokens",)),
+    )
+    usage: dict[str, int] = {}
+    for target, keys in mappings:
+        for candidate in candidates:
+            if not isinstance(candidate, Mapping):
+                continue
+            for key in keys:
+                value = candidate.get(key)
+                if isinstance(value, bool) or not isinstance(value, int):
+                    continue
+                usage[target] = max(0, value)
+                break
+            if target in usage:
+                break
+    if "tokens_total" not in usage and ("tokens_in" in usage or "tokens_out" in usage):
+        usage["tokens_total"] = usage.get("tokens_in", 0) + usage.get("tokens_out", 0)
+    return usage
+
+
+def _prepare_invoke_kwargs(llm: Any, kwargs: dict[str, Any]) -> dict[str, Any]:
+    """把单次调用的 max_tokens 覆盖同步到 ChatOpenAI/Qwen 请求体。"""
+    prepared = dict(kwargs)
+    override = prepared.get("max_tokens")
+    if override is None and "max_completion_tokens" in prepared:
+        override = prepared.get("max_completion_tokens")
+    if override is None:
+        return prepared
+    extra_body = getattr(llm, "extra_body", None)
+    if isinstance(extra_body, Mapping) and "max_tokens" in extra_body:
+        prepared["extra_body"] = {**extra_body, "max_tokens": override}
+    if hasattr(llm, "_default_params"):
+        prepared.pop("max_tokens", None)
+        prepared["max_completion_tokens"] = override
+    return prepared
+
+
 def llm_chat_complete(
-    llm: BaseLanguageModel, messages: list[dict[str, str]], **kwargs
+    llm: BaseLanguageModel,
+    messages: list[dict[str, str]],
+    *,
+    agent_name: str = "",
+    **kwargs,
 ) -> str:
     """LLM 聊天接口封装"""
-    content, _ = llm_chat_complete_with_metadata(llm, messages, **kwargs)
+    content, _ = llm_chat_complete_with_metadata(
+        llm, messages, agent_name=agent_name, **kwargs
+    )
     return content
 
 
 def llm_chat_complete_with_metadata(
-    llm: BaseLanguageModel, messages: list[dict[str, str]], **kwargs
+    llm: BaseLanguageModel,
+    messages: list[dict[str, str]],
+    *,
+    agent_name: str = "",
+    **kwargs,
 ) -> tuple[str, dict[str, Any]]:
     """LLM 聊天接口封装，同时返回响应元数据（含 finish_reason / token 用量）
 
     若已通过 ``set_llm_cache`` 注册 CachePort，先查缓存。命中直接返回，
     未命中时调 LLM.invoke，成功后写入缓存（TTL 来自 kwargs.cache_ttl_seconds）。
+    每次真实调用前后会检查并登记任务级 token 预算（本地账本 + NeoTask）。
     """
+    cache_ttl = kwargs.pop("cache_ttl_seconds", None)
+    effective_agent = agent_name or _llm_agent_label(llm)
     cache_key: str | None = None
     port = _LLM_CACHE_PORT.get()
     if port is not None:
         cache_key = _compute_llm_cache_key(llm, messages, **kwargs)
         cached = port.get(cache_key, namespace="llm")
         if cached is not None and isinstance(cached, dict):
-            return str(cached.get("content", "")), dict(cached.get("metadata", {}))
+            metadata = dict(cached.get("metadata", {}))
+            metadata["cache_hit"] = True
+            record_llm_usage(effective_agent, cache_hit=True)
+            return str(cached.get("content", "")), metadata
 
-    response = llm.invoke(_convert_messages(messages), **kwargs)
+    requested_max = kwargs.get("max_tokens")
+    if requested_max is not None:
+        try:
+            requested_max = int(requested_max)
+        except (TypeError, ValueError):
+            requested_max = None
+    effective_max = ensure_llm_budget_available(effective_agent, requested_max)
+    adjusted = dict(kwargs)
+    if (
+        effective_max is not None
+        and requested_max is not None
+        and effective_max != requested_max
+    ):
+        adjusted["max_tokens"] = effective_max
+    invoke_kwargs = _prepare_invoke_kwargs(llm, adjusted)
+    response = llm.invoke(_convert_messages(messages), **invoke_kwargs)
     metadata = dict(getattr(response, "response_metadata", {}) or {})
-    if metadata.get("finish_reason") == "length":
+    usage = _extract_token_usage(response)
+    if usage:
+        metadata["usage"] = usage
+        metadata["tokens_in"] = usage.get("tokens_in", 0)
+        metadata["tokens_out"] = usage.get("tokens_out", 0)
+    truncated = metadata.get("finish_reason") == "length"
+    if truncated:
         warning(
             "LLM 响应被截断（finish_reason=length），JSON 可能不完整；"
             "请增大 max_tokens 或在配置中设置 enable_thinking=false"
         )
+    record_llm_usage(
+        effective_agent,
+        tokens_in=usage.get("tokens_in", 0),
+        tokens_out=usage.get("tokens_out", 0),
+        api_calls=1,
+    )
 
     # 写入缓存（仅当缓存可用且非流式 / 非截断响应时）
-    if (
-        port is not None
-        and cache_key is not None
-        and metadata.get("finish_reason") != "length"
-    ):
-        ttl = kwargs.pop("cache_ttl_seconds", None)
+    if port is not None and cache_key is not None and not truncated:
         try:
             port.set(
                 cache_key,
-                {"content": response.content, "metadata": metadata},
+                {"content": response.content, "metadata": metadata.copy()},
                 namespace="llm",
-                ttl_seconds=int(ttl) if ttl is not None else None,
+                ttl_seconds=int(cache_ttl) if cache_ttl is not None else None,
             )
         except Exception:
             # 缓存写入失败不影响主流程

@@ -24,9 +24,11 @@ from penshot.adapters.neotask.human import (
     ConsoleApprovalBridge,
     NeoTaskHumanDecisionPort,
 )
+from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.plan_stages import PlanStage
 from penshot.core.domain.tasks import TaskPriority, TaskQueryStatus, TaskStatus
 from penshot.core.validation import validate_contract
+from penshot.providers.llm_budget import LLMBudgetExceeded
 
 
 class _Workflow:
@@ -207,6 +209,83 @@ async def test_submit_uses_helpenx_contract_adapter_metadata(factory):
     assert projection["batch_id"] == "batch-meta"
     assert projection["batch_index"] == 3
     assert projection["task_type"] == "storyboard.generation"
+
+
+class _FakeContractAdapter:
+    """记录嵌入式提交参数，并模拟不支持预算透传的旧 NeoTask。"""
+
+    def __init__(self, reject_budget: bool = False) -> None:
+        self.reject_budget = reject_budget
+        self.calls: list[dict] = []
+
+    def submit_embedded(self, task_type, task_input, **kwargs):
+        if self.reject_budget and ("max_tokens" in kwargs or "max_cost" in kwargs):
+            raise TypeError(
+                "submit_embedded() got an unexpected keyword argument 'max_tokens'"
+            )
+        self.calls.append(
+            {"task_type": task_type, "task_input": task_input, "kwargs": kwargs}
+        )
+        return "TSK-FAKE"
+
+
+def _make_submit_adapter(contract_adapter):
+    adapter = object.__new__(NeoTaskAdapter)
+    adapter._closed = False
+    adapter._callbacks = {}
+    adapter._task_ttl_seconds = 60
+    adapter._contract_adapter = contract_adapter
+    adapter._peak_queue_size = 0
+    adapter.get_queue_status = lambda: {"queue_length": 0}
+    return adapter
+
+
+def test_submit_forwards_task_budget_to_contract_adapter():
+    """任务配置中的 token/成本上限透传给 NeoTask 任务池。"""
+    contract = _FakeContractAdapter()
+    adapter = _make_submit_adapter(contract)
+
+    adapter.submit(
+        "budget test",
+        config=ShotConfig(llm_task_max_tokens=1234, llm_task_max_cost=0.5),
+    )
+
+    assert len(contract.calls) == 1
+    kwargs = contract.calls[0]["kwargs"]
+    assert kwargs["max_tokens"] == 1234
+    assert kwargs["max_cost"] == 0.5
+
+
+def test_submit_falls_back_when_contract_adapter_rejects_budget():
+    """旧版 NeoTask 不支持预算透传时降级为本地预算护栏。"""
+    contract = _FakeContractAdapter(reject_budget=True)
+    adapter = _make_submit_adapter(contract)
+
+    adapter.submit(
+        "budget fallback",
+        config=ShotConfig(llm_task_max_tokens=1234, llm_task_max_cost=0.5),
+    )
+
+    assert len(contract.calls) == 1
+    kwargs = contract.calls[0]["kwargs"]
+    assert "max_tokens" not in kwargs
+    assert "max_cost" not in kwargs
+
+
+async def test_budget_exhaustion_marks_failed_without_retry(factory):
+    """预算耗尽按业务失败定稿，不触发 NeoTask 整任务重试。"""
+    instance, behaviors = factory
+    behaviors["budget"] = {"error": LLMBudgetExceeded("token budget exhausted")}
+    _, task_id = instance.submit("budget")
+
+    result = await instance.wait_for_result_async(task_id, timeout=5)
+
+    assert result.status is TaskStatus.FAILED
+    assert "budget_exceeded" in (result.error or "")
+    assert result.error_info is not None
+    assert result.error_info["classification"]["retryable"] is False
+    native = instance.processor.pool.get_task(task_id)
+    assert native["retry_count"] == 0
 
 
 async def test_business_failure_uses_native_failed_state(factory):

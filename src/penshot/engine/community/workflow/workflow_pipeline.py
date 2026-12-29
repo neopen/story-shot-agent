@@ -37,6 +37,11 @@ from penshot.providers.client_factory import (
     set_llm_cache,
     use_llm_cache,
 )
+from penshot.providers.llm_budget import (
+    LLMBudgetExceeded,
+    get_llm_budget_summary,
+    use_llm_budget,
+)
 from penshot.utils.log_utils import print_log_exception
 from penshot.utils.obj_utils import to_dict
 
@@ -633,11 +638,21 @@ class MultiAgentPipeline:
         config: ShotConfig,
         asset_manifest: dict[str, Any] | None = None,
     ) -> dict:
-        """在任务级 LLM 缓存上下文中执行完整工作流。"""
-        with use_llm_cache(self._cache):
-            return await self._run_process(
+        """在任务级 LLM 缓存与 token 预算上下文中执行完整工作流。"""
+        max_tokens = getattr(config, "llm_task_max_tokens", None)
+        with use_llm_cache(self._cache), use_llm_budget(max_tokens):
+            result = await self._run_process(
                 raw_script, config, asset_manifest=asset_manifest
             )
+            try:
+                summary = get_llm_budget_summary()
+                stats = result.get("processing_stats")
+                if isinstance(stats, dict):
+                    stats["llm_budget"] = summary
+                result["llm_budget"] = summary
+            except Exception:
+                pass
+            return result
 
     async def _run_process(
         self,
@@ -741,6 +756,9 @@ class MultiAgentPipeline:
 
         except HumanApprovalRequired:
             # 人工审批暂停：保留当前检查点，交由任务层进入等待状态
+            raise
+        except LLMBudgetExceeded:
+            # 预算耗尽必须让任务失败，不能静默降级继续消耗 token
             raise
         except Exception as e:
             error(f"执行工作流时出错: {e!s}")

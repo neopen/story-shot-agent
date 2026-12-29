@@ -14,6 +14,7 @@ See the LICENSE and NOTICE files for details.
 import re
 import time
 
+from penshot.agents.base.base_llm_agent import LLMTruncationError
 from penshot.agents.base.base_models import AgentMode
 from penshot.agents.base.base_repairable_agent import BaseRepairableAgent
 from penshot.agents.base.repair_outcome import record_repair_outcome
@@ -44,6 +45,7 @@ from penshot.core.domain.style_anchors import (
 )
 from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import debug, info, warning
+from penshot.providers.llm_budget import LLMBudgetExceeded
 
 from .rule_script_parser import RuleScriptParser
 
@@ -331,6 +333,7 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
 
         # 步骤2：AI深度解析（如果提供了修复参数，传递给LLM）
         # debug(" 调用AI进行深度解析...")
+        llm_fallback_info: dict[str, object] | None = None
         if not getattr(self.config, "enable_llm", True):
             # 未启用 LLM 时直接走规则解析，保证社区版最小安装可运行
             parsed_script = self.script_parser.get(AgentMode.RULE).parser(
@@ -350,13 +353,35 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
                     self.current_repair_params,
                     self.current_historical_context,
                 )
+                llm_parser = self.script_parser.get(AgentMode.LLM)
+                usage_meta = getattr(llm_parser, "last_llm_metadata", None) or {}
+                parsed_script.metadata["llm_usage"] = dict(
+                    usage_meta.get("usage") or {}
+                )
+                parsed_script.metadata["llm_usage_summary"] = (
+                    llm_parser.get_llm_usage_summary()
+                    if hasattr(llm_parser, "get_llm_usage_summary")
+                    else {}
+                )
 
                 # 步骤3：规则校验和补全
                 if self.use_local_rules:
                     info("使用本地规则校验和补全...")
                     # parsed_script = self.script_parser.get(ParserType.RULE_PARSER).parser(script_text,format_type)
 
+            except LLMBudgetExceeded:
+                raise
             except Exception as e:
+                error_text = str(e)
+                truncated = isinstance(e, LLMTruncationError) or any(
+                    marker in error_text.lower()
+                    for marker in (
+                        "length limit was reached",
+                        "finish_reason=length",
+                        "truncated",
+                        "截断",
+                    )
+                )
                 warning(f"使用LLM 解析异常: {e!s}，尝试使用本地规则方式解析")
                 parsed_script = self.script_parser.get(AgentMode.RULE).parser(
                     script_text,
@@ -364,11 +389,45 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
                     self.current_repair_params,
                     self.current_historical_context,
                 )
+                llm_fallback_info = {
+                    "llm_parse_failed": True,
+                    "fallback_parser": "RuleScriptParser",
+                    "fallback_reason": (
+                        "llm_output_truncated" if truncated else "llm_parse_error"
+                    ),
+                    "fallback_error_type": type(e).__name__,
+                    "fallback_error": error_text[:500],
+                }
+                if truncated:
+                    llm_fallback_info["truncated"] = True
+                llm_parser = self.script_parser.get(AgentMode.LLM)
+                if hasattr(llm_parser, "last_llm_metadata"):
+                    llm_fallback_info["llm_usage"] = dict(
+                        getattr(llm_parser, "last_llm_metadata", {}).get("usage") or {}
+                    )
+                if hasattr(llm_parser, "get_llm_usage_summary"):
+                    llm_fallback_info["llm_usage_summary"] = (
+                        llm_parser.get_llm_usage_summary()
+                    )
+                parsed_script.metadata.update(llm_fallback_info)
+                parse_warnings = list(
+                    parsed_script.metadata.get("parse_warnings") or []
+                )
+                parse_warnings.append(
+                    "LLM 剧本解析失败，已降级为本地规则解析："
+                    + ("输出被截断" if truncated else type(e).__name__)
+                )
+                parsed_script.metadata["parse_warnings"] = parse_warnings
 
         # 步骤4：质量评估 - 生成问题列表
         completeness_score, warnings, issues = self._evaluate_completeness(
             parsed_script, script_text
         )
+        if llm_fallback_info:
+            warnings.append(
+                "LLM 解析失败并回退规则解析（"
+                f"{llm_fallback_info.get('fallback_reason')}），解析置信度较低"
+            )
 
         if warnings:
             warning(f"评估解析质量：{warnings}")

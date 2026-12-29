@@ -28,11 +28,15 @@ from penshot.core.domain.quality_models import QualityRepairParams
 from penshot.core.domain.script_models import ParsedScript
 from penshot.core.domain.shot_models import ShotInfo, ShotSequence
 from penshot.logger import debug, error, info, warning
+from penshot.providers.llm_budget import LLMBudgetExceeded
 from penshot.utils.log_utils import print_log_exception
 
 
 class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
     """基于LLM的视频智能分割器 - 从ParsedScript获取全局信息"""
+
+    AGENT_NAME = "storyboard_generator"
+    MIN_AGENT_MAX_TOKENS = 2048
 
     def __init__(self, llm_client, config: ShotConfig | None):
         BaseVideoSplitter.__init__(self, config)
@@ -166,6 +170,8 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
                     if len(rule_fragments) > 1:
                         actual_split_shots += 1
 
+            except LLMBudgetExceeded:
+                raise
             except Exception as e:
                 error(f"镜头{shot.id}分割失败: {e!s}")
                 print_log_exception()

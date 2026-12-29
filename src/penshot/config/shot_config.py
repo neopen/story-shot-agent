@@ -70,6 +70,12 @@ class ShotConfig(AIConfig):
         min_prompt_length - 10
     )  # 提示词长度警告阈值，超过该值将发出警告
 
+    # ======================LLM 任务级预算（对接 NeoTask 预算护栏）
+    # 最多允许的任务级 LLM token 总量；0 表示不限总额，仍按 Agent 最低预算控制单次输出
+    llm_task_max_tokens: int = 60000
+    # 最多允许的任务级 LLM 费用；0 表示不限制费用
+    llm_task_max_cost: float = 0.0
+
     # ======================结构化修复（阶段 2）
     # auto: 仅在配置了可用 LLM 且存在 semantic Finding 时启用；off: 始终禁用
     repair_llm_mode: str = "auto"

@@ -74,7 +74,8 @@ from penshot.core.domain.tasks import (
 from penshot.engine.ports.human import HumanApprovalRequired
 from penshot.engine.ports.task import WorkflowFactoryPort
 from penshot.harness.security.ssrf import validate_callback_url
-from penshot.logger import debug, error, info
+from penshot.logger import debug, error, info, warning
+from penshot.providers.llm_budget import LLMBudgetExceeded
 from penshot.utils.hash_utils import text_to_id
 from penshot.utils.log_utils import print_log_exception
 from penshot.utils.obj_utils import dict_to_obj, obj_to_dict
@@ -290,23 +291,52 @@ class NeoTaskAdapter:
             metadata["batch_index"] = batch_index
         if callback is not None:
             self._callbacks[task_id] = callback
-        try:
-            self._contract_adapter.submit_embedded(
-                task_type,
-                task_input,
-                required_capabilities=_contract_capabilities(
-                    getattr(task_config, "required_capabilities", None)
-                )
-                or None,
-                priority=priority,
-                timeout_ms=self._task_ttl_seconds * 1000,
-                task_id=task_id,
-                agent_id=PENSHOT_AGENT_ID,
-                agent_version=PENSHOT_AGENT_VERSION,
-                edition="community",
-                batch_id=batch_id,
-                metadata=metadata or None,
+        budget_kwargs: dict[str, Any] = {}
+        max_tokens = getattr(task_config, "llm_task_max_tokens", 0)
+        if (
+            isinstance(max_tokens, int)
+            and not isinstance(max_tokens, bool)
+            and max_tokens > 0
+        ):
+            budget_kwargs["max_tokens"] = max_tokens
+        max_cost = getattr(task_config, "llm_task_max_cost", 0.0)
+        if (
+            isinstance(max_cost, (int, float))
+            and not isinstance(max_cost, bool)
+            and max_cost > 0
+        ):
+            budget_kwargs["max_cost"] = float(max_cost)
+        submit_kwargs = {
+            "required_capabilities": _contract_capabilities(
+                getattr(task_config, "required_capabilities", None)
             )
+            or None,
+            "priority": priority,
+            "timeout_ms": self._task_ttl_seconds * 1000,
+            "task_id": task_id,
+            "agent_id": PENSHOT_AGENT_ID,
+            "agent_version": PENSHOT_AGENT_VERSION,
+            "edition": "community",
+            "batch_id": batch_id,
+            "metadata": metadata or None,
+        }
+        try:
+            try:
+                self._contract_adapter.submit_embedded(
+                    task_type, task_input, **submit_kwargs, **budget_kwargs
+                )
+            except TypeError as exc:
+                if not budget_kwargs or not any(
+                    key in str(exc) for key in budget_kwargs
+                ):
+                    raise
+                warning(
+                    "当前 NeoTask 契约适配层不支持任务级预算透传，"
+                    "已降级为 PenShot 本地 token 预算护栏"
+                )
+                self._contract_adapter.submit_embedded(
+                    task_type, task_input, **submit_kwargs
+                )
         except Exception:
             self._callbacks.pop(task_id, None)
             raise
@@ -403,6 +433,26 @@ class NeoTaskAdapter:
             # 外部 signal 到达后由 NeoTask 重新入队并重放执行。
             # info(f"任务等待人工审批: {task_id}, signal={exc.signal}")
             raise TaskSuspended(exc.signal) from None
+        except LLMBudgetExceeded as exc:
+            error(f"任务 LLM token 预算耗尽: {task_id}, 错误: {exc}")
+            report_failure("budget_exceeded", str(exc))
+            budget_error = build_contract_error(
+                "BUDGET_EXCEEDED",
+                "PERMANENT",
+                str(exc),
+                task_id=task_id,
+                operation="plan",
+                retryable=False,
+            )
+            response = TaskResponse(
+                task_id=task_id,
+                success=False,
+                status=TaskStatus.FAILED,
+                error=str(exc),
+                error_info=budget_error,
+            )
+            await self._notify(task_id, response)
+            return response.to_dict()
         except Exception as exc:
             error(f"任务处理失败: {task_id}, 错误: {exc}")
             print_log_exception()

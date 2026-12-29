@@ -299,6 +299,8 @@ class PublicConfigResponse(BaseModel):
     cache_ttl_seconds: int = 300
     cache_mode: str = "strict"
     cache_only_for: list[str] | None = None
+    llm_task_max_tokens: int = 60000
+    llm_task_max_cost: float = 0.0
 
     @classmethod
     def from_shot_config(cls, cfg: ShotConfig) -> "PublicConfigResponse":

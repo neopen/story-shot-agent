@@ -41,11 +41,15 @@ from penshot.core.domain.quality_models import (
     QualityAuditReport,
 )
 from penshot.logger import debug, error, info
+from penshot.providers.llm_budget import LLMBudgetExceeded
 from penshot.utils.log_utils import print_log_exception
 
 
 class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
     """LLM深度审查器 - 只负责LLM审查，不合并结果"""
+
+    AGENT_NAME = "quality_auditor"
+    MIN_AGENT_MAX_TOKENS = 4096
 
     def __init__(self, llm_client, config: ShotConfig | None):
         BaseQualityAuditor.__init__(self, config)
@@ -75,6 +79,8 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
                 self.last_audit_time = time.time()
                 self.last_content_signature = signature
                 return self._convert_to_report(validated_result, instructions)
+            except LLMBudgetExceeded:
+                raise
             except Exception as e:
                 error(f"LLM审查失败: {e!s}")
                 print_log_exception()
@@ -132,6 +138,8 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
                 result, fragments_data, source_context=source_context
             )
 
+        except LLMBudgetExceeded:
+            raise
         except Exception as e:
             error(f"LLM审查调用失败: {e!s}")
             return {

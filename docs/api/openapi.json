@@ -1040,6 +1040,16 @@
             "title": "Llm Confidence",
             "type": "number"
           },
+          "llm_task_max_cost": {
+            "default": 0.0,
+            "title": "Llm Task Max Cost",
+            "type": "number"
+          },
+          "llm_task_max_tokens": {
+            "default": 60000,
+            "title": "Llm Task Max Tokens",
+            "type": "integer"
+          },
           "loop_warning_issued": {
             "default": false,
             "title": "Loop Warning Issued",
@@ -1269,6 +1279,16 @@
             "default": 0.6,
             "title": "Llm Confidence",
             "type": "number"
+          },
+          "llm_task_max_cost": {
+            "default": 0.0,
+            "title": "Llm Task Max Cost",
+            "type": "number"
+          },
+          "llm_task_max_tokens": {
+            "default": 60000,
+            "title": "Llm Task Max Tokens",
+            "type": "integer"
           },
           "loop_warning_issued": {
             "default": false,

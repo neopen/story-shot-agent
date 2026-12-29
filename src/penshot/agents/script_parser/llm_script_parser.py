@@ -28,6 +28,9 @@ from penshot.logger import debug, error, info, warning
 
 
 class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
+    AGENT_NAME = "script_parser"
+    MIN_AGENT_MAX_TOKENS = 8192
+
     def __init__(self, llm_client, config: AIConfig):
         """
         初始化剧本解析智能体
@@ -126,6 +129,8 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
             system_prompt=system_prompt,
             base_user_prompt=user_prompt,
         )
+        if not parsed_script.scenes and str(script_text or "").strip():
+            raise RuntimeError("LLM 剧本解析未产出任何场景，拒绝返回空结果")
 
         # 验证结果
         if not self.validate_parsed_result(parsed_script):

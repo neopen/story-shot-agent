@@ -34,6 +34,7 @@ from penshot.core.domain.shot_models import (
     ShotType,
 )
 from penshot.logger import debug, error, info, warning
+from penshot.providers.llm_budget import LLMBudgetExceeded
 from penshot.utils.log_utils import print_log_exception
 
 
@@ -54,6 +55,9 @@ def _normalize_confidence(value: Any, default: float = 0.8) -> float:
 
 class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
     """基于LLM的分镜拆分器"""
+
+    AGENT_NAME = "shot_planner"
+    MIN_AGENT_MAX_TOKENS = 4096
 
     def __init__(self, llm_client, config: ShotConfig):
         BaseShotSegmenter.__init__(self, config)
@@ -116,6 +120,8 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
                 if scene_shots:
                     current_time = scene_shots[-1].start_time + scene_shots[-1].duration
 
+            except LLMBudgetExceeded:
+                raise
             except Exception as e:
                 error(f"场景{scene.id}分镜失败: {e!s}")
                 print_log_exception()
