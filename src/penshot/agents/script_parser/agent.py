@@ -18,6 +18,9 @@ from penshot.agents.base.base_llm_agent import LLMTruncationError
 from penshot.agents.base.base_models import AgentMode
 from penshot.agents.base.base_repairable_agent import BaseRepairableAgent
 from penshot.agents.base.repair_outcome import record_repair_outcome
+from penshot.agents.script_parser.dialogue_recovery import (
+    restore_spoken_dialogues,
+)
 from penshot.agents.script_parser.llm_script_parser import LLMScriptParser
 from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.character_names import is_non_entity_character
@@ -580,12 +583,25 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
         )
 
         if has_dialogue_in_original and not dialogues:
+            dialogue_anchor = next(
+                (
+                    element.id
+                    for scene in parsed_script.scenes
+                    for element in scene.elements
+                    if getattr(element, "id", None)
+                ),
+                None,
+            )
             issues.append(
                 BasicViolation.create_violation(
                     rule_type=RuleType.DIALOGUE_MISSING,
                     severity=SeverityLevel.MAJOR,
+                    fragment_id=dialogue_anchor,
                     source_node=PipelineNode.PARSE_SCRIPT,
-                    suggestion="检查对话格式是否正确（需要角色名: 对话内容）",
+                    suggestion=(
+                        "检查对话格式是否正确；若原文含口头引语，"
+                        "应从动作/场景元素拆分为 DIALOGUE 元素并保留书面文字为非对白"
+                    ),
                 )
             )
 
@@ -800,6 +816,11 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
 
         # ========== 3. 修复对话问题 ==========
         if dialogue_issues:
+            restored = restore_spoken_dialogues(parsed_script)
+            if restored:
+                repair_actions.append(f"从动作/场景文本恢复对白: {restored}条")
+                info(f"从动作/场景文本恢复 {restored} 条口头对白")
+
             # 收集所有场景中的对话
             all_dialogues = []
             for scene in parsed_script.scenes:

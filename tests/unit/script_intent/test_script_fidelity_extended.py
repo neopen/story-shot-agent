@@ -174,3 +174,47 @@ def test_missing_scene_does_not_keep_full_score():
     assert report.status == "blocked"
     assert report.scene_coverage == 0.5
     assert report.score <= 55.0
+
+
+def test_inline_spoken_quotes_count_as_raw_dialogue_but_written_notes_do_not():
+    raw_script = (
+        "下午放学，李明坐在教室里。\n"
+        "语文老师走进来，温和地说了句：“去走廊看看吧。”\n"
+        "他看到的便利贴上写着：“明天记得带物理作业。”\n"
+        "李明点头：“好。”\n"
+    )
+    script = ParsedScript(
+        scenes=[
+            SceneInfo(
+                id="scene_001",
+                location="教室",
+                elements=[
+                    BaseElement(
+                        id="e1",
+                        type=ElementType.ACTION,
+                        sequence=1,
+                        content="李明坐在教室里，语文老师走进来，李明点头。",
+                    )
+                ],
+            )
+        ]
+    )
+    shots = ShotSequence(
+        shots=[
+            ShotInfo(
+                id="s1",
+                scene_id="scene_001",
+                description="李明坐在教室里。",
+                element_ids=["e1"],
+            )
+        ]
+    )
+
+    intent = build_script_intent(script, raw_script=raw_script)
+    report = ScriptFidelityAuditor().audit(intent, shots)
+
+    assert intent.raw_script_dialogue_line_count == 2
+    dialogue_loss = next(
+        issue for issue in report.issues if issue.code == "SCRIPT_DIALOGUE_LOSS"
+    )
+    assert dialogue_loss.severity.value == "blocking"

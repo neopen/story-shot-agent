@@ -2,6 +2,7 @@
 
 import re
 
+from penshot.core.domain.dialogue_cues import find_spoken_quotes
 from penshot.core.domain.script_intent.models import (
     ScriptConstraint,
     ScriptConstraintType,
@@ -27,11 +28,18 @@ def _raw_script_stats(raw_script: str | None) -> tuple[int, int, int]:
     char_count = len(re.sub(r"\s", "", raw_script))
     lines = [line for line in raw_script.splitlines() if line.strip()]
     scene_markers = sum(1 for line in lines if _SCENE_MARKER_PATTERN.match(line))
-    dialogue_lines = sum(
-        1
-        for line in lines
-        if _DIALOGUE_LINE_PATTERN.match(line) and not _SCENE_MARKER_PATTERN.match(line)
-    )
+    dialogue_lines = 0
+    for line in lines:
+        if _SCENE_MARKER_PATTERN.match(line):
+            continue
+        spoken_quotes = find_spoken_quotes(line)
+        has_written_quote = not spoken_quotes and any(
+            mark in line for mark in ("“", "”", "「", "」", "『", "』", '"')
+        )
+        if spoken_quotes or (
+            not has_written_quote and _DIALOGUE_LINE_PATTERN.match(line)
+        ):
+            dialogue_lines += 1
     return char_count, scene_markers, dialogue_lines
 
 

@@ -18,12 +18,16 @@ from typing import Any
 from penshot.agents.base.base_llm_agent import BaseLLMAgent
 from penshot.agents.common.tools.json_parser_tool import parse_json_response
 from penshot.agents.script_parser.base_script_parser import BaseScriptParser
+from penshot.agents.script_parser.dialogue_recovery import (
+    restore_spoken_dialogues,
+)
 from penshot.agents.script_parser.scene_metadata import fill_scene_metadata
 from penshot.config.ai_config import AIConfig
+from penshot.core.domain.dialogue_cues import find_spoken_quotes
 from penshot.core.domain.quality_models import (
     QualityRepairParams,
 )
-from penshot.core.domain.script_models import ParsedScript, ScriptType
+from penshot.core.domain.script_models import ElementType, ParsedScript, ScriptType
 from penshot.logger import debug, error, info, warning
 
 
@@ -121,6 +125,10 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
 
         # 后处理
         parsed_script = self.post_process(parsed_script)
+        recovered = restore_spoken_dialogues(parsed_script)
+        if recovered:
+            info(f"从动作/场景文本恢复 {recovered} 条口头对白")
+            parsed_script = self.post_process(parsed_script)
 
         # 自检与自反思：把结构问题反馈给模型，让其反复核查并修正
         parsed_script = self._self_reflect_parse(
@@ -150,7 +158,7 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
         current = parsed_script
         last_error: str | None = None
         for round_idx in range(1, max_rounds + 1):
-            issues = self._collect_structure_issues(current)
+            issues = self._collect_structure_issues(current, script_text)
             if not issues and not last_error:
                 return current
 
@@ -174,7 +182,9 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
                 "3. 不要把 element 对象直接放进 scenes，元素必须放在对应场景的 elements 数组内；\n"
                 "4. 每个场景的 elements 数组不能为空，元素 id 使用 elem_XXX 递增编号；\n"
                 "5. 数组字段（visual_cues、appears_in、key_traits 等）必须输出为 JSON 数组，不能输出字符串；\n"
-                "6. elements 中出现的 character / target_character 必须都能在 characters 列表中找到对应角色。"
+                "6. elements 中出现的 character / target_character 必须都能在 characters 列表中找到对应角色；\n"
+                "7. 原文中的口头对白必须输出为 type=dialogue 元素（含单字回答如“好。”），"
+                "便利贴、纸条、标语等书面文字不得作为对白。"
             )
             try:
                 reflected_data = self._call_llm_parse_with_retry(
@@ -186,6 +196,9 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
                     continue
                 candidate = self._build_parsed_script(reflected_data)
                 candidate = fill_scene_metadata(candidate, script_text)
+                recovered = restore_spoken_dialogues(candidate)
+                if recovered:
+                    info(f"自反思结果恢复 {recovered} 条口头对白")
                 candidate = self.post_process(candidate)
             except Exception as exc:
                 # 不直接放弃：把校验错误继续放回上下文，让下一轮模型修正
@@ -196,7 +209,7 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
                 continue
 
             last_error = None
-            candidate_issues = self._collect_structure_issues(candidate)
+            candidate_issues = self._collect_structure_issues(candidate, script_text)
             if len(candidate_issues) <= len(issues):
                 current = candidate
             if not candidate_issues:
@@ -207,7 +220,7 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
                 f"{'；'.join(candidate_issues[:5])}"
             )
 
-        remaining = self._collect_structure_issues(current)
+        remaining = self._collect_structure_issues(current, script_text)
         if remaining:
             warning(
                 f"剧本解析自反思结束后仍存在 {len(remaining)} 个结构问题: "
@@ -216,7 +229,9 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
         return current
 
     @staticmethod
-    def _collect_structure_issues(parsed_script: ParsedScript) -> list[str]:
+    def _collect_structure_issues(
+        parsed_script: ParsedScript, script_text: str | None = None
+    ) -> list[str]:
         """检查解析结果的结构合法性，作为自反思反馈输入。"""
         issues: list[str] = []
         if not parsed_script.scenes:
@@ -228,6 +243,7 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
             if getattr(character, "name", None)
         }
         seen_element_ids: set[str] = set()
+        dialogue_count = 0
         for scene in parsed_script.scenes:
             scene_id = str(scene.id or "").strip()
             if not re.fullmatch(r"scene_\d+", scene_id):
@@ -249,6 +265,8 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
                     issues.append(f"元素 id '{elem_id}' 重复出现")
                 else:
                     seen_element_ids.add(elem_id)
+                if element.type == ElementType.DIALOGUE:
+                    dialogue_count += 1
                 for field_name in ("character", "target_character"):
                     ref_name = str(getattr(element, field_name, None) or "").strip()
                     if ref_name and ref_name not in character_names:
@@ -256,6 +274,15 @@ class LLMScriptParser(BaseScriptParser, BaseLLMAgent):
                             f"场景 {scene_id} 的元素 {elem_id} 引用了未登记角色 "
                             f"'{ref_name}'，请补充到 characters 列表"
                         )
+        if (
+            script_text
+            and dialogue_count == 0
+            and bool(find_spoken_quotes(script_text))
+        ):
+            issues.append(
+                "原文包含口头对白，但 elements 中没有任何 dialogue 元素；"
+                "请把口头引语拆分为 type=dialogue，便利贴/纸条等书面文字保留为动作或场景"
+            )
         return issues
 
     def _build_history_hint(self, historical_context: dict[str, Any]) -> str:

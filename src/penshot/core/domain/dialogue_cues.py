@@ -338,8 +338,9 @@ def _strip_all_dialogue(text: str) -> str:
 
 _PROMPT_SPEECH_CUE_RE = re.compile(
     r"(?i)(?:说道|说|问道|问|喊道|喊|低语|回应|回答|回复|叫住|笑道|喃喃|"
-    r"画外音|独白|\b(?:says|said|asks|asked|whispers|shouts|replies|responds|"
-    r"speaks|speaking|tells?)\b)"
+    r"画外音|独白|\b(?:say|says|said|asking|asks|asked|saying|telling|tells|"
+    r"whispering|whispers|shouting|shouts|replying|replies|responding|responds|"
+    r"speaks|speaking)\b)"
 )
 _PROMPT_WRITTEN_MARKERS = (
     "字迹",
@@ -414,6 +415,47 @@ def _prompt_prefix_is_spoken(prefix: str, context: str = "") -> bool:
     return False
 
 
+def find_spoken_quotes(text: str, *, min_chars: int = 1) -> list[tuple[int, int, str]]:
+    """定位文本中属于口头对白的引语，返回 (起始下标, 结束下标, 台词)。
+
+    便利贴、纸条、字迹、标语等书面文字按上下文排除；单字回答（如“好”）默认保留，
+    因为剧本解析阶段需要恢复这类口头对白。
+    """
+    raw = str(text or "")
+    threshold = max(1, min_chars)
+    found: list[tuple[int, int, str]] = []
+    for match in _QUOTE_RE.finditer(raw):
+        quote = match.group(1).strip()
+        if len(_normalize_prompt_quote(quote)) < threshold:
+            continue
+        prefix = _prompt_quote_prefix(raw, match.start())
+        context = raw[max(0, match.start() - 80) : min(len(raw), match.end() + 40)]
+        if not _prompt_prefix_is_spoken(prefix, context):
+            continue
+        found.append((match.start(), match.end(), quote))
+    for match in _MONOLOGUE_QUOTE_RE.finditer(raw):
+        quote = next(
+            (group.strip() for group in match.groups() if group and group.strip()),
+            "",
+        )
+        if len(_normalize_prompt_quote(quote)) < threshold:
+            continue
+        prefix = _prompt_quote_prefix(raw, match.start())
+        context = raw[max(0, match.start() - 40) : min(len(raw), match.end() + 20)]
+        if any(marker in prefix.lower() for marker in _PROMPT_WRITTEN_MARKERS):
+            continue
+        if any(marker in context.lower() for marker in ("便利贴", "纸条", "字迹")):
+            continue
+        found.append((match.start(), match.end(), quote))
+    found.sort(key=lambda item: item[0])
+    deduped: list[tuple[int, int, str]] = []
+    for start, end, quote in found:
+        if deduped and start < deduped[-1][1]:
+            continue
+        deduped.append((start, end, quote))
+    return deduped
+
+
 def extract_spoken_prompt_quotes(
     text: str,
     cues: list[AIAudioDialogueCue] | None = None,
@@ -432,7 +474,7 @@ def extract_spoken_prompt_quotes(
     for match in _QUOTE_RE.finditer(text or ""):
         quote = match.group(1).strip()
         normalized = _normalize_prompt_quote(quote)
-        if len(normalized) < 2:
+        if not normalized:
             continue
         matched_cue = any(
             cue_text in normalized or normalized in cue_text for cue_text in cue_texts
@@ -448,8 +490,7 @@ def extract_spoken_prompt_quotes(
             (group.strip() for group in match.groups() if group and group.strip()),
             "",
         )
-        normalized = _normalize_prompt_quote(quote)
-        if len(normalized) < 2 or quote in results:
+        if not _normalize_prompt_quote(quote) or quote in results:
             continue
         prefix = _prompt_quote_prefix(text, match.start())
         context = text[max(0, match.start() - 40) : min(len(text), match.end() + 20)]

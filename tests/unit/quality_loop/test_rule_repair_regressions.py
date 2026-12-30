@@ -144,6 +144,62 @@ def test_workflow_registry_falls_back_to_core_executor_for_parse_duration():
     assert state.domain.parsed_script.scenes[0].elements[0].duration == 2.0
 
 
+def test_dialogue_missing_rule_repair_restores_dialogue_via_stage_executor():
+    raw_script = "语文老师走进来，温和地说：“去走廊看看吧。”"
+    state = WorkflowState.from_raw_script(
+        raw_script,
+        script_id="SN_DIALOGUE_REPAIR",
+        task_id="TSK_DIALOGUE_REPAIR",
+    )
+    state.domain.parsed_script = ParsedScript(
+        metadata={"script_id": "SN_DIALOGUE_REPAIR"},
+        characters=[
+            {"name": "语文老师", "gender": "女", "role": "配角"},
+        ],
+        scenes=[
+            SceneInfo(
+                id="scene_001",
+                location="教室",
+                elements=[
+                    BaseElement(
+                        id="elem_001",
+                        type=ElementType.ACTION,
+                        sequence=1,
+                        character="语文老师",
+                        content=raw_script,
+                    )
+                ],
+            )
+        ],
+    )
+    nodes = SimpleNamespace(
+        script_parser=ScriptParserAgent(None, ShotConfig(enable_llm=False))
+    )
+    registry = build_workflow_repair_registry(nodes)
+    finding = SemanticFinding(
+        code="DIALOGUE_MISSING",
+        message="对话缺失",
+        target_refs=["elem_001"],
+        severity=ReviewSeverity.BLOCKING,
+    )
+    action = RepairAction(
+        action_id="rule:dialogue",
+        issue_code="DIALOGUE_MISSING",
+        target_refs=["elem_001"],
+        instruction="恢复口头对白",
+    )
+
+    result = registry.execute(RepairContext(action, finding, state, 1))
+
+    assert result.status == RepairStatus.REPAIRED
+    elements = state.domain.parsed_script.scenes[0].elements
+    assert [element.type for element in elements] == [
+        ElementType.ACTION,
+        ElementType.DIALOGUE,
+    ]
+    assert elements[1].content == "去走廊看看吧。"
+
+
 def test_stage_rule_executor_maps_missing_auto_strategy_to_manual():
     class ManualAgent:
         def repair_result(self, instructions, issues, fragments):
