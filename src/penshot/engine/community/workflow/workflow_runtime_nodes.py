@@ -5,17 +5,15 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from penshot.core.domain.plan_stages import PlanStage
-from penshot.core.domain.quality_models import (
-    AuditStatus,
-    QualityAuditReport,
-)
-from penshot.core.domain.tasks import TaskStatus
 from penshot.core.validation import require_valid_film_plan
 from penshot.engine.community.retrieval.ingestion_policy import (
     REASON_BELOW_THRESHOLD,
 )
 from penshot.engine.community.workflow.human_decision_intervention import (
     HumanIntervention,
+)
+from penshot.engine.community.workflow.workflow_base_nodes import (
+    WorkflowBaseNodesMixin,
 )
 from penshot.engine.community.workflow.workflow_models import AgentStage, PipelineNode
 from penshot.engine.community.workflow.workflow_plugin_host import apply_after_workflow
@@ -27,12 +25,11 @@ from penshot.plugins import PluginError
 from penshot.utils.log_utils import print_log_exception
 
 
-class WorkflowRuntimeNodesMixin:
+class WorkflowRuntimeNodesMixin(WorkflowBaseNodesMixin):
     """错误处理、人工介入、循环检查与输出组装节点，由 WorkflowNodes 组合复用。"""
 
     # 依赖由 WorkflowNodes.__init__ 注入；提供默认值以支持测试/恢复的部分初始化场景
     _memory: Any = None
-    progress_sink: Any = None
     plugin_registry: Any = None
     workflow_logger: Any = None
     script_parser: Any = None
@@ -672,35 +669,6 @@ class WorkflowRuntimeNodesMixin:
         debug(f"_wait_for_human_with_timeout 被调用但未实现，timeout={timeout}")
         return None
 
-    def _create_fallback_audit_report(self, state: WorkflowState) -> QualityAuditReport:
-        """
-        创建回退报告（当审查异常时）
-
-        Args:
-            state: 工作流状态
-
-        Returns:
-            质量审查报告
-        """
-        return QualityAuditReport(
-            project_info={
-                "title": getattr(state.domain.instructions, "project_info", {}).get(
-                    "title", "未知项目"
-                ),
-                "fragment_count": len(state.domain.instructions.fragments)
-                if state.domain.instructions
-                else 0,
-                "total_duration": getattr(
-                    state.domain.instructions, "project_info", {}
-                ).get("total_duration", 0.0),
-            },
-            status=AuditStatus.FAILED,
-            checks=[],
-            violations=[],
-            stats={"error": "audit_exception", "message": state.errors.error},
-            score=0.0,
-        )
-
     def _analyze_errors(self, error_list: list[str]) -> dict[str, Any]:
         """
         分析错误列表，分类错误类型
@@ -1023,58 +991,3 @@ class WorkflowRuntimeNodesMixin:
             if fragment_id and warnings:
                 reasons[fragment_id] = "；".join(warnings[:2])
         return reasons
-
-    def _update_task_status(self, task_id: str, status: TaskStatus) -> None:
-        """
-        更新任务状态
-
-        Args:
-            task_id: 任务ID
-            status: 任务状态
-        """
-        try:
-            if self.progress_sink:
-                self.progress_sink.update_task_status(task_id, status)
-        except Exception as e:
-            warning(f"更新任务状态失败: {e}")
-
-    def _update_task_progress(
-        self,
-        task_id: str,
-        stage: PlanStage,
-        progress: float | None = None,
-        details: dict | None = None,
-    ) -> None:
-        """
-        更新任务进度
-
-        Args:
-            task_id: 任务ID
-            stage: 任务阶段
-            progress: 进度百分比
-            details: 详细信息
-        """
-        try:
-            if self.progress_sink:
-                self.progress_sink.update_progress(task_id, stage, progress, details)
-        except Exception as e:
-            warning(f"更新任务进度失败: {e}")
-            print_log_exception()
-
-    def _complete_stage(
-        self, task_id: str, stage: PlanStage, result: dict | None = None
-    ) -> None:
-        """
-        完成阶段
-
-        Args:
-            task_id: 任务ID
-            stage: 任务阶段
-            result: 阶段结果
-        """
-        try:
-            if self.progress_sink:
-                self.progress_sink.complete_stage(task_id, stage, result)
-        except Exception as e:
-            warning(f"完成阶段失败: {e}")
-            print_log_exception()

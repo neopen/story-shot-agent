@@ -34,6 +34,9 @@ from penshot.engine.community.retrieval.ingestion_policy import (
 from penshot.engine.community.retrieval.memory.memory_models import (
     MemoryLevel,
 )
+from penshot.engine.community.workflow.workflow_base_nodes import (
+    WorkflowBaseNodesMixin,
+)
 from penshot.engine.community.workflow.workflow_models import AgentStage, PipelineNode
 from penshot.engine.community.workflow.workflow_repair_context import (
     build_finding_audit_context as _build_finding_audit_context,
@@ -145,8 +148,14 @@ def _consistency_metadata(findings: list[SemanticFinding]) -> dict[str, Any]:
     }
 
 
-class WorkflowAuditNodesMixin:
+class WorkflowAuditNodesMixin(WorkflowBaseNodesMixin):
     """质量审查节点及审计修复簿记方法，由 WorkflowNodes 组合复用。"""
+
+    # 依赖由 WorkflowNodes.__init__ 注入；提供默认值以支持测试/恢复的部分初始化场景
+    workflow_memory: Any = None
+    quality_auditor: Any = None
+    storage: Any = None
+    knowledge_manager: Any = None
 
     def quality_audit_node(self, state: WorkflowState) -> WorkflowState:
         """

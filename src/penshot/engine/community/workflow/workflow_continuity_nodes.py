@@ -25,14 +25,23 @@ from penshot.core.domain.plan_stages import PlanStage
 from penshot.core.domain.quality_models import (
     QualityRepairParams,
 )
+from penshot.engine.community.workflow.workflow_base_nodes import (
+    WorkflowBaseNodesMixin,
+)
 from penshot.engine.community.workflow.workflow_models import AgentStage, PipelineNode
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 from penshot.logger import debug, error, info, warning
 from penshot.utils.log_utils import print_log_exception
 
 
-class WorkflowContinuityNodesMixin:
+class WorkflowContinuityNodesMixin(WorkflowBaseNodesMixin):
     """连续性检查节点及跨阶段连续性修复路由方法，由 WorkflowNodes 组合复用。"""
+
+    # 依赖由 WorkflowNodes.__init__ 注入；提供默认值以支持测试/恢复的部分初始化场景
+    checker: Any = None
+    generator: Any = None
+    style_guardian: Any = None
+    knowledge_manager: Any = None
 
     def continuity_check_node(self, state: WorkflowState) -> WorkflowState:
         """
