@@ -610,6 +610,8 @@ class MultiAgentPipeline:
                 PipelineState.FAILED: PipelineNode.ERROR_HANDLER.value,
                 # 忠实度人工批准后回到质量审计，重新执行有界修复/复审
                 PipelineNode.AUDIT_QUALITY.value: PipelineNode.AUDIT_QUALITY.value,
+                # 质量审查转人工放行后先补跑连续性检查，再生成输出
+                PipelineNode.CONTINUITY_CHECK.value: PipelineNode.CONTINUITY_CHECK.value,
             },
         )
 

@@ -1317,6 +1317,17 @@ class PipelineDecision:
         if fidelity_resume:
             return PipelineNode.AUDIT_QUALITY.value
 
+        # 质量审查未通过转人工后，人工选择 CONTINUE/APPROVE 也应补跑连续性检查，
+        # 避免直接生成输出却留下 not_checked 的连续性报告。
+        if (
+            decision_state in (PipelineState.SUCCESS, PipelineState.VALID)
+            and state.domain.audit_report is not None
+            and not state.domain.continuity_rounds
+            and not state.domain.continuity_passed
+        ):
+            info("人工确认继续后补跑连续性检查")
+            return PipelineNode.CONTINUITY_CHECK.value
+
         # 注意：返回的 PipelineState 会被 workflow 的路由映射使用
         # 路由映射在 workflow_pipeline.py 的 HUMAN_INTERVENTION 条件边中定义
         return decision_state

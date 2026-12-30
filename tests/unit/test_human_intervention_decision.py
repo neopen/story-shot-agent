@@ -7,6 +7,10 @@
 import pytest
 from langgraph.graph import END
 
+from penshot.core.domain.quality_models import (
+    AuditStatus,
+    QualityAuditReport,
+)
 from penshot.engine.community.workflow.human_decision_intervention import (
     HumanIntervention,
 )
@@ -105,6 +109,33 @@ class TestHumanInterventionDecision:
 
         for _ in range(3):
             assert decision.decide_after_human(state) == PipelineState.NEEDS_HUMAN
+
+    def test_continue_after_audit_failure_runs_continuity_check(self):
+        """质量审查转人工放行后不得直接输出，应先补跑连续性检查。"""
+        decision = PipelineDecision()
+        state = _state()
+        state.domain.audit_report = QualityAuditReport(
+            status=AuditStatus.CRITICAL_ISSUES
+        )
+        state.execution.human_feedback = {"decision": "CONTINUE"}
+
+        result = decision.decide_after_human(state)
+
+        assert result == PipelineNode.CONTINUITY_CHECK.value
+
+    def test_continue_after_continuity_already_checked_goes_to_output(self):
+        """连续性检查已执行过时，人工 CONTINUE 恢复原有输出路径。"""
+        decision = PipelineDecision()
+        state = _state()
+        state.domain.audit_report = QualityAuditReport(
+            status=AuditStatus.CRITICAL_ISSUES
+        )
+        state.domain.continuity_rounds = [{"round_index": 1}]
+        state.execution.human_feedback = {"decision": "CONTINUE"}
+
+        result = decision.decide_after_human(state)
+
+        assert result == PipelineState.SUCCESS
 
     def test_error_handler_exhausted_ends_workflow(self):
         """错误处理器循环超限后应终止流程，不能回到剧本解析"""
