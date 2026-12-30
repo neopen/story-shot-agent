@@ -286,3 +286,54 @@ def test_llm_shot_segmenter_fix_repetitive_shots_avoids_new_collisions():
 
     types = [shot.shot_type for shot in fixed.shots]
     assert all(left != right for left, right in itertools.pairwise(types))
+
+
+def test_repair_shots_keeps_insert_closeup_semantic_and_syncs_description():
+    shot_sequence = ShotSequence(
+        shots=[
+            ShotInfo(
+                id="shot_001",
+                scene_id="scene_001",
+                description="全景镜头：傍晚走廊与记忆墙",
+                start_time=0.0,
+                duration=3.0,
+                shot_type=ShotType.WIDE_SHOT,
+            ),
+            ShotInfo(
+                id="shot_002",
+                scene_id="scene_001",
+                description="特写镜头：黄色便利贴字迹工整",
+                start_time=3.0,
+                duration=2.5,
+                shot_type=ShotType.CLOSE_UP,
+            ),
+            ShotInfo(
+                id="shot_003",
+                scene_id="scene_001",
+                description="特写镜头：旁边夸张回复",
+                start_time=5.5,
+                duration=2.5,
+                shot_type=ShotType.CLOSE_UP,
+            ),
+        ]
+    )
+    segmenter = ShotSegmenterAgent(
+        llm=None, config=ShotConfig(enable_llm=False, enable_enhance=False)
+    )
+
+    repaired = segmenter.repair_shots(
+        shot_sequence,
+        [_repetitive_issue("shot_002")],
+        SimpleNamespace(
+            characters=[
+                SimpleNamespace(name="李明"),
+                SimpleNamespace(name="张晨"),
+            ]
+        ),
+    )
+
+    types = [shot.shot_type for shot in repaired.shots]
+    assert all(left != right for left, right in itertools.pairwise(types))
+    assert repaired.shots[1].shot_type == ShotType.EXTREME_CLOSE_UP
+    assert repaired.shots[1].description.startswith("极特写镜头：")
+    assert ShotType.TWO_SHOT not in types

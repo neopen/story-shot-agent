@@ -22,6 +22,10 @@ from penshot.agents.shot_planner.estimator.estimator_factory import estimator_fa
 from penshot.agents.shot_planner.shot_segmenter_factory import ShotSegmenterFactory
 from penshot.agents.shot_planner.transition_shots import insert_transition_shots
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.camera_builder import (
+    detect_shot_type_from_text,
+    normalize_prompt_shot_phrase,
+)
 from penshot.core.domain.character_names import (
     is_non_entity_character,
     normalize_character_name,
@@ -43,6 +47,77 @@ from penshot.core.domain.shot_models import (
 from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import debug, error, info
 from penshot.utils.log_utils import print_log_exception
+
+_SHOT_SIZE_RANK: dict[str, int] = {
+    ShotType.EXTREME_CLOSE_UP.value: 0,
+    ShotType.CLOSE_UP.value: 1,
+    ShotType.MEDIUM_SHOT.value: 2,
+    ShotType.LONG_SHOT.value: 3,
+    ShotType.WIDE_SHOT.value: 4,
+}
+_STANDARD_SHOT_TYPES: tuple[ShotType, ...] = (
+    ShotType.EXTREME_CLOSE_UP,
+    ShotType.CLOSE_UP,
+    ShotType.MEDIUM_SHOT,
+    ShotType.LONG_SHOT,
+    ShotType.WIDE_SHOT,
+)
+
+
+def _shot_supports_two_shot(shot: ShotInfo, structured_script: Any) -> bool:
+    """只有描述或主角色明确包含两个剧本角色时，才允许改成双人镜头。"""
+    script_names = {
+        str(getattr(character, "name", "") or "").strip()
+        for character in (getattr(structured_script, "characters", None) or [])
+        if str(getattr(character, "name", "") or "").strip()
+    }
+    text = (
+        f"{getattr(shot, 'description', '') or ''} "
+        f"{getattr(shot, 'main_character', '') or ''}"
+    )
+    if len({name for name in script_names if name in text}) >= 2:
+        return True
+    return len(split_character_names(getattr(shot, "main_character", "") or "")) >= 2
+
+
+def _pick_repetitive_shot_type(
+    current: ShotType,
+    left: ShotType | None,
+    right: ShotType | None,
+    shot: ShotInfo,
+    structured_script: Any,
+) -> ShotType | None:
+    """按景别距离选新类型，避免把特写/插入镜头误改成双人或大幅景别。"""
+    pool = list(_STANDARD_SHOT_TYPES)
+    if _shot_supports_two_shot(shot, structured_script):
+        pool.append(ShotType.TWO_SHOT)
+    excluded = {current, left, right}
+    candidates = [candidate for candidate in pool if candidate not in excluded]
+    if not candidates:
+        candidates = [candidate for candidate in pool if candidate != current]
+    if not candidates:
+        return None
+    current_rank = _SHOT_SIZE_RANK.get(current.value, 2)
+    return min(
+        candidates,
+        key=lambda candidate: (
+            abs(_SHOT_SIZE_RANK.get(candidate.value, 2) - current_rank),
+            _SHOT_SIZE_RANK.get(candidate.value, 2),
+            pool.index(candidate),
+        ),
+    )
+
+
+def _sync_description_shot_phrase(shot: ShotInfo) -> str | None:
+    """镜头类型变化后同步描述开头的景别短语，避免描述与结构化景别冲突。"""
+    description = str(getattr(shot, "description", "") or "")
+    if not description or not detect_shot_type_from_text(description):
+        return None
+    updated, applied = normalize_prompt_shot_phrase(description, shot.shot_type.value)
+    if applied is None or updated == description:
+        return None
+    shot.description = updated
+    return applied
 
 
 class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
@@ -640,22 +715,17 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
                     old_type = shot.shot_type
                     shot.shot_type = shot_types[i % len(shot_types)]
                     if old_type != shot.shot_type:
-                        repair_actions.append(
-                            f"调整镜头类型: {shot.id} {old_type.value} -> {shot.shot_type.value}"
+                        action = (
+                            f"调整镜头类型: {shot.id} "
+                            f"{old_type.value} -> {shot.shot_type.value}"
                         )
+                        synced = _sync_description_shot_phrase(shot)
+                        if synced:
+                            action += f"（同步描述景别: {synced}）"
+                        repair_actions.append(action)
 
         # ========== 4. 修复重复镜头问题 ==========
         if repetitive_issues:
-            shot_type_pool = [
-                ShotType.WIDE_SHOT,
-                ShotType.LONG_SHOT,
-                ShotType.MEDIUM_SHOT,
-                ShotType.CLOSE_UP,
-                ShotType.EXTREME_CLOSE_UP,
-                ShotType.OVER_SHOULDER,
-                ShotType.POV,
-                ShotType.TWO_SHOT,
-            ]
             shots = shot_sequence.shots
             target_ids = {
                 str(issue.fragment_id)
@@ -672,25 +742,25 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
                 current_shot = shots[index]
                 left_type = shots[index - 1].shot_type if index > 0 else None
                 right_type = shots[index + 1].shot_type
-                candidates = [
-                    candidate
-                    for candidate in shot_type_pool
-                    if candidate != current_shot.shot_type
-                    and candidate != left_type
-                    and candidate != right_type
-                ] or [
-                    candidate
-                    for candidate in shot_type_pool
-                    if candidate != current_shot.shot_type and candidate != right_type
-                ]
-                if not candidates:
+                new_type = _pick_repetitive_shot_type(
+                    current_shot.shot_type,
+                    left_type,
+                    right_type,
+                    current_shot,
+                    structured_script,
+                )
+                if new_type is None:
                     continue
-                new_type = candidates[index % len(candidates)]
                 old_type = current_shot.shot_type
                 current_shot.shot_type = new_type
-                repair_actions.append(
-                    f"调整重复镜头: {current_shot.id} {old_type.value} -> {new_type.value}"
+                action = (
+                    f"调整重复镜头: {current_shot.id} "
+                    f"{old_type.value} -> {new_type.value}"
                 )
+                synced = _sync_description_shot_phrase(current_shot)
+                if synced:
+                    action += f"（同步描述景别: {synced}）"
+                repair_actions.append(action)
 
         # ========== 5. 修复角色缺失问题 ==========
         if character_issues and structured_script.characters:
