@@ -96,6 +96,8 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
         """调用LLM进行审查"""
         fragments_data = []
         for i, frag in enumerate(instructions.fragments):
+            audio = getattr(frag, "audio", None)
+            cues = getattr(audio, "dialogue_cues", None) if audio is not None else None
             fragments_data.append(
                 {
                     "id": frag.fragment_id,
@@ -103,6 +105,10 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
                     "prompt": frag.prompt,
                     "model": frag.model,
                     "index": i,
+                    "audio_prompt": str(getattr(audio, "prompt", "") or ""),
+                    "dialogue_cues": [
+                        str(getattr(cue, "text", "") or "") for cue in (cues or [])
+                    ],
                 }
             )
 
@@ -417,11 +423,18 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
         source_context: dict[str, Any] | None = None,
     ) -> dict:
         """按结构化 Finding 契约归一化 LLM 输出；未知码归入 UNCLASSIFIED。"""
-        fragment_prompts = {
-            str(item.get("id")): str(item.get("prompt") or "")
-            for item in (fragments_data or [])
-            if item.get("id") is not None
-        }
+        fragment_prompts: dict[str, str] = {}
+        for item in fragments_data or []:
+            if item.get("id") is None:
+                continue
+            parts = [
+                str(item.get("prompt") or ""),
+                str(item.get("audio_prompt") or ""),
+                *[str(cue) for cue in (item.get("dialogue_cues") or [])],
+            ]
+            fragment_prompts[str(item["id"])] = "\n".join(
+                part for part in parts if part
+            )
         fragment_ids = set(fragment_prompts)
         source_context = source_context or {}
         elements = source_context.get("elements") or {}

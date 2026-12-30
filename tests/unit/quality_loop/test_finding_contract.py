@@ -529,3 +529,48 @@ def test_repair_params_never_contain_empty_or_lowercase_codes():
 )
 def test_spec_dimension_matches_catalog_contract(code, expected_dimension):
     assert spec_for_code(code).dimension == expected_dimension
+
+
+def test_llm_audit_evidence_accepts_audio_cue_excerpt():
+    """LLM 引用音频提示/对白 cue 作为证据时应通过逐字校验。"""
+    auditor = LLMQualityAuditor(None, ShotConfig(enable_llm=False))
+    normalized = auditor._normalize_llm_result(
+        {
+            "status": "NEEDS_REVIEW",
+            "quality_score": 82,
+            "issues": [
+                {
+                    "code": "PROMPT_DIALOGUE_CUE_MISMATCH",
+                    "severity": "WARNING",
+                    "message": "对白划分与源对白不一致",
+                    "target_refs": ["frag_001"],
+                    "evidence": {
+                        "target_excerpt": "来不来？就像高二你教我物理那样。",
+                        "source_excerpt": "缺个记分员",
+                    },
+                    "expected": "片段对白 cue 与源对白一致",
+                }
+            ],
+        },
+        [
+            {
+                "id": "frag_001",
+                "prompt": "中景镜头，张晨站在走廊",
+                "audio_prompt": "young male voice, clear dialogue",
+                "dialogue_cues": ["来不来？就像高二你教我物理那样。"],
+            }
+        ],
+        source_context={
+            "elements": {
+                "elem_001": {"content": "篮球赛缺个记分员，你字最好"},
+            }
+        },
+    )
+
+    assert [issue["code"] for issue in normalized["issues"]] == [
+        "PROMPT_DIALOGUE_CUE_MISMATCH"
+    ]
+    assert normalized["issues"][0]["evidence"]["target_excerpt"] == (
+        "来不来？就像高二你教我物理那样。"
+    )
+    assert normalized["normalization"]["dropped"] == []
