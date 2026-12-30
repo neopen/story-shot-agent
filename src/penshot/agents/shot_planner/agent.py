@@ -646,39 +646,51 @@ class ShotSegmenterAgent(BaseRepairableAgent[ShotSequence, ParsedScript]):
 
         # ========== 4. 修复重复镜头问题 ==========
         if repetitive_issues:
-            # 可用的镜头类型（按视觉冲击力排序）
             shot_type_pool = [
-                ShotType.WIDE_SHOT,  # 全景
-                ShotType.LONG_SHOT,  # 远景
-                ShotType.MEDIUM_SHOT,  # 中景
-                ShotType.CLOSE_UP,  # 特写
-                ShotType.EXTREME_CLOSE_UP,  # 极特写
-                ShotType.OVER_SHOULDER,  # 过肩
-                ShotType.POV,  # 主观视角
-                ShotType.TWO_SHOT,  # 双人
+                ShotType.WIDE_SHOT,
+                ShotType.LONG_SHOT,
+                ShotType.MEDIUM_SHOT,
+                ShotType.CLOSE_UP,
+                ShotType.EXTREME_CLOSE_UP,
+                ShotType.OVER_SHOULDER,
+                ShotType.POV,
+                ShotType.TWO_SHOT,
             ]
-
-            # 去重处理：避免重复修复同一对镜头
-            processed_pairs = set()
-            for i in range(len(shot_sequence.shots) - 1):
-                curr = shot_sequence.shots[i]
-                next_shot = shot_sequence.shots[i + 1]
-
-                pair_key = f"{curr.id}_{next_shot.id}"
-                if pair_key in processed_pairs:
+            shots = shot_sequence.shots
+            target_ids = {
+                str(issue.fragment_id)
+                for issue in repetitive_issues
+                if getattr(issue, "fragment_id", None)
+            }
+            pair_indices = [
+                index
+                for index in range(len(shots) - 1)
+                if shots[index].shot_type == shots[index + 1].shot_type
+                and (not target_ids or shots[index].id in target_ids)
+            ]
+            for index in pair_indices:
+                current_shot = shots[index]
+                left_type = shots[index - 1].shot_type if index > 0 else None
+                right_type = shots[index + 1].shot_type
+                candidates = [
+                    candidate
+                    for candidate in shot_type_pool
+                    if candidate != current_shot.shot_type
+                    and candidate != left_type
+                    and candidate != right_type
+                ] or [
+                    candidate
+                    for candidate in shot_type_pool
+                    if candidate != current_shot.shot_type and candidate != right_type
+                ]
+                if not candidates:
                     continue
-
-                if curr.shot_type == next_shot.shot_type:
-                    processed_pairs.add(pair_key)
-                    # 选择不同的镜头类型
-                    alt_types = [t for t in shot_type_pool if t != curr.shot_type]
-                    if alt_types:
-                        new_type = alt_types[i % len(alt_types)]
-                        old_type = next_shot.shot_type
-                        next_shot.shot_type = new_type
-                        repair_actions.append(
-                            f"调整重复镜头: {next_shot.id} {old_type.value} -> {new_type.value}"
-                        )
+                new_type = candidates[index % len(candidates)]
+                old_type = current_shot.shot_type
+                current_shot.shot_type = new_type
+                repair_actions.append(
+                    f"调整重复镜头: {current_shot.id} {old_type.value} -> {new_type.value}"
+                )
 
         # ========== 5. 修复角色缺失问题 ==========
         if character_issues and structured_script.characters:

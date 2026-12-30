@@ -33,6 +33,11 @@ _LANGUAGE_SEGMENT_SPLIT_RE = re.compile(r"\n{2,}")
 _CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 _LATIN_RE = re.compile(r"[A-Za-z]")
 _QUOTE_RE = re.compile(r"[「『“\"]([^」』”\"]{1,200})[」』”\"]")
+_MONOLOGUE_QUOTE_RE = re.compile(
+    r"(?:内心独白|内心旁白|独白|旁白|画外音|monologue|inner\s+voice)\s*[：:]?\s*"
+    r"(?:'([^']{2,300})'|‘([^’]{2,300})’|’([^‘]{2,300})’)",
+    re.IGNORECASE,
+)
 _CLAUSE_SPLIT_RE = re.compile(r"[，,。；;！!？?\n]")
 
 
@@ -438,6 +443,21 @@ def extract_spoken_prompt_quotes(
             continue
         if quote not in results:
             results.append(quote)
+    for match in _MONOLOGUE_QUOTE_RE.finditer(text or ""):
+        quote = next(
+            (group.strip() for group in match.groups() if group and group.strip()),
+            "",
+        )
+        normalized = _normalize_prompt_quote(quote)
+        if len(normalized) < 2 or quote in results:
+            continue
+        prefix = _prompt_quote_prefix(text, match.start())
+        context = text[max(0, match.start() - 40) : min(len(text), match.end() + 20)]
+        if any(marker in prefix.lower() for marker in _PROMPT_WRITTEN_MARKERS):
+            continue
+        if any(marker in context.lower() for marker in ("便利贴", "纸条", "字迹")):
+            continue
+        results.append(quote)
     return results
 
 
@@ -474,6 +494,14 @@ def strip_spoken_dialogue_from_prompt(
             clause_start if _prompt_prefix_is_spoken(prefix, context) else match.start()
         )
         spans.append((remove_start, match.end()))
+    for match in _MONOLOGUE_QUOTE_RE.finditer(raw):
+        quote = next(
+            (group.strip() for group in match.groups() if group and group.strip()),
+            "",
+        )
+        if _normalize_prompt_quote(quote) not in targets:
+            continue
+        spans.append((match.start(), match.end()))
     cleaned = raw
     for start, end in sorted(spans, reverse=True):
         cleaned = cleaned[:start] + cleaned[end:]

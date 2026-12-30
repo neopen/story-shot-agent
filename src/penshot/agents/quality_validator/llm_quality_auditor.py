@@ -37,7 +37,6 @@ from penshot.core.domain.quality_loop.finding_normalization import (
 from penshot.core.domain.quality_loop.models import SemanticFinding
 from penshot.core.domain.quality_models import (
     AuditStatus,
-    IssueType,
     QualityAuditReport,
 )
 from penshot.logger import debug, error, info
@@ -101,7 +100,7 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
                 {
                     "id": frag.fragment_id,
                     "duration": frag.duration,
-                    "prompt": frag.prompt[: self._PROMPT_PREVIEW_LIMIT],
+                    "prompt": frag.prompt,
                     "model": frag.model,
                     "index": i,
                 }
@@ -386,117 +385,22 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
     def _validate_llm_result(
         self, llm_result: dict, instructions: AIVideoInstructions
     ) -> dict:
-        """验证LLM结果，过滤目标不存在与规则可判定的误报"""
-        validated_issues = []
-        false_positive_count = 0
+        """验证 LLM 结果：只保留目标片段仍存在的 Finding。
 
-        for issue in llm_result.get("issues", []):
-            fragments = [
-                fragment
-                for fragment in (
-                    self._find_fragment(instructions, str(ref))
-                    for ref in (issue.get("target_refs") or [])
-                )
-                if fragment is not None
-            ]
-            if not fragments:
-                false_positive_count += 1
-                continue
-
-            if self._is_false_positive(issue, fragments[0]):
-                debug(f"检测到误报: {str(issue.get('message', ''))[:50]}...")
-                false_positive_count += 1
-                continue
-
-            validated_issues.append(issue)
-
+        结构化 Finding 的证据与目标已由归一化校验；按 IssueType 的旧启发式
+        会把服装、语速、截断等问题误判为误报，因此不再二次过滤。
+        """
+        validated_issues = [
+            issue
+            for issue in llm_result.get("issues", [])
+            if any(
+                self._find_fragment(instructions, str(ref)) is not None
+                for ref in (issue.get("target_refs") or [])
+            )
+        ]
         llm_result["issues"] = validated_issues
-        llm_result["false_positives_filtered"] = false_positive_count
+        llm_result["false_positives_filtered"] = 0
         return llm_result
-
-    def _is_false_positive(self, issue: dict, fragment: AIVideoPrompt) -> bool:
-        """判断是否为误报"""
-        issue_type = spec_for_code(issue.get("code")).report_issue_type
-
-        if issue_type == IssueType.TRUNCATION:
-            if not self._is_truly_truncated(fragment.prompt):
-                return True
-        elif issue_type == IssueType.DURATION:
-            if 0.5 <= fragment.duration <= 5.0:
-                return True
-        elif issue_type == IssueType.WEATHER:
-            if not self._has_weather_conflict(fragment.prompt):
-                return True
-        elif issue_type == IssueType.CHARACTER:
-            if self._has_character_consistency(fragment):
-                return True
-        elif issue_type == IssueType.ACTION:
-            if self._has_action_description(fragment.prompt):
-                return True
-
-        return False
-
-    def _is_truly_truncated(self, prompt: str) -> bool:
-        """判断提示词是否真的被截断"""
-        truncation_markers = ["...", "…", "wea", "som", "the ", "and "]
-        end_markers = [".", "!", "?", ";", ":", '"]', "}", "）", "）"]
-        last_100_chars = prompt[-100:] if len(prompt) > 100 else prompt
-
-        has_truncation = any(marker in last_100_chars for marker in truncation_markers)
-        has_end = any(marker in last_100_chars[-10:] for marker in end_markers)
-
-        return has_truncation and not has_end
-
-    def _has_weather_conflict(self, prompt: str) -> bool:
-        """检查是否有气象冲突"""
-        prompt_lower = prompt.lower()
-        has_rain = any(
-            word in prompt_lower for word in ["rain", "rainy", "下雨", "雨", "wet"]
-        )
-        has_golden_hour = "golden hour" in prompt_lower
-        has_sunny = any(
-            word in prompt_lower for word in ["sunny", "sunlight", "晴天", "阳光"]
-        )
-        has_overcast = any(
-            word in prompt_lower for word in ["overcast", "阴天", "灰蒙蒙", "cloudy"]
-        )
-
-        return (
-            (has_rain and has_golden_hour)
-            or (has_rain and has_sunny)
-            or (has_overcast and has_golden_hour)
-        )
-
-    def _has_character_consistency(self, fragment: AIVideoPrompt) -> bool:
-        """检查角色一致性"""
-        character_keywords = [
-            "character",
-            "角色",
-            "person",
-            "人",
-            "man",
-            "woman",
-            "girl",
-            "boy",
-        ]
-        prompt_lower = fragment.prompt.lower()
-        return any(keyword in prompt_lower for keyword in character_keywords)
-
-    def _has_action_description(self, prompt: str) -> bool:
-        """检查是否有动作描述"""
-        action_keywords = [
-            "action",
-            "动作",
-            "move",
-            "运动",
-            "动态",
-            "walk",
-            "run",
-            "jump",
-            "turn",
-        ]
-        prompt_lower = prompt.lower()
-        return any(keyword in prompt_lower for keyword in action_keywords)
 
     def _find_fragment(
         self, instructions: AIVideoInstructions, fragment_id: str
@@ -621,7 +525,37 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
         return normalized
 
     @staticmethod
+    def _normalize_evidence_text(text: str) -> str:
+        """证据比对忽略大小写、空白、标点与引号排版差异，保留文字内容本身。"""
+        return re.sub(r"[\W_]+", "", str(text or "").lower())
+
+    @classmethod
+    def _evidence_excerpt_matches(cls, excerpt: str, texts: list[str]) -> bool:
+        raw = str(excerpt or "").strip()
+        if not raw:
+            return True
+        normalized_excerpt = cls._normalize_evidence_text(raw)
+        if not normalized_excerpt:
+            # 只有省略号/标点的证据不构成可验证摘录，也视为未编造
+            return True
+        normalized_texts = [cls._normalize_evidence_text(text) for text in texts]
+        if any(normalized_excerpt in text for text in normalized_texts):
+            return True
+        segments = [
+            cls._normalize_evidence_text(part)
+            for part in re.split(r"…|\.{3,}", raw)
+            if cls._normalize_evidence_text(part)
+        ]
+        if len(segments) > 1:
+            return any(
+                all(segment in text for segment in segments)
+                for text in normalized_texts
+            )
+        return False
+
+    @classmethod
     def _evidence_is_verbatim(
+        cls,
         evidence: dict[str, Any],
         target_refs: list[str],
         source_refs: list[str],
@@ -633,8 +567,8 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
             target_texts = [
                 fragment_prompts[ref] for ref in target_refs if ref in fragment_prompts
             ]
-            if target_texts and not any(
-                target_excerpt in text for text in target_texts
+            if target_texts and not cls._evidence_excerpt_matches(
+                target_excerpt, target_texts
             ):
                 return False
         source_excerpt = str(evidence.get("source_excerpt") or "").strip()
@@ -644,8 +578,8 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
                 for ref in source_refs
             ]
             source_texts = [text for text in source_texts if text]
-            if source_texts and not any(
-                source_excerpt in text for text in source_texts
+            if source_texts and not cls._evidence_excerpt_matches(
+                source_excerpt, source_texts
             ):
                 return False
         return True

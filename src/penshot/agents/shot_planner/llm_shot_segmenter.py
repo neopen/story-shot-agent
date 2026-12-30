@@ -565,25 +565,41 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
         return shot_sequence
 
     def _fix_repetitive_shots(self, shot_sequence: ShotSequence) -> ShotSequence:
-        """修复重复镜头"""
-        shot_types = [ShotType.WIDE_SHOT, ShotType.MEDIUM_SHOT, ShotType.CLOSE_UP]
-
-        for i in range(len(shot_sequence.shots) - 1):
-            curr = shot_sequence.shots[i]
-            next_shot = shot_sequence.shots[i + 1]
-
-            # 如果相邻镜头类型相同，调整下一个
-            if curr.shot_type == next_shot.shot_type:
-                # 选择不同的类型
-                for alt_type in shot_types:
-                    if alt_type != curr.shot_type:
-                        old_type = next_shot.shot_type
-                        next_shot.shot_type = alt_type
-                        info(
-                            f"修复重复镜头: {next_shot.id} {old_type.value} -> {alt_type.value}"
-                        )
-                        break
-
+        """修复相邻重复镜头，避免修复后与前后镜头再次撞型。"""
+        shot_types = [
+            ShotType.WIDE_SHOT,
+            ShotType.LONG_SHOT,
+            ShotType.MEDIUM_SHOT,
+            ShotType.CLOSE_UP,
+            ShotType.EXTREME_CLOSE_UP,
+            ShotType.OVER_SHOULDER,
+            ShotType.POV,
+            ShotType.TWO_SHOT,
+        ]
+        shots = shot_sequence.shots
+        for index in range(1, len(shots)):
+            prev = shots[index - 1]
+            current = shots[index]
+            if prev.shot_type != current.shot_type:
+                continue
+            left_type = shots[index - 2].shot_type if index >= 2 else None
+            candidates = [
+                candidate
+                for candidate in shot_types
+                if candidate != prev.shot_type
+                and candidate != left_type
+                and candidate != current.shot_type
+            ] or [
+                candidate
+                for candidate in shot_types
+                if candidate != prev.shot_type and candidate != current.shot_type
+            ]
+            if not candidates:
+                continue
+            new_type = candidates[index % len(candidates)]
+            old_type = prev.shot_type
+            prev.shot_type = new_type
+            info(f"修复重复镜头: {prev.id} {old_type.value} -> {new_type.value}")
         return shot_sequence
 
     def _enhance_descriptions(
