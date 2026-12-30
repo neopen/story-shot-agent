@@ -102,9 +102,9 @@ def _remove_phrase(text: str, phrase: str) -> str:
     updated = pattern.sub("", text)
     if updated == text:
         return text
-    updated = re.sub(r"\s{2,}", " ", updated)
-    updated = re.sub(r"\s*,\s*", ", ", updated)
-    updated = re.sub(r"(,\s*)+", ", ", updated)
+    updated = re.sub(r"[ \t]{2,}", " ", updated)
+    updated = re.sub(r"[ \t]*,[ \t]*", ", ", updated)
+    updated = re.sub(r"(,[ \t]*)+", ", ", updated)
     return updated.strip(" ,")
 
 
@@ -189,7 +189,7 @@ def _repair_prompt_text(
 ) -> tuple[str, list[str], list[str]]:
     """把风格前缀统一为目标风格，移除冲突短语并统一镜头语言。"""
     stripped = _STYLE_PREFIX_RE.sub("", text or "").strip()
-    stripped = re.sub(r"\s{2,}", " ", stripped)
+    stripped = re.sub(r"[ \t]{2,}", " ", stripped)
 
     removed: list[str] = []
     for phrase in _KNOWN_STYLE_PHRASES:
@@ -306,6 +306,128 @@ def repair_prompt_styles(
         result.actions.append(detail)
 
     return result
+
+
+_LIGHTING_CONFLICT_FAMILIES: dict[str, tuple[str, ...]] = {
+    "sun": (
+        "warm afternoon sunlight",
+        "warm golden hour sunlight",
+        "golden hour sunlight",
+        "warm sunlight",
+        "direct sunlight",
+        "afternoon sunlight",
+        "sunlight",
+        "暖金色夕阳光线",
+        "午后阳光",
+        "暖阳",
+        "阳光直射",
+    ),
+    "overcast": (
+        "natural overcast lighting",
+        "natural overcast light",
+        "natural overcast",
+        "overcast lighting",
+        "overcast light",
+        "soft overcast light",
+        "diffused light",
+        "diffuse light",
+        "阴天漫射光",
+        "阴天自然光",
+        "阴天光线",
+        "漫射光",
+        "漫反射光",
+        "阴天",
+    ),
+}
+
+_LIGHTING_SOURCE_HINTS: dict[str, tuple[str, ...]] = {
+    "sun": (
+        "阳光",
+        "晴朗",
+        "晴天",
+        "夕阳",
+        "落日",
+        "sunny",
+        "sunlight",
+        "golden hour",
+        "sunset",
+    ),
+    "overcast": (
+        "光线偏暗",
+        "偏暗",
+        "昏暗",
+        "阴天",
+        "阴云",
+        "overcast",
+        "cloudy",
+        "dim light",
+        "dim afternoon light",
+        "diffuse light",
+    ),
+}
+
+
+def _lighting_phrase_present(text: str, phrase: str) -> bool:
+    if not text or not phrase:
+        return False
+    if re.search(r"[A-Za-z]", phrase):
+        return bool(
+            re.search(
+                rf"(?<![A-Za-z]){re.escape(phrase)}(?![A-Za-z])",
+                text,
+                re.IGNORECASE,
+            )
+        )
+    return phrase in text
+
+
+def _lighting_matches(text: str, family: str) -> list[str]:
+    phrases = _LIGHTING_CONFLICT_FAMILIES.get(family, ())
+    return [
+        phrase
+        for phrase in sorted(phrases, key=len, reverse=True)
+        if _lighting_phrase_present(text, phrase)
+    ]
+
+
+def repair_prompt_contradiction(
+    text: str, source_excerpt: str = ""
+) -> tuple[str, list[str], str] | None:
+    """确定性消解互斥光照描述，返回 (新文本, 移除短语, 保留光照族)。"""
+    raw = str(text or "")
+    if not raw:
+        return None
+    matches = {
+        family: _lighting_matches(raw, family) for family in _LIGHTING_CONFLICT_FAMILIES
+    }
+    present = [family for family, hits in matches.items() if hits]
+    if len(present) < 2:
+        return None
+    scores = {family: len(matches[family]) for family in present}
+    for family in present:
+        if any(
+            _lighting_phrase_present(source_excerpt, hint)
+            for hint in _LIGHTING_SOURCE_HINTS.get(family, ())
+        ):
+            scores[family] += 10
+    kept = max(present, key=lambda family: (scores[family], len(matches[family])))
+    removed: list[str] = []
+    updated = raw
+    for family in present:
+        if family == kept:
+            continue
+        for phrase in matches[family]:
+            before = updated
+            updated = _remove_phrase(updated, phrase)
+            if updated != before:
+                removed.append(phrase)
+    if not removed or updated == raw:
+        return None
+    if _lighting_matches(updated, kept) == []:
+        return None
+    if any(_lighting_matches(updated, family) for family in present if family != kept):
+        return None
+    return updated, removed, kept
 
 
 def repair_style_from_codes(

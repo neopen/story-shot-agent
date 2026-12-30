@@ -554,10 +554,10 @@ def strip_spoken_dialogue_from_prompt(
     cleaned = raw
     for start, end in sorted(spans, reverse=True):
         cleaned = cleaned[:start] + cleaned[end:]
-    cleaned = re.sub(r"\s{2,}", " ", cleaned)
-    cleaned = re.sub(r"\s+([,，。；;])", r"\1", cleaned)
-    cleaned = re.sub(r"([，,。；;])\s*([，,。；;])+", r"\1", cleaned)
-    cleaned = re.sub(r"[，,]\s*([。；;\n])", r"\1", cleaned)
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+    cleaned = re.sub(r"[ \t]+([,，。；;])", r"\1", cleaned)
+    cleaned = re.sub(r"([，,。；;])[ \t]*([，,。；;])+", r"\1", cleaned)
+    cleaned = re.sub(r"[，,][ \t]*(?=[\r\n])", "", cleaned)
     return cleaned.strip(" ,，。；;")
 
 

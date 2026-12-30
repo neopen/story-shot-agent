@@ -253,6 +253,7 @@ _STATIC_PROMPT_MARKERS: tuple[str, ...] = (
     "固定机位",
     "固定镜头",
     "静止镜头",
+    "静态镜头",
     "镜头固定",
 )
 
@@ -638,10 +639,10 @@ def check_motion_consistency(text: str, motion: Any) -> tuple[str, str] | None:
 
     detected, keyword = detect_motion_from_text(text)
     lowered = (text or "").lower()
+    static_hits = _static_prompt_hits(text, lowered)
     if detected is None:
         if declared == CameraMotion.STATIC:
             return None
-        static_hits = [marker for marker in _STATIC_PROMPT_MARKERS if marker in lowered]
         if static_hits:
             return (
                 "warning",
@@ -660,6 +661,14 @@ def check_motion_consistency(text: str, motion: Any) -> tuple[str, str] | None:
             "warning",
             f"camera.motion=static 但提示词含运镜表述「{keyword}」",
         )
+    if static_hits:
+        return (
+            "warning",
+            (
+                f"提示词同时包含静止镜头表述（{'/'.join(static_hits)}）"
+                f"与运镜「{keyword}」（{detected.value}），表述自相矛盾"
+            ),
+        )
     if _MOTION_FAMILIES.get(declared) == _MOTION_FAMILIES.get(detected):
         return None
     return (
@@ -669,6 +678,52 @@ def check_motion_consistency(text: str, motion: Any) -> tuple[str, str] | None:
             f"（{detected.value}）不一致"
         ),
     )
+
+
+def _static_prompt_hits(text: str, lowered: str | None = None) -> list[str]:
+    """收集提示词中的静止镜头标记，区分英文词边界与中文子串。"""
+    source = lowered if lowered is not None else (text or "").lower()
+    hits: list[str] = []
+    for marker in _STATIC_PROMPT_MARKERS:
+        if _ASCII_LETTER_PATTERN.search(marker):
+            if _motion_keyword_pattern(marker).search(source):
+                hits.append(marker)
+        elif marker in (text or ""):
+            hits.append(marker)
+    return hits
+
+
+def strip_conflicting_static_phrases(text: str, motion: Any) -> tuple[str, list[str]]:
+    """运动镜头下移除提示词中的静止镜头表述，消除提示词内部自相矛盾。"""
+    declared = _normalize_motion(motion)
+    raw = str(text or "")
+    if declared is None or declared == CameraMotion.STATIC or not raw:
+        return raw, []
+    hits = _static_prompt_hits(raw)
+    if not hits:
+        return raw, []
+    updated = raw
+    for marker in sorted(hits, key=len, reverse=True):
+        if _ASCII_LETTER_PATTERN.search(marker):
+            pattern = re.compile(
+                rf"(?<![A-Za-z]){re.escape(marker)}(?![A-Za-z])"
+                rf"(?:\s+with\s+(?:subtle\s+)?(?:drift|movement|shake|wobble))?",
+                re.IGNORECASE,
+            )
+        else:
+            pattern = re.compile(
+                rf"{re.escape(marker)}"
+                rf"(?:带(?:轻微|细微|缓慢)?(?:漂移|移动|晃动))?"
+            )
+        updated = pattern.sub("", updated)
+    updated = re.sub(r"[ \t]{2,}", " ", updated)
+    updated = re.sub(r"[ \t]*,[ \t]*(?=[,，。；;])", "", updated)
+    updated = re.sub(r"(,[ \t]*)+", ", ", updated)
+    updated = re.sub(r"([，。；;])(?:[ \t]*[,，])+", r"\1", updated)
+    updated = re.sub(r"([，,])[ \t]*(?=[，。；;])", "", updated)
+    updated = re.sub(r"[,，][ \t]*(?=\n)", "", updated)
+    updated = updated.strip(" ,，")
+    return updated, hits
 
 
 def repair_motion_conflict(text: str, motion: Any) -> tuple[CameraMotion, str] | None:

@@ -12,6 +12,10 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     VideoFragment,
 )
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.camera_builder import (
+    check_motion_consistency,
+    strip_conflicting_static_phrases,
+)
 from penshot.core.domain.dialogue_cues import (
     extract_spoken_prompt_quotes,
     strip_spoken_dialogue_from_prompt,
@@ -21,6 +25,8 @@ from penshot.core.domain.prompt_converter_models import (
     AIAudioPrompt,
     AIVideoInstructions,
     AIVideoPrompt,
+    CameraControl,
+    CameraMotion,
 )
 from penshot.core.domain.prompt_length import (
     count_prompt_units,
@@ -653,3 +659,140 @@ def test_rule_repair_persists_updated_prompt_and_splitter_results():
     assert prompt_result.project_info["source_fragments"] == ["frag_010", "frag_010_2"]
     assert prompt_result.metadata["total_prompts"] == 2
     assert splitter_result.stats["fragment_count"] == 2
+
+
+def test_prompt_contradictory_lighting_repair_prefers_source_and_keeps_layout():
+    prompt = (
+        "[Style: youth, natural lighting] medium shot, warm afternoon sunlight, "
+        "teacher walking into empty classroom, Fujifilm ETERNA grading, "
+        "natural overcast light, 35mm lens, static camera\n\n"
+        "中景镜头：语文老师缓步走入空教室。富士ETERNA色调，阴天漫射光，"
+        "35mm镜头，固定机位"
+    )
+    instructions = AIVideoInstructions(
+        fragments=[AIVideoPrompt(fragment_id="frag_002", prompt=prompt, duration=2.5)]
+    )
+    sequence = FragmentSequence(
+        fragments=[
+            VideoFragment(
+                id="frag_002",
+                shot_id="shot_002",
+                scene_id="scene_001",
+                duration=2.5,
+                description="语文老师缓步走入空教室",
+            )
+        ]
+    )
+    violation = BasicViolation.create(
+        "PROMPT_CONTRADICTORY",
+        IssueType.PROMPT,
+        "frag_002 同时包含互斥光照",
+        issue_value={"source_excerpt": "下午放学后的空教室，光线偏暗"},
+        severity="warning",
+        fragment_id="frag_002",
+        source_node=PipelineNode.CONVERT_PROMPT,
+    )
+
+    repaired = PromptConverterAgent(None, ShotConfig(enable_llm=False)).repair_prompts(
+        instructions, [violation], sequence
+    )
+
+    updated = repaired.fragments[0].prompt
+    assert "warm afternoon sunlight" not in updated
+    assert "natural overcast light" in updated
+    assert "阴天漫射光" in updated
+    assert "\n\n" in updated
+    assert repaired.metadata["repair_status"] == "repaired"
+
+
+def test_motion_mismatch_repair_removes_static_phrase_for_dolly():
+    prompt = (
+        "[Style: youth] close-up shot, slow push-in, sticky note, 35mm lens, "
+        "static camera with subtle drift\n\n"
+        "特写镜头：镜头微移，便利贴，35mm镜头，静态镜头带轻微漂移"
+    )
+    instructions = AIVideoInstructions(
+        fragments=[
+            AIVideoPrompt(
+                fragment_id="frag_006",
+                prompt=prompt,
+                duration=4.25,
+                camera=CameraControl(
+                    shot_type="close_up",
+                    source_shot_type="close_up",
+                    motion=CameraMotion.DOLLY,
+                ),
+            )
+        ]
+    )
+    sequence = FragmentSequence(
+        fragments=[
+            VideoFragment(
+                id="frag_006",
+                shot_id="shot_006",
+                scene_id="scene_002",
+                duration=4.25,
+                description="特写镜头：镜头微移，便利贴",
+            )
+        ]
+    )
+    violation = BasicViolation.create(
+        "CAMERA_MOTION_PROMPT_MISMATCH",
+        IssueType.STYLE,
+        "frag_006 中 static camera 与 subtle drift 并存",
+        severity="warning",
+        fragment_id="frag_006",
+        source_node=PipelineNode.CONVERT_PROMPT,
+    )
+
+    repaired = PromptConverterAgent(None, ShotConfig(enable_llm=False)).repair_prompts(
+        instructions, [violation], sequence
+    )
+
+    updated = repaired.fragments[0].prompt
+    assert "static camera" not in updated
+    assert "静态镜头" not in updated
+    assert "slow push-in" in updated
+    assert "镜头微移" in updated
+    assert "\n\n" in updated
+    assert repaired.metadata["repair_status"] == "repaired"
+
+
+def test_motion_consistency_warns_when_static_and_motion_coexist():
+    result = check_motion_consistency(
+        "close-up shot, slow push-in, 35mm lens, static camera with subtle drift",
+        CameraMotion.DOLLY,
+    )
+
+    assert result is not None
+    level, message = result
+    assert level == "warning"
+    assert "static camera" in message
+    assert "push-in" in message
+
+
+def test_strip_conflicting_static_phrases_preserves_bilingual_break():
+    cleaned, hits = strip_conflicting_static_phrases(
+        "close-up, slow push-in, 35mm lens, static camera with subtle drift\n\n"
+        "特写镜头：镜头微移，35mm镜头，静态镜头带轻微漂移",
+        CameraMotion.DOLLY,
+    )
+
+    assert "static camera" not in cleaned
+    assert "静态镜头" not in cleaned
+    assert "slow push-in" in cleaned
+    assert "\n\n" in cleaned
+    assert set(hits) == {"static camera", "静态镜头"}
+
+
+def test_dialogue_strip_preserves_bilingual_paragraph_break():
+    prompt = (
+        "close-up shot, teacher whispering 「去走廊看看吧。」, 35mm lens\n\n"
+        "特写镜头：老师俯身，轻声说道：「去走廊看看吧。」，眼神鼓励，35mm镜头"
+    )
+
+    cleaned = strip_spoken_dialogue_from_prompt(prompt)
+
+    assert "去走廊看看吧" not in cleaned
+    assert "\n\n" in cleaned
+    assert "眼神鼓励" in cleaned

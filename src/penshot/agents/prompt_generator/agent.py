@@ -28,6 +28,7 @@ from penshot.agents.prompt_generator.scene_prompt_realign import (
 from penshot.agents.prompt_generator.style_prompt_repair import (
     is_style_issue,
     normalize_instruction_lens,
+    repair_prompt_contradiction,
     repair_prompt_styles,
     repair_style_from_codes,
 )
@@ -37,6 +38,7 @@ from penshot.core.domain.camera_builder import (
     normalize_instructions_shot_phrases,
     normalize_prompt_shot_phrase,
     repair_motion_conflict,
+    strip_conflicting_static_phrases,
 )
 from penshot.core.domain.consistency_contract import (
     GlobalConsistencyContract,
@@ -96,6 +98,7 @@ _PROMPT_REPAIR_AUTO_CODES = frozenset(
         "AUDIO_DIALOGUE_CUE_MISMATCH",
         "PROMPT_SHOT_PHRASE_CONFLICT",
         "PROMPT_SILHOUETTE_CONFLICT",
+        "PROMPT_CONTRADICTORY",
         "APPEARANCE_ANCHOR_POLLUTED",
         RuleType.CAMERA_MOTION_PROMPT_MISMATCH.code,
         RuleType.SHOT_TYPE_PROMPT_MISMATCH.code,
@@ -959,12 +962,22 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
             if prompt is None or prompt.camera is None:
                 unresolved_motion.append(issue)
                 continue
+            before_prompt = prompt.prompt
             repaired = repair_motion_conflict(prompt.prompt, prompt.camera.motion)
-            if repaired is None:
+            if repaired is not None:
+                prompt.camera.motion, detail = repaired
+                repair_actions.append(f"{fragment_id} {detail}")
+            cleaned, removed_markers = strip_conflicting_static_phrases(
+                prompt.prompt, prompt.camera.motion
+            )
+            if cleaned != prompt.prompt:
+                prompt.prompt = cleaned
+                repair_actions.append(
+                    f"{fragment_id} 移除与运镜冲突的静止描述"
+                    f"（{'/'.join(removed_markers)}）"
+                )
+            if repaired is None and cleaned == before_prompt:
                 unresolved_motion.append(issue)
-                continue
-            prompt.camera.motion, detail = repaired
-            repair_actions.append(f"{fragment_id} {detail}")
 
         # ========== 8. 修复景别表述（确定性归一，与审计共用映射表） ==========
         shot_type_issues = [
@@ -1039,6 +1052,40 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
             if cleaned != prompt.prompt:
                 prompt.prompt = cleaned
                 repair_actions.append(f"移除视频提示词台词: {fragment_id}")
+
+        # ========== 8.55 提示词内部矛盾确定性收敛（互斥光照） ==========
+        unresolved_contradiction: list[Any] = []
+        contradiction_issues = [
+            i for i in issues if i.issue_code == "PROMPT_CONTRADICTORY"
+        ]
+        for issue in contradiction_issues:
+            fragment_id = issue.fragment_id
+            prompt = (
+                self._find_prompt(instructions, fragment_id) if fragment_id else None
+            )
+            if prompt is None:
+                unresolved_contradiction.append(issue)
+                continue
+            value = issue.issue_value if isinstance(issue.issue_value, dict) else {}
+            nested = value.get("issue_value")
+            if "source_excerpt" not in value and isinstance(nested, dict):
+                value = nested
+            source_excerpt = str(value.get("source_excerpt") or "")
+            repaired_contradiction = repair_prompt_contradiction(
+                prompt.prompt or "", source_excerpt
+            )
+            if repaired_contradiction is None:
+                unresolved_contradiction.append(issue)
+                continue
+            updated, removed, kept = repaired_contradiction
+            if updated == prompt.prompt:
+                unresolved_contradiction.append(issue)
+                continue
+            prompt.prompt = updated
+            repair_actions.append(
+                f"消解提示词矛盾: {fragment_id} 移除 {', '.join(removed)}"
+                f"（保留 {kept} 光照）"
+            )
 
         # ========== 8.6 剪影降级提示词确定性收敛 ==========
         silhouette_issues = [
@@ -1126,7 +1173,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
             issues,
             repair_actions,
             auto_codes=_PROMPT_REPAIR_AUTO_CODES,
-            manual_issues=unresolved_motion,
+            manual_issues=[*unresolved_motion, *unresolved_contradiction],
             resolved_issues=style_resolved,
         )
 
