@@ -146,3 +146,20 @@ def test_real_camera_tilt_still_detected():
 
     assert motion == CameraMotion.TILT
     assert keyword == "tilts"
+
+
+def test_surrounding_phrase_is_not_orbit_camera_motion():
+    """“周围环绕贴纸”是场景描述，不是环绕运镜"""
+    motion, keyword = detect_motion_from_text("贴纸周围环绕着照片")
+    assert motion is None and keyword == ""
+
+    camera = build_camera_control("特写镜头：贴纸周围环绕着照片", "close_up")
+    assert camera.motion == CameraMotion.STATIC
+    assert camera.shot_type == "close_up"
+
+
+def test_explicit_orbit_camera_phrase_is_still_detected():
+    motion, keyword = detect_motion_from_text("镜头环绕主角缓慢拍摄")
+
+    assert motion == CameraMotion.ORBIT
+    assert "环绕" in keyword

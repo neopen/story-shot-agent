@@ -182,7 +182,16 @@ _MOTION_KEYWORDS = {
     # “手持”单独出现多指“手里拿着道具”，仅保留明确的运镜表述
     CameraMotion.HANDHELD: ("handheld", "手持镜头", "手持拍摄", "手持晃动", "晃动"),
     CameraMotion.CRANE: ("crane", "升降", "摇臂"),
-    CameraMotion.ORBIT: ("orbit", "orbits", "orbiting", "环绕", "绕拍"),
+    CameraMotion.ORBIT: (
+        "orbit",
+        "orbits",
+        "orbiting",
+        "镜头环绕",
+        "环绕拍摄",
+        "环绕镜头",
+        "环绕运镜",
+        "绕拍",
+    ),
 }
 
 _ASCII_LETTER_PATTERN = re.compile(r"[A-Za-z]")
