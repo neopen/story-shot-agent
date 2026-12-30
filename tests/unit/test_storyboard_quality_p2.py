@@ -796,3 +796,48 @@ def test_dialogue_strip_preserves_bilingual_paragraph_break():
     assert "去走廊看看吧" not in cleaned
     assert "\n\n" in cleaned
     assert "眼神鼓励" in cleaned
+
+
+def test_style_lighting_conflict_repair_keeps_sunny_source_lighting():
+    prompt = (
+        "[Style: youth, natural lighting] medium shot, warm afternoon sunlight "
+        "streaming through classroom windows, teacher entering, Fujifilm ETERNA "
+        "grading, natural overcast light, 35mm lens, static camera\n\n"
+        "中景镜头：语文老师缓步走入，午后暖阳透过窗户洒入，富士ETERNA色调，"
+        "阴天漫射光，35mm镜头，固定机位"
+    )
+    instructions = AIVideoInstructions(
+        fragments=[AIVideoPrompt(fragment_id="frag_002", prompt=prompt, duration=2.5)]
+    )
+    sequence = FragmentSequence(
+        fragments=[
+            VideoFragment(
+                id="frag_002",
+                shot_id="shot_002",
+                scene_id="scene_001",
+                duration=2.5,
+                description="语文老师缓步走入空教室",
+            )
+        ]
+    )
+    violation = BasicViolation.create(
+        "STYLE_LIGHTING_CONFLICT",
+        IssueType.STYLE,
+        "frag_002 同时包含互斥光照",
+        issue_value={"source_excerpt": "教室 下午 晴天"},
+        severity="warning",
+        fragment_id="frag_002",
+        source_node=PipelineNode.CONVERT_PROMPT,
+    )
+
+    repaired = PromptConverterAgent(None, ShotConfig(enable_llm=False)).repair_prompts(
+        instructions, [violation], sequence
+    )
+
+    updated = repaired.fragments[0].prompt
+    assert "natural overcast light" not in updated
+    assert "阴天漫射光" not in updated
+    assert "warm afternoon sunlight" in updated
+    assert "午后暖阳" in updated
+    assert "\n\n" in updated
+    assert repaired.metadata["repair_status"] == "repaired"

@@ -45,6 +45,10 @@ _STYLE_ISSUE_CODES = (
     "COLOR_INCONSISTENT",
 )
 
+_LIGHTING_CONFLICT_CODES = frozenset(
+    {"STYLE_LIGHTING_CONFLICT", "PROMPT_CONTRADICTORY"}
+)
+
 
 def _known_style_phrases() -> list[str]:
     """全部已知风格维度短语，长词优先以避免部分覆盖
@@ -75,9 +79,11 @@ class StyleRepairResult:
 
 def is_style_issue(issue: Any) -> bool:
     """判断问题是否属于风格类，需要走确定性风格修复"""
+    code = str(getattr(issue, "issue_code", "") or "").strip().upper()
+    if code in _LIGHTING_CONFLICT_CODES:
+        return False
     if getattr(issue, "issue_type", None) == IssueType.STYLE:
         return True
-    code = str(getattr(issue, "issue_code", "") or "").strip().upper()
     return any(code == suffix or code.endswith(suffix) for suffix in _STYLE_ISSUE_CODES)
 
 

@@ -99,6 +99,7 @@ _PROMPT_REPAIR_AUTO_CODES = frozenset(
         "PROMPT_SHOT_PHRASE_CONFLICT",
         "PROMPT_SILHOUETTE_CONFLICT",
         "PROMPT_CONTRADICTORY",
+        "STYLE_LIGHTING_CONFLICT",
         "APPEARANCE_ANCHOR_POLLUTED",
         RuleType.CAMERA_MOTION_PROMPT_MISMATCH.code,
         RuleType.SHOT_TYPE_PROMPT_MISMATCH.code,
@@ -1056,7 +1057,9 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
         # ========== 8.55 提示词内部矛盾确定性收敛（互斥光照） ==========
         unresolved_contradiction: list[Any] = []
         contradiction_issues = [
-            i for i in issues if i.issue_code == "PROMPT_CONTRADICTORY"
+            i
+            for i in issues
+            if i.issue_code in {"PROMPT_CONTRADICTORY", "STYLE_LIGHTING_CONFLICT"}
         ]
         for issue in contradiction_issues:
             fragment_id = issue.fragment_id
