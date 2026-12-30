@@ -128,3 +128,22 @@ def test_converter_templates_still_load_through_prompt_manager():
 
         assert "dialogue_language" in system
         assert "dialogue_language" in user
+
+
+def test_script_parser_templates_distinguish_spoken_dialogue_from_written_text():
+    """剧本解析模板必须在源头约束口头对白、动作拆分和书面引号。"""
+    zh = PromptManager(language=ShotLanguage.ZH)
+    zh_system = zh.get_prompt("script_parser_system")
+    zh_natural = zh.get_prompt("natural_language_script")
+    en = PromptManager(language=ShotLanguage.EN)
+    en_system = en.get_prompt("script_parser_system")
+    en_natural = en.get_prompt("natural_language_script")
+
+    assert "角色口头说出的台词" in zh_system
+    assert "拆成 action + dialogue" in zh_system
+    assert "便利贴" in zh_system and "便利贴" in zh_natural
+    assert "单字或极短回答" in zh_natural
+    assert "spoken aloud" in en_system
+    assert "split it into separate action and dialogue" in en_system
+    assert "sticky notes" in en_system and "sticky notes" in en_natural
+    assert "single-character or very short replies" in en_natural

@@ -1,5 +1,5 @@
 # Script parsing prompt templates
-version: "1.2"
+version: "1.3"
 
 script_parser_system:
   name: "base_script_parser_prompt"
@@ -103,10 +103,15 @@ script_parser_system:
         - Extract all characters and keep names consistent; do not use vague pronouns ("that person", "he", "she", "they").
         - Include clothing details explicitly in character.description when mentioned (e.g. plain jacket, light gray trench coat, off-white dress).
 
-      2. Element types:
-         - dialogue: character dialogue and must include the character field
+      2. Element types and spoken-dialogue detection (CRITICAL):
+         - dialogue: speech spoken aloud by a character; the character field is required and content stores only the spoken line itself
          - action: character action description
          - scene: environmental/scene description
+         - type must be exactly one of dialogue/action/scene; element ids must be unique across the whole script and follow elem_001, elem_002, ... in order
+         - each distinct spoken quote must be its own dialogue element; when a passage mixes action and speech, split it into separate action and dialogue elements and never leave spoken lines inside action/scene content
+         - dialogue content excludes the outer quotation marks and speech prefixes such as "said:"; single-character or very short replies (e.g. "好。", "Yes.") are still dialogue
+         - quotation marks do not always mean spoken dialogue: sticky notes, paper slips, handwriting, wall messages, slogans, signs, posters, letters, and phone text are visual/prop text and must stay in action or scene content, not become dialogue
+         - only quoted content after a spoken verb such as say/ask/shout/reply/whisper, or dialogue under a character name in a standard screenplay, counts as dialogue
 
       3. Scene splitting:
         - Start a new scene on location or time changes
@@ -114,7 +119,7 @@ script_parser_system:
 
       4. Field separation (CRITICAL):
        - content: store only the raw element text without modification
-          Dialogue: full original line text
+          Dialogue: full original spoken line (excluding outer quotation marks and speech prefixes such as "said:")
           Action: original action description (e.g. "Chen Yang fumbles to pick up the book, looks up")
           Scene: original scene text (e.g. "Rain trickles, camera pans down from the overcast sky")
 
@@ -162,7 +167,10 @@ natural_language_script:
          - Scene: infer location, time, weather
          - Characters: identify characters, resolve pronouns where possible
          - Actions: extract character actions
-         - Dialogue: detect quoted speech or text following verbs like "said"
+         - Dialogue: detect spoken quotes or content after spoken verbs such as say/ask/shout/reply/whisper; create one type=dialogue element per spoken quote, store only the spoken line in content, and put the speaker in character
+         - passages mixing action and speech must be split into separate action and dialogue elements; never leave spoken lines inside action/scene content
+         - distinguish spoken dialogue from written text: quoted sticky notes, paper slips, handwriting, wall messages, slogans, signs, posters, letters, and phone text are visual/prop content and must not become dialogue
+         - single-character or very short replies (e.g. "好。", "Yes.") are still dialogue
 
       3. Preserve narrative order and spatial relations.
 
