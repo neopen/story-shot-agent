@@ -6,6 +6,7 @@ import itertools
 from types import SimpleNamespace
 
 from penshot.agents.quality_validator.llm_quality_auditor import LLMQualityAuditor
+from penshot.agents.quality_validator.rule_quality_auditor import RuleQualityAuditor
 from penshot.agents.shot_planner.agent import ShotSegmenterAgent
 from penshot.agents.shot_planner.llm_shot_segmenter import LLMShotSegmenter
 from penshot.config.shot_config import ShotConfig
@@ -173,6 +174,30 @@ def test_validate_llm_result_keeps_clothing_and_truncation_findings():
         "PROMPT_TRUNCATED",
     ]
     assert result["false_positives_filtered"] == 0
+
+
+def test_short_explicit_dialogue_is_extracted_and_audited():
+    assert extract_spoken_prompt_quotes("中景镜头：李明点头，说：「好。」") == ["好。"]
+    assert extract_spoken_prompt_quotes("墙上写着「好。」") == []
+
+    instructions = AIVideoInstructions(
+        fragments=[
+            AIVideoPrompt(
+                fragment_id="frag_008",
+                prompt="medium shot, Li Ming nodding, saying 「好。」",
+                duration=2.5,
+            )
+        ]
+    )
+    report = RuleQualityAuditor(ShotConfig()).audit(instructions)
+    stray = [
+        violation
+        for violation in report.violations
+        if violation.issue_code == "AUDIO_DIALOGUE_STRAY"
+    ]
+
+    assert [violation.fragment_id for violation in stray] == ["frag_008"]
+    assert stray[0].issue_value["unexpected_quotes"] == ["好。"]
 
 
 def test_single_quote_inner_monologue_is_extracted_and_stripped():

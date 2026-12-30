@@ -56,7 +56,9 @@ from penshot.utils.str_count_utils import count_prompt_length
 
 _DIALOGUE_QUOTE_RE = re.compile(r"[「『“\"]([^」』”\"]{1,300})[」』”\"]")
 _SPEECH_VERB_RE = re.compile(
-    r"(?i)\b(?:says|said|speaking|whispers?|shouts?|replies?|responds?)\b|"
+    r"(?i)\b(?:say|says|said|asking|asks|asked|saying|telling|tells|"
+    r"speaking|whispering|whispers|shouting|shouts|replying|replies|"
+    r"responding|responds)\b|"
     r"(?:说道|说|问道|喊道|低语|回应|回答|画外音)[：:\s「『“\"]"
 )
 _WORD_CHAR_RE = re.compile(r"[\u4e00-\u9fffA-Za-z0-9]")
@@ -784,6 +786,12 @@ class RuleQualityAuditor(BaseQualityAuditor):
                     for quote in quotes
                     if len(self._normalize_dialogue_text(quote)) >= 2
                 ]
+                if not substantive_quotes and has_speech_verb:
+                    substantive_quotes = [
+                        quote
+                        for quote in quotes
+                        if self._normalize_dialogue_text(quote)
+                    ]
                 if substantive_quotes and (has_speech_verb or audio_prompt):
                     issue_count += 1
                     self._add_violation(
@@ -801,26 +809,20 @@ class RuleQualityAuditor(BaseQualityAuditor):
                     )
 
             if prompt_quotes:
-                substantive_prompt_quotes = [
-                    quote
-                    for quote in prompt_quotes
-                    if len(self._normalize_dialogue_text(quote)) >= 2
-                ]
-                if substantive_prompt_quotes:
-                    issue_count += 1
-                    self._add_violation(
-                        report=report,
-                        rule_type=RuleType.AUDIO_DIALOGUE_STRAY,
-                        source_node=PipelineNode.CONVERT_PROMPT,
-                        issue_value={
-                            "reason": "dialogue_in_video_prompt",
-                            "unexpected_quotes": substantive_prompt_quotes,
-                        },
-                        standard_value="视频画面提示词不承载台词，台词应仅出现在音频提示词",
-                        severity=SeverityLevel.WARNING,
-                        fragment_id=fragment.fragment_id,
-                        suggestion="从视频提示词中移除台词文本，改为口型/动作描述",
-                    )
+                issue_count += 1
+                self._add_violation(
+                    report=report,
+                    rule_type=RuleType.AUDIO_DIALOGUE_STRAY,
+                    source_node=PipelineNode.CONVERT_PROMPT,
+                    issue_value={
+                        "reason": "dialogue_in_video_prompt",
+                        "unexpected_quotes": prompt_quotes,
+                    },
+                    standard_value="视频画面提示词不承载台词，台词应仅出现在音频提示词",
+                    severity=SeverityLevel.WARNING,
+                    fragment_id=fragment.fragment_id,
+                    suggestion="从视频提示词中移除台词文本，改为口型/动作描述",
+                )
 
         if issue_count == 0:
             self._add_check(report, check_name, "passed", "对白绑定与音频一致性通过")
