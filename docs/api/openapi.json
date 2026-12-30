@@ -282,6 +282,21 @@
         "title": "BatchProcessResult",
         "type": "object"
       },
+      "Body_upload_script_file_api_v1_scripts_upload_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "剧本文件（支持 txt、md、pdf、docx）",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_script_file_api_v1_scripts_upload_post",
+        "type": "object"
+      },
       "CancelTaskResponse": {
         "description": "取消任务响应",
         "properties": {
@@ -1140,6 +1155,136 @@
         "title": "PublicConfigResponse",
         "type": "object"
       },
+      "ScriptDirectoryLoadRequest": {
+        "description": "按目录加载剧本请求。",
+        "properties": {
+          "directory": {
+            "description": "剧本所在目录（服务器本机路径）",
+            "minLength": 1,
+            "title": "Directory",
+            "type": "string"
+          },
+          "max_files": {
+            "default": 50,
+            "description": "最多加载的剧本文件数量",
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Max Files",
+            "type": "integer"
+          },
+          "recursive": {
+            "default": false,
+            "description": "是否递归扫描子目录",
+            "title": "Recursive",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "directory"
+        ],
+        "title": "ScriptDirectoryLoadRequest",
+        "type": "object"
+      },
+      "ScriptDirectoryLoadResponse": {
+        "description": "按目录加载剧本响应。",
+        "properties": {
+          "directory": {
+            "description": "解析后的目录路径",
+            "title": "Directory",
+            "type": "string"
+          },
+          "ignored_count": {
+            "description": "忽略的非剧本文件数量",
+            "title": "Ignored Count",
+            "type": "integer"
+          },
+          "loaded_count": {
+            "description": "成功加载的剧本数量",
+            "title": "Loaded Count",
+            "type": "integer"
+          },
+          "recursive": {
+            "description": "是否递归扫描子目录",
+            "title": "Recursive",
+            "type": "boolean"
+          },
+          "scripts": {
+            "description": "成功加载的剧本列表",
+            "items": {
+              "$ref": "#/components/schemas/ScriptDocumentResponse"
+            },
+            "title": "Scripts",
+            "type": "array"
+          },
+          "skipped": {
+            "description": "跳过文件列表",
+            "items": {
+              "$ref": "#/components/schemas/SkippedScriptFileResponse"
+            },
+            "title": "Skipped",
+            "type": "array"
+          },
+          "skipped_count": {
+            "description": "跳过文件数量",
+            "title": "Skipped Count",
+            "type": "integer"
+          },
+          "truncated": {
+            "description": "是否因 max_files 限制未加载全部文件",
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "directory",
+          "recursive",
+          "loaded_count",
+          "skipped_count",
+          "ignored_count",
+          "truncated"
+        ],
+        "title": "ScriptDirectoryLoadResponse",
+        "type": "object"
+      },
+      "ScriptDocumentResponse": {
+        "description": "解析后的剧本文件内容。",
+        "properties": {
+          "char_count": {
+            "description": "提取文本字符数",
+            "title": "Char Count",
+            "type": "integer"
+          },
+          "content": {
+            "description": "提取出的纯文本剧本",
+            "title": "Content",
+            "type": "string"
+          },
+          "filename": {
+            "description": "文件名或相对目录路径",
+            "title": "Filename",
+            "type": "string"
+          },
+          "format": {
+            "description": "解析格式：txt/md/pdf/docx",
+            "title": "Format",
+            "type": "string"
+          },
+          "size_bytes": {
+            "description": "原始文件字节数",
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "format",
+          "content",
+          "char_count",
+          "size_bytes"
+        ],
+        "title": "ScriptDocumentResponse",
+        "type": "object"
+      },
       "ShotConfig": {
         "description": "用户请求的参数",
         "properties": {
@@ -1441,6 +1586,27 @@
         ],
         "title": "ShotLanguage",
         "type": "string"
+      },
+      "SkippedScriptFileResponse": {
+        "description": "目录扫描中跳过的文件。",
+        "properties": {
+          "filename": {
+            "description": "相对目录路径",
+            "title": "Filename",
+            "type": "string"
+          },
+          "reason": {
+            "description": "跳过原因",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "filename",
+          "reason"
+        ],
+        "title": "SkippedScriptFileResponse",
+        "type": "object"
       },
       "SyncProcessRequest": {
         "description": "同步处理请求",
@@ -2207,6 +2373,150 @@
           }
         },
         "summary": "Get Task Result",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/api/v1/scripts/load-directory": {
+      "post": {
+        "description": "扫描本机目录并自动加载其中的剧本文档。\n\n仅解析支持格式的文件；隐藏文件、符号链接和非剧本文件会被跳过或忽略。\n该接口会读取服务端本机目录，仅应部署在可信内网或本机环境中。",
+        "operationId": "load_script_directory_api_v1_scripts_load_directory_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScriptDirectoryLoadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptDirectoryLoadResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Load Script Directory",
+        "tags": [
+          "Penshot"
+        ]
+      }
+    },
+    "/api/v1/scripts/upload": {
+      "post": {
+        "description": "上传剧本文件并提取纯文本内容。\n\n支持 txt、md、pdf、docx；旧版 .doc 二进制格式需先转换为 .docx 或 PDF。",
+        "operationId": "upload_script_file_api_v1_scripts_upload_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_script_file_api_v1_scripts_upload_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptDocumentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Upload Script File",
         "tags": [
           "Penshot"
         ]

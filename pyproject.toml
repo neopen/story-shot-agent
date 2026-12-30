@@ -101,6 +101,9 @@ task = [
 rest = [
     "fastapi>=0.104.0",
     "uvicorn[standard]>=0.24.0",
+    "python-multipart>=0.0.9",
+    "pypdf>=5.0",
+    "python-docx>=1.1",
     # REST 路由在模块级装配任务工厂，缺少 NeoTask 会导致 serve-rest 启动失败
     "neotask>=1.12.0,<2",
 ]
@@ -124,6 +127,9 @@ dev = [
     "aiohttp>=3.9.0",
     "fastapi>=0.104.0",
     "uvicorn[standard]>=0.24.0",
+    "python-multipart>=0.0.9",
+    "pypdf>=5.0",
+    "python-docx>=1.1",
     "langchain>=1.2.14",
     "langchain-community",
     "langchain-openai>=1.0.0",
@@ -148,6 +154,9 @@ full = [
     "aiohttp>=3.9.0",
     "fastapi>=0.104.0",
     "uvicorn[standard]>=0.24.0",
+    "python-multipart>=0.0.9",
+    "pypdf>=5.0",
+    "python-docx>=1.1",
     "langchain>=1.2.14",
     "langchain-community",
     "langchain-openai>=1.0.0",

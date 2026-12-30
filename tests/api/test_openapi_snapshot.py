@@ -19,6 +19,8 @@ FROZEN_OPERATIONS = {
     ("GET", "/config/styles"),
     ("POST", "/api/v1/storyboard"),
     ("POST", "/api/v1/storyboard/sync"),
+    ("POST", "/api/v1/scripts/upload"),
+    ("POST", "/api/v1/scripts/load-directory"),
     ("POST", "/api/v1/storyboard/batch"),
     ("POST", "/api/v1/storyboard/batch/sync"),
     ("GET", "/api/v1/status/{task_id}"),

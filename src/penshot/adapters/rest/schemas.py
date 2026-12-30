@@ -101,6 +101,52 @@ class SyncProcessRequest(BaseModel):
         return sanitize_request_shot_config(v)
 
 
+class ScriptDocumentResponse(BaseModel):
+    """解析后的剧本文件内容。"""
+
+    filename: str = Field(..., description="文件名或相对目录路径")
+    format: str = Field(..., description="解析格式：txt/md/pdf/docx")
+    content: str = Field(..., description="提取出的纯文本剧本")
+    char_count: int = Field(..., description="提取文本字符数")
+    size_bytes: int = Field(..., description="原始文件字节数")
+
+
+class ScriptDirectoryLoadRequest(BaseModel):
+    """按目录加载剧本请求。"""
+
+    directory: str = Field(
+        ..., min_length=1, description="剧本所在目录（服务器本机路径）"
+    )
+    recursive: bool = Field(default=False, description="是否递归扫描子目录")
+    max_files: int = Field(
+        default=50, ge=1, le=200, description="最多加载的剧本文件数量"
+    )
+
+
+class SkippedScriptFileResponse(BaseModel):
+    """目录扫描中跳过的文件。"""
+
+    filename: str = Field(..., description="相对目录路径")
+    reason: str = Field(..., description="跳过原因")
+
+
+class ScriptDirectoryLoadResponse(BaseModel):
+    """按目录加载剧本响应。"""
+
+    directory: str = Field(..., description="解析后的目录路径")
+    recursive: bool = Field(..., description="是否递归扫描子目录")
+    loaded_count: int = Field(..., description="成功加载的剧本数量")
+    skipped_count: int = Field(..., description="跳过文件数量")
+    ignored_count: int = Field(..., description="忽略的非剧本文件数量")
+    truncated: bool = Field(..., description="是否因 max_files 限制未加载全部文件")
+    scripts: list[ScriptDocumentResponse] = Field(
+        default_factory=list, description="成功加载的剧本列表"
+    )
+    skipped: list[SkippedScriptFileResponse] = Field(
+        default_factory=list, description="跳过文件列表"
+    )
+
+
 class ProcessRequest(BaseModel):
     """处理请求数据模型（用于 API 输入）
 
