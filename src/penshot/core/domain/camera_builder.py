@@ -41,7 +41,7 @@ SHOT_PHRASE_MAP: dict[str, tuple[str, str]] = {
     "medium_shot": ("medium shot", "中景镜头"),
     "wide_shot": ("wide shot", "全景镜头"),
     "long_shot": ("long shot", "远景镜头"),
-    "two_shot": ("two-shot", "双人中景镜头"),
+    "two_shot": ("two-shot", "双人镜头"),
     "over_shoulder": ("over-the-shoulder shot", "过肩镜头"),
     "pov": ("POV shot", "主观镜头"),
 }
@@ -396,36 +396,45 @@ def _normalize_paragraph_shot(
         return paragraph, None
 
     is_cjk_paragraph = _is_cjk_text(paragraph)
-    applied: str | None = None
     text = paragraph
     search_from = len(text) - len(text.lstrip())
-    first_match_seen = False
+    cluster_start: int | None = None
+    cluster_end: int | None = None
+    first_is_cjk = False
+    mention_count = 0
+    all_match_target = True
 
-    for _step in range(3):
+    for _step in range(8):
         match_info = _find_shot_match(text, search_from)
         if match_info is None:
             break
         start, end, existing, is_cjk = match_info
-        if first_match_seen:
+        if cluster_start is not None:
             between = text[search_from:start]
             if not re.fullmatch(r"[\s，,、;；:：/\-]*", between):
                 break
-        first_match_seen = True
-        target_phrase = zh_phrase if is_cjk else en_phrase
         suffix_end = _consume_shot_suffix(text, end, existing, is_cjk)
+        if cluster_start is None:
+            cluster_start = start
+            first_is_cjk = is_cjk
+        cluster_end = suffix_end
+        mention_count += 1
         existing_type = _SHOT_ALIAS_TO_TYPE.get(existing.lower(), "")
-        if existing_type == shot_type:
-            search_from = suffix_end
-            continue
-        text = text[:start] + target_phrase + text[suffix_end:]
-        applied = target_phrase
-        search_from = start + len(target_phrase)
+        if existing_type != shot_type:
+            all_match_target = False
+        search_from = suffix_end
 
-    if not first_match_seen:
+    if cluster_start is None or cluster_end is None:
         target_phrase = zh_phrase if is_cjk_paragraph else en_phrase
         separator = "，" if is_cjk_paragraph else ", "
         return f"{target_phrase}{separator}{paragraph.lstrip()}", target_phrase
-    return text, applied
+    if mention_count == 1 and all_match_target:
+        return paragraph, None
+    target_phrase = zh_phrase if first_is_cjk else en_phrase
+    updated = text[:cluster_start] + target_phrase + text[cluster_end:]
+    if updated == text:
+        return paragraph, None
+    return updated, target_phrase
 
 
 def normalize_prompt_shot_phrase(prompt: str, shot_type: str) -> tuple[str, str | None]:

@@ -68,6 +68,7 @@ def test_phrase_map_covers_eight_shot_types():
     assert SHOT_PHRASE_MAP["close_up"] == ("close-up shot", "特写镜头")
     assert SHOT_PHRASE_MAP["over_shoulder"] == ("over-the-shoulder shot", "过肩镜头")
     assert SHOT_PHRASE_MAP["pov"] == ("POV shot", "主观镜头")
+    assert SHOT_PHRASE_MAP["two_shot"] == ("two-shot", "双人镜头")
 
 
 def test_mismatched_opening_phrase_is_replaced_and_motion_kept():
@@ -96,6 +97,69 @@ def test_consistent_phrase_is_left_untouched():
     prompt = "POV tracking shot, low angle, walking forward"
 
     assert normalize_prompt_shot_phrase(prompt, "pov") == (prompt, None)
+
+
+def test_legacy_compound_two_shot_phrase_collapses_idempotently():
+    """真实复测：双人/中景叠写归一为单一规范短语且不再重复累加"""
+    prompt = "双人双人双人中景镜头：李明与张晨并肩站在走廊"
+
+    updated, applied = normalize_prompt_shot_phrase(prompt, "two_shot")
+
+    assert updated == "双人镜头：李明与张晨并肩站在走廊"
+    assert applied == "双人镜头"
+    assert normalize_prompt_shot_phrase(updated, "two_shot") == (updated, None)
+
+
+def test_two_shot_phrase_does_not_self_conflict_or_mismatch():
+    prompt = (
+        "[Style: youth] medium two-shot, Li Ming and Zhang Chen\n\n"
+        "双人镜头：李明与张晨并肩站在走廊"
+    )
+    fragment = _fragment(
+        prompt,
+        camera=CameraControl(shot_type="two_shot", source_shot_type="two_shot"),
+    )
+
+    report = RuleQualityAuditor(ShotConfig()).audit(
+        AIVideoInstructions(fragments=[fragment])
+    )
+
+    assert [
+        violation
+        for violation in report.violations
+        if violation.issue_code
+        in {"PROMPT_SHOT_PHRASE_CONFLICT", "SHOT_TYPE_PROMPT_MISMATCH"}
+    ] == []
+
+
+def test_legacy_two_shot_conflict_is_cleared_by_normalization():
+    prompt = (
+        "[Style: youth] medium two-shot, Li Ming and Zhang Chen\n\n"
+        "双人双人双人中景镜头：李明与张晨并肩站在走廊"
+    )
+    fragment = _fragment(
+        prompt,
+        camera=CameraControl(shot_type="two_shot", source_shot_type="two_shot"),
+    )
+    instructions = AIVideoInstructions(fragments=[fragment])
+    before = RuleQualityAuditor(ShotConfig()).audit(instructions)
+    assert [
+        violation.issue_code
+        for violation in before.violations
+        if violation.issue_code == "PROMPT_SHOT_PHRASE_CONFLICT"
+    ]
+
+    normalize_instructions_shot_phrases(instructions)
+
+    assert "双人镜头：李明与张晨" in fragment.prompt
+    assert "双人双人" not in fragment.prompt
+    after = RuleQualityAuditor(ShotConfig()).audit(instructions)
+    assert [
+        violation
+        for violation in after.violations
+        if violation.issue_code
+        in {"PROMPT_SHOT_PHRASE_CONFLICT", "SHOT_TYPE_PROMPT_MISMATCH"}
+    ] == []
 
 
 def test_style_prefix_is_preserved():
@@ -234,6 +298,35 @@ def test_repair_branch_normalizes_shot_mismatch():
     assert repaired.metadata["repair_status"] == "repaired"
     actions = repaired.metadata["repair_history"][-1]["actions"]
     assert any("归一景别表述" in action for action in actions)
+
+
+def test_repair_branch_clears_legacy_two_shot_phrase_conflict():
+    agent = PromptConverterAgent(llm=None, config=ShotConfig(enable_llm=False))
+    instructions = AIVideoInstructions(
+        fragments=[
+            _fragment(
+                "[Style: youth] medium two-shot, Li Ming and Zhang Chen\n\n"
+                "双人双人双人中景镜头：李明与张晨并肩站在走廊",
+                camera=CameraControl(shot_type="two_shot", source_shot_type="two_shot"),
+            )
+        ]
+    )
+    issue = BasicViolation.create_violation(
+        rule_type=RuleType.PROMPT_SHOT_PHRASE_CONFLICT,
+        severity=SeverityLevel.WARNING,
+        fragment_id="frag_001",
+        source_node=PipelineNode.CONVERT_PROMPT,
+    )
+
+    repaired = agent.repair_prompts(
+        instructions,
+        [issue],
+        FragmentSequence(fragments=[]),
+    )
+
+    assert "双人镜头：李明与张晨" in repaired.fragments[0].prompt
+    assert "双人双人" not in repaired.fragments[0].prompt
+    assert repaired.metadata["repair_status"] == "repaired"
 
 
 def test_template_converter_post_process_normalizes_prompt():
