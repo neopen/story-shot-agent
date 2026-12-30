@@ -283,39 +283,33 @@ def plan_repair_round(
     if not semantic_findings:
         return RepairPlan(reason="no_actionable_findings")
 
-    selected_stage = stage or _select_stage(semantic_findings)
-    if selected_stage is None:
+    candidate_stages: list[str] = []
+    if stage is not None:
+        candidate_stages = [stage]
+    else:
+        stage_names: set[str] = set()
+        for finding in semantic_findings:
+            stage_name = spec_for_code(finding.code).stage
+            if stage_name is not None and stage_name in _STAGE_ORDER:
+                stage_names.add(stage_name)
+        candidate_stages = sorted(stage_names, key=_STAGE_ORDER.index)
+    if not candidate_stages:
         return RepairPlan(
             manual_findings=semantic_findings,
             reason="unsupported_stage",
         )
-    stage_findings = [
+    first_stage = candidate_stages[0]
+    first_stage_findings = [
         finding
         for finding in semantic_findings
-        if spec_for_code(finding.code).stage == selected_stage
+        if spec_for_code(finding.code).stage == first_stage
     ]
-    if not stage_findings:
+    if not first_stage_findings:
         return RepairPlan(
             manual_findings=semantic_findings,
             reason="unsupported_stage",
-            stage=selected_stage,
+            stage=first_stage,
         )
-    if include_rule:
-        rebuild_findings = [
-            finding
-            for finding in stage_findings
-            if spec_for_code(finding.code).repair_kind == "rebuild"
-        ]
-        rule_findings = [
-            finding
-            for finding in stage_findings
-            if spec_for_code(finding.code).repair_kind == "rule"
-        ]
-        # 同阶段先规则后模型：规则/重建动作单独成轮，避免与 LLM patch 混用事务语义。
-        if rebuild_findings:
-            stage_findings = rebuild_findings
-        elif rule_findings:
-            stage_findings = rule_findings
 
     # phase=reauditing 且 pending 已清空，表示复审裁决要求继续同一修复周期
     in_progress = repair_state.phase in {"planned", "applied", "rebuilding"} or (
@@ -323,9 +317,9 @@ def plan_repair_round(
     )
     if in_progress:
         return RepairPlan(
-            manual_findings=stage_findings,
+            manual_findings=first_stage_findings,
             reason="round_in_progress",
-            stage=selected_stage,
+            stage=first_stage,
         )
     if (
         repair_state.phase == "done"
@@ -333,9 +327,9 @@ def plan_repair_round(
         and repair_state.stop_reason != "passed"
     ):
         return RepairPlan(
-            manual_findings=stage_findings,
+            manual_findings=first_stage_findings,
             reason=repair_state.stop_reason,
-            stage=selected_stage,
+            stage=first_stage,
         )
 
     if repair_state.phase in {"idle", "done"}:
@@ -346,134 +340,216 @@ def plan_repair_round(
     budget_reason = budget_exhausted_reason(repair_state, now=current_time)
     if budget_reason:
         return RepairPlan(
-            manual_findings=stage_findings,
+            manual_findings=first_stage_findings,
             reason=f"budget_exhausted:{budget_reason}",
-            stage=selected_stage,
+            stage=first_stage,
         )
 
-    allowed_targets, ordered_targets = _stage_targets(
-        stage=selected_stage,
-        stage_targets=stage_targets,
-        valid_targets=valid_targets,
-    )
     manual_findings: list[SemanticFinding] = []
+    manual_reason: str | None = None
+    chosen_stage: str | None = None
     planned_actions: list[dict[str, Any]] = []
     planned_targets: list[dict[str, Any]] = []
-    manual_reason: str | None = None
+    ordered_targets: list[str] = []
     next_round = repair_state.round_index + 1
     budget = repair_state.budget
 
-    for index, finding in enumerate(stage_findings, start=1):
-        spec = spec_for_code(finding.code)
-        is_rule_channel = spec.repair_kind in {"rule", "rebuild"}
-        if is_rule_channel:
-            if not include_rule:
-                manual_findings.append(finding)
-                manual_reason = manual_reason or "not_routable"
-                continue
-            route = resolve_route(finding, registry=registry, llm_enabled=llm_enabled)
-            if route.executor_kind not in {"rule", "rebuild"}:
-                manual_findings.append(finding)
-                manual_reason = manual_reason or (route.manual_reason or "not_routable")
-                continue
-            action_refs = sorted(
-                {ref for ref in finding.target_refs + finding.source_refs if ref}
-            )
-            if not action_refs:
-                manual_findings.append(finding)
-                manual_reason = manual_reason or "missing_target_refs"
-                continue
-            action_groups = [action_refs]
-            executor_ref = route.executor_ref or (
-                f"rebuild:{route.rebuild_from}"
-                if route.executor_kind == "rebuild"
-                else None
-            )
-        else:
-            if not llm_enabled:
-                manual_findings.append(finding)
-                manual_reason = manual_reason or "llm_repair_disabled"
-                continue
-            route = resolve_route(finding, registry=registry, llm_enabled=llm_enabled)
-            if route.executor_kind != "llm":
-                manual_findings.append(finding)
-                manual_reason = manual_reason or (route.manual_reason or "not_routable")
-                continue
-            if not finding.target_refs:
-                manual_findings.append(finding)
-                manual_reason = manual_reason or "missing_target_refs"
-                continue
-            invalid_refs = [
-                ref
-                for ref in finding.target_refs
-                if allowed_targets is not None and ref not in allowed_targets
+    for candidate_stage in candidate_stages:
+        stage_findings = [
+            finding
+            for finding in semantic_findings
+            if spec_for_code(finding.code).stage == candidate_stage
+        ]
+        if not stage_findings:
+            continue
+        if include_rule:
+            rebuild_findings = [
+                finding
+                for finding in stage_findings
+                if spec_for_code(finding.code).repair_kind == "rebuild"
             ]
-            if invalid_refs:
-                manual_findings.append(finding)
-                manual_reason = manual_reason or "unresolved_target_refs"
-                continue
-            action_groups = [[target_ref] for target_ref in finding.target_refs]
-            executor_ref = route.executor_ref
-        attempt = int(
-            (repair_state.ledger.get(finding.fingerprint) or {}).get("attempt", 0)
-        )
-        if attempt >= budget.max_attempts_per_finding:
-            manual_findings.append(finding)
-            manual_reason = manual_reason or "max_attempts_per_finding"
-            continue
-        if budget.used_actions + len(planned_actions) >= budget.max_actions:
-            manual_findings.append(finding)
-            manual_reason = manual_reason or "budget_exhausted:max_actions"
-            continue
+            rule_findings = [
+                finding
+                for finding in stage_findings
+                if spec_for_code(finding.code).repair_kind == "rule"
+            ]
+            semantic_stage_findings = [
+                finding
+                for finding in stage_findings
+                if spec_for_code(finding.code).repair_kind not in {"rule", "rebuild"}
+            ]
+            # 同阶段先规则后模型：规则/重建动作单独成轮，避免与 LLM patch 混用事务语义。
+            groups: list[list[SemanticFinding]] = []
+            if rebuild_findings:
+                groups.append(rebuild_findings)
+            if rule_findings:
+                groups.append(rule_findings)
+            if semantic_stage_findings:
+                groups.append(semantic_stage_findings)
+        else:
+            groups = [stage_findings]
 
-        finding_id = finding.finding_id or (
-            f"audit:{repair_state.cycle_id}:{next_round}:{index:03d}"
+        allowed_targets, stage_ordered_targets = _stage_targets(
+            stage=candidate_stage,
+            stage_targets=stage_targets,
+            valid_targets=valid_targets,
         )
-        target_info = {
-            "fingerprint": finding.fingerprint,
-            "finding_id": finding_id,
-            "code": finding.code,
-            "severity": finding.severity.value,
-            "target_refs": list(finding.target_refs),
-            "source_refs": list(finding.source_refs),
-            "message": finding.message,
-            "expected": finding.expected or spec.description,
-            "evidence": dict(finding.evidence),
-            "source": finding.source,
-            "confidence": finding.confidence,
-        }
-        planned_targets.append(target_info)
-        for group_refs in action_groups:
-            if budget.used_actions + len(planned_actions) >= budget.max_actions:
-                manual_findings.append(finding)
-                manual_reason = manual_reason or "budget_exhausted:max_actions"
-                break
-            planned_actions.append(
-                {
-                    "action_id": (
-                        f"repair:{repair_state.cycle_id}:{next_round}:"
-                        f"{len(planned_actions) + 1}"
-                    ),
-                    "issue_code": finding.code,
-                    "executor_kind": route.executor_kind,
-                    "executor_ref": executor_ref,
-                    "target_stage": selected_stage,
-                    "target_refs": list(group_refs),
-                    "finding_id": finding_id,
+        for group_findings in groups:
+            group_actions: list[dict[str, Any]] = []
+            group_targets: list[dict[str, Any]] = []
+            group_manual: list[SemanticFinding] = []
+            group_manual_reason: str | None = None
+            for index, finding in enumerate(group_findings, start=1):
+                spec = spec_for_code(finding.code)
+                is_rule_channel = spec.repair_kind in {"rule", "rebuild"}
+                if is_rule_channel:
+                    if not include_rule:
+                        group_manual.append(finding)
+                        group_manual_reason = group_manual_reason or "not_routable"
+                        continue
+                    route = resolve_route(
+                        finding, registry=registry, llm_enabled=llm_enabled
+                    )
+                    if route.executor_kind not in {"rule", "rebuild"}:
+                        group_manual.append(finding)
+                        group_manual_reason = group_manual_reason or (
+                            route.manual_reason or "not_routable"
+                        )
+                        continue
+                    action_refs = sorted(
+                        {
+                            ref
+                            for ref in finding.target_refs + finding.source_refs
+                            if ref
+                        }
+                    )
+                    if not action_refs:
+                        group_manual.append(finding)
+                        group_manual_reason = (
+                            group_manual_reason or "missing_target_refs"
+                        )
+                        continue
+                    action_groups = [action_refs]
+                    executor_ref = route.executor_ref or (
+                        f"rebuild:{route.rebuild_from}"
+                        if route.executor_kind == "rebuild"
+                        else None
+                    )
+                else:
+                    if not llm_enabled:
+                        group_manual.append(finding)
+                        group_manual_reason = (
+                            group_manual_reason or "llm_repair_disabled"
+                        )
+                        continue
+                    route = resolve_route(
+                        finding, registry=registry, llm_enabled=llm_enabled
+                    )
+                    if route.executor_kind != "llm":
+                        group_manual.append(finding)
+                        group_manual_reason = group_manual_reason or (
+                            route.manual_reason or "not_routable"
+                        )
+                        continue
+                    if not finding.target_refs:
+                        group_manual.append(finding)
+                        group_manual_reason = (
+                            group_manual_reason or "missing_target_refs"
+                        )
+                        continue
+                    invalid_refs = [
+                        ref
+                        for ref in finding.target_refs
+                        if allowed_targets is not None and ref not in allowed_targets
+                    ]
+                    if invalid_refs:
+                        group_manual.append(finding)
+                        group_manual_reason = (
+                            group_manual_reason or "unresolved_target_refs"
+                        )
+                        continue
+                    action_groups = [[target_ref] for target_ref in finding.target_refs]
+                    executor_ref = route.executor_ref
+                attempt = int(
+                    (repair_state.ledger.get(finding.fingerprint) or {}).get(
+                        "attempt", 0
+                    )
+                )
+                if attempt >= budget.max_attempts_per_finding:
+                    group_manual.append(finding)
+                    group_manual_reason = (
+                        group_manual_reason or "max_attempts_per_finding"
+                    )
+                    continue
+                if budget.used_actions + len(group_actions) >= budget.max_actions:
+                    group_manual.append(finding)
+                    group_manual_reason = (
+                        group_manual_reason or "budget_exhausted:max_actions"
+                    )
+                    continue
+
+                finding_id = finding.finding_id or (
+                    f"audit:{repair_state.cycle_id}:{next_round}:{index:03d}"
+                )
+                target_info = {
                     "fingerprint": finding.fingerprint,
-                    "finding_ids": [finding_id],
-                    "finding": finding.model_dump(mode="json"),
-                    "instruction": finding.expected or spec.description,
-                    "depends_on": [],
+                    "finding_id": finding_id,
+                    "code": finding.code,
+                    "severity": finding.severity.value,
+                    "target_refs": list(finding.target_refs),
+                    "source_refs": list(finding.source_refs),
+                    "message": finding.message,
+                    "expected": finding.expected or spec.description,
+                    "evidence": dict(finding.evidence),
+                    "source": finding.source,
+                    "confidence": finding.confidence,
                 }
-            )
+                group_targets.append(target_info)
+                for group_refs in action_groups:
+                    if budget.used_actions + len(group_actions) >= budget.max_actions:
+                        group_manual.append(finding)
+                        group_manual_reason = (
+                            group_manual_reason or "budget_exhausted:max_actions"
+                        )
+                        break
+                    group_actions.append(
+                        {
+                            "action_id": (
+                                f"repair:{repair_state.cycle_id}:{next_round}:"
+                                f"{len(group_actions) + 1}"
+                            ),
+                            "issue_code": finding.code,
+                            "executor_kind": route.executor_kind,
+                            "executor_ref": executor_ref,
+                            "target_stage": candidate_stage,
+                            "target_refs": list(group_refs),
+                            "finding_id": finding_id,
+                            "fingerprint": finding.fingerprint,
+                            "finding_ids": [finding_id],
+                            "finding": finding.model_dump(mode="json"),
+                            "instruction": finding.expected or spec.description,
+                            "depends_on": [],
+                        }
+                    )
+            if group_manual:
+                manual_findings.extend(group_manual)
+                manual_reason = manual_reason or group_manual_reason
+            if group_actions:
+                chosen_stage = candidate_stage
+                planned_actions = group_actions
+                planned_targets = group_targets
+                ordered_targets = stage_ordered_targets
+                break
+        if chosen_stage is not None:
+            break
 
-    if not planned_actions:
+    if chosen_stage is None:
         return RepairPlan(
-            manual_findings=manual_findings or stage_findings,
+            manual_findings=manual_findings or semantic_findings,
             reason=manual_reason or "no_actionable",
-            stage=selected_stage,
+            stage=first_stage,
         )
+    selected_stage = chosen_stage
 
     closure_refs = (
         _split_closure_refs(planned_actions, ordered_targets)
@@ -515,6 +591,9 @@ def plan_repair_round(
         "expected_revision": int(expected_revision),
         "actions": planned_actions,
         "targets": planned_targets,
+        "manual_findings": [
+            finding.model_dump(mode="json") for finding in manual_findings
+        ],
         "authorized_refs": authorized_refs,
         "closure_refs": sorted(closure_refs),
         "rebuild_from": rebuild_from,
@@ -526,6 +605,7 @@ def plan_repair_round(
     return RepairPlan(
         round=round_data,
         manual_findings=manual_findings,
+        reason=manual_reason if manual_findings else None,
         stage=selected_stage,
     )
 
@@ -549,6 +629,12 @@ def evaluate_reaudit(
         for target in (pending_round.get("targets") or [])
         if target.get("fingerprint")
     }
+    manual_targets = {
+        str(target.get("fingerprint")): target
+        for target in (pending_round.get("manual_findings") or [])
+        if isinstance(target, Mapping) and target.get("fingerprint")
+    }
+    baseline_targets = {**manual_targets, **old_targets}
     new_index = _index_findings(findings)
     checks = dict(
         deterministic_checks or pending_round.get("deterministic_checks") or {}
@@ -569,7 +655,7 @@ def evaluate_reaudit(
     severity_escalations: list[dict[str, Any]] = []
     failure_reasons: dict[str, str] = {}
 
-    for fingerprint, target in old_targets.items():
+    for fingerprint, target in baseline_targets.items():
         check_passed, failed_checks = _check_passed(fingerprint)
         old_severity = str(target.get("severity") or "warning")
         new_finding = new_index.get(fingerprint)
@@ -611,7 +697,7 @@ def evaluate_reaudit(
     introduced_outside: list[str] = []
     residual_warnings: list[str] = []
     for fingerprint, finding in new_index.items():
-        if fingerprint in old_targets:
+        if fingerprint in baseline_targets:
             continue
         if finding.severity != ReviewSeverity.BLOCKING:
             residual_warnings.append(fingerprint)
