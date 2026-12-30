@@ -304,11 +304,11 @@ _OUTFIT_DETAIL_ZH_RE = re.compile(
     r"(?:穿着|身穿|身着|披着|戴着|袖口|衣领|领口|裙摆|裤脚)[^，,。；;\n\[\]]*"
 )
 _OUTFIT_PHRASE_EN_RE = re.compile(
-    r"(?i)\b(?:in\s+)?(?:(?:dark|light|deep|pale|bright|navy|black|white|blue|red|green|"
+    r"(?i)\b(?:in\s+)?(?:(?:dark|light|deep|pale|bright|soft|navy|black|white|blue|red|green|"
     r"yellow|grey|gray|brown|pink|purple|orange|beige)\s+)?"
-    r"(?:[a-z-]+\s+){0,2}(?:school\s+uniform|uniform|jacket|coat|shirt|dress|"
+    r"(?:[a-z-]+\s+){0,2}(?:school\s+uniform|uniform|jacket|coat|shirt|blouse|dress|"
     r"hoodie|sweater|suit|trousers|pants|skirt|blazer|t-shirt|vest|raincoat|"
-    r"cardigan|shorts)\b"
+    r"cardigan|shorts|gown|overalls|apron|robe|scarf|jeans|cap|hat)\b"
 )
 _OUTFIT_PHRASE_ZH_RE = re.compile(
     r"(?:深蓝|浅蓝|蓝色|黑色|白色|红色|灰色|黄色|绿色|棕色|粉色|紫色|橙色|"
@@ -319,11 +319,15 @@ _FACE_DETAIL_EN_RE = re.compile(
     r"(?i)\b(?:facial\s+features?|detailed\s+face|face\s+clearly\s+visible|"
     r"smiling|smile|cheerful\s+expression|pensive\s+expression|vacant\s+gaze|"
     r"expression\s+(?:showing|of|revealing)\s+[^,.;\n\[\]]*|"
+    r"(?:[a-z-]+\s+){0,2}expression\b|"
+    r"(?:[a-z-]+\s+){0,2}(?:gaze|eyes?)\s+"
+    r"(?:fixed|locked|resting|turned|turning|drifting)\s+"
+    r"(?:on|toward|at)\s+[^,.;\n\[\]]*|"
     r"(?:[A-Z][a-z]+\s+)?[A-Z][A-Za-z'’-]*'s\s+gaze\s+locks?\s+on\s+[^,.;\n\[\]]*|"
     r"gaze\s+locks?\s+on\s+[^,.;\n\[\]]*|"
     r"eyes?\s+(?:shifting|full|shining|narrowing|widening)[^,.;\n\[\]]*|"
     r"(?:gentle|bright|soft|warm|vacant|pensive|distant)\s+"
-    r"(?:and\s+\w+\s+)?eyes?\b|"
+    r"(?:and\s+\w+\s+)?(?:eyes?|gaze)\b|"
     r"looking\s+at\s+(?:the\s+)?camera)\b"
 )
 _FACE_DETAIL_ZH_RE = re.compile(

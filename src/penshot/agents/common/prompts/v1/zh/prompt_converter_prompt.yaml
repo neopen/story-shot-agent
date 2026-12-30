@@ -1,4 +1,4 @@
-version: "1.6"
+version: "1.7"
 changelog: |
   - 2026-03-18: 规范化提示词、增加视觉风格参数、完整示例
   - 2026-03-15: 优化情感枚举
@@ -6,6 +6,7 @@ changelog: |
   - 2026-03-28: 添加修复参数，通过修复建议和问题修复问题
   - 2026-03-30: 添加 history_hint 参数，支持记忆功能的 历史上下文提示
   - 2026-11-13: 增加 dialogue_language 输出与台词/音色语言约束，中文对照只进注释段
+  - 2026-12-30: 禁止在提示词正文写入示例 character_id/角色ID，避免角色锚点污染
 
 prompt_converter_system:
   name: "prompt_converter_system"
@@ -49,7 +50,8 @@ prompt_converter_system:
       - frame_rate: 24
     
     【角色一致性】
-      - character_id: "lin_xiaoyu/chen_yang"
+      - 片段末尾使用 [Character consistency: 角色名, ...] 记录角色约束
+      - 禁止在提示词正文中写入 character_id、角色ID 或示例 ID（例如 lin_xiaoyu/chen_yang），只允许使用当前片段的真实角色名
       - seed: 42719  # 用于保持跨片段一致性
     
     【参数优先级】

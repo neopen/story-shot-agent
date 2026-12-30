@@ -46,6 +46,7 @@ from penshot.core.domain.prompt_converter_models import (
     AudioVoiceType,
     VideoStyle,
 )
+from penshot.core.domain.prompt_length import shorten_prompt_to_limit
 from penshot.core.domain.quality_models import QualityRepairParams
 from penshot.core.domain.script_models import ElementType, ParsedScript
 from penshot.core.domain.shot_language import get_language
@@ -270,13 +271,11 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
             prompt_length = count_prompt_length(prompt.prompt)
 
             if prompt_length > self.config.prompt_length_max_threshold:
-                # 截断
-                prompt.prompt = (
-                    prompt.prompt[: self.config.prompt_length_max_threshold - 20]
-                    + "..."
+                prompt.prompt = shorten_prompt_to_limit(
+                    prompt.prompt, self.config.prompt_length_max_threshold
                 )
                 info(
-                    f"截断过长提示词: {prompt.fragment_id} {prompt_length} -> {self.config.prompt_length_max_threshold}"
+                    f"缩短过长提示词: {prompt.fragment_id} {prompt_length} -> {count_prompt_length(prompt.prompt)}"
                 )
 
             elif prompt_length < self.config.prompt_length_min_threshold:

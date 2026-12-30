@@ -1,4 +1,4 @@
-version: "1.6"
+version: "1.7"
 
 prompt_converter_system:
   name: "prompt_converter_system"
@@ -22,6 +22,7 @@ prompt_converter_system:
       - Each character's visual traits (clothing color, material, style, etc.) must be accurately transmitted and not changed.
       - Do not assign one character's clothing features to another character.
       - Prop details (name, color, visible text) must be kept intact.
+      - Never write character_id, character ID, or placeholder IDs (such as lin_xiaoyu or chen_yang) into the prompt text; refer only to real character names from the provided character info.
 
     Audio prompt requirements:
       - Based on provided character info, audio context and fragment duration, generate complete audio parameters.

@@ -28,6 +28,12 @@ from penshot.core.domain.style_anchors import (
 )
 
 _STYLE_PREFIX_RE = re.compile(r"\[Style:[^\]]*\]", re.IGNORECASE)
+_LENS_EN_RE = re.compile(
+    r"(?i)\b(?:anamorphic|wide[- ]angle|telephoto|\d{2,3}\s*mm)\s+lens\b"
+)
+_LENS_ZH_RE = re.compile(
+    r"(?:\d{2,3}\s*mm\s*镜头|变形宽银幕镜头|宽银幕变形镜头|广角镜头|长焦镜头)"
+)
 
 # 需要确定性风格修复的问题码；续写前缀兼容 ``continuity_style_inconsistent``
 _STYLE_ISSUE_CODES = (
@@ -102,8 +108,86 @@ def _remove_phrase(text: str, phrase: str) -> str:
     return updated.strip(" ,")
 
 
-def _repair_prompt_text(text: str, target_style: str) -> tuple[str, list[str]]:
-    """把风格前缀统一为目标风格并移除冲突风格短语"""
+def _lens_key(text: str) -> str:
+    normalized = re.sub(r"\s+", "", (text or "").lower())
+    mm = re.search(r"(\d{2,3})mm", normalized)
+    if mm:
+        return f"num:{mm.group(1)}"
+    if (
+        "变形宽银幕" in normalized
+        or "宽银幕变形" in normalized
+        or "anamorphic" in normalized
+    ):
+        return "anamorphic"
+    if "广角" in normalized or "wide-angle" in normalized or "wideangle" in normalized:
+        return "wide"
+    if "长焦" in normalized or "telephoto" in normalized:
+        return "tele"
+    return ""
+
+
+def _lens_display(key: str) -> tuple[str, str]:
+    if key.startswith("num:"):
+        focal = key.split(":", 1)[1]
+        return f"{focal}mm lens", f"{focal}mm镜头"
+    if key == "anamorphic":
+        return "anamorphic lens", "变形宽银幕镜头"
+    if key == "wide":
+        return "wide-angle lens", "广角镜头"
+    if key == "tele":
+        return "telephoto lens", "长焦镜头"
+    return "", ""
+
+
+def _dominant_lens_style(
+    instructions: AIVideoInstructions,
+) -> tuple[str, str, str] | None:
+    """取多数片段使用的镜头语言，返回 (规范键, 英文目标, 中文目标)。"""
+    counts: dict[str, int] = {}
+    order: list[str] = []
+    for prompt in instructions.fragments:
+        text = prompt.prompt or ""
+        for pattern in (_LENS_EN_RE, _LENS_ZH_RE):
+            for match in pattern.finditer(text):
+                key = _lens_key(match.group(0))
+                if not key:
+                    continue
+                if key not in counts:
+                    order.append(key)
+                    counts[key] = 0
+                counts[key] += 1
+    if not counts:
+        return None
+    target_key = order[0]
+    for key in order[1:]:
+        if counts[key] > counts[target_key]:
+            target_key = key
+    target_en, target_zh = _lens_display(target_key)
+    if not target_en:
+        return None
+    return target_key, target_en, target_zh
+
+
+def _replace_lens_phrase(
+    text: str, pattern: re.Pattern[str], target_key: str, target: str
+) -> tuple[str, list[str]]:
+    replaced: list[str] = []
+
+    def _replace(match: re.Match[str]) -> str:
+        if _lens_key(match.group(0)) == target_key:
+            return match.group(0)
+        replaced.append(f"{match.group(0)} -> {target}")
+        return target
+
+    return pattern.sub(_replace, text), replaced
+
+
+def _repair_prompt_text(
+    text: str,
+    target_style: str,
+    target_lens: tuple[str, str, str] | None = None,
+) -> tuple[str, list[str], list[str]]:
+    """把风格前缀统一为目标风格，移除冲突短语并统一镜头语言。"""
     stripped = _STYLE_PREFIX_RE.sub("", text or "").strip()
     stripped = re.sub(r"\s{2,}", " ", stripped)
 
@@ -116,8 +200,43 @@ def _repair_prompt_text(text: str, target_style: str) -> tuple[str, list[str]]:
             stripped = updated
             removed.append(phrase)
 
+    lens_replaced: list[str] = []
+    if target_lens is not None:
+        target_key, target_en, target_zh = target_lens
+        for pattern, target in ((_LENS_EN_RE, target_en), (_LENS_ZH_RE, target_zh)):
+            if not target:
+                continue
+            stripped, replaced = _replace_lens_phrase(
+                stripped, pattern, target_key, target
+            )
+            lens_replaced.extend(replaced)
+
     prefix = f"[Style: {target_style}]"
-    return (f"{prefix} {stripped}".strip() if stripped else prefix), removed
+    combined = f"{prefix} {stripped}".strip() if stripped else prefix
+    return combined, removed, lens_replaced
+
+
+def normalize_instruction_lens(instructions: AIVideoInstructions) -> list[str]:
+    """以多数片段镜头语言为准统一全片英文/中文镜头短语，返回动作描述。"""
+    target_lens = _dominant_lens_style(instructions)
+    if target_lens is None:
+        return []
+    target_key, target_en, target_zh = target_lens
+    actions: list[str] = []
+    for prompt in instructions.fragments:
+        text = prompt.prompt or ""
+        updated = text
+        for pattern, target in ((_LENS_EN_RE, target_en), (_LENS_ZH_RE, target_zh)):
+            updated, replaced = _replace_lens_phrase(
+                updated, pattern, target_key, target
+            )
+            if replaced:
+                actions.append(
+                    f"统一镜头语言: {prompt.fragment_id} {', '.join(replaced)}"
+                )
+        if updated != text:
+            prompt.prompt = updated
+    return actions
 
 
 def repair_prompt_styles(
@@ -148,6 +267,7 @@ def repair_prompt_styles(
     if not target_style:
         result.unresolved = list(style_issues)
         return result
+    target_lens = _dominant_lens_style(instructions)
 
     available_ids = {prompt.fragment_id for prompt in instructions.fragments}
     flagged_ids = {
@@ -170,7 +290,9 @@ def repair_prompt_styles(
         if flagged_ids and prompt.fragment_id not in flagged_ids:
             continue
         old_style = str(getattr(prompt, "style", "") or "")
-        text, removed = _repair_prompt_text(prompt.prompt or "", target_style)
+        text, removed, lens_replaced = _repair_prompt_text(
+            prompt.prompt or "", target_style, target_lens
+        )
         changed = text != (prompt.prompt or "") or old_style != target_style
         prompt.prompt = text
         prompt.style = target_style
@@ -179,6 +301,8 @@ def repair_prompt_styles(
         detail = f"统一风格: {prompt.fragment_id} -> {target_style}"
         if removed:
             detail = f"{detail}（移除冲突短语: {', '.join(removed)}）"
+        if lens_replaced:
+            detail = f"{detail}（统一镜头语言: {', '.join(lens_replaced)}）"
         result.actions.append(detail)
 
     return result

@@ -27,6 +27,7 @@ from penshot.agents.prompt_generator.scene_prompt_realign import (
 )
 from penshot.agents.prompt_generator.style_prompt_repair import (
     is_style_issue,
+    normalize_instruction_lens,
     repair_prompt_styles,
     repair_style_from_codes,
 )
@@ -49,6 +50,8 @@ from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
+from penshot.core.domain.prompt_length import shorten_prompt_to_limit
+from penshot.core.domain.prompt_sanitize import strip_character_id_tokens
 from penshot.core.domain.quality_models import (
     BasicViolation,
     IssueType,
@@ -93,10 +96,24 @@ _PROMPT_REPAIR_AUTO_CODES = frozenset(
         "AUDIO_DIALOGUE_CUE_MISMATCH",
         "PROMPT_SHOT_PHRASE_CONFLICT",
         "PROMPT_SILHOUETTE_CONFLICT",
+        "APPEARANCE_ANCHOR_POLLUTED",
         RuleType.CAMERA_MOTION_PROMPT_MISMATCH.code,
         RuleType.SHOT_TYPE_PROMPT_MISMATCH.code,
     }
 )
+
+
+_PROMPT_RULE_UNSUPPORTED_CODES = frozenset(
+    {
+        "AUDIO_BGM_MISSING",
+        "AUDIO_SFX_MISSING",
+    }
+)
+
+
+def supports_prompt_rule_repair(code: str) -> bool:
+    """判断 convert_prompt 规则码是否有确定性修复策略，避免无执行器空转。"""
+    return str(code or "").strip().upper() not in _PROMPT_RULE_UNSUPPORTED_CODES
 
 
 class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequence]):
@@ -368,6 +385,20 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
                 return None
 
             debug(f"提示词转换完成，指令数: {len(instructions.fragments)}")
+
+            # 清除模型误写入的示例 character_id/角色ID，避免角色锚点污染
+            sanitized_fragments = 0
+            for fragment in instructions.fragments:
+                cleaned, removed = strip_character_id_tokens(fragment.prompt or "")
+                if removed and cleaned != fragment.prompt:
+                    fragment.prompt = cleaned
+                    sanitized_fragments += 1
+            if sanitized_fragments:
+                info(f"已清除 {sanitized_fragments} 个片段中误写的角色ID参数")
+
+            lens_changes = normalize_instruction_lens(instructions)
+            if lens_changes:
+                info(f"已统一全片镜头语言: {len(lens_changes)} 项调整")
 
             # 统计提示词长度
             prompt_lengths = [len(f.prompt) for f in instructions.fragments]
@@ -754,15 +785,16 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
                 prompt_length = count_prompt_length(prompt.prompt)
                 if (
                     "过长" in (issue.issue_desc or "")
-                    and prompt_length > self.config.prompt_length_max_threshold
-                ):
-                    # 截断提示词
-                    prompt.prompt = (
-                        prompt.prompt[: self.config.prompt_length_max_threshold] + "..."
+                    or issue.issue_code == "PROMPT_TOO_LONG"
+                ) and prompt_length > self.config.prompt_length_max_threshold:
+                    shortened = shorten_prompt_to_limit(
+                        prompt.prompt, self.config.prompt_length_max_threshold
                     )
-                    repair_actions.append(
-                        f"截断过长提示词: {fragment_id} {prompt_length} -> {self.config.prompt_length_max_threshold} 个单词"
-                    )
+                    if shortened != prompt.prompt:
+                        prompt.prompt = shortened
+                        repair_actions.append(
+                            f"缩短过长提示词: {fragment_id} {prompt_length} -> {count_prompt_length(prompt.prompt)} 个词元"
+                        )
 
                 elif (
                     "过短" in (issue.issue_desc or "")
@@ -824,22 +856,23 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
                             if full_dialogue not in cleaned_prompt:
                                 cleaned_prompt = f"{cleaned_prompt} '{full_dialogue}'"
 
-                prompt.prompt = cleaned_prompt
-                repair_actions.append(
-                    f"修复截断: {fragment_id} ({len(original_prompt)} -> {len(cleaned_prompt)}字符)"
-                )
+                if cleaned_prompt != original_prompt:
+                    prompt.prompt = cleaned_prompt
+                    repair_actions.append(
+                        f"修复截断: {fragment_id} ({len(original_prompt)} -> {len(cleaned_prompt)}字符)"
+                    )
 
-                # 额外记录原始截断问题
-                if not hasattr(instructions, "_truncation_fixes"):
-                    instructions._truncation_fixes = []
-                instructions._truncation_fixes.append(
-                    {
-                        "fragment_id": fragment_id,
-                        "original_length": len(original_prompt),
-                        "fixed_length": len(cleaned_prompt),
-                        "was_truncated": len(original_prompt) != len(cleaned_prompt),
-                    }
-                )
+                    # 额外记录原始截断问题
+                    if not hasattr(instructions, "_truncation_fixes"):
+                        instructions._truncation_fixes = []
+                    instructions._truncation_fixes.append(
+                        {
+                            "fragment_id": fragment_id,
+                            "original_length": len(original_prompt),
+                            "fixed_length": len(cleaned_prompt),
+                            "was_truncated": True,
+                        }
+                    )
 
         # ========== 4. 修复风格不一致（确定性收敛，不依赖再次调用 LLM） ==========
         style_resolved: list[Any] = []
@@ -848,6 +881,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
             # 统一 [Style: ...] 前缀并移除冲突风格短语
             style_result = repair_prompt_styles(instructions, style_issues)
             repair_actions.extend(style_result.actions)
+            repair_actions.extend(normalize_instruction_lens(instructions))
             style_resolved = style_result.resolved
             if not style_result.target_style:
                 warning("未找到可用风格来源，风格问题直接转人工处理，不再重试")
@@ -1019,6 +1053,24 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
                 continue
             if apply_silhouette_constraints_to_prompt(prompt):
                 repair_actions.append(f"移除剪影片段面部/服装细节: {fragment_id}")
+
+        # ========== 8.7 移除提示词中的示例角色 ID 污染 ==========
+        anchor_issues = [
+            i for i in issues if i.issue_code == "APPEARANCE_ANCHOR_POLLUTED"
+        ]
+        for issue in anchor_issues:
+            fragment_id = issue.fragment_id
+            prompt = (
+                self._find_prompt(instructions, fragment_id) if fragment_id else None
+            )
+            if prompt is None:
+                continue
+            cleaned, removed = strip_character_id_tokens(prompt.prompt or "")
+            if removed and cleaned != prompt.prompt:
+                prompt.prompt = cleaned
+                repair_actions.append(
+                    f"移除角色ID污染: {fragment_id}（{', '.join(removed)}）"
+                )
 
         # ========== 9. 全局景别兜底归一（长度截断等修复可能删除开头景别） ==========
         for change in normalize_instructions_shot_phrases(instructions):

@@ -91,15 +91,25 @@ def _load_converter_template(language: str) -> dict:
 
 
 def test_converter_templates_require_dialogue_language():
-    """FR-084/AC-074：中英文模板版本升到 1.6，且都要求输出 dialogue_language"""
+    """FR-084/AC-074：中英文模板版本升到 1.7，且都要求输出 dialogue_language"""
     for language in ("zh", "en"):
         data = _load_converter_template(language)
         system = data["prompt_converter_system"]["template"]
         user = data["prompt_converter_user"]["template"]
 
-        assert data["version"] == "1.6"
+        assert data["version"] == "1.7"
         assert "dialogue_language" in system
         assert "dialogue_language" in user
+
+
+def test_converter_templates_forbid_example_character_ids_in_prompt():
+    zh_system = _load_converter_template("zh")["prompt_converter_system"]["template"]
+    en_system = _load_converter_template("en")["prompt_converter_system"]["template"]
+
+    assert "禁止在提示词正文中写入 character_id" in zh_system
+    assert "lin_xiaoyu/chen_yang" in zh_system
+    assert "Never write character_id" in en_system
+    assert "lin_xiaoyu or chen_yang" in en_system
 
 
 def test_zh_template_requires_chinese_dialogue_and_voice():

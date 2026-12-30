@@ -135,9 +135,9 @@ def only_count_en(text: str) -> int:
 
 def count_prompt_length(text: str) -> int:
     """统计提示词长度：英文按单词、中文按字，不计数字与标点。"""
-    return count_words_full(
-        text, mode="all", include_numbers=False, include_punctuation=False
-    )
+    from penshot.core.domain.prompt_length import count_prompt_units
+
+    return count_prompt_units(text)
 
 
 def final_count_words(text: str) -> int:
