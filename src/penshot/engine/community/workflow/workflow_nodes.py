@@ -83,6 +83,7 @@ from penshot.providers.assets import (
     backfill_outfits,
     backfill_usage,
 )
+from penshot.providers.llm_budget import LLMBudgetExceeded
 from penshot.providers.model_adapter import (
     apply_image_to_video_routing,
     resolve_model_name,
@@ -481,6 +482,8 @@ class WorkflowNodes(
             self.script_parser.clear_repair_params()
             self.script_parser.clear_historical_context()
 
+        except LLMBudgetExceeded:
+            raise
         except Exception as e:
             print_log_exception()
             error_msg = f"剧本解析失败: {e!s}"
@@ -711,6 +714,8 @@ class WorkflowNodes(
             self.shot_segmenter.clear_repair_params()
             self.shot_segmenter.clear_historical_context()
 
+        except LLMBudgetExceeded:
+            raise
         except Exception as e:
             print_log_exception()
             error_msg = f"分镜解析节点异常: {e!s}"
@@ -886,6 +891,8 @@ class WorkflowNodes(
             self.video_splitter.clear_repair_params()
             self.video_splitter.clear_historical_context()
 
+        except LLMBudgetExceeded:
+            raise
         except Exception as e:
             print_log_exception()
             error_msg = f"视频分段异常: {e!s}"
@@ -1064,6 +1071,8 @@ class WorkflowNodes(
                             f"scope={sorted(local_scope)}, "
                             f"regenerated={len(regenerated_by_id)}"
                         )
+                except LLMBudgetExceeded:
+                    raise
                 except Exception as exc:
                     warning(f"局部重建提示词失败，回退全量转换: {exc}")
                     worked_instructions = None
@@ -1082,6 +1091,9 @@ class WorkflowNodes(
                     parsed_script=state.domain.parsed_script,
                 )
 
+            if not instructions:
+                raise RuntimeError("提示词转换返回空结果")
+
             # 更新状态：转换完成
             self._update_task_progress(
                 state.input.task_id, PlanStage.CONVERT_COMPLETE, 100
@@ -1096,9 +1108,6 @@ class WorkflowNodes(
                     ),
                 },
             )
-
-            if not instructions:
-                raise RuntimeError("提示词转换返回空结果")
 
             debug(f"片段指令转换完成，指令片段数: {len(instructions.fragments)}")
 
@@ -1186,6 +1195,8 @@ class WorkflowNodes(
             self.prompt_converter.clear_repair_params()
             self.prompt_converter.clear_historical_context()
 
+        except LLMBudgetExceeded:
+            raise
         except Exception as e:
             print_log_exception()
             error_msg = f"片段指令转换异常: {e!s}"

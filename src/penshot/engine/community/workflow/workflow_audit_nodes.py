@@ -50,6 +50,7 @@ from penshot.engine.community.workflow.workflow_structured_repair import (
     sync_repair_expected_revision,
 )
 from penshot.logger import debug, error, info, warning
+from penshot.providers.llm_budget import LLMBudgetExceeded
 from penshot.providers.model_adapter import (
     collect_plan_scene_violations,
 )
@@ -710,11 +711,12 @@ class WorkflowAuditNodesMixin:
                 "quality_auditor_result.json",
             )
 
-            if hasattr(result, "detailed_analysis"):
+            detailed_analysis = getattr(result, "detailed_analysis", None)
+            if detailed_analysis is not None:
                 self.storage.save_obj_result(
                     state.input.script_id,
                     state.input.task_id,
-                    result.detailed_analysis,
+                    detailed_analysis,
                     "quality_auditor_detailed_analysis.json",
                 )
 
@@ -739,6 +741,8 @@ class WorkflowAuditNodesMixin:
                 state.execution.needs_human_review = True
                 state.errors.error_source = PipelineNode.AUDIT_QUALITY
 
+        except LLMBudgetExceeded:
+            raise
         except Exception as e:
             print_log_exception()
             error_msg = f"质量审查异常: {e!s}"

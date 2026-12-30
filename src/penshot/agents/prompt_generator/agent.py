@@ -60,6 +60,7 @@ from penshot.core.domain.style_anchors import (
 )
 from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import debug, error, info, warning
+from penshot.providers.llm_budget import LLMBudgetExceeded
 from penshot.providers.model_adapter.capability_registry import (
     get_capability,
     list_model_names,
@@ -415,6 +416,8 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
             self.last_instructions = instructions
             return instructions
 
+        except LLMBudgetExceeded:
+            raise
         except Exception as e:
             print_log_exception()
             error(f"视频转换提示词异常: {e}")

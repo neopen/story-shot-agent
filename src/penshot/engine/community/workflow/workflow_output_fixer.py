@@ -36,6 +36,7 @@ from penshot.engine.community.workflow.workflow_film_plan import (
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 from penshot.engine.ports.human import HumanApprovalRequired
 from penshot.logger import debug, error, info, warning
+from penshot.providers.llm_budget import LLMBudgetExceeded
 from penshot.utils.log_utils import print_log_exception
 from penshot.utils.obj_utils import convert_data_dict_safe, to_dict
 
@@ -234,6 +235,9 @@ class WorkflowOutputFixer:
 
         except HumanApprovalRequired:
             # 人工审批暂停属于控制流，不能被折算成失败结果
+            raise
+        except LLMBudgetExceeded:
+            # 预算耗尽需要由任务层按 BUDGET_EXCEEDED 终结，不折算为普通失败
             raise
         except Exception as e:
             error(f"增强workflow调用失败: {e!s}")

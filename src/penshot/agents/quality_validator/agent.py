@@ -32,6 +32,7 @@ from penshot.core.domain.quality_models import (
 )
 from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import debug, error, info, warning
+from penshot.providers.llm_budget import LLMBudgetExceeded
 from penshot.utils.log_utils import print_log_exception
 
 
@@ -227,6 +228,8 @@ class QualityAuditorAgent:
             )
             return final_report
 
+        except LLMBudgetExceeded:
+            raise
         except Exception as e:
             print_log_exception()
             error(f"质量审查异常: {e}")

@@ -1046,7 +1046,7 @@
             "type": "number"
           },
           "llm_task_max_tokens": {
-            "default": 60000,
+            "default": 200000,
             "title": "Llm Task Max Tokens",
             "type": "integer"
           },
@@ -1286,7 +1286,7 @@
             "type": "number"
           },
           "llm_task_max_tokens": {
-            "default": 60000,
+            "default": 200000,
             "title": "Llm Task Max Tokens",
             "type": "integer"
           },

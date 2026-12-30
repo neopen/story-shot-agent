@@ -72,7 +72,7 @@ class ShotConfig(AIConfig):
 
     # ======================LLM 任务级预算（对接 NeoTask 预算护栏）
     # 最多允许的任务级 LLM token 总量；0 表示不限总额，仍按 Agent 最低预算控制单次输出
-    llm_task_max_tokens: int = 60000
+    llm_task_max_tokens: int = 200000
     # 最多允许的任务级 LLM 费用；0 表示不限制费用
     llm_task_max_cost: float = 0.0
 

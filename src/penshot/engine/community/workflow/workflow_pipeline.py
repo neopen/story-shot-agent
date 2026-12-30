@@ -1303,6 +1303,9 @@ class MultiAgentPipeline:
         except HumanApprovalRequired:
             # 人工审批暂停：不能回退到原始同步调用，否则会丢失等待语义
             raise
+        except LLMBudgetExceeded:
+            # 预算耗尽不能触发原始 invoke 回退重跑
+            raise
         except Exception as e:
             error(f"增强工作流执行失败: {e!s}")
 
