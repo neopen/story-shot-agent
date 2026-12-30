@@ -279,8 +279,6 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
             self.last_llm_result.get("fragments_checked", [])
         )
 
-    _PROMPT_PREVIEW_LIMIT = 400
-
     def _build_audit_prompt(
         self,
         instructions: AIVideoInstructions,
@@ -291,11 +289,6 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
         fragment_sources = source_context.get("fragments") or {}
         fragments_list = []
         for i, frag in enumerate(instructions.fragments):
-            prompt_preview = (
-                frag.prompt[: self._PROMPT_PREVIEW_LIMIT] + "…"
-                if len(frag.prompt) > self._PROMPT_PREVIEW_LIMIT
-                else frag.prompt
-            )
             linked = (fragment_sources.get(frag.fragment_id) or {}).get(
                 "element_ids", []
             ) or []
@@ -305,9 +298,12 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
                 else ""
             )
             cue_text = self._format_dialogue_cues(frag)
+            audio = getattr(frag, "audio", None)
+            audio_prompt = str(getattr(audio, "prompt", "") or "").strip()
+            audio_text = f" | 音频提示: {audio_prompt}" if audio_prompt else ""
             fragments_list.append(
                 f"  {i + 1}. [{frag.fragment_id}] {frag.duration}秒: "
-                f"{prompt_preview}{link_text}{cue_text}"
+                f"{frag.prompt or ''}{link_text}{cue_text}{audio_text}"
             )
 
         prompt_template = self._get_prompt_template("quality_auditor_user")

@@ -125,8 +125,10 @@ def test_broad_color_list_is_not_drift():
     issues = _color_issues(
         [
             "medium shot, wearing a blue raincoat",
-            "medium shot, wearing a black raincoat, cyan gray green yellow, "
-            "深色 灰 绿 青 黄 黑",
+            (
+                "medium shot, wearing a black raincoat, cyan gray green yellow, "
+                "深色 灰 绿 青 黄 黑"
+            ),
         ]
     )
 
@@ -143,3 +145,15 @@ def test_specific_color_change_still_reported():
     )
 
     assert issues
+
+
+def test_corridor_word_does_not_trigger_walk_action_break():
+    """“走廊/跑道”等复合词中的动作字不应被识别成行走/奔跑动作。"""
+    issues = _action_issues(
+        [
+            "张晨抱着篮球跑来，两人并肩站在走廊前",
+            "张晨笑容灿烂，夕阳透过走廊窗户洒在两人身上",
+        ]
+    )
+
+    assert issues == []
