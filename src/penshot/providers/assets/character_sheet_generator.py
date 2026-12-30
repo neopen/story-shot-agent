@@ -276,17 +276,27 @@ def _merge_outfit_texts(current: str, extra: str) -> str:
     for text in (current, extra):
         for clause in _CLAUSE_SPLIT_RE.split(str(text or "")):
             clause = clause.strip(" ，,；;。")
-            if clause and clause not in parts:
-                parts.append(clause)
+            if not clause:
+                continue
+            if any(clause == existing or clause in existing for existing in parts):
+                continue
+            containing = [existing for existing in parts if existing in clause]
+            if containing and not any(
+                len(_missing_outfit_fields(clause))
+                < len(_missing_outfit_fields(existing))
+                for existing in containing
+            ):
+                continue
+            parts.append(clause)
     return "，".join(parts)
 
 
 def _script_outfit_candidate(current: str, outfit: Any) -> tuple[str, str] | None:
     """用剧本结构化服装补全缺失要素（优先于片段提示词）
 
-    ``global_metadata.character_outfits`` 是解析阶段的确定性结论：``material``
-    只补材质；``description`` 承载完整着装，材质为“未知”时仍是可信来源，
-    可避免回退到片段正文里其他角色的服装子句。
+    ``global_metadata.character_outfits`` 是解析阶段的确定性结论，颜色、款式、
+    材质与描述共同构成完整着装；补全时合并所有可用字段，避免命中材质分支后
+    提前返回而丢失颜色/款式。材质为“未知”时其余字段仍是可信来源。
     """
     if not outfit:
         return None
@@ -308,10 +318,13 @@ def _script_outfit_candidate(current: str, outfit: Any) -> tuple[str, str] | Non
         style = _normalize_outfit_value(
             outfit.get("style") if isinstance(outfit, Mapping) else None
         )
-    # 颜色与款式同属剧本结构化服装，补全时一并带入，避免“只有校服+棉质”被误判缺颜色
-    structured_parts = [part for part in (color, description, style) if part]
-    if structured_parts:
-        description = "，".join(dict.fromkeys(structured_parts))
+
+    material_part = (
+        material if material and contains_keyword(material, MATERIAL_KEYWORDS) else ""
+    )
+    structured_parts = [
+        part for part in (color, style, material_part, description) if part
+    ]
 
     def improves(candidate: str) -> bool:
         """补全后必须比原描述更完整，且确实包含穿着内容"""
@@ -319,12 +332,15 @@ def _script_outfit_candidate(current: str, outfit: Any) -> tuple[str, str] | Non
             return False
         return len(_missing_outfit_fields(candidate)) < current_missing
 
-    if material and contains_keyword(material, MATERIAL_KEYWORDS):
-        merged = f"{current}，{material}" if current else material
+    if material_part:
+        merged = _merge_outfit_texts(current, material_part)
         if improves(merged):
-            return merged, SCRIPT_MATERIAL_SOURCE
-    if description:
-        merged = _merge_outfit_texts(current, description)
+            # 仅材质字段可用时保留材质来源；存在其他结构化字段时整组合并
+            if not structured_parts or structured_parts == [material_part]:
+                return merged, SCRIPT_MATERIAL_SOURCE
+
+    if structured_parts:
+        merged = _merge_outfit_texts(current, "，".join(structured_parts))
         if improves(merged):
             return merged, SCRIPT_OUTFIT_SOURCE
     return None

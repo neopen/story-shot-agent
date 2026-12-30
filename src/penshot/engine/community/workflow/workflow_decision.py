@@ -711,25 +711,32 @@ class PipelineDecision:
 
         passed_checks = report.stats.get("passed_checks", 0)
         total_checks = report.stats.get("total_checks", 0)
-        # 记录审计结果到状态（审计历史挂在嵌套的 domain 状态上）
-        state.domain.audit_history.append(
-            {
-                "timestamp": datetime.now().isoformat(),
+        metadata = getattr(report, "metadata", None)
+        already_recorded = isinstance(metadata, dict) and bool(
+            metadata.get("domain_audit_recorded")
+        )
+        if not already_recorded:
+            # 记录审计结果到状态（审计历史挂在嵌套的 domain 状态上）
+            state.domain.audit_history.append(
+                {
+                    "timestamp": datetime.now().isoformat(),
+                    "status": report.status.value,
+                    "score": report.score,
+                    "passed_checks": passed_checks,
+                    "total_checks": total_checks,
+                }
+            )
+
+            # 保存最后的审计结果
+            state.domain.last_audit_result = {
                 "status": report.status.value,
                 "score": report.score,
                 "passed_checks": passed_checks,
                 "total_checks": total_checks,
+                "stats": getattr(report, "stats", {}),
             }
-        )
-
-        # 保存最后的审计结果
-        state.domain.last_audit_result = {
-            "status": report.status.value,
-            "score": report.score,
-            "passed_checks": passed_checks,
-            "total_checks": total_checks,
-            "stats": getattr(report, "stats", {}),
-        }
+            if isinstance(metadata, dict):
+                metadata["domain_audit_recorded"] = True
 
         info(
             f"审计报告详细: 状态={report.status.value}, 分数={report.score}%, 通过={passed_checks}/{total_checks}"

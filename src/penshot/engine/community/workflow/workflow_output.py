@@ -142,52 +142,44 @@ class WorkflowOutputWriter:
     def _capture_report_data(self, state: WorkflowState) -> dict[str, Any]:
         """在调用线程同步抓取报告所需的记忆数据，避免异步落盘前被 clear 清空。"""
         data: dict[str, Any] = {"stage_stats": {}, "issues": {}}
+        domain_stats = getattr(state.domain, "stage_stats", None) or {}
+        domain_issues = getattr(state.domain, "stage_issues", None) or {}
+        stage_mapping = {
+            "script_parser": PipelineNode.PARSE_SCRIPT.value,
+            "shot_segmenter": PipelineNode.SEGMENT_SHOT.value,
+            "video_splitter": PipelineNode.SPLIT_VIDEO.value,
+            "prompt_converter": PipelineNode.CONVERT_PROMPT.value,
+        }
         try:
             data["stage_stats"] = {
-                "script_parser": self.memory.get(
-                    f"stats_{PipelineNode.PARSE_SCRIPT.value}",
+                name: self.memory.get(
+                    f"stats_{stage}",
                     level=MemoryLevel.MEDIUM_TERM,
-                ),
-                "shot_segmenter": self.memory.get(
-                    f"stats_{PipelineNode.SEGMENT_SHOT.value}",
-                    level=MemoryLevel.MEDIUM_TERM,
-                ),
-                "video_splitter": self.memory.get(
-                    f"stats_{PipelineNode.SPLIT_VIDEO.value}",
-                    level=MemoryLevel.MEDIUM_TERM,
-                ),
-                "prompt_converter": self.memory.get(
-                    f"stats_{PipelineNode.CONVERT_PROMPT.value}",
-                    level=MemoryLevel.MEDIUM_TERM,
-                ),
+                )
+                or domain_stats.get(stage)
+                for name, stage in stage_mapping.items()
             }
         except Exception as e:
             error(f"抓取阶段统计失败: {e}")
+            data["stage_stats"] = {
+                name: domain_stats.get(stage) for name, stage in stage_mapping.items()
+            }
         try:
             data["issues"] = {
-                "script_parser": self.memory.get(
-                    f"issues_{PipelineNode.PARSE_SCRIPT.value}",
+                name: self.memory.get(
+                    f"issues_{stage}",
                     level=MemoryLevel.SHORT_TERM,
                     default=[],
-                ),
-                "shot_segmenter": self.memory.get(
-                    f"issues_{PipelineNode.SEGMENT_SHOT.value}",
-                    level=MemoryLevel.SHORT_TERM,
-                    default=[],
-                ),
-                "video_splitter": self.memory.get(
-                    f"issues_{PipelineNode.SPLIT_VIDEO.value}",
-                    level=MemoryLevel.SHORT_TERM,
-                    default=[],
-                ),
-                "prompt_converter": self.memory.get(
-                    f"issues_{PipelineNode.CONVERT_PROMPT.value}",
-                    level=MemoryLevel.SHORT_TERM,
-                    default=[],
-                ),
+                )
+                or domain_issues.get(stage, [])
+                for name, stage in stage_mapping.items()
             }
         except Exception as e:
             error(f"抓取阶段问题失败: {e}")
+            data["issues"] = {
+                name: domain_issues.get(stage, [])
+                for name, stage in stage_mapping.items()
+            }
         try:
             audit_history = self.memory.get(
                 "audit_results_history", level=MemoryLevel.MEDIUM_TERM, default=[]
@@ -195,10 +187,18 @@ class WorkflowOutputWriter:
             latest_audit = self.memory.get(
                 "latest_audit_result", level=MemoryLevel.SHORT_TERM
             )
-            data["audit_history"] = audit_history
-            data["latest_audit"] = latest_audit
+            data["audit_history"] = list(audit_history or []) or list(
+                getattr(state.domain, "audit_history", None) or []
+            )
+            data["latest_audit"] = latest_audit or getattr(
+                state.domain, "last_audit_result", None
+            )
         except Exception as e:
             error(f"抓取审查历史失败: {e}")
+            data["audit_history"] = list(
+                getattr(state.domain, "audit_history", None) or []
+            )
+            data["latest_audit"] = getattr(state.domain, "last_audit_result", None)
         try:
             data["memory_stats"] = self.memory.get_stats(
                 script_id=state.input.script_id

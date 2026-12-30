@@ -290,7 +290,7 @@ def apply_quality_gate(
 _OUTFIT_KEY_FIELDS = ("类型", "颜色", "材质")
 SILHOUETTE_CONSTRAINT = "silhouette / back view"
 _SILHOUETTE_EN_PROMPT = (
-    "silhouette / back view, face obscured, no visible clothing detail"
+    "silhouette / back view, face obscured, clothing details kept non-specific"
 )
 _SILHOUETTE_ZH_PROMPT = "剪影/背影，面部与服装细节不展开"
 _SILHOUETTE_NEGATIVE = (
@@ -298,11 +298,13 @@ _SILHOUETTE_NEGATIVE = (
 )
 
 _OUTFIT_DETAIL_EN_RE = re.compile(
-    r"(?i)\b(?:wearing|dressed\s+in|clad\s+in)\s+[^,.;\n]*"
+    r"(?i)(?:\b(?:in|of)\s+)?\b(?:wearing|dressed\s+in|clad\s+in)\s+[^,.;\n\[\]]*"
 )
-_OUTFIT_DETAIL_ZH_RE = re.compile(r"(?:穿着|身穿|身着|披着|戴着)[^，,。；;\n]*")
+_OUTFIT_DETAIL_ZH_RE = re.compile(
+    r"(?:穿着|身穿|身着|披着|戴着|袖口|衣领|领口|裙摆|裤脚)[^，,。；;\n\[\]]*"
+)
 _OUTFIT_PHRASE_EN_RE = re.compile(
-    r"(?i)\b(?:(?:dark|light|deep|pale|bright|navy|black|white|blue|red|green|"
+    r"(?i)\b(?:in\s+)?(?:(?:dark|light|deep|pale|bright|navy|black|white|blue|red|green|"
     r"yellow|grey|gray|brown|pink|purple|orange|beige)\s+)?"
     r"(?:[a-z-]+\s+){0,2}(?:school\s+uniform|uniform|jacket|coat|shirt|dress|"
     r"hoodie|sweater|suit|trousers|pants|skirt|blazer|t-shirt|vest|raincoat|"
@@ -315,10 +317,22 @@ _OUTFIT_PHRASE_ZH_RE = re.compile(
 )
 _FACE_DETAIL_EN_RE = re.compile(
     r"(?i)\b(?:facial\s+features?|detailed\s+face|face\s+clearly\s+visible|"
-    r"smiling|smile|looking\s+at\s+(?:the\s+)?camera|cheerful\s+expression)\b"
+    r"smiling|smile|cheerful\s+expression|pensive\s+expression|vacant\s+gaze|"
+    r"expression\s+(?:showing|of|revealing)\s+[^,.;\n\[\]]*|"
+    r"(?:[A-Z][a-z]+\s+)?[A-Z][A-Za-z'’-]*'s\s+gaze\s+locks?\s+on\s+[^,.;\n\[\]]*|"
+    r"gaze\s+locks?\s+on\s+[^,.;\n\[\]]*|"
+    r"eyes?\s+(?:shifting|full|shining|narrowing|widening)[^,.;\n\[\]]*|"
+    r"(?:gentle|bright|soft|warm|vacant|pensive|distant)\s+"
+    r"(?:and\s+\w+\s+)?eyes?\b|"
+    r"looking\s+at\s+(?:the\s+)?camera)\b"
 )
-_FACE_DETAIL_ZH_RE = re.compile(r"(?:清晰的面部|面部细节|正脸|微笑|笑容|看着镜头)")
-_APPEARANCE_FIELD_RE = re.compile(r"(?i)\bclothing\s*:\s*[^,)]+")
+_FACE_DETAIL_ZH_RE = re.compile(
+    r"(?:清晰的面部|面部细节|正脸|面带微笑|微笑|笑容|看着镜头|"
+    r"眼神[^，,。；;\n\[\]]*|目光[^，,。；;\n\[\]]*|神情[^，,。；;\n\[\]]*|"
+    r"表情[^，,。；;\n\[\]]*|嘴角[^，,。；;\n\[\]]*|双眼[^，,。；;\n\[\]]*|"
+    r"眼睛[^，,。；;\n\[\]]*|凝视[^，,。；;\n\[\]]*|注视[^，,。；;\n\[\]]*)"
+)
+_APPEARANCE_FIELD_RE = re.compile(r"(?i)\bclothing\s*:\s*[^,)\]]+")
 
 
 def _strip_silhouette_details(text: str) -> str:
@@ -330,9 +344,31 @@ def _strip_silhouette_details(text: str) -> str:
     cleaned = _FACE_DETAIL_EN_RE.sub("", cleaned)
     cleaned = _FACE_DETAIL_ZH_RE.sub("", cleaned)
     cleaned = _APPEARANCE_FIELD_RE.sub("", cleaned)
+    # 修补被剔除的 appearance 字段，避免角色一致性标签吞掉右括号
+    cleaned = re.sub(
+        r"(?i)(\[\s*character\s+consistency\s*:\s*[^,\]]+?)\s*[,，]\s*\]",
+        r"\1]",
+        cleaned,
+    )
+    # 清理服装短语被删除后残留的悬空介词与多余逗号
+    cleaned = re.sub(
+        r"(?i)\s+\b(?:in|of|with|on|at|for|from)\b\s*(?=[,.;\n，。；]|$)",
+        "",
+        cleaned,
+    )
+    cleaned = re.sub(
+        r"(?i)\s+\b(?:in|of|with|on|at)\b\s+"
+        r"(?=(?:holding|standing|sitting|walking|running|looking|gazing|smiling|wearing)\b)",
+        " ",
+        cleaned,
+    )
     cleaned = re.sub(r"\s{2,}", " ", cleaned)
     cleaned = re.sub(r"\s+([,，。；;])", r"\1", cleaned)
     cleaned = re.sub(r"([,，])\s*(?=[,，。；;])", "", cleaned)
+    cleaned = re.sub(r"\[\s*\]", "", cleaned)
+    cleaned = re.sub(
+        r"([,，])\s*\[\s*character", r" [Character", cleaned, flags=re.IGNORECASE
+    )
     return cleaned.strip(" ,，。；;")
 
 
@@ -385,10 +421,14 @@ def _apply_silhouette_to_prompt(prompt: Any, owner_name: str) -> bool:
     if changed or new_prompt != raw:
         prompt.prompt = new_prompt
     negative = str(getattr(prompt, "negative_prompt", "") or "")
+    negative_changed = False
     if _SILHOUETTE_NEGATIVE not in negative:
         prompt.negative_prompt = (
             f"{negative}, {_SILHOUETTE_NEGATIVE}" if negative else _SILHOUETTE_NEGATIVE
         )
+        negative_changed = True
+    if not (changed or new_prompt != raw or negative_changed):
+        return False
     prompt.requires_special_attention = True
     return True
 

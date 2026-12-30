@@ -331,6 +331,159 @@ def _strip_all_dialogue(text: str) -> str:
     )
 
 
+_PROMPT_SPEECH_CUE_RE = re.compile(
+    r"(?i)(?:说道|说|问道|问|喊道|喊|低语|回应|回答|回复|叫住|笑道|喃喃|"
+    r"画外音|独白|\b(?:says|said|asks|asked|whispers|shouts|replies|responds|"
+    r"speaks|speaking|tells?)\b)"
+)
+_PROMPT_WRITTEN_MARKERS = (
+    "字迹",
+    "写着",
+    "写有",
+    "便利贴",
+    "纸条",
+    "招牌",
+    "标语",
+    "海报",
+    "横幅",
+    "牌匾",
+    "文字",
+    "留言",
+    "注明",
+    "标注",
+    "贴着",
+    "written",
+    "handwriting",
+    "sticky note",
+    "sign ",
+    "poster",
+    "label",
+    "caption",
+)
+_PROMPT_COLON_SPEAKER_RE = re.compile(
+    r"(?:^|[\s，,；;])([\u4e00-\u9fffA-Za-z][\u4e00-\u9fffA-Za-z0-9·]{0,8})\s*[：:]\s*$"
+)
+_PROMPT_SHOT_PREFIX_WORDS = (
+    "镜头",
+    "画面",
+    "场景",
+    "特写",
+    "中景",
+    "近景",
+    "远景",
+    "全景",
+)
+
+
+def _normalize_prompt_quote(text: str) -> str:
+    return "".join(ch.lower() for ch in str(text or "") if ch.isalnum())
+
+
+def _prompt_quote_prefix(text: str, position: int) -> str:
+    head = text[:position]
+    cut = max(
+        (head.rfind(ch) for ch in "，,。；;！？!?\n"),
+        default=-1,
+    )
+    return head[cut + 1 :].strip()
+
+
+def _prompt_prefix_is_spoken(prefix: str, context: str = "") -> bool:
+    lowered = prefix.lower()
+    if any(marker in lowered for marker in _PROMPT_WRITTEN_MARKERS):
+        return False
+    if "回复" in prefix:
+        context_text = f"{prefix}\n{context}".lower()
+        if any(
+            marker in context_text
+            for marker in ("便利贴", "纸条", "字迹", "留言", "上面", "旁边")
+        ):
+            return False
+    if _PROMPT_SPEECH_CUE_RE.search(prefix):
+        return True
+    match = _PROMPT_COLON_SPEAKER_RE.search(prefix)
+    if match:
+        speaker = match.group(1).strip()
+        if speaker and not any(word in speaker for word in _PROMPT_SHOT_PREFIX_WORDS):
+            return True
+    return False
+
+
+def extract_spoken_prompt_quotes(
+    text: str,
+    cues: list[AIAudioDialogueCue] | None = None,
+) -> list[str]:
+    """提取视频画面提示词中真正属于口头对白的引号文本。
+
+    墙上标语、便利贴手写字等视觉道具文字不是对白；只有匹配本片段结构化对白、
+    带说话动词或“角色：台词”形式的引号才视为应清理的对白。
+    """
+    cue_texts = [
+        _normalize_prompt_quote(getattr(cue, "text", ""))
+        for cue in (cues or [])
+        if _normalize_prompt_quote(getattr(cue, "text", ""))
+    ]
+    results: list[str] = []
+    for match in _QUOTE_RE.finditer(text or ""):
+        quote = match.group(1).strip()
+        normalized = _normalize_prompt_quote(quote)
+        if len(normalized) < 2:
+            continue
+        matched_cue = any(
+            cue_text in normalized or normalized in cue_text for cue_text in cue_texts
+        )
+        prefix = _prompt_quote_prefix(text, match.start())
+        context = text[max(0, match.start() - 80) : min(len(text), match.end() + 40)]
+        if not matched_cue and not _prompt_prefix_is_spoken(prefix, context):
+            continue
+        if quote not in results:
+            results.append(quote)
+    return results
+
+
+def strip_spoken_dialogue_from_prompt(
+    text: str,
+    quotes: list[str] | None = None,
+    cues: list[AIAudioDialogueCue] | None = None,
+) -> str:
+    """从视频画面提示词中移除口头对白，保留道具/标语等视觉文字。"""
+    raw = str(text or "")
+    targets = {
+        _normalize_prompt_quote(quote)
+        for quote in (
+            quotes if quotes is not None else extract_spoken_prompt_quotes(raw, cues)
+        )
+        if _normalize_prompt_quote(quote)
+    }
+    if not targets:
+        return raw
+    spans: list[tuple[int, int]] = []
+    for match in _QUOTE_RE.finditer(raw):
+        quote = match.group(1).strip()
+        if _normalize_prompt_quote(quote) not in targets:
+            continue
+        head = raw[: match.start()]
+        cut = max(
+            (head.rfind(ch) for ch in "，,。；;\n"),
+            default=-1,
+        )
+        clause_start = cut + 1 if cut >= 0 else 0
+        prefix = raw[clause_start : match.start()].strip()
+        context = raw[max(0, match.start() - 80) : min(len(raw), match.end() + 40)]
+        remove_start = (
+            clause_start if _prompt_prefix_is_spoken(prefix, context) else match.start()
+        )
+        spans.append((remove_start, match.end()))
+    cleaned = raw
+    for start, end in sorted(spans, reverse=True):
+        cleaned = cleaned[:start] + cleaned[end:]
+    cleaned = re.sub(r"\s{2,}", " ", cleaned)
+    cleaned = re.sub(r"\s+([,，。；;])", r"\1", cleaned)
+    cleaned = re.sub(r"([，,。；;])\s*([，,。；;])+", r"\1", cleaned)
+    cleaned = re.sub(r"[，,]\s*([。；;\n])", r"\1", cleaned)
+    return cleaned.strip(" ,，。；;")
+
+
 def _format_cue_line(cue: AIAudioDialogueCue, language: str) -> str:
     speaker = cue.speaker_id if cue.speaker_id != UNKNOWN_SPEAKER else ""
     if language == "en":

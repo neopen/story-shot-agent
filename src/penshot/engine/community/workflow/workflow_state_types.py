@@ -108,6 +108,8 @@ class DomainState(BaseModel):
     audit_executed: bool = False
     audit_timestamp: str | None = None
     last_audit_result: dict[str, Any] | None = None
+    stage_stats: dict[str, Any] = Field(default_factory=dict)
+    stage_issues: dict[str, list[Any]] = Field(default_factory=dict)
     # Phase C：长剧本故事记忆索引与本轮证据化召回快照。
 
     contract: GlobalConsistencyContract | None = None

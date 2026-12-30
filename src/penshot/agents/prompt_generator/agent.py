@@ -42,6 +42,8 @@ from penshot.core.domain.consistency_contract import (
 )
 from penshot.core.domain.dialogue_cues import (
     enforce_audio_dialogue_consistency,
+    extract_spoken_prompt_quotes,
+    strip_spoken_dialogue_from_prompt,
 )
 from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
@@ -963,19 +965,46 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
             prompt = (
                 self._find_prompt(instructions, fragment_id) if fragment_id else None
             )
-            if prompt is None or prompt.audio is None:
+            if prompt is None:
                 continue
-            language = getattr(prompt.audio, "dialogue_language", "zh") or "zh"
-            updated_audio = enforce_audio_dialogue_consistency(
-                prompt.audio,
-                list(prompt.audio.dialogue_cues or []),
-                language,
-            )
-            if updated_audio.prompt != prompt.audio.prompt:
-                prompt.audio = updated_audio
-                repair_actions.append(
-                    f"收敛音频对白: {fragment_id} 仅保留本片段 dialogue_cues"
+            language = (
+                getattr(prompt.audio, "dialogue_language", "zh")
+                if prompt.audio
+                else "zh"
+            ) or "zh"
+            cues = list(getattr(prompt.audio, "dialogue_cues", None) or [])
+            if prompt.audio is not None:
+                updated_audio = enforce_audio_dialogue_consistency(
+                    prompt.audio,
+                    cues,
+                    language,
                 )
+                if updated_audio.prompt != prompt.audio.prompt:
+                    prompt.audio = updated_audio
+                    repair_actions.append(
+                        f"收敛音频对白: {fragment_id} 仅保留本片段 dialogue_cues"
+                    )
+            if issue.issue_code != "AUDIO_DIALOGUE_STRAY":
+                continue
+            value = issue.issue_value if isinstance(issue.issue_value, dict) else {}
+            nested = value.get("issue_value")
+            if "unexpected_quotes" not in value and isinstance(nested, dict):
+                value = nested
+            target_quotes = [
+                str(quote).strip()
+                for quote in (value.get("unexpected_quotes") or [])
+                if str(quote).strip()
+            ]
+            if not target_quotes:
+                target_quotes = extract_spoken_prompt_quotes(prompt.prompt or "", cues)
+            if not target_quotes:
+                continue
+            cleaned = strip_spoken_dialogue_from_prompt(
+                prompt.prompt or "", target_quotes, cues
+            )
+            if cleaned != prompt.prompt:
+                prompt.prompt = cleaned
+                repair_actions.append(f"移除视频提示词台词: {fragment_id}")
 
         # ========== 8.6 剪影降级提示词确定性收敛 ==========
         silhouette_issues = [

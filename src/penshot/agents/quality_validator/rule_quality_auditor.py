@@ -31,6 +31,7 @@ from penshot.core.domain.camera_builder import (
 from penshot.core.domain.dialogue_cues import (
     dialogue_rate_issues,
     estimate_dialogue_duration,
+    extract_spoken_prompt_quotes,
 )
 from penshot.core.domain.prompt_converter_models import AIVideoInstructions
 from penshot.core.domain.quality_models import (
@@ -702,7 +703,7 @@ class RuleQualityAuditor(BaseQualityAuditor):
             cues = list(getattr(audio, "dialogue_cues", None) or []) if audio else []
             audio_prompt = str(getattr(audio, "prompt", "") or "")
             quotes = self._extract_quotes(audio_prompt)
-            prompt_quotes = self._extract_quotes(fragment.prompt or "")
+            prompt_quotes = extract_spoken_prompt_quotes(fragment.prompt or "", cues)
 
             if cues:
                 cue_texts = [

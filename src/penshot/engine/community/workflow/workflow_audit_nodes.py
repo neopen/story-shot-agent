@@ -668,6 +668,26 @@ class WorkflowAuditNodesMixin:
                 MemoryLevel.MEDIUM_TERM,
                 limit=50,
             )
+            passed_checks = int(result.stats.get("passed_checks", 0) or 0)
+            total_checks = int(result.stats.get("total_checks", 0) or 0)
+            state.domain.audit_history.append(
+                {
+                    "timestamp": audit_timestamp,
+                    "status": result.status.value,
+                    "score": result.score,
+                    "passed_checks": passed_checks,
+                    "total_checks": total_checks,
+                }
+            )
+            state.domain.last_audit_result = {
+                "status": result.status.value,
+                "score": result.score,
+                "passed_checks": passed_checks,
+                "total_checks": total_checks,
+                "stats": getattr(result, "stats", {}),
+            }
+            if isinstance(result.metadata, dict):
+                result.metadata["domain_audit_recorded"] = True
             if result.score >= 80:
                 self.workflow_memory.append_memory_value(
                     "successful_audit_patterns",

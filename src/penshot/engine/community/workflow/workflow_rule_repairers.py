@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import copy
+import math
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -9,6 +12,12 @@ from penshot.agents.base.repair_outcome import (
     REPAIR_STATUS_MANUAL,
     REPAIR_STATUS_NO_ACTION,
 )
+from penshot.agents.storyboard_generator.video_splitter_models import VideoFragment
+from penshot.core.domain.dialogue_cues import (
+    enforce_audio_dialogue_consistency,
+    estimate_dialogue_duration,
+)
+from penshot.core.domain.prompt_converter_models import AIAudioDialogueCue
 from penshot.core.domain.quality_enums import SeverityLevel
 from penshot.core.domain.quality_loop.domain_repairers import (
     build_default_domain_repair_registry,
@@ -230,15 +239,392 @@ class StageRuleRepairExecutor:
         )
 
 
+def _dialogue_text_duration(text: str) -> float:
+    return estimate_dialogue_duration(
+        [AIAudioDialogueCue(speaker_id="speaker", text=text or " ")]
+    )
+
+
+def _split_dialogue_text(text: str, max_duration: float) -> list[str]:
+    """按标点边界把台词拆成单段可承载的文本块，超长单句再按字符硬切。"""
+    source = str(text or "").strip()
+    if not source:
+        return []
+    segments = [
+        part
+        for part in re.findall(r"[^，。！？；,.!?;]+[，。！？；,.!?;]*", source)
+        if part.strip()
+    ] or [source]
+    chunks: list[str] = []
+    current = ""
+    for segment in segments:
+        candidate = f"{current}{segment}"
+        if current and _dialogue_text_duration(candidate) > max_duration:
+            chunks.append(current.strip())
+            current = segment
+        else:
+            current = candidate
+        while _dialogue_text_duration(current) > max_duration:
+            prefix = ""
+            split_at = len(current)
+            for index, char in enumerate(current):
+                next_prefix = prefix + char
+                if _dialogue_text_duration(next_prefix) > max_duration and prefix:
+                    split_at = index
+                    break
+                prefix = next_prefix
+            chunks.append(prefix.strip())
+            current = current[split_at:]
+    if current.strip():
+        chunks.append(current.strip())
+    return [chunk for chunk in chunks if chunk]
+
+
+def _chunk_duration(text: str, max_duration: float, min_duration: float) -> float:
+    needed = _dialogue_text_duration(text) + 0.25
+    duration = math.ceil(needed * 2) / 2
+    return float(min(max_duration, max(min_duration, duration)))
+
+
+class DialogueRateRepairExecutor:
+    """语速超限：按对白边界拆分片段，并同步拆分对应提示词与音频对白。"""
+
+    name = "dialogue_rate_repair"
+
+    def __call__(self, context: RepairContext) -> RepairExecutionResult:
+        state = getattr(context, "state", None)
+        domain = getattr(state, "domain", None)
+        fragment_sequence = getattr(domain, "fragment_sequence", None)
+        instructions = getattr(domain, "instructions", None)
+        if fragment_sequence is None or instructions is None:
+            return self._fail(context, "缺少片段序列或提示词指令，无法拆分对白片段。")
+        target_ref = next(iter(context.action.target_refs or []), "")
+        fragment_index = next(
+            (
+                index
+                for index, item in enumerate(fragment_sequence.fragments)
+                if item.id == target_ref
+            ),
+            None,
+        )
+        prompt_index = next(
+            (
+                index
+                for index, item in enumerate(instructions.fragments)
+                if item.fragment_id == target_ref
+            ),
+            None,
+        )
+        if fragment_index is None or prompt_index is None:
+            return self._fail(
+                context, f"找不到目标片段 {target_ref}，无法拆分语速超限对白。"
+            )
+        fragment = fragment_sequence.fragments[fragment_index]
+        prompt = instructions.fragments[prompt_index]
+        audio = getattr(prompt, "audio", None)
+        cues = list(getattr(audio, "dialogue_cues", None) or [])
+        if not cues:
+            return self._fail(
+                context, f"片段 {target_ref} 缺少结构化对白，无法确定拆分边界。"
+            )
+
+        config = getattr(getattr(state, "input", None), "user_config", None)
+        max_duration = float(getattr(config, "max_fragment_duration", 5.0) or 5.0)
+        min_duration = float(getattr(config, "min_fragment_duration", 1.0) or 1.0)
+        max_cue_duration = max(0.5, max_duration - 0.25)
+
+        split_group: list[list[AIAudioDialogueCue]] = []
+        for cue in cues:
+            pieces = _split_dialogue_text(cue.text, max_cue_duration)
+            if not pieces:
+                continue
+            for piece in pieces:
+                split_group.append(
+                    [cue.model_copy(update={"text": piece, "delivery": cue.delivery})]
+                )
+
+        # 所有 cue 合并后按片段时长装箱，避免为每个短句制造过多片段
+        packed: list[list[AIAudioDialogueCue]] = []
+        for group in split_group:
+            cue = group[0]
+            if packed:
+                candidate = [*packed[-1], cue]
+                required = estimate_dialogue_duration(candidate)
+                if required + 0.25 <= max_duration:
+                    packed[-1] = candidate
+                    continue
+            packed.append([cue])
+        if not packed:
+            return self._fail(context, f"片段 {target_ref} 台词无法拆分。")
+
+        language = getattr(audio, "dialogue_language", "zh") or "zh"
+        if len(packed) == 1:
+            required = estimate_dialogue_duration(packed[0])
+            new_duration = _chunk_duration(
+                "".join(cue.text for cue in packed[0]), max_duration, min_duration
+            )
+            if new_duration <= fragment.duration and required <= fragment.duration:
+                return RepairExecutionResult(
+                    action_id=context.action.action_id,
+                    issue_code=context.action.issue_code,
+                    executor=self.name,
+                    status=RepairStatus.NO_CHANGE,
+                    message=f"片段 {target_ref} 无需拆分。",
+                    target_refs=list(context.action.target_refs),
+                )
+            working_sequence = fragment_sequence.model_copy(deep=True)
+            working_fragment = working_sequence.fragments[fragment_index]
+            delta = new_duration - working_fragment.duration
+            working_fragment.duration = new_duration
+            self._shift_following(working_sequence.fragments, fragment_index, delta)
+            working_fragment.metadata["dialogue_rate_extended"] = {
+                "from": fragment.duration,
+                "to": new_duration,
+            }
+            working_instructions = instructions.model_copy(deep=True)
+            working_prompt = working_instructions.fragments[prompt_index]
+            working_prompt.duration = new_duration
+            if working_prompt.audio is not None:
+                working_prompt.audio = working_prompt.audio.model_copy(
+                    update={"duration_seconds": new_duration}
+                )
+            working_sequence.update_stats()
+            self._sync_instruction_stats(working_instructions)
+            self._sync_route_plan(
+                working_instructions, target_ref, [target_ref], [new_duration]
+            )
+            domain.fragment_sequence = working_sequence
+            domain.instructions = working_instructions
+            return RepairExecutionResult(
+                action_id=context.action.action_id,
+                issue_code=context.action.issue_code,
+                executor=self.name,
+                status=RepairStatus.REPAIRED,
+                message=f"片段 {target_ref} 延长至 {new_duration}s 以承载对白。",
+                target_refs=list(context.action.target_refs),
+                modified_refs=[target_ref],
+                evidence={"extended_to": new_duration},
+            )
+
+        working_sequence = fragment_sequence.model_copy(deep=True)
+        working_instructions = instructions.model_copy(deep=True)
+        original_fragment = working_sequence.fragments[fragment_index]
+        original_prompt = working_instructions.fragments[prompt_index]
+        existing_ids = {item.id for item in working_sequence.fragments}
+        existing_prompt_ids = {
+            item.fragment_id for item in working_instructions.fragments
+        }
+        new_fragment_ids: list[str] = []
+        new_fragments: list[VideoFragment] = []
+        new_prompts = []
+        for part_index, part_cues in enumerate(packed, start=1):
+            duration = _chunk_duration(
+                "".join(cue.text for cue in part_cues), max_duration, min_duration
+            )
+            if part_index == 1:
+                fragment_id = original_fragment.id
+                part_fragment = original_fragment.model_copy(deep=True)
+                part_fragment.duration = duration
+                part_fragment.start_time = original_fragment.start_time
+                part_fragment.metadata = {
+                    **dict(original_fragment.metadata or {}),
+                    "dialogue_rate_split": {
+                        "from": original_fragment.id,
+                        "part": part_index,
+                        "total_parts": len(packed),
+                    },
+                }
+                new_fragments.append(part_fragment)
+            else:
+                suffix = 2
+                fragment_id = f"{original_fragment.id}_{part_index}"
+                while fragment_id in existing_ids or fragment_id in existing_prompt_ids:
+                    fragment_id = f"{original_fragment.id}_{part_index}_{suffix}"
+                    suffix += 1
+                existing_ids.add(fragment_id)
+                existing_prompt_ids.add(fragment_id)
+                part_fragment = original_fragment.model_copy(deep=True)
+                part_fragment.id = fragment_id
+                part_fragment.duration = duration
+                part_fragment.start_time = 0.0
+                part_fragment.description = (
+                    f"{original_fragment.description}（对白续段）"
+                    if original_fragment.description
+                    else original_fragment.description
+                )
+                part_fragment.metadata = {
+                    **dict(original_fragment.metadata or {}),
+                    "dialogue_rate_split": {
+                        "from": original_fragment.id,
+                        "part": part_index,
+                        "total_parts": len(packed),
+                    },
+                    "split_by": "dialogue_rate_repair",
+                }
+                new_fragments.append(part_fragment)
+            new_fragment_ids.append(fragment_id)
+            part_prompt = original_prompt.model_copy(deep=True)
+            part_prompt.fragment_id = fragment_id
+            part_prompt.duration = duration
+            if part_prompt.audio is not None:
+                part_audio = part_prompt.audio.model_copy(deep=True)
+                part_audio.duration_seconds = duration
+                part_audio.dialogue_cues = part_cues
+                part_prompt.audio = enforce_audio_dialogue_consistency(
+                    part_audio, part_cues, language
+                )
+            new_prompts.append(part_prompt)
+        # 第一段占原位置，其余段紧随其后插入，保持时间线与提示词顺序一致
+        working_sequence.fragments[fragment_index : fragment_index + 1] = new_fragments
+        working_instructions.fragments[prompt_index : prompt_index + 1] = new_prompts
+        new_fragments[0].start_time = original_fragment.start_time
+        cursor_time = new_fragments[0].start_time
+        for part_fragment in new_fragments:
+            part_fragment.start_time = round(cursor_time, 2)
+            cursor_time += part_fragment.duration
+        # 保证后续片段时间线整体平移，不留下重叠或空隙
+        following_start = round(cursor_time, 2)
+        for next_fragment in working_sequence.fragments[
+            fragment_index + len(new_fragments) :
+        ]:
+            next_fragment.start_time = round(following_start, 2)
+            following_start += next_fragment.duration
+        working_sequence.update_stats()
+        self._sync_instruction_stats(working_instructions)
+        self._sync_route_plan(
+            working_instructions,
+            target_ref,
+            new_fragment_ids,
+            [item.duration for item in new_fragments],
+        )
+        working_instructions.metadata["dialogue_rate_repair"] = {
+            "from": target_ref,
+            "fragments": new_fragment_ids,
+        }
+        domain.fragment_sequence = working_sequence
+        domain.instructions = working_instructions
+        return RepairExecutionResult(
+            action_id=context.action.action_id,
+            issue_code=context.action.issue_code,
+            executor=self.name,
+            status=RepairStatus.REPAIRED,
+            message=(
+                f"片段 {target_ref} 按对白边界拆分为 {len(new_fragment_ids)} 段: "
+                f"{', '.join(new_fragment_ids)}"
+            ),
+            target_refs=list(context.action.target_refs),
+            modified_refs=new_fragment_ids,
+            evidence={
+                "split_fragments": new_fragment_ids,
+                "durations": [item.duration for item in new_fragments],
+                "dialogue_parts": [[cue.text for cue in part] for part in packed],
+            },
+        )
+
+    def _fail(self, context: RepairContext, message: str) -> RepairExecutionResult:
+        return RepairExecutionResult(
+            action_id=context.action.action_id,
+            issue_code=context.action.issue_code,
+            executor=self.name,
+            status=RepairStatus.MANUAL,
+            message=message,
+            target_refs=list(context.action.target_refs),
+        )
+
+    @staticmethod
+    def _shift_following(
+        fragments: list[VideoFragment], index: int, delta: float
+    ) -> None:
+        if not delta:
+            return
+        for fragment in fragments[index + 1 :]:
+            fragment.start_time = round(fragment.start_time + delta, 2)
+
+    @staticmethod
+    def _sync_instruction_stats(instructions: Any) -> None:
+        total_duration = sum(item.duration for item in instructions.fragments)
+        instructions.project_info["total_fragments"] = len(instructions.fragments)
+        instructions.project_info["total_duration"] = round(total_duration, 2)
+
+    @staticmethod
+    def _sync_route_plan(
+        instructions: Any,
+        source_fragment_id: str,
+        fragment_ids: list[str],
+        durations: list[float],
+    ) -> None:
+        """同步拆分后的路由决策、适配包与资产使用范围，避免下游看到陈旧计划。"""
+        route_plan = getattr(instructions, "route_plan", None)
+        if not isinstance(route_plan, dict):
+            return
+        duration_by_id = dict(zip(fragment_ids, durations, strict=False))
+        for key in ("decisions", "adapted_packages"):
+            items = route_plan.get(key)
+            if not isinstance(items, list):
+                continue
+            source_index = next(
+                (
+                    index
+                    for index, item in enumerate(items)
+                    if isinstance(item, dict)
+                    and item.get("fragment_id") == source_fragment_id
+                ),
+                None,
+            )
+            if source_index is None:
+                continue
+            source_item = items[source_index]
+            if key == "adapted_packages":
+                source_item["duration"] = duration_by_id.get(
+                    source_fragment_id, source_item.get("duration", 0)
+                )
+            clones: list[dict[str, Any]] = []
+            for fragment_id in fragment_ids:
+                if fragment_id == source_fragment_id:
+                    continue
+                clone = copy.deepcopy(source_item)
+                clone["fragment_id"] = fragment_id
+                if key == "adapted_packages":
+                    clone["duration"] = duration_by_id.get(
+                        fragment_id, clone.get("duration", 0)
+                    )
+                clones.append(clone)
+            items[source_index + 1 : source_index + 1] = clones
+        asset_plan = getattr(instructions, "asset_plan", None)
+        if isinstance(asset_plan, dict):
+            for asset in asset_plan.get("assets") or []:
+                if not isinstance(asset, dict):
+                    continue
+                usage = asset.get("usage")
+                if not isinstance(usage, dict):
+                    continue
+                used = usage.get("fragments")
+                if not isinstance(used, list) or source_fragment_id not in used:
+                    continue
+                insert_at = used.index(source_fragment_id) + 1
+                extra = [
+                    fragment_id
+                    for fragment_id in fragment_ids
+                    if fragment_id != source_fragment_id and fragment_id not in used
+                ]
+                used[insert_at:insert_at] = extra
+
+
 def build_workflow_repair_registry(nodes: Any) -> RepairExecutorRegistry:
     """构建工作流默认规则修复注册表：保留领域修复器，其余规则码走阶段修复器。"""
     registry = build_default_domain_repair_registry()
+    registry.register(
+        "AUDIO_DIALOGUE_RATE_EXCEEDED",
+        DialogueRateRepairExecutor(),
+        replace=True,
+    )
     fallback_registry = build_default_domain_repair_registry()
     for code, spec in FINDING_CODES.items():
         if (
             spec.repair_kind != "rule"
             or spec.stage not in _STAGE_AGENTS
             or code in _DOMAIN_EXECUTOR_CODES
+            or code == "AUDIO_DIALOGUE_RATE_EXCEEDED"
         ):
             continue
         registry.register(

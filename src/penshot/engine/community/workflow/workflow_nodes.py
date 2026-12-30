@@ -229,6 +229,30 @@ class WorkflowNodes(
         self._enhanced_warning_issued = False
         self._quality_warning_issued = False
 
+    def _record_stage_memory(
+        self,
+        state: WorkflowState,
+        *,
+        stage: str,
+        result: Any,
+        metadata: dict[str, Any],
+    ) -> None:
+        """保存阶段记忆，并同步到领域状态以跨人工审批恢复保留报告数据。"""
+        self.workflow_memory.after_stage_completion(
+            stage=stage,
+            result=result,
+            metadata=metadata,
+        )
+        stats = self.workflow_memory.get_memory_dict(
+            f"stats_{stage}", level=MemoryLevel.MEDIUM_TERM, default={}
+        )
+        issues = self.workflow_memory.get_memory_list(
+            f"issues_{stage}", level=MemoryLevel.SHORT_TERM, default=[]
+        )
+        if stats:
+            state.domain.stage_stats[stage] = stats
+        state.domain.stage_issues[stage] = list(issues)
+
     def _resolve_memory(
         self, memory_port: Any, plugin_registry: PluginRegistry | None
     ) -> Any:
@@ -457,7 +481,8 @@ class WorkflowNodes(
             )
 
             # 6. 保存阶段记忆（统一入口；问题列表随 metadata 写入 issues_* 键）
-            self.workflow_memory.after_stage_completion(
+            self._record_stage_memory(
+                state,
                 stage="parse_script",
                 result=parsed_script,
                 metadata={
@@ -693,7 +718,8 @@ class WorkflowNodes(
                 debug(f"分镜过程发现问题: {len(segment_issues)}个")
 
             # 6. 保存阶段记忆（统一入口）
-            self.workflow_memory.after_stage_completion(
+            self._record_stage_memory(
+                state,
                 stage="segment_shot",
                 result=shot_sequence,
                 metadata={
@@ -871,7 +897,8 @@ class WorkflowNodes(
                 debug(f"分割过程发现问题: {len(split_issues)}个")
 
             # 6. 保存阶段记忆（统一入口）
-            self.workflow_memory.after_stage_completion(
+            self._record_stage_memory(
+                state,
                 stage="split_video",
                 result=fragment_sequence,
                 metadata={
@@ -1171,7 +1198,8 @@ class WorkflowNodes(
                 debug(f"转换过程发现问题: {len(convert_issues)}个")
 
             # 7. 保存阶段记忆（统一入口）
-            self.workflow_memory.after_stage_completion(
+            self._record_stage_memory(
+                state,
                 stage="convert_prompt",
                 result=instructions,
                 metadata={
