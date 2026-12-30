@@ -552,9 +552,25 @@ class DialogueRateRepairExecutor:
 
     @staticmethod
     def _sync_instruction_stats(instructions: Any) -> None:
-        total_duration = sum(item.duration for item in instructions.fragments)
-        instructions.project_info["total_fragments"] = len(instructions.fragments)
-        instructions.project_info["total_duration"] = round(total_duration, 2)
+        total_duration = round(sum(item.duration for item in instructions.fragments), 2)
+        fragment_ids = [item.fragment_id for item in instructions.fragments]
+        instructions.project_info["total_fragments"] = len(fragment_ids)
+        instructions.project_info["total_duration"] = total_duration
+        instructions.project_info["source_fragments"] = fragment_ids
+        instructions.metadata["total_prompts"] = len(fragment_ids)
+        duration_report = instructions.metadata.get("duration_report")
+        if isinstance(duration_report, dict):
+            duration_report["total_duration"] = total_duration
+            shot_duration = duration_report.get("shot_duration")
+            if isinstance(shot_duration, (int, float)):
+                duration_report["delivery_deviation"] = round(
+                    total_duration - shot_duration, 2
+                )
+            target_duration = duration_report.get("target_duration")
+            if isinstance(target_duration, (int, float)):
+                duration_report["duration_delta"] = round(
+                    target_duration - total_duration, 2
+                )
 
     @staticmethod
     def _sync_route_plan(

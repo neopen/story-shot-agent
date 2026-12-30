@@ -650,4 +650,6 @@ def test_rule_repair_persists_updated_prompt_and_splitter_results():
     assert len(prompt_result.fragments) == 2
     assert len(splitter_result.fragments) == 2
     assert prompt_result.project_info["total_fragments"] == 2
+    assert prompt_result.project_info["source_fragments"] == ["frag_010", "frag_010_2"]
+    assert prompt_result.metadata["total_prompts"] == 2
     assert splitter_result.stats["fragment_count"] == 2
