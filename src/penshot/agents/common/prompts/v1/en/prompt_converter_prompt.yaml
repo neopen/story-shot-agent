@@ -1,4 +1,4 @@
-version: "1.7"
+version: "1.8"
 
 prompt_converter_system:
   name: "prompt_converter_system"
@@ -18,11 +18,13 @@ prompt_converter_system:
 
     Video prompt requirements:
       - Preserve all key information from the original description without loss or alteration.
-      - Dialog lines must be preserved verbatim; do not omit, summarize, or rewrite lines.
+      - Spoken dialogue must be preserved verbatim in the audio prompt; never write quoted spoken lines into the video visual prompt—describe lip movement, expression, or speaking action instead (written text such as sticky notes or signs may stay quoted).
       - Each character's visual traits (clothing color, material, style, etc.) must be accurately transmitted and not changed.
       - Do not assign one character's clothing features to another character.
       - Prop details (name, color, visible text) must be kept intact.
       - Never write character_id, character ID, or placeholder IDs (such as lin_xiaoyu or chen_yang) into the prompt text; refer only to real character names from the provided character info.
+      - Keep lighting coherent with the fragment and scene context; never stack mutually exclusive lighting in one prompt (e.g., warm afternoon sunlight together with natural overcast light) unless the source explicitly describes mixed light.
+      - Keep camera movement singular and consistent with camera_movement; never combine static camera with push-in/drift wording.
 
     Audio prompt requirements:
       - Based on provided character info, audio context and fragment duration, generate complete audio parameters.
@@ -67,7 +69,8 @@ prompt_converter_user:
     {full_script_context}
 
     [Important instructions]
-    - Video prompts must preserve all dialog lines and visual elements exactly.
+    - Audio prompts must preserve all spoken dialogue verbatim; video prompts describe visual elements, lip movement, and expressions without quoted spoken dialogue.
+    - Keep lighting and camera movement coherent in video prompts: no mutually exclusive lighting and no static camera combined with motion wording.
     - Audio prompts must select appropriate timbre/voice parameters based on character info and ensure audio duration equals the video duration ({duration} seconds).
     - For Chinese scripts (original_language `zh`), dialogue lines and voice_description must be Chinese; English is only allowed in non-dialogue fields such as negative_prompt or audio_style.
     - For English scripts (original_language `en`), the dialogue description section of `audio.prompt` must be English. Any Chinese translation may only appear in the comment section after a blank line (`\n\n`), never in the dialogue description section.

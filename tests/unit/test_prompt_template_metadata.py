@@ -91,15 +91,34 @@ def _load_converter_template(language: str) -> dict:
 
 
 def test_converter_templates_require_dialogue_language():
-    """FR-084/AC-074：中英文模板版本升到 1.7，且都要求输出 dialogue_language"""
+    """FR-084/AC-074：中英文模板版本升到 1.8，且都要求输出 dialogue_language"""
     for language in ("zh", "en"):
         data = _load_converter_template(language)
         system = data["prompt_converter_system"]["template"]
         user = data["prompt_converter_user"]["template"]
 
-        assert data["version"] == "1.7"
+        assert data["version"] == "1.8"
         assert "dialogue_language" in system
         assert "dialogue_language" in user
+
+
+def test_converter_templates_keep_video_prompt_consistent():
+    """视频提示词源头约束：口头台词只进音频、光照/运镜自洽。"""
+    zh = _load_converter_template("zh")
+    en = _load_converter_template("en")
+    zh_system = zh["prompt_converter_system"]["template"]
+    zh_user = zh["prompt_converter_user"]["template"]
+    en_system = en["prompt_converter_system"]["template"]
+    en_user = en["prompt_converter_user"]["template"]
+
+    assert "视频画面提示词不得写入角色口头台词的引号原文" in zh_system
+    assert "禁止在同一提示词中叠加互斥光照" in zh_system
+    assert "禁止同时写 static camera 与 push-in/drift" in zh_system
+    assert "不写口头台词引号原文" in zh_user
+    assert "never write quoted spoken lines into the video visual prompt" in en_system
+    assert "never stack mutually exclusive lighting" in en_system
+    assert "never combine static camera with push-in/drift" in en_system
+    assert "without quoted spoken dialogue" in en_user
 
 
 def test_converter_templates_forbid_example_character_ids_in_prompt():
