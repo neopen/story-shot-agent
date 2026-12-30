@@ -594,6 +594,15 @@ def plan_repair_round(
         "manual_findings": [
             finding.model_dump(mode="json") for finding in manual_findings
         ],
+        "baseline_findings": [
+            {
+                "fingerprint": finding.fingerprint,
+                "code": finding.code,
+                "severity": finding.severity.value,
+                "target_refs": list(finding.target_refs),
+            }
+            for finding in normalized
+        ],
         "authorized_refs": authorized_refs,
         "closure_refs": sorted(closure_refs),
         "rebuild_from": rebuild_from,
@@ -634,7 +643,13 @@ def evaluate_reaudit(
         for target in (pending_round.get("manual_findings") or [])
         if isinstance(target, Mapping) and target.get("fingerprint")
     }
-    baseline_targets = {**manual_targets, **old_targets}
+    prior_targets = {
+        str(target.get("fingerprint")): target
+        for target in (pending_round.get("baseline_findings") or [])
+        if isinstance(target, Mapping) and target.get("fingerprint")
+    }
+    baseline_targets = {**prior_targets, **manual_targets, **old_targets}
+    assigned_targets = set(old_targets) | set(manual_targets)
     new_index = _index_findings(findings)
     checks = dict(
         deterministic_checks or pending_round.get("deterministic_checks") or {}
@@ -654,6 +669,7 @@ def evaluate_reaudit(
     persistent: list[str] = []
     severity_escalations: list[dict[str, Any]] = []
     failure_reasons: dict[str, str] = {}
+    residual_warnings: list[str] = []
 
     for fingerprint, target in baseline_targets.items():
         check_passed, failed_checks = _check_passed(fingerprint)
@@ -686,8 +702,13 @@ def evaluate_reaudit(
                     "to": new_finding.severity.value,
                 }
             )
-        else:
+        elif (
+            fingerprint in assigned_targets
+            or new_finding.severity == ReviewSeverity.BLOCKING
+        ):
             persistent.append(fingerprint)
+        else:
+            residual_warnings.append(fingerprint)
 
     authorized = set(pending_round.get("authorized_refs") or [])
     rebuild_from = pending_round.get("rebuild_from")
@@ -695,7 +716,6 @@ def evaluate_reaudit(
     introduced_in_target: list[str] = []
     introduced_in_rebuilt: list[str] = []
     introduced_outside: list[str] = []
-    residual_warnings: list[str] = []
     for fingerprint, finding in new_index.items():
         if fingerprint in baseline_targets:
             continue

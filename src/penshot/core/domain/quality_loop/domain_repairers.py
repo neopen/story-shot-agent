@@ -10,6 +10,10 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+from penshot.core.domain.prompt_length import (
+    count_prompt_units,
+    shorten_prompt_to_limit,
+)
 from penshot.core.domain.script_models import (
     CharacterInfo,
     CharacterType,
@@ -613,26 +617,37 @@ class PromptRuleRepairExecutor:
         code = context.finding.code
         changed = False
         default_negative = "blurry, distorted, low quality, cartoonish, bad anatomy"
+        target_refs = set(context.action.target_refs)
+        user_config = getattr(
+            getattr(context.state, "input", None), "user_config", None
+        )
+        max_length = int(
+            getattr(user_config, "prompt_length_max_threshold", 220) or 220
+        )
         first_style = next(
             (fragment.style for fragment in working.fragments if fragment.style),
             None,
         )
         for fragment in working.fragments:
+            if target_refs and fragment.fragment_id not in target_refs:
+                continue
             prompt = fragment.prompt or ""
             if code in {"PROMPT_EMPTY", "PROMPT_MISSING"} and not prompt.strip():
                 fragment.prompt = f"电影感画面，{fragment.fragment_id}"
                 changed = True
-            elif (
-                code
-                in {
-                    "PROMPT_TOO_LONG",
-                    "PROMPT_TRUNCATED",
-                    "TEXT_TRUNCATED",
-                }
-                and len(prompt) > 300
-            ):
-                fragment.prompt = prompt[:300]
-                changed = True
+            elif code == "PROMPT_TOO_LONG" and count_prompt_units(prompt) > max_length:
+                shortened = shorten_prompt_to_limit(prompt, max_length)
+                if shortened != prompt:
+                    fragment.prompt = shortened
+                    changed = True
+            elif code in {
+                "PROMPT_TRUNCATED",
+                "TEXT_TRUNCATED",
+            } and prompt.rstrip().endswith(("...", "…")):
+                cleaned = prompt.rstrip().rstrip(".…").rstrip()
+                if cleaned != prompt:
+                    fragment.prompt = cleaned
+                    changed = True
             elif (
                 code in {"PROMPT_TOO_SHORT", "PROMPT_INCOMPLETE"}
                 and len(prompt.strip()) < 10

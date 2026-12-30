@@ -61,12 +61,19 @@ from penshot.engine.community.workflow.workflow_rule_repairers import (
     build_workflow_repair_registry,
 )
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
-from penshot.logger import info
+from penshot.logger import info, warning
 
 REPAIR_PROMPT_VERSION = "convert_prompt_patch_v1"
 SPLIT_REPAIR_PROMPT_VERSION = "split_video_patch_v1"
 SHOT_REPAIR_PROMPT_VERSION = "segment_shot_patch_v1"
 SCRIPT_REPAIR_PROMPT_VERSION = "parse_script_patch_v1"
+
+_STAGE_RESULT_ARTIFACTS = {
+    "parse_script": ("parsed_script", "script_parser_result.json"),
+    "segment_shot": ("shot_sequence", "shot_segmenter_result.json"),
+    "split_video": ("fragment_sequence", "video_splitter_result.json"),
+    "convert_prompt": ("instructions", "prompt_converter_result.json"),
+}
 
 _SYSTEM_PROMPT = (
     "你是 PenShot 的提示词修复执行器。你只能输出严格的 JSON 对象，不要输出解释文本或 Markdown 代码块。\n"
@@ -130,6 +137,84 @@ def _patch_digest(payload: Any) -> str:
 
 class WorkflowRepairNodesMixin:
     """工作流结构化修复执行节点。"""
+
+    def _refresh_stage_issues(self, state: WorkflowState, stage: str) -> None:
+        """修复直接改写阶段产物后重算该阶段问题，避免复审读取过期问题记忆。"""
+        domain = getattr(state, "domain", None)
+        if domain is None:
+            return
+        issues: list[Any] | None = None
+        try:
+            if stage == "parse_script":
+                agent = getattr(self, "script_parser", None)
+                script = getattr(domain, "parsed_script", None)
+                if agent is not None and script is not None:
+                    issues = list(
+                        agent.detect_issues(
+                            script,
+                            getattr(getattr(state, "input", None), "raw_script", ""),
+                        )
+                    )
+            elif stage == "segment_shot":
+                agent = getattr(self, "shot_segmenter", None)
+                sequence = getattr(domain, "shot_sequence", None)
+                if agent is not None and sequence is not None:
+                    issues = list(
+                        agent.detect_issues(
+                            sequence, getattr(domain, "parsed_script", None)
+                        )
+                    )
+            elif stage == "split_video":
+                agent = getattr(self, "video_splitter", None)
+                sequence = getattr(domain, "fragment_sequence", None)
+                if agent is not None and sequence is not None:
+                    issues = list(
+                        agent.detect_issues(
+                            sequence, getattr(domain, "shot_sequence", None)
+                        )
+                    )
+            elif stage == "convert_prompt":
+                agent = getattr(self, "prompt_converter", None)
+                instructions = getattr(domain, "instructions", None)
+                if agent is not None and instructions is not None:
+                    issues = list(
+                        agent.detect_issues(
+                            instructions, getattr(domain, "fragment_sequence", None)
+                        )
+                    )
+        except Exception as exc:
+            warning(f"刷新 {stage} 阶段问题记忆失败：{exc}")
+            return
+        if issues is None:
+            return
+        memory = getattr(self, "workflow_memory", None)
+        store = getattr(memory, "store_stage_issues", None)
+        if callable(store):
+            store(stage, issues)
+        stage_issues = getattr(domain, "stage_issues", None)
+        if isinstance(stage_issues, dict):
+            stage_issues[stage] = list(issues)
+
+    def _persist_stage_result(self, state: WorkflowState, stage: str) -> None:
+        """修复改写阶段产物后同步落盘，避免阶段结果文件与最终输出不一致。"""
+        artifact = _STAGE_RESULT_ARTIFACTS.get(stage)
+        storage = getattr(self, "storage", None)
+        domain = getattr(state, "domain", None)
+        if artifact is None or storage is None or domain is None:
+            return
+        product_name, filename = artifact
+        product = getattr(domain, product_name, None)
+        if product is None:
+            return
+        try:
+            storage.save_obj_result(
+                state.input.script_id,
+                state.input.task_id,
+                product,
+                filename,
+            )
+        except Exception as exc:
+            warning(f"修复后保存 {stage} 阶段结果失败：{exc}")
 
     def repair_execute_node(self, state: WorkflowState) -> WorkflowState:
         repair_state = state.domain.repair_state
@@ -447,6 +532,8 @@ class WorkflowRepairNodesMixin:
             repair_state.budget.used_actions += 1
 
         state.domain.instructions = working_instructions
+        self._refresh_stage_issues(state, "convert_prompt")
+        self._persist_stage_result(state, "convert_prompt")
         new_revision = state.domain.current_revision()
         for target in pending.get("targets") or []:
             fingerprint = str(target.get("fingerprint") or "")
@@ -603,6 +690,14 @@ class WorkflowRepairNodesMixin:
                 )
                 return state
         before_snapshot = state.domain.snapshot_film_plan()
+        before_fragments = (
+            [
+                item.model_dump(mode="json")
+                for item in state.domain.fragment_sequence.fragments
+            ]
+            if state.domain.fragment_sequence is not None
+            else None
+        )
         results = execute_repair_plan(
             {"rounds": [{"actions": actions}]},
             findings,
@@ -673,6 +768,15 @@ class WorkflowRepairNodesMixin:
             }
 
         stage = str(pending.get("stage") or "")
+        self._refresh_stage_issues(state, stage)
+        self._persist_stage_result(state, stage)
+        if stage == "convert_prompt" and state.domain.fragment_sequence is not None:
+            after_fragments = [
+                item.model_dump(mode="json")
+                for item in state.domain.fragment_sequence.fragments
+            ]
+            if before_fragments != after_fragments:
+                self._persist_stage_result(state, "split_video")
         rebuild_from = pending.get("rebuild_from")
         if not rebuild_from and stage in {
             "parse_script",
@@ -917,6 +1021,8 @@ class WorkflowRepairNodesMixin:
             repair_state.budget.used_actions += 1
 
         state.domain.fragment_sequence = working_sequence
+        self._refresh_stage_issues(state, "split_video")
+        self._persist_stage_result(state, "split_video")
         new_revision = state.domain.current_revision()
         for target in pending.get("targets") or []:
             fingerprint = str(target.get("fingerprint") or "")
@@ -1170,6 +1276,8 @@ class WorkflowRepairNodesMixin:
             repair_state.budget.used_actions += 1
 
         state.domain.shot_sequence = working_sequence
+        self._refresh_stage_issues(state, "segment_shot")
+        self._persist_stage_result(state, "segment_shot")
         new_revision = state.domain.current_revision()
         for target in pending.get("targets") or []:
             fingerprint = str(target.get("fingerprint") or "")
@@ -1411,6 +1519,8 @@ class WorkflowRepairNodesMixin:
             repair_state.budget.used_actions += 1
 
         state.domain.parsed_script = working_script
+        self._refresh_stage_issues(state, "parse_script")
+        self._persist_stage_result(state, "parse_script")
         new_revision = state.domain.current_revision()
         for target in pending.get("targets") or []:
             fingerprint = str(target.get("fingerprint") or "")

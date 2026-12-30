@@ -16,6 +16,8 @@ from penshot.agents.storyboard_generator.video_splitter_models import VideoFragm
 from penshot.core.domain.dialogue_cues import (
     enforce_audio_dialogue_consistency,
     estimate_dialogue_duration,
+    extract_spoken_prompt_quotes,
+    strip_spoken_dialogue_from_prompt,
 )
 from penshot.core.domain.prompt_converter_models import AIAudioDialogueCue
 from penshot.core.domain.quality_enums import SeverityLevel
@@ -466,6 +468,14 @@ class DialogueRateRepairExecutor:
             part_prompt = original_prompt.model_copy(deep=True)
             part_prompt.fragment_id = fragment_id
             part_prompt.duration = duration
+            if part_index > 1:
+                spoken_quotes = extract_spoken_prompt_quotes(
+                    part_prompt.prompt or "", cues
+                )
+                if spoken_quotes:
+                    part_prompt.prompt = strip_spoken_dialogue_from_prompt(
+                        part_prompt.prompt or "", spoken_quotes, cues
+                    )
             if part_prompt.audio is not None:
                 part_audio = part_prompt.audio.model_copy(deep=True)
                 part_audio.duration_seconds = duration
@@ -619,6 +629,8 @@ def build_workflow_repair_registry(nodes: Any) -> RepairExecutorRegistry:
         replace=True,
     )
     fallback_registry = build_default_domain_repair_registry()
+    from penshot.agents.prompt_generator.agent import supports_prompt_rule_repair
+
     for code, spec in FINDING_CODES.items():
         if (
             spec.repair_kind != "rule"
@@ -626,6 +638,9 @@ def build_workflow_repair_registry(nodes: Any) -> RepairExecutorRegistry:
             or code in _DOMAIN_EXECUTOR_CODES
             or code == "AUDIO_DIALOGUE_RATE_EXCEEDED"
         ):
+            continue
+        if spec.stage == "convert_prompt" and not supports_prompt_rule_repair(code):
+            registry.unregister(code)
             continue
         registry.register(
             code,

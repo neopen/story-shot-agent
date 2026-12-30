@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
@@ -74,6 +75,16 @@ def _digest(value: Any) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def _within_repair_scope(ref: str, allowed: set[str]) -> bool:
+    """允许目标自身及其拆分子片段（如 frag_009_2），拒绝无关范围修改。"""
+    if ref in allowed:
+        return True
+    return any(
+        base and re.fullmatch(rf"{re.escape(base)}_\d+(?:_\d+)?", ref)
+        for base in allowed
+    )
+
+
 class RepairExecutorRegistry:
     """按 issue_code 精确路由；执行器必须报告实际修改的来源/输出引用。"""
 
@@ -102,6 +113,9 @@ class RepairExecutorRegistry:
 
     def has_executor(self, issue_code: str) -> bool:
         return issue_code.strip().upper() in self._executors
+
+    def unregister(self, issue_code: str) -> None:
+        self._executors.pop(issue_code.strip().upper(), None)
 
     def get_executor(
         self, issue_code: str
@@ -147,7 +161,7 @@ class RepairExecutorRegistry:
                 raise ValueError("执行回执与计划动作不匹配")
             allowed = set(context.action.target_refs)
             modified = set(result.modified_refs)
-            if not modified.issubset(allowed):
+            if not all(_within_repair_scope(ref, allowed) for ref in modified):
                 result.status = RepairStatus.REJECTED
                 result.message = "修复越过授权目标范围，已拒绝该回执。"
                 result.modified_refs = sorted(modified)
