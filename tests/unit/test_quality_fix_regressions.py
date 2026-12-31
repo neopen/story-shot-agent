@@ -267,6 +267,47 @@ def test_enforce_audio_dialogue_consistency_strips_stray_and_injects_cues():
     assert silent.prompt
 
 
+def test_enforce_audio_dialogue_consistency_cleans_single_newline_bilingual():
+    cue = AIAudioDialogueCue(
+        speaker_id="语文老师", text="痕迹不一定非得写在纸上，去走廊看看吧。"
+    )
+    audio = _audio(
+        "near-silent classroom ambience with faint breathing\n"
+        "温和女声缓慢说话，带有安抚意味：，空教室中几乎无声，仅有极轻微呼吸声；"
+        "语文老师说：「痕迹不一定非得写在纸上，去走廊看看吧。」",
+        [cue],
+    )
+
+    result = enforce_audio_dialogue_consistency(audio, [cue], "zh")
+
+    assert result.prompt == (
+        "near-silent classroom ambience with faint breathing\n\n"
+        "空教室中几乎无声，仅有极轻微呼吸声；"
+        "语文老师说：「痕迹不一定非得写在纸上，去走廊看看吧。」"
+    )
+    assert "：，" not in result.prompt
+    assert result.prompt.count("语文老师说") == 1
+
+
+def test_enforce_audio_dialogue_consistency_dedupes_repeated_voice_lines():
+    cue = AIAudioDialogueCue(
+        speaker_id="张晨", text="明天最后一场班级球赛，缺个记分员，你字最好，"
+    )
+    line = (
+        "年轻男声，语调上扬，充满期待，台词："
+        "背景伴有急促脚步声与篮球滚动声，室内混响适中"
+    )
+    audio = _audio(f"{line}\n{line}", [cue])
+
+    result = enforce_audio_dialogue_consistency(audio, [cue], "zh")
+
+    assert result.prompt == (
+        "年轻男声，语调上扬，充满期待，"
+        "背景伴有急促脚步声与篮球滚动声，室内混响适中；"
+        "张晨说：「明天最后一场班级球赛，缺个记分员，你字最好，」"
+    )
+
+
 def test_dialogue_rate_budget_detects_overloaded_fragment():
     long_cue = [AIAudioDialogueCue(speaker_id="林然", text="你" * 30)]
     assert dialogue_rate_issues(long_cue, 2.0)

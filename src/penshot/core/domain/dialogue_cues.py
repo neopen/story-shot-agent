@@ -282,6 +282,11 @@ _SPEECH_CLAUSE_ZH_RE = re.compile(
     r"[^，,。；;\n]*(?:说道|说|问道|问|喊道|喊|低语|回应|回答|声道)"
     r"[^，,。；;\n]*[「『“\"][^」』”\"]*[」』”\"][^，,。；;\n]*"
 )
+_SPEECH_PREFIX_ZH_RE = re.compile(
+    r"[^，,。；;\n]*(?:说话|说道|开口|低语|轻声|回应|回答)[^。；;\n]*?[：:]\s*"
+    r"(?=[，,。；;]|$)"
+)
+_DIALOGUE_LABEL_RE = re.compile(r"(?:台词|对白)\s*[：:]\s*")
 _ANY_QUOTE_RE = re.compile(r"[「『“\"']([^」』”\"']{1,300})[」』”\"']")
 _CJK_CHAR_RE = re.compile(r"[\u4e00-\u9fff]")
 _LATIN_WORD_RE = re.compile(r"[A-Za-z]+")
@@ -325,15 +330,19 @@ def _strip_all_dialogue(text: str) -> str:
     """移除音频提示词中的所有对白引号与说话前缀，仅保留环境/音效描述。"""
     cleaned = _SPEECH_CLAUSE_EN_RE.sub("", text or "")
     cleaned = _SPEECH_CLAUSE_ZH_RE.sub("", cleaned)
+    cleaned = _SPEECH_PREFIX_ZH_RE.sub(" ", cleaned)
     cleaned = _ANY_QUOTE_RE.sub("", cleaned)
+    cleaned = _DIALOGUE_LABEL_RE.sub("", cleaned)
     cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
-    cleaned = re.sub(r"\s+([,，;；.。])", r"\1", cleaned)
-    cleaned = re.sub(r"(?:[,，;；]\s*){2,}", lambda m: m.group(0)[0], cleaned)
-    cleaned = re.sub(r"(?m)^[\s,，;；:：]+", "", cleaned)
-    cleaned = re.sub(r"[\s,，;；:：]+$", "", cleaned)
-    return "\n\n".join(
-        part.strip(" ,，;；:：") for part in cleaned.split("\n\n") if part.strip()
-    )
+    cleaned = re.sub(r"[：:]\s*(?=[，,;；。.])", "", cleaned)
+    cleaned = re.sub(r"[ \t]+([,，;；.。])", r"\1", cleaned)
+    cleaned = re.sub(r"(?:[,，;；][ \t]*){2,}", lambda m: m.group(0)[0], cleaned)
+    parts: list[str] = []
+    for raw_part in re.split(r"\n+", cleaned):
+        part = raw_part.strip(" \t,，;；:：")
+        if part and part not in parts:
+            parts.append(part)
+    return "\n\n".join(parts)
 
 
 _PROMPT_SPEECH_CUE_RE = re.compile(
@@ -578,9 +587,8 @@ def enforce_audio_dialogue_consistency(
     """让音频提示词只包含本片段的结构化台词，剥离跨片段/截断台词。"""
     result = audio.model_copy(deep=True)
     cleaned = _strip_all_dialogue(result.prompt)
-    segments = [part for part in cleaned.split("\n\n") if part.strip()]
-    if not segments:
-        segments = [""]
+    segments = [part for part in re.split(r"\n+", cleaned) if part.strip()]
+    segments = list(dict.fromkeys(segments)) or [""]
     if cues:
         target_idx = 0
         if len(segments) > 1:
@@ -591,7 +599,7 @@ def enforce_audio_dialogue_consistency(
             )
         cue_lines = [_format_cue_line(cue, language) for cue in cues]
         separator = "; " if language == "en" else "；"
-        existing = segments[target_idx].strip()
+        existing = segments[target_idx].strip().rstrip(" \t,，;；:：。.")
         segments[target_idx] = (
             f"{existing}{separator}{separator.join(cue_lines)}"
             if existing
