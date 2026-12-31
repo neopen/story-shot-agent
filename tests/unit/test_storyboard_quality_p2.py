@@ -61,6 +61,9 @@ from penshot.engine.community.workflow.workflow_rule_repairers import (
     build_workflow_repair_registry,
 )
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+from penshot.engine.community.workflow.workflow_structured_repair import (
+    collect_audit_findings,
+)
 from penshot.providers.model_adapter.quality_gate import (
     apply_silhouette_constraints_to_prompt,
     find_silhouette_detail_matches,
@@ -796,6 +799,29 @@ def test_dialogue_strip_preserves_bilingual_paragraph_break():
     assert "去走廊看看吧" not in cleaned
     assert "\n\n" in cleaned
     assert "眼神鼓励" in cleaned
+
+
+def test_collect_audit_findings_skips_untargeted_global_warning_but_keeps_blocking():
+    warning = BasicViolation.create(
+        "CHARACTER_DESC_MISSING",
+        IssueType.CHARACTER,
+        "角色描述缺失",
+        severity="warning",
+        suggestion="为角色'语文老师'添加外貌、性格等描述信息",
+        source_node=PipelineNode.PARSE_SCRIPT,
+    )
+    blocking = BasicViolation.create(
+        "DIALOGUE_MISSING",
+        IssueType.DIALOGUE,
+        "对白缺失",
+        severity="critical",
+        source_node=PipelineNode.PARSE_SCRIPT,
+    )
+    result = SimpleNamespace(metadata={}, violations=[warning, blocking])
+
+    findings = collect_audit_findings(result)
+
+    assert [finding.code for finding in findings] == ["DIALOGUE_MISSING"]
 
 
 def test_rule_auditor_detects_mutually_exclusive_lighting_in_prompt_body():

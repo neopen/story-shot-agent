@@ -36,6 +36,15 @@ _STAGE_LABEL = "提示词转换"
 _SUGGESTED_ACTIONS = ["REPAIR", "RETRY", "APPROVE", "CONTINUE", "ABORT"]
 
 
+def _is_untargeted_warning(finding: SemanticFinding) -> bool:
+    """无可定位目标的非阻断提示属于残余告警，不进入自动修复基线。"""
+    if finding.severity == ReviewSeverity.BLOCKING:
+        return False
+    if finding.target_refs or finding.source_refs:
+        return False
+    return spec_for_code(finding.code).repair_kind in {"semantic", "rule", "rebuild"}
+
+
 def collect_audit_findings(result: Any) -> list[SemanticFinding]:
     """汇总本次审计的 Finding：LLM 归一化结果优先，规则违规补齐。"""
     metadata = getattr(result, "metadata", None) or {}
@@ -43,6 +52,8 @@ def collect_audit_findings(result: Any) -> list[SemanticFinding]:
     by_fp: dict[str, SemanticFinding] = {}
 
     def _add(finding: SemanticFinding) -> None:
+        if _is_untargeted_warning(finding):
+            return
         key = finding.fingerprint
         if key not in by_fp:
             by_fp[key] = finding
