@@ -33,6 +33,7 @@ from penshot.core.domain.dialogue_cues import (
     estimate_dialogue_duration,
     extract_spoken_prompt_quotes,
 )
+from penshot.core.domain.lighting_conflicts import detect_lighting_conflict
 from penshot.core.domain.prompt_converter_models import AIVideoInstructions
 from penshot.core.domain.quality_models import (
     IssueType,
@@ -152,6 +153,7 @@ class RuleQualityAuditor(BaseQualityAuditor):
         self._check_shot_type_prompt_consistency(instructions, report)
         self._check_camera_motion_prompt_consistency(instructions, report)
         self._check_style_lighting_conflict(instructions, report)
+        self._check_prompt_lighting_conflict(instructions, report)
         self._check_asset_usage(instructions, report)
         self._check_dialogue_audio_consistency(instructions, report)
         self._check_silhouette_prompt_consistency(instructions, report)
@@ -606,6 +608,38 @@ class RuleQualityAuditor(BaseQualityAuditor):
         else:
             self._add_check(
                 report, check_name, "failed", f"发现{conflict_count}个互斥打光并存"
+            )
+
+    def _check_prompt_lighting_conflict(
+        self, instructions: AIVideoInstructions, report: QualityAuditReport
+    ) -> None:
+        """检查提示词正文是否并存互斥光照族；显式混合光不报冲突。"""
+        check_name = "提示词光照一致性检查"
+        conflict_count = 0
+        for fragment in instructions.fragments:
+            matches = detect_lighting_conflict(fragment.prompt or "")
+            if not matches:
+                continue
+            phrases = sorted({phrase for hits in matches.values() for phrase in hits})
+            conflict_count += 1
+            self._add_violation(
+                report=report,
+                rule_type=RuleType.PROMPT_CONTRADICTORY,
+                source_node=PipelineNode.CONVERT_PROMPT,
+                issue_value={
+                    "conflict_families": sorted(matches),
+                    "phrases": phrases,
+                },
+                standard_value="同一提示词只保留与场景一致的单一光照族",
+                severity=SeverityLevel.WARNING,
+                fragment_id=fragment.fragment_id,
+                suggestion=f"移除互斥光照描述：{', '.join(phrases)}",
+            )
+        if conflict_count == 0:
+            self._add_check(report, check_name, "passed", "提示词光照描述自洽")
+        else:
+            self._add_check(
+                report, check_name, "failed", f"发现{conflict_count}个互斥光照片段"
             )
 
     def _check_asset_usage(

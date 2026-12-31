@@ -798,6 +798,87 @@ def test_dialogue_strip_preserves_bilingual_paragraph_break():
     assert "眼神鼓励" in cleaned
 
 
+def test_rule_auditor_detects_mutually_exclusive_lighting_in_prompt_body():
+    prompt = (
+        "[Style: youth, low-key lighting] wide shot, golden hour backlight, "
+        "Li Ming stepping out of classroom, silhouette outlined by warm sunset glow, "
+        "natural overcast light, 35mm lens, slow push-in camera movement\n\n"
+        "全景镜头：傍晚走廊，夕阳透过窗户洒入，光线温暖柔和；"
+        "李明走出教室，身影被金色余晖勾勒，阴天漫射光，35mm镜头，缓慢推近运镜"
+    )
+    instructions = AIVideoInstructions(
+        fragments=[AIVideoPrompt(fragment_id="frag_004", prompt=prompt, duration=3.0)]
+    )
+
+    report = RuleQualityAuditor(ShotConfig()).audit(instructions)
+
+    conflicts = [
+        violation
+        for violation in report.violations
+        if violation.issue_code == "PROMPT_CONTRADICTORY"
+    ]
+    assert [violation.fragment_id for violation in conflicts] == ["frag_004"]
+    assert "natural overcast light" in conflicts[0].issue_value["phrases"]
+    assert "阴天漫射光" in conflicts[0].issue_value["phrases"]
+
+
+def test_rule_auditor_allows_explicitly_mixed_lighting_in_prompt_body():
+    prompt = (
+        "close-up shot, golden hour backlight, natural overcast mixed with golden hour, "
+        "memory wall, 35mm lens, static camera\n\n"
+        "特写镜头：自然漫射光混合金色逆光，记忆墙，35mm镜头，固定机位"
+    )
+    instructions = AIVideoInstructions(
+        fragments=[AIVideoPrompt(fragment_id="frag_009", prompt=prompt, duration=3.0)]
+    )
+
+    report = RuleQualityAuditor(ShotConfig()).audit(instructions)
+
+    assert [
+        violation
+        for violation in report.violations
+        if violation.issue_code == "PROMPT_CONTRADICTORY"
+    ] == []
+
+
+def test_rule_contradiction_repair_keeps_sunset_family_for_corridor():
+    prompt = (
+        "[Style: youth, low-key lighting] wide shot, golden hour backlight, "
+        "Li Ming stepping out of classroom, silhouette outlined by warm sunset glow, "
+        "natural overcast light, 35mm lens, slow push-in camera movement\n\n"
+        "全景镜头：傍晚走廊，夕阳透过窗户洒入，光线温暖柔和；"
+        "李明走出教室，身影被金色余晖勾勒，阴天漫射光，35mm镜头，缓慢推近运镜"
+    )
+    instructions = AIVideoInstructions(
+        fragments=[AIVideoPrompt(fragment_id="frag_004", prompt=prompt, duration=3.0)]
+    )
+    violation = BasicViolation.create(
+        "PROMPT_CONTRADICTORY",
+        IssueType.PROMPT,
+        "frag_004 同时包含互斥光照",
+        issue_value={"source_excerpt": "傍晚走廊，夕阳透过窗户洒入，光线温暖柔和"},
+        severity="warning",
+        fragment_id="frag_004",
+        source_node=PipelineNode.CONVERT_PROMPT,
+    )
+
+    repaired = PromptConverterAgent(None, ShotConfig(enable_llm=False)).repair_prompts(
+        instructions,
+        [violation],
+        FragmentSequence(fragments=[]),
+    )
+
+    updated = repaired.fragments[0].prompt
+    assert "natural overcast light" not in updated
+    assert "阴天漫射光" not in updated
+    assert "golden hour backlight" in updated
+    assert "金色余晖" in updated
+    assert "勾勒，35mm镜头" in updated
+    assert "，，" not in updated
+    assert "\n\n" in updated
+    assert repaired.metadata["repair_status"] == "repaired"
+
+
 def test_style_lighting_conflict_repair_keeps_sunny_source_lighting():
     prompt = (
         "[Style: youth, natural lighting] medium shot, warm afternoon sunlight "
