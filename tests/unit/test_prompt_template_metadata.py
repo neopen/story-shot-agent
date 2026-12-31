@@ -91,15 +91,29 @@ def _load_converter_template(language: str) -> dict:
 
 
 def test_converter_templates_require_dialogue_language():
-    """FR-084/AC-074：中英文模板版本升到 1.8，且都要求输出 dialogue_language"""
+    """FR-084/AC-074：中英文模板版本升到 1.9，且都要求输出 dialogue_language"""
     for language in ("zh", "en"):
         data = _load_converter_template(language)
         system = data["prompt_converter_system"]["template"]
         user = data["prompt_converter_user"]["template"]
 
-        assert data["version"] == "1.8"
+        assert data["version"] == "1.9"
         assert "dialogue_language" in system
         assert "dialogue_language" in user
+
+
+def test_converter_templates_keep_audio_prompt_language_consistent():
+    zh = _load_converter_template("zh")
+    en = _load_converter_template("en")
+    zh_system = zh["prompt_converter_system"]["template"]
+    zh_user = zh["prompt_converter_user"]["template"]
+    en_system = en["prompt_converter_system"]["template"]
+    en_user = en["prompt_converter_user"]["template"]
+
+    assert "不得在同一段混写中英文" in zh_system
+    assert "不写“台词：”空标签" in zh_user
+    assert "never mix English and Chinese in one paragraph" in en_system
+    assert 'do not leave a bare "dialogue:" label' in en_user
 
 
 def test_converter_templates_keep_video_prompt_consistent():

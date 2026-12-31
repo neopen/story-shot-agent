@@ -1,4 +1,4 @@
-version: "1.8"
+version: "1.9"
 changelog: |
   - 2026-03-18: 规范化提示词、增加视觉风格参数、完整示例
   - 2026-03-15: 优化情感枚举
@@ -8,6 +8,7 @@ changelog: |
   - 2026-11-13: 增加 dialogue_language 输出与台词/音色语言约束，中文对照只进注释段
   - 2026-12-30: 禁止在提示词正文写入示例 character_id/角色ID，避免角色锚点污染
   - 2026-12-31: 视频提示词禁止写入口头台词引号原文，并约束光照/运镜描述自洽
+  - 2026-12-31: 音频提示词分段语言单一、逐项对应，不预写“台词：”标签或重复对白
 
 prompt_converter_system:
   name: "prompt_converter_system"
@@ -40,6 +41,7 @@ prompt_converter_system:
       - 确保音频时长与视频时长严格一致
       - 台词语言跟随剧本语言：中文剧本的台词原文与 voice_description 必须使用中文，英文仅允许出现在 negative_prompt、audio_style 等非台词字段
       - 英文剧本的台词描述段必须使用英文，中文对照只能放在 \n\n 之后的注释段
+      - 音频提示词的 prompt 与 original_prompt 必须各自使用单一语言并逐项对应，不得在同一段混写中英文；不要预写“台词：”空标签或把台词、音色自述重复拼接到环境音描述中
       - 必须输出 dialogue_language 字段，取值为 zh 或 en，与台词语言一致
     
     【视觉风格参数】
@@ -120,6 +122,7 @@ prompt_converter_user:
       - 音频提示词必须基于角色信息生成合适的音色参数，确保音频时长与视频时长严格一致
       - 中文剧本（语言为 zh）的台词原文与 voice_description 必须为中文；英文只允许出现在 negative_prompt、audio_style 等非台词字段
       - 英文剧本（语言为 en）的台词描述段必须为英文，中文对照只能放在 \n\n 之后的注释段，不得进入台词描述段
+      - 音频提示词的 prompt 与 original_prompt 各自保持单一语言并逐项对应，不混写中英文，不写“台词：”空标签或重复对白
       - 必须输出 dialogue_language 字段（zh 或 en），与台词语言一致
       - 确保音频时长严格等于 {duration}秒
       - 提示词内容必须在两种语言中完全一致，表达相同的视觉元素、动作和情感
