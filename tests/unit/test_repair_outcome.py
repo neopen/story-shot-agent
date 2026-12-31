@@ -159,3 +159,24 @@ def test_motion_conflict_no_action_when_families_match():
     assert (
         repair_motion_conflict("slow zoom in on her face", CameraMotion.DOLLY) is None
     )
+
+
+def test_zero_actions_with_manual_issues_marks_manual_required():
+    """零动作时显式人工项不得再被计为自动可修复空转。"""
+    metadata = {}
+    unresolved = _issue("PROMPT_CONTRADICTORY", "frag_008")
+
+    status = record_repair_outcome(
+        metadata,
+        "提示词转换",
+        [unresolved],
+        [],
+        auto_codes={"PROMPT_CONTRADICTORY"},
+        manual_issues=[unresolved],
+    )
+
+    assert status == REPAIR_STATUS_MANUAL
+    assert metadata["repair_status"] == REPAIR_STATUS_MANUAL
+    assert [item["issue_code"] for item in metadata["requires_manual_fix"]] == [
+        "PROMPT_CONTRADICTORY"
+    ]

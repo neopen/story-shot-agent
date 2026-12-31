@@ -948,3 +948,126 @@ def test_style_lighting_conflict_repair_keeps_sunny_source_lighting():
     assert "午后暖阳" in updated
     assert "\n\n" in updated
     assert repaired.metadata["repair_status"] == "repaired"
+
+
+def test_silhouette_repair_strips_chinese_face_and_clothing_phrases():
+    prompt = AIVideoPrompt(
+        fragment_id="frag_009",
+        prompt=(
+            "extreme close-up, Chen teacher's gentle face, warm sunset glow on her cheek, "
+            "lips moving as she speaks softly, silhouette / back view, face obscured\n\n"
+            "极特写镜头：陈老师面容温和，夕阳暖光映在侧脸，暖色夕阳洒在衣襟上，"
+            "温和说话，嘴唇轻动，剪影/背影，面部与服装细节不展开"
+        ),
+        duration=3.0,
+    )
+
+    assert find_silhouette_detail_matches(prompt.prompt)
+    assert apply_silhouette_constraints_to_prompt(prompt) is True
+
+    for forbidden in (
+        "gentle face",
+        "on her cheek",
+        "lips moving",
+        "面容温和",
+        "映在侧脸",
+        "洒在衣襟上",
+        "嘴唇轻动",
+    ):
+        assert forbidden not in prompt.prompt
+    assert "Chen teacher's," not in prompt.prompt
+    assert find_silhouette_detail_matches(prompt.prompt) == []
+
+
+def test_shot_type_mismatch_skips_non_canonical_expected_type():
+    prompt = (
+        "medium shot, Zhang Chen pointing at the sticky note, 35mm lens, static camera"
+    )
+    fragment = AIVideoPrompt(
+        fragment_id="frag_024",
+        prompt=prompt,
+        duration=2.5,
+        camera=CameraControl(
+            shot_type="action", source_shot_type="action", shot_type_raw="action"
+        ),
+    )
+    report = RuleQualityAuditor(ShotConfig()).audit(
+        AIVideoInstructions(fragments=[fragment])
+    )
+
+    assert [
+        violation
+        for violation in report.violations
+        if violation.issue_code == "SHOT_TYPE_PROMPT_MISMATCH"
+    ] == []
+
+
+def test_collect_audit_findings_skips_info_advisory():
+    from penshot.core.domain.quality_models import BasicViolation
+
+    info_violation = BasicViolation.create(
+        "AUDIO_BGM_MISSING",
+        IssueType.AUDIO,
+        "缺少背景音乐描述",
+        severity="info",
+        fragment_id="frag_001",
+        source_node=PipelineNode.CONVERT_PROMPT,
+    )
+    warning_violation = BasicViolation.create(
+        "PROMPT_TOO_LONG",
+        IssueType.PROMPT,
+        "提示词过长",
+        severity="warning",
+        fragment_id="frag_002",
+        source_node=PipelineNode.CONVERT_PROMPT,
+    )
+    result = SimpleNamespace(
+        metadata={}, violations=[info_violation, warning_violation]
+    )
+
+    from penshot.engine.community.workflow.workflow_structured_repair import (
+        collect_audit_findings,
+    )
+
+    assert [finding.code for finding in collect_audit_findings(result)] == [
+        "PROMPT_TOO_LONG"
+    ]
+
+
+def test_partition_repairable_findings_skips_llm_non_lighting_contradiction():
+    from penshot.engine.community.workflow.workflow_structured_repair import (
+        _partition_repairable_findings,
+    )
+
+    state = WorkflowState.from_raw_script("测试剧本", script_id="s", task_id="t")
+    state.domain.instructions = AIVideoInstructions(
+        fragments=[
+            AIVideoPrompt(
+                fragment_id="frag_008",
+                prompt="medium shot, teacher walking, golden hour backlight, 35mm lens",
+                duration=3.0,
+            )
+        ]
+    )
+    llm_contradiction = SemanticFinding(
+        code="PROMPT_CONTRADICTORY",
+        severity=ReviewSeverity.WARNING,
+        message="中文残句语义矛盾",
+        target_refs=["frag_008"],
+        source="llm_audit",
+    )
+    llm_silhouette = SemanticFinding(
+        code="PROMPT_SILHOUETTE_CONFLICT",
+        severity=ReviewSeverity.WARNING,
+        message="剪影仍描述嘴唇",
+        target_refs=["frag_008"],
+        source="llm_audit",
+    )
+    state.domain.instructions.fragments[0].prompt += "，嘴唇轻动"
+
+    repairable, skipped = _partition_repairable_findings(
+        state, [llm_contradiction, llm_silhouette]
+    )
+
+    assert [finding.code for finding in skipped] == ["PROMPT_CONTRADICTORY"]
+    assert [finding.code for finding in repairable] == ["PROMPT_SILHOUETTE_CONFLICT"]

@@ -183,3 +183,14 @@ def test_registry_rolls_back_mutation_when_executor_reports_out_of_scope_change(
     result = registry.execute(RepairContext(action, finding, state, 1))
     assert result.status == RepairStatus.REJECTED
     assert len(state.domain.shot_sequence.shots) == 1
+
+
+def test_missing_event_executor_uses_canonical_shot_type_for_action():
+    state, result = _run("SCRIPT_EVENT_NOT_COVERED", ["e_action_1"])
+    assert result.status == RepairStatus.REPAIRED
+    repaired = next(
+        shot
+        for shot in state.domain.shot_sequence.shots
+        if "e_action_1" in shot.element_ids
+    )
+    assert repaired.shot_type.value == "medium_shot"

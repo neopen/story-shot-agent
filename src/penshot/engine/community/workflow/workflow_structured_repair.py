@@ -54,6 +54,8 @@ def collect_audit_findings(result: Any) -> list[SemanticFinding]:
     def _add(finding: SemanticFinding) -> None:
         if _is_untargeted_warning(finding):
             return
+        if finding.severity == ReviewSeverity.INFO:
+            return
         key = finding.fingerprint
         if key not in by_fp:
             by_fp[key] = finding
@@ -315,6 +317,73 @@ def _stage_targets(state: WorkflowState) -> dict[str, list[str]]:
     }
 
 
+def _llm_rule_finding_repairable(
+    state: WorkflowState, finding: SemanticFinding
+) -> bool:
+    """LLM 给出的规则码仅在确定性阶段确有修复路径时进入规则动作。"""
+    spec = spec_for_code(finding.code)
+    if finding.source != "llm_audit" or spec.repair_kind != "rule":
+        return True
+    if spec.stage != "convert_prompt":
+        return True
+    instructions = getattr(state.domain, "instructions", None)
+    if instructions is None:
+        return False
+    target_ids = set(finding.target_refs)
+    targets = [
+        fragment
+        for fragment in instructions.fragments
+        if fragment.fragment_id in target_ids
+    ]
+    if not targets:
+        return False
+    code = finding.code
+    if code == "PROMPT_SILHOUETTE_CONFLICT":
+        from penshot.providers.model_adapter.quality_gate import (
+            find_silhouette_detail_matches,
+        )
+
+        return any(
+            find_silhouette_detail_matches(fragment.prompt or "")
+            for fragment in targets
+        )
+    if code in {"PROMPT_CONTRADICTORY", "STYLE_LIGHTING_CONFLICT"}:
+        return False
+    if code in {"PROMPT_TOO_LONG", "PROMPT_TOO_SHORT"}:
+        from penshot.core.domain.prompt_length import count_prompt_units
+
+        config = state.input.user_config
+        max_threshold = int(getattr(config, "prompt_length_max_threshold", 220))
+        min_threshold = int(getattr(config, "prompt_length_min_threshold", 10))
+        if code == "PROMPT_TOO_LONG":
+            return any(
+                count_prompt_units(fragment.prompt or "") > max_threshold
+                for fragment in targets
+            )
+        return any(
+            count_prompt_units(fragment.prompt or "") < min_threshold
+            for fragment in targets
+        )
+    return code in {
+        "SHOT_TYPE_PROMPT_MISMATCH",
+        "AUDIO_DIALOGUE_RATE_EXCEEDED",
+        "PROMPT_SHOT_PHRASE_CONFLICT",
+    }
+
+
+def _partition_repairable_findings(
+    state: WorkflowState, findings: list[SemanticFinding]
+) -> tuple[list[SemanticFinding], list[SemanticFinding]]:
+    repairable: list[SemanticFinding] = []
+    skipped: list[SemanticFinding] = []
+    for finding in findings:
+        if _llm_rule_finding_repairable(state, finding):
+            repairable.append(finding)
+        else:
+            skipped.append(finding)
+    return repairable, skipped
+
+
 def _plan_next_round(
     state: WorkflowState,
     result: Any,
@@ -324,8 +393,13 @@ def _plan_next_round(
     llm_enabled: bool,
     registry: RepairExecutorRegistry | None = None,
 ) -> None:
+    repairable_findings, skipped_findings = _partition_repairable_findings(
+        state, findings
+    )
+    if skipped_findings:
+        _append_manual_entries(result, skipped_findings, "rule_repair_not_applicable")
     plan = plan_repair_round(
-        findings,
+        repairable_findings,
         repair_state,
         expected_revision=state.domain.current_revision(),
         llm_enabled=llm_enabled,

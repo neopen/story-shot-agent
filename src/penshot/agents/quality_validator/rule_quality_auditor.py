@@ -24,6 +24,7 @@ from penshot.core.domain.appearance_anchors import (
     contains_keyword,
 )
 from penshot.core.domain.camera_builder import (
+    SHOT_PHRASE_MAP,
     check_motion_consistency,
     detect_shot_type_from_text,
     iter_shot_type_mentions,
@@ -465,7 +466,7 @@ class RuleQualityAuditor(BaseQualityAuditor):
             if camera is None:
                 continue
             expected = str(getattr(camera, "shot_type", "") or "").strip()
-            if not expected:
+            if not expected or expected not in SHOT_PHRASE_MAP:
                 continue
 
             mentions = iter_shot_type_mentions(fragment.prompt)

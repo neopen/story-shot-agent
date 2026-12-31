@@ -302,6 +302,7 @@ _OUTFIT_DETAIL_EN_RE = re.compile(
 )
 _OUTFIT_DETAIL_ZH_RE = re.compile(
     r"(?:穿着|身穿|身着|披着|戴着|袖口|衣领|领口|裙摆|裤脚)[^，,。；;\n\[\]]*"
+    r"|(?:洒在|落在|映在|照在|披在)?衣襟[^，,。；;\n\[\]]*"
 )
 _OUTFIT_PHRASE_EN_RE = re.compile(
     r"(?i)\b(?:in\s+)?(?:(?:dark|light|deep|pale|bright|soft|navy|black|white|blue|red|green|"
@@ -328,13 +329,19 @@ _FACE_DETAIL_EN_RE = re.compile(
     r"eyes?\s+(?:shifting|full|shining|narrowing|widening)[^,.;\n\[\]]*|"
     r"(?:gentle|bright|soft|warm|vacant|pensive|distant)\s+"
     r"(?:and\s+\w+\s+)?(?:eyes?|gaze)\b|"
-    r"looking\s+at\s+(?:the\s+)?camera)\b"
+    r"looking\s+at\s+(?:the\s+)?camera|"
+    r"lips?\s+(?:moving|parted|curving|slightly)[^,.;\n\[\]]*|"
+    r"gentle\s+face|"
+    r"(?:on|across)\s+her\s+(?:cheek|collar)|"
+    r"gazing\s+softly[^,.;\n\[\]]*)\b"
 )
 _FACE_DETAIL_ZH_RE = re.compile(
     r"(?:清晰的面部|面部细节|正脸|面带微笑|微笑|笑容|看着镜头|"
     r"眼神[^，,。；;\n\[\]]*|目光[^，,。；;\n\[\]]*|神情[^，,。；;\n\[\]]*|"
     r"表情[^，,。；;\n\[\]]*|嘴角[^，,。；;\n\[\]]*|双眼[^，,。；;\n\[\]]*|"
-    r"眼睛[^，,。；;\n\[\]]*|凝视[^，,。；;\n\[\]]*|注视[^，,。；;\n\[\]]*)"
+    r"眼睛[^，,。；;\n\[\]]*|凝视[^，,。；;\n\[\]]*|注视[^，,。；;\n\[\]]*|"
+    r"面容[^，,。；;\n\[\]]*|映在侧脸|侧脸|"
+    r"(?:嘴唇|双唇|唇瓣)[^，,。；;\n\[\]]*)"
 )
 _APPEARANCE_FIELD_RE = re.compile(r"(?i)\bclothing\s*:\s*[^,)\]]+")
 
@@ -370,6 +377,7 @@ def _strip_silhouette_details(text: str) -> str:
     cleaned = re.sub(r"\s+([,，。；;])", r"\1", cleaned)
     cleaned = re.sub(r"([,，])\s*(?=[,，。；;])", "", cleaned)
     cleaned = re.sub(r"\[\s*\]", "", cleaned)
+    cleaned = re.sub(r"(?i)\b[\w'’-]+(?:\s+[\w'’-]+)?'s\s*(?=[,，.;；]|$)", "", cleaned)
     cleaned = re.sub(
         r"([,，])\s*\[\s*character", r" [Character", cleaned, flags=re.IGNORECASE
     )

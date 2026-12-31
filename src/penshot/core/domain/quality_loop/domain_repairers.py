@@ -195,7 +195,7 @@ class MissingEventRepairExecutor:
                 description=element.content,
                 start_time=0.0,
                 duration=max(0.5, float(element.duration)),
-                shot_type=ShotType.ACTION
+                shot_type=ShotType.MEDIUM_SHOT
                 if element.type == ElementType.ACTION
                 else ShotType.WIDE_SHOT,
                 main_character=element.character,
