@@ -22,8 +22,8 @@ if TYPE_CHECKING:
     from langchain_core.embeddings import Embeddings
     from langchain_core.language_models import BaseLanguageModel
 
+from penshot.config.ai_config import AIConfig
 from penshot.logger import warning
-from penshot.providers.client_config import AIConfig
 
 
 class BaseClient(ABC):

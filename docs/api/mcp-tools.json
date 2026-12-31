@@ -1,0 +1,89 @@
+[
+  {
+    "name": "breakdown_script",
+    "description": "将剧本拆分为分镜序列",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "script": {
+          "type": "string",
+          "description": "剧本文本"
+        },
+        "language": {
+          "type": "string",
+          "enum": [
+            "zh",
+            "en"
+          ],
+          "default": "zh",
+          "description": "剧本语言"
+        },
+        "wait": {
+          "type": "boolean",
+          "default": false,
+          "description": "是否同步等待完成"
+        },
+        "timeout": {
+          "type": "number",
+          "default": 300,
+          "description": "同步等待超时时间（秒）"
+        },
+        "asset_manifest": {
+          "type": "object",
+          "description": "下游回填的资产清单（asset_id -> asset_ref），可选"
+        }
+      },
+      "required": [
+        "script"
+      ]
+    }
+  },
+  {
+    "name": "get_task_status",
+    "description": "获取任务状态",
+    "parameters": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "get_task_result",
+    "description": "获取任务结果",
+    "parameters": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "cancel_task",
+    "description": "取消任务",
+    "parameters": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "list_tasks",
+    "description": "列出任务",
+    "parameters": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "get_queue_status",
+    "description": "获取队列状态",
+    "parameters": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "get_stats",
+    "description": "获取统计信息",
+    "parameters": {
+      "type": "object",
+      "properties": {}
+    }
+  }
+]

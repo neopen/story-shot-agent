@@ -70,7 +70,7 @@ def main():
             )
         else:
             print(f"失败: {result.error}")
-    except Exception as exc:  # noqa: BLE001 - 示例中统一兜底打印
+    except Exception as exc:
         print(f"调用失败: {exc}")
     finally:
         agent.shutdown()

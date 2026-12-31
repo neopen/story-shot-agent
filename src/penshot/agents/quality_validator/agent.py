@@ -15,11 +15,13 @@ import time
 from typing import Any, cast
 
 from penshot.agents.base.base_models import AgentMode
-from penshot.agents.prompt_generator.prompt_converter_models import AIVideoInstructions
 from penshot.agents.quality_validator.quality_auditor_factory import (
     QualityAuditorFactory,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.agents.quality_validator.rule_quality_auditor import RuleQualityAuditor
+from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.prompt_converter_models import AIVideoInstructions
+from penshot.core.domain.quality_models import (
     AuditStatus,
     BasicViolation,
     IssueType,
@@ -28,10 +30,9 @@ from penshot.agents.quality_validator.quality_auditor_models import (
     RepairHistory,
     SeverityLevel,
 )
-from penshot.agents.quality_validator.rule_quality_auditor import RuleQualityAuditor
-from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.workflow_vocabulary import PipelineNode
-from penshot.logger import debug, error, info
+from penshot.logger import debug, error, info, warning
+from penshot.providers.llm_budget import LLMBudgetExceeded
 from penshot.utils.log_utils import print_log_exception
 
 
@@ -176,6 +177,43 @@ class QualityAuditorAgent:
             merged_report = self._merge_reports_with_dedup(
                 rule_report, llm_report, instructions, stage_issues
             )
+            if llm_report is not None:
+                for metadata_key in ("finding_normalization", "llm_findings"):
+                    if metadata_key in (llm_report.metadata or {}):
+                        merged_report.metadata[metadata_key] = llm_report.metadata[
+                            metadata_key
+                        ]
+                normalization = (
+                    merged_report.metadata.get("finding_normalization") or {}
+                )
+                dropped = list(normalization.get("dropped") or [])
+                if dropped:
+                    diagnostics = [
+                        {
+                            "index": item.get("index"),
+                            "code": item.get("code"),
+                            "reason": item.get("reason"),
+                            "detail": (
+                                "LLM 审查证据无法在目标片段/源元素中逐字定位，已丢弃该 Finding"
+                                if item.get("reason") == "evidence_not_verbatim"
+                                else f"LLM 审查 Finding 未通过归一化校验: {item.get('reason')}"
+                            ),
+                        }
+                        for item in dropped
+                        if isinstance(item, dict)
+                    ]
+                    merged_report.metadata["llm_audit_diagnostics"] = {
+                        "dropped_count": len(diagnostics),
+                        "unclassified": int(normalization.get("unclassified", 0) or 0),
+                        "dropped": diagnostics,
+                    }
+                    warning(
+                        f"LLM 审查有 {len(diagnostics)} 条 Finding 被丢弃："
+                        + ", ".join(
+                            f"{item.get('code')}({item.get('reason')})"
+                            for item in diagnostics[:5]
+                        )
+                    )
 
             # 4. 增强报告：添加问题分类和修复参数
             enhanced_report = self._enhance_report(
@@ -190,6 +228,8 @@ class QualityAuditorAgent:
             )
             return final_report
 
+        except LLMBudgetExceeded:
+            raise
         except Exception as e:
             print_log_exception()
             error(f"质量审查异常: {e}")
@@ -345,7 +385,7 @@ class QualityAuditorAgent:
                 stage_stats[record.stage]["common_issues"][issue] += 1
 
         # 计算成功率
-        for stage, stat in stage_stats.items():
+        for stat in stage_stats.values():
             total = stat["total"]
             if total > 0:
                 stat["success_rate"] = stat["success"] / total
@@ -389,6 +429,9 @@ class QualityAuditorAgent:
             if not issue_code_text and not issue_desc_text:
                 debug(f"跳过空违规记录: {type(violation).__name__}")
                 return False
+            if not issue_code_text:
+                issue_code_text = "UNCLASSIFIED"
+                violation.issue_code = issue_code_text
 
             # 生成唯一签名
             fragment_id = getattr(violation, "fragment_id", None) or ""
@@ -794,7 +837,7 @@ class QualityAuditorAgent:
                         dict.fromkeys(
                             code
                             for code in (
-                                str(getattr(i, "issue_code", "") or "").strip()
+                                str(getattr(i, "issue_code", "") or "").strip().upper()
                                 for i in issues
                             )
                             if code

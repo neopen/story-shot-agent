@@ -22,11 +22,11 @@ from penshot.agents.shot_planner.estimator.action_nodes import (
     count_text_dialogue_chars,
     extract_action_nodes,
 )
-from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo
 from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
+from penshot.core.domain.shot_models import ShotInfo
 from penshot.logger import debug, warning
 
 # 相邻片段文本相似度兜底阈值（FR-070，plan 3.1）

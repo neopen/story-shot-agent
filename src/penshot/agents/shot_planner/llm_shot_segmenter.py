@@ -16,24 +16,25 @@ import re
 from typing import Any
 
 from penshot.agents.base.base_llm_agent import BaseLLMAgent
-from penshot.agents.base.character_names import optional_character_name
 from penshot.agents.common.tools.json_parser_tool import JsonResponseParser
-from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
-from penshot.agents.script_parser.script_parser_models import (
+from penshot.agents.shot_planner.base_shot_segmenter import BaseShotSegmenter
+from penshot.agents.shot_planner.rule_shot_segmenter import RuleShotSegmenter
+from penshot.agents.shot_planner.transition_shots import insert_transition_shots
+from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.character_names import optional_character_name
+from penshot.core.domain.quality_models import QualityRepairParams
+from penshot.core.domain.script_models import (
     GlobalMetadata,
     ParsedScript,
     SceneInfo,
 )
-from penshot.agents.shot_planner.base_shot_segmenter import BaseShotSegmenter
-from penshot.agents.shot_planner.rule_shot_segmenter import RuleShotSegmenter
-from penshot.agents.shot_planner.shot_segmenter_models import (
+from penshot.core.domain.shot_models import (
     ShotInfo,
     ShotSequence,
     ShotType,
 )
-from penshot.agents.shot_planner.transition_shots import insert_transition_shots
-from penshot.config.shot_config import ShotConfig
 from penshot.logger import debug, error, info, warning
+from penshot.providers.llm_budget import LLMBudgetExceeded
 from penshot.utils.log_utils import print_log_exception
 
 
@@ -54,6 +55,9 @@ def _normalize_confidence(value: Any, default: float = 0.8) -> float:
 
 class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
     """基于LLM的分镜拆分器"""
+
+    AGENT_NAME = "shot_planner"
+    MIN_AGENT_MAX_TOKENS = 4096
 
     def __init__(self, llm_client, config: ShotConfig):
         BaseShotSegmenter.__init__(self, config)
@@ -116,6 +120,8 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
                 if scene_shots:
                     current_time = scene_shots[-1].start_time + scene_shots[-1].duration
 
+            except LLMBudgetExceeded:
+                raise
             except Exception as e:
                 error(f"场景{scene.id}分镜失败: {e!s}")
                 print_log_exception()
@@ -441,29 +447,32 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
         info(f"应用修复参数调整分镜，问题码: {self.current_repair_params.issue_codes}")
 
         # 根据问题码进行确定性调整
-        issue_types = set(self.current_repair_params.issue_codes or [])
+        issue_types = {
+            str(code).strip().upper()
+            for code in (self.current_repair_params.issue_codes or [])
+        }
 
-        if "shot_insufficient" in issue_types:
+        if "SHOT_INSUFFICIENT" in issue_types:
             # 镜头不足：增加更多镜头
             shot_sequence = self._add_more_shots(shot_sequence, parsed_script)
 
-        if "shot_duration_too_long" in issue_types:
+        if "SHOT_DURATION_TOO_LONG" in issue_types:
             # 时长过长：拆分长镜头
             shot_sequence = self._split_long_shots(shot_sequence)
 
-        if "shot_type_uniform" in issue_types:
+        if "SHOT_TYPE_UNIFORM" in issue_types:
             # 镜头类型单一：调整类型
             shot_sequence = self._diversify_shot_types(shot_sequence)
 
-        if "shot_repetitive" in issue_types:
+        if "SHOT_REPETITIVE" in issue_types:
             # 重复镜头：调整相邻镜头
             shot_sequence = self._fix_repetitive_shots(shot_sequence)
 
-        if "shot_description_missing" in issue_types:
+        if "SHOT_DESCRIPTION_MISSING" in issue_types:
             # 描述缺失：补充描述
             shot_sequence = self._enhance_descriptions(shot_sequence, parsed_script)
 
-        if "scene_jump" in issue_types:
+        if "SCENE_JUMP" in issue_types:
             # 场景跳转：在突兀的场景边界插入过渡镜头
             shot_sequence = self._insert_transition_shots(shot_sequence)
 
@@ -556,25 +565,41 @@ class LLMShotSegmenter(BaseShotSegmenter, BaseLLMAgent):
         return shot_sequence
 
     def _fix_repetitive_shots(self, shot_sequence: ShotSequence) -> ShotSequence:
-        """修复重复镜头"""
-        shot_types = [ShotType.WIDE_SHOT, ShotType.MEDIUM_SHOT, ShotType.CLOSE_UP]
-
-        for i in range(len(shot_sequence.shots) - 1):
-            curr = shot_sequence.shots[i]
-            next_shot = shot_sequence.shots[i + 1]
-
-            # 如果相邻镜头类型相同，调整下一个
-            if curr.shot_type == next_shot.shot_type:
-                # 选择不同的类型
-                for alt_type in shot_types:
-                    if alt_type != curr.shot_type:
-                        old_type = next_shot.shot_type
-                        next_shot.shot_type = alt_type
-                        info(
-                            f"修复重复镜头: {next_shot.id} {old_type.value} -> {alt_type.value}"
-                        )
-                        break
-
+        """修复相邻重复镜头，避免修复后与前后镜头再次撞型。"""
+        shot_types = [
+            ShotType.WIDE_SHOT,
+            ShotType.LONG_SHOT,
+            ShotType.MEDIUM_SHOT,
+            ShotType.CLOSE_UP,
+            ShotType.EXTREME_CLOSE_UP,
+            ShotType.OVER_SHOULDER,
+            ShotType.POV,
+            ShotType.TWO_SHOT,
+        ]
+        shots = shot_sequence.shots
+        for index in range(1, len(shots)):
+            prev = shots[index - 1]
+            current = shots[index]
+            if prev.shot_type != current.shot_type:
+                continue
+            left_type = shots[index - 2].shot_type if index >= 2 else None
+            candidates = [
+                candidate
+                for candidate in shot_types
+                if candidate != prev.shot_type
+                and candidate != left_type
+                and candidate != current.shot_type
+            ] or [
+                candidate
+                for candidate in shot_types
+                if candidate != prev.shot_type and candidate != current.shot_type
+            ]
+            if not candidates:
+                continue
+            new_type = candidates[index % len(candidates)]
+            old_type = prev.shot_type
+            prev.shot_type = new_type
+            info(f"修复重复镜头: {prev.id} {old_type.value} -> {new_type.value}")
         return shot_sequence
 
     def _enhance_descriptions(

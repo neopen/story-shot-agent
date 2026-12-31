@@ -1,1 +1,1 @@
-"""Shared Contracts 的加载、访问与快照。"""
+"""Shared Contracts 的模型绑定与访问适配。"""

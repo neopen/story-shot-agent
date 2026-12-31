@@ -11,7 +11,7 @@ See the LICENSE and NOTICE files for details.
 @Time: 2026/11/10
 """
 
-from penshot.agents.shot_planner.shot_segmenter_models import (
+from penshot.core.domain.shot_models import (
     ShotInfo,
     ShotSequence,
     ShotType,
@@ -67,6 +67,9 @@ def insert_transition_shots(shot_sequence: ShotSequence) -> ShotSequence:
                         shot_type=transition_type,
                         emotion=shot.emotion,
                         main_character=shot.main_character or prev_shot.main_character,
+                        element_ids=list(
+                            shot.element_ids or prev_shot.element_ids or []
+                        ),
                         confidence=0.6,
                         is_transition=True,
                     )

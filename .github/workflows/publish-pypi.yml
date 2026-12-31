@@ -17,12 +17,69 @@ on:
 permissions:
   contents: read
 
+env:
+  CONTRACTS_VERSION: "0.4.0"
+  CONTRACTS_BASE_URL: "https://contracts.helpenx.com"
+
 jobs:
+  # ============================================================
+  # 契约门禁：构建发布包前确认构建期契约包一致性与运行时契约测试通过
+  # ============================================================
+  contract-gate:
+    name: Contract consistency gate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout release source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
+
+      # 从版本化契约站点拉取并校验固定版本的契约归档
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - name: Fetch Shared Contracts
+        run: |
+          python scripts/sync_contracts_bundle.py \
+            --version "${CONTRACTS_VERSION}" \
+            --base-url "${CONTRACTS_BASE_URL}"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Verify installed NeoTask adapter
+        run: |
+          python -c "from neotask import HelpenXContractAdapter; print('HelpenXContractAdapter ok')"
+
+      - name: Verify contract bundle drift
+        run: python scripts/check_contract_drift.py
+
+      - name: Run contract consistency tests
+        run: |
+          pytest -q \
+            tests/unit/test_contract_bundle.py \
+            tests/unit/test_contract_snapshot.py \
+            tests/unit/test_shared_contracts.py \
+            tests/unit/test_penshot_contract_runtime.py \
+            tests/unit/test_neotask_adapter.py \
+            tests/unit/test_cross_component_contracts.py \
+            tests/api/test_rest_tasks.py \
+            tests/api/test_openapi_snapshot.py \
+            tests/api/test_mcp_snapshot.py
+
   # ============================================================
   # 构建 Job：生成 sdist (.tar.gz) 和 wheel (.whl)
   # ============================================================
   release-build:
     name: Build release distributions
+    needs:
+      - contract-gate
     runs-on: ubuntu-latest
 
     steps:
@@ -45,7 +102,14 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install build twine
 
-      # 4. 校验 Tag 与 pyproject.toml 版本一致
+      # 4. 从版本化契约站点拉取并校验固定版本的契约包
+      - name: Fetch Shared Contracts
+        run: |
+          python scripts/sync_contracts_bundle.py \
+            --version "${CONTRACTS_VERSION}" \
+            --base-url "${CONTRACTS_BASE_URL}"
+
+      # 5. 校验 Tag 与 pyproject.toml 版本一致
       - name: Verify tag matches package version
         run: |
           TAG="${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}"
@@ -56,17 +120,56 @@ jobs:
             exit 1
           fi
 
-      # 5. 构建 sdist 和 wheel
+      # 6. 构建 sdist 和 wheel
       - name: Build distributions
         run: |
           python -m build
 
-      # 6. 检查 PyPI 包元数据
+      # 7. 校验 wheel 与 sdist 均内嵌共享契约包
+      - name: Verify bundled contracts in distributions
+        run: |
+          python - <<'PY'
+          import glob
+          import tarfile
+          import zipfile
+
+          wheels = glob.glob("dist/*.whl")
+          assert wheels, "未生成 wheel"
+          required = {
+              "penshot/core/schema/bundle/schemas/index.json",
+              "penshot/core/schema/bundle/publication-community.json",
+              "penshot/core/schema/bundle/schemas/production/film-plan.schema.json",
+              "penshot/core/schema/bundle/profiles/penshot.profile.json",
+          }
+          with zipfile.ZipFile(wheels[0]) as archive:
+              names = set(archive.namelist())
+          missing = sorted(required - names)
+          assert not missing, f"wheel 缺少契约包文件: {missing}"
+
+          sdists = glob.glob("dist/*.tar.gz")
+          assert sdists, "未生成 sdist"
+          sdist_required = {
+              "src/penshot/core/schema/bundle/schemas/index.json",
+              "src/penshot/core/schema/bundle/publication-community.json",
+              "src/penshot/core/schema/bundle/schemas/production/film-plan.schema.json",
+          }
+          with tarfile.open(sdists[0]) as archive:
+              names = set(archive.getnames())
+          missing = sorted(
+              item
+              for item in sdist_required
+              if not any(name.endswith("/" + item) for name in names)
+          )
+          assert not missing, f"sdist 缺少契约包文件: {missing}"
+          print("bundled contracts verified")
+          PY
+
+      # 8. 检查 PyPI 包元数据
       - name: Check package metadata
         run: |
           python -m twine check dist/*
 
-      # 7. 上传构建产物
+      # 9. 上传构建产物
       - name: Upload distributions artifact
         uses: actions/upload-artifact@v4
         with:

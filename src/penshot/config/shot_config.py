@@ -13,9 +13,9 @@ See the LICENSE and NOTICE files for details.
 
 from dataclasses import dataclass, field
 
+from penshot.config.ai_config import AIConfig
 from penshot.config.config import get_settings
 from penshot.core.domain.media import AudioModelType, VideoModelType, VideoStyle
-from penshot.providers.client_config import AIConfig
 
 
 @dataclass
@@ -69,6 +69,21 @@ class ShotConfig(AIConfig):
     prompt_length_min_threshold: int = (
         min_prompt_length - 10
     )  # 提示词长度警告阈值，超过该值将发出警告
+
+    # ======================LLM 任务级预算（对接 NeoTask 预算护栏）
+    # 最多允许的任务级 LLM token 总量；0 表示不限总额，仍按 Agent 最低预算控制单次输出
+    llm_task_max_tokens: int = 200000
+    # 最多允许的任务级 LLM 费用；0 表示不限制费用
+    llm_task_max_cost: float = 0.0
+
+    # ======================结构化修复（阶段 2）
+    # auto: 仅在配置了可用 LLM 且存在 semantic Finding 时启用；off: 始终禁用
+    repair_llm_mode: str = "auto"
+    repair_max_rounds: int = 3
+    repair_max_actions: int = 12
+    repair_max_attempts_per_finding: int = 2
+    repair_max_elapsed_seconds: float = 300.0
+    repair_max_tokens: int = 20000
 
     # ======================其他
     # enable_caching: bool = True  # 是否启用缓存机制，避免重复计算

@@ -1,9 +1,10 @@
 # 剧本解析相关提示词模板
-version: "1.3"
+version: "1.4"
 changelog: |
   - 2026-03-18: 规范化提示词，细节性示例优化
   - 2026-03-27: 添加修复参数，通过修复建议和问题修复问题
   - 2026-03-30: 添加 history_hint 参数，支持记忆功能的 历史上下文提示
+  - 2026-12-30: 强化口头对白与书面引号区分、动作/台词拆分、单字回复和元素 ID 唯一性规则
 
 
 script_parser_system:
@@ -19,7 +20,7 @@ script_parser_system:
           {{
             "name": "角色唯一标识名，使用剧本中首次出现的完整名称",
             "gender": "男/女",
-            "type": "child/adult/elder/injured/athlete/robot/default，必须为其中之一，其中default表示普通或未明确分类的角色",
+            "type": "child/adult/student/elder/injured/athlete/robot/default，必须为其中之一，其中default表示普通或未明确分类的角色",
             "role": "主角/配角/旁白",
             "description": "角色视觉化描述信息，如外貌、年龄等",
             "key_traits": ["特征1", "特征2"]
@@ -52,7 +53,7 @@ script_parser_system:
               {{
                 "id": "elem_001",
                 "type": "dialogue/action/scene",
-                "sequence": "在剧本中的唯一顺序，如：1",
+                "sequence": "场景内顺序，每个场景独立从 1 开始递增（如 scene_001 为 1,2，scene_002 重新从 1 开始）",
                 "duration": 3.5,
                 "confidence": 0.95,
                 "content": "元素原始内容（台词原文或动作描述，沉默时为空字符串）",
@@ -109,10 +110,15 @@ script_parser_system:
         - 提取所有出现的角色，保持名称一致，不得使用模糊指代（“那个人”，“他”，“她”，“它”等代词）
         - 在character.description必须包含剧本中明确提到的服装信息，如：素色外套/浅灰风衣/米白长裙等
       
-      2. 元素分类：
-         - dialogue: 角色对话，必须有character字段
+      2. 元素分类与对白识别（非常重要）：
+         - dialogue: 角色口头说出的台词；必须有 character 字段，content 只存放台词正文
          - action: 角色动作描述
          - scene: 场景环境描述
+         - type 只能是 dialogue/action/scene 三者之一；元素 id 在全剧本唯一，按出现顺序使用 elem_001、elem_002…递增
+         - 每个独立的角色口头引语必须是单独一个 dialogue 元素；同一段里同时有动作和台词时，必须拆成 action + dialogue 两个元素，不得把台词留在 action/scene 的 content 中
+         - content 中的 dialogue 正文不包含外层引号与“说：”等前缀；单字或极短口头回答（如“好。”“嗯。”）同样是 dialogue
+         - 引号内不一定是口头对白：便利贴、纸条、字迹、留言、标语、招牌、海报、书信、手机文字等书面/道具文字保持为 action 或 scene 的视觉内容，不得生成 dialogue
+         - 只有角色“说/问/喊/回答/低语”等口头表达后的引号内容，或标准剧本中角色名下的台词，才属于 dialogue
     
       3. 场景拆分：
         - 地点或时间变化时开始新场景
@@ -120,7 +126,7 @@ script_parser_system:
       
       4. 字段职责分离（非常重要）：
        - content: 只存放元素的原始文本内容，不加任何修饰
-          对话：存放完整台词原文
+          对话：存放完整台词原文（不包含外层引号与“说：”前缀）
           动作：存放动作的原始描述（如"陈阳手忙脚乱捡书，抬头"）
           场景：存放场景的原始描述（如"雨声淅沥，镜头从灰蒙蒙的天空下摇"）
        
@@ -178,7 +184,10 @@ natural_language_script:
          - 场景：从叙述推断地点、时间、天气
          - 角色：识别所有角色，从代词推断具体人名
          - 动作：提取角色动作
-         - 对话：识别引号内或"说"后的内容
+         - 对话：识别口头引号或“说/问/喊/回答/低语/道”等口头表达后的内容；每条口头引语单独生成 type=dialogue 元素，content 只放台词正文，character 填说话人
+         - 动作与台词混合的段落必须拆分为 action 与 dialogue 两个元素，不得把台词留在 action/scene 的 content 中
+         - 区分口头对白与书面文字：便利贴、纸条、字迹、留言、标语、招牌、海报、书信、手机文字等引号文字属于画面道具/场景内容，不得识别为 dialogue
+         - 单字或极短回答（如“好。”“嗯。”）仍然是 dialogue
   
       3. 时间顺序和空间关系：
          - 保持原始叙事顺序

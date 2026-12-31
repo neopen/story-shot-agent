@@ -16,14 +16,14 @@ import os
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from penshot.agents.base.prop_usage import (
+from penshot.core.domain.consistency_contract import (
+    GlobalConsistencyContract,
+)
+from penshot.core.domain.prop_usage import (
     advance_prop_state,
     should_reference_prop,
 )
-from penshot.agents.quality_validator.continuity.consistency_contract import (
-    GlobalConsistencyContract,
-)
-from penshot.agents.quality_validator.continuity.style_anchors import build_style_text
+from penshot.core.domain.style_anchors import build_style_text
 from penshot.logger import debug, info, warning
 from penshot.providers.assets.asset_models import (
     AssetGenerationReport,
@@ -42,6 +42,7 @@ from penshot.providers.assets.asset_ref_validation import (
 from penshot.providers.assets.character_sheet_generator import (
     backfill_character_outfits,
     build_character_sheet_specs,
+    extract_character_clothing_annotations,
 )
 from penshot.providers.assets.execution_adapter import (
     AssetExecutionAdapter,
@@ -110,6 +111,7 @@ def _fragment_rows(
                 "id": fragment_id,
                 "scene_id": str(_field(shot, "scene_id", "") or ""),
                 "location": str(_field(shot, "location", "") or ""),
+                "time_of_day": "",
                 "main_character": str(main_character or "").strip(),
                 "shot_type": shot_type,
                 "text": f"{description} {prompt_text}".strip(),
@@ -151,6 +153,38 @@ def _scene_locations(contract: Any, parsed_script: Any) -> dict[str, str]:
             else:
                 locations[str(scene_num)] = location
     return locations
+
+
+def _scene_times(contract: Any, parsed_script: Any) -> dict[str, str]:
+    """构建场景ID -> 时段映射；解析结果优先，契约补齐"""
+    times: dict[str, str] = {}
+    for scene in getattr(parsed_script, "scenes", None) or []:
+        scene_id = str(_field(scene, "id", "") or "")
+        time_of_day = str(_field(scene, "time_of_day", "") or "").strip()
+        if scene_id and time_of_day:
+            times[scene_id] = time_of_day
+    scenes = getattr(contract, "scenes", None) or {}
+    if isinstance(scenes, Mapping):
+        for scene_num, scene in scenes.items():
+            time_of_day = str(getattr(scene, "time_of_day", "") or "").strip()
+            if not time_of_day:
+                continue
+            key = (
+                f"scene_{int(scene_num):03d}"
+                if str(scene_num).isdigit()
+                else str(scene_num)
+            )
+            times.setdefault(key, time_of_day)
+    return times
+
+
+def _time_matches(expected: Any, actual: Any) -> bool:
+    """时段匹配：任一侧缺失时不做约束，两侧都有值时要求一致"""
+    left = str(expected or "").strip().lower()
+    right = str(actual or "").strip().lower()
+    if not left or not right:
+        return True
+    return left == right
 
 
 def _prop_scene_map(parsed_script: Any) -> dict[str, set[str]]:
@@ -280,8 +314,10 @@ def backfill_usage(
 
     rows = _fragment_rows(fragments or [], shots, _prompt_texts(instructions))
     scene_locations = _scene_locations(contract, parsed_script)
+    scene_times = _scene_times(contract, parsed_script)
     for row in rows:
         row["location"] = scene_locations.get(row["scene_id"], "")
+        row["time_of_day"] = scene_times.get(row["scene_id"], "")
     fragment_order = {row["id"]: index for index, row in enumerate(rows)}
     rows_by_id = {row["id"]: row for row in rows}
     prop_scenes = _prop_scene_map(parsed_script)
@@ -309,10 +345,13 @@ def backfill_usage(
                 or (key and key in row["text"])
             ]
         elif spec.asset_type == AssetType.SCENE:
+            spec_time = str(spec.metadata.get("time_of_day") or "").strip()
             used = [
                 row["id"]
                 for row in rows
-                if row["location"] and row["location"] == spec.owner_name
+                if row["location"]
+                and row["location"] == spec.owner_name
+                and _time_matches(spec_time, row.get("time_of_day"))
             ]
         elif spec.asset_type == AssetType.PROP:
             scene_ids = prop_scenes.get(spec.owner_name, set())
@@ -372,7 +411,7 @@ def _script_outfits(parsed_script: Any) -> dict[str, dict[str, str]]:
             continue
         record = {
             field_name: value
-            for field_name in ("description", "material")
+            for field_name in ("description", "color", "style", "material")
             if (value := str(_field(outfit, field_name, "") or "").strip())
         }
         if record:
@@ -423,6 +462,10 @@ def backfill_outfits(
     for row in rows:
         if row["main_character"] and row["text"]:
             texts.setdefault(row["main_character"], []).append((row["id"], row["text"]))
+        for character in extract_character_clothing_annotations(row["text"]):
+            bucket = texts.setdefault(character, [])
+            if not any(fragment_id == row["id"] for fragment_id, _ in bucket):
+                bucket.append((row["id"], row["text"]))
     return backfill_character_outfits(
         plan,
         texts,

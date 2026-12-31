@@ -14,7 +14,7 @@ See the LICENSE and NOTICE files for details.
 import json
 from enum import Enum
 
-from penshot.utils.obj_utils import convert_data_dict_safe, _is_enum_subclass
+from penshot.utils.obj_utils import _is_enum_subclass, convert_data_dict_safe
 
 # 你的数据
 data = {

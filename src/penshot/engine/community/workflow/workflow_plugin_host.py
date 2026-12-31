@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from penshot.core.contracts import FilmPlan
@@ -12,6 +11,7 @@ from penshot.plugins import (
     PluginConfigurationError,
     PluginRegistry,
 )
+from penshot.utils.async_utils import run_coroutine_sync
 
 from .workflow_output_fixer import fix_canonical_fragment_stats
 from .workflow_state_types import WorkflowState
@@ -82,12 +82,7 @@ def _run_enhancement(
         task_id=task_id,
         script_id=script_id,
     )
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        return asyncio.run(coroutine)
-    with ThreadPoolExecutor(max_workers=1) as executor:
-        return executor.submit(asyncio.run, coroutine).result()
+    return run_coroutine_sync(coroutine)
 
 
 def apply_after_workflow(

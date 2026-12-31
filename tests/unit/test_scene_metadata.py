@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from penshot.engine.community.pipeline import NativeCommunityPipeline
-from penshot.core.domain.planning import SceneRange
 from penshot.agents.script_parser.scene_metadata import fill_scene_metadata
-from penshot.agents.script_parser.script_parser_models import (
+from penshot.core.domain.planning import SceneRange
+from penshot.core.domain.script_models import (
     ParsedScript,
     SceneInfo,
 )
+from penshot.engine.community.pipeline import NativeCommunityPipeline
 
 SCRIPT = """INT. 咖啡馆 - 日
 林夏坐着读书。

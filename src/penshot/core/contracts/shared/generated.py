@@ -454,7 +454,10 @@ class Prompt(BaseModel):
     target_type: Literal["general", "video", "image", "character", "scene"]
     target_id: Annotated[str, Field(max_length=256, min_length=1)]
     content: Annotated[str, Field(min_length=1)]
-    prompt_type: Annotated[str | None, Field(max_length=64)] = None
+    prompt_type: Literal["video", "image", "audio", "text"] | None = None
+    """
+    提示词模态，与 target_type 区分。
+    """
     language: Annotated[str | None, Field(max_length=16)] = None
     negative_prompt: Annotated[str | None, Field(max_length=4096)] = None
     parameters: dict[str, Any] | None = None
@@ -516,15 +519,15 @@ class Fragment(FragmentModel):
     scene_id: Annotated[str, Field(max_length=256, min_length=1)]
     start_time: AwareDatetime
     """
-    片段起点的 ISO 8601 UTC 时间表达；与 start_seconds 描述同一时刻，使用 FilmPlan.timeline_origin 加偏移换算。
+    片段起点的 ISO 8601 UTC 时间，与 start_seconds 描述同一时刻。
     """
     start_seconds: Annotated[float, Field(ge=0.0)]
     """
-    相对于 FilmPlan 时间轴原点的数值秒偏移，与 start_time 语义相同；兼容只消费数值时间或只消费 date-time 的调用方。
+    相对于 FilmPlan 时间轴原点的数值秒偏移，与 start_time 语义相同。
     """
-    duration_seconds: Annotated[float, Field(gt=0.0)]
+    duration_seconds: Annotated[float, Field(gt=0.0, le=5.0)]
     """
-    片段持续秒数，必须大于 0；实际上限由 model_route_plan 中目标模型的能力画像决定。
+    片段持续秒数，必须大于 0 且不超过 5 秒；更严格的上限由模型能力画像约束。
     """
     description: Annotated[str, Field(max_length=4096, min_length=1)]
     shot_type: ShotType
@@ -546,7 +549,7 @@ class Fragment(FragmentModel):
 
 class FilmPlan(FilmPlanModel):
     """
-    PenShot 产出、供多个创作下游消费的版本化影片计划聚合；复用 production 基础实体，并承载风格、分析、音频、路由、连续性和溯源信息。
+    PenShot 产出的版本化影片计划聚合，承载风格、分析、音频、路由、连续性和溯源信息。
     """
 
     model_config = ConfigDict(

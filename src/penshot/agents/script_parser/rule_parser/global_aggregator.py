@@ -22,7 +22,7 @@ from penshot.agents.script_parser.rule_parser.rule_models import (
     PropCandidate,
 )
 from penshot.agents.script_parser.rule_parser.text_helpers import label_values
-from penshot.agents.script_parser.script_parser_models import (
+from penshot.core.domain.script_models import (
     CharacterOutfit,
     GlobalMetadata,
     LocationItem,

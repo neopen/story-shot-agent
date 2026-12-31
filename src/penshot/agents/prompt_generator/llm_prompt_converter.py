@@ -17,21 +17,7 @@ from collections.abc import Callable
 from typing import Any, Literal
 
 from penshot.agents.base.base_llm_agent import BaseLLMAgent
-from penshot.agents.base.base_models import ElementType
 from penshot.agents.prompt_generator.base_prompt_converter import BasePromptConverter
-from penshot.agents.prompt_generator.camera_builder import build_camera_control
-from penshot.agents.prompt_generator.dialogue_cues import (
-    apply_dialogue_cues,
-    build_dialogue_cues,
-)
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIAudioPrompt,
-    AIVideoInstructions,
-    AIVideoPrompt,
-    AudioModelType,
-    AudioVoiceType,
-    VideoStyle,
-)
 from penshot.agents.prompt_generator.script_language import (
     detect_script_language,
     normalize_audio_language,
@@ -40,21 +26,41 @@ from penshot.agents.prompt_generator.script_language import (
 from penshot.agents.prompt_generator.template_prompt_converter import (
     TemplatePromptConverter,
 )
-from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
-from penshot.agents.script_parser.script_parser_models import ParsedScript
 from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.camera_builder import build_camera_control
+from penshot.core.domain.dialogue_cues import (
+    apply_dialogue_cues,
+    build_dialogue_cues,
+    enforce_audio_dialogue_consistency,
+    fragment_element_ids,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIAudioPrompt,
+    AIVideoInstructions,
+    AIVideoPrompt,
+    AudioModelType,
+    AudioVoiceType,
+    VideoStyle,
+)
+from penshot.core.domain.prompt_length import shorten_prompt_to_limit
+from penshot.core.domain.quality_models import QualityRepairParams
+from penshot.core.domain.script_models import ElementType, ParsedScript
 from penshot.core.domain.shot_language import get_language
 from penshot.logger import error, info, warning
+from penshot.providers.llm_budget import LLMBudgetExceeded
 from penshot.utils.log_utils import print_log_exception
-from penshot.utils.str_count_utils import only_count_en
+from penshot.utils.str_count_utils import count_prompt_length
 
 
 class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
     """基于LLM的提示词转换器 - 音频参数由LLM直接从CharacterInfo解析"""
+
+    AGENT_NAME = "prompt_converter"
+    MIN_AGENT_MAX_TOKENS = 2048
 
     def __init__(self, llm_client, config: ShotConfig):
         BasePromptConverter.__init__(self, config)
@@ -67,9 +73,23 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
         self.element_map = {}  # 元素ID到原始内容的映射
         self.current_repair_params = None
         self.current_historical_context = None
+        self._batch_fragment_count = 0
 
         # 初始化提示词
         self._init_prompts()
+
+    def _resolve_agent_max_tokens(self) -> int | None:
+        """提示词转换按批次规模预留输出预算，避免长批次截断。"""
+        base = super()._resolve_agent_max_tokens()
+        count = int(getattr(self, "_batch_fragment_count", 0) or 0)
+        batch_floor = 2048
+        if count > 8:
+            batch_floor = 4096
+        elif count > 4:
+            batch_floor = 3072
+        if base is None:
+            return batch_floor
+        return max(base, batch_floor)
 
     def _init_prompts(self):
         """初始化提示词模板"""
@@ -106,6 +126,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
 
         # 转换器实例会跨轮复用，音频链必须从本轮首片段重新开始
         self.last_audio_id = None
+        self._batch_fragment_count = len(fragment_sequence.fragments)
 
         prompts = []
         project_info = {
@@ -118,13 +139,12 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
             try:
                 prompt = self._convert_fragment_with_llm(fragment, historical_context)
                 prompts.append(prompt)
+            except LLMBudgetExceeded:
+                raise
             except Exception as e:
                 print_log_exception()
                 error(f"片段{fragment.id}转换失败: {e!s}")
-                # 降级到模板转换
-                template_converter = TemplatePromptConverter(self.config)
-                fallback_prompt = template_converter.convert_fragment(fragment)
-                prompts.append(fallback_prompt)
+                prompts.append(self._fallback_fragment_prompt(fragment))
 
         instructions = AIVideoInstructions(project_info=project_info, fragments=prompts)
 
@@ -133,6 +153,20 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
             instructions = self._apply_repair_params(instructions, fragment_sequence)
 
         return self.post_process(instructions)
+
+    def _fallback_fragment_prompt(self, fragment: VideoFragment) -> AIVideoPrompt:
+        """单个片段 LLM 转换失败时用模板兜底，同时补齐对白音频与 cue。"""
+        cues = build_dialogue_cues(
+            getattr(self, "parsed_script", None),
+            fragment,
+            self.script_language,
+        )
+        template_converter = TemplatePromptConverter(self.config)
+        return template_converter.convert_fragment(
+            fragment,
+            cues=cues,
+            language=self.script_language,
+        )
 
     def _apply_repair_params(
         self, instructions: AIVideoInstructions, fragment_sequence: FragmentSequence
@@ -145,7 +179,10 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
             f"应用修复参数调整提示词，问题码: {self.current_repair_params.issue_codes}"
         )
 
-        issue_codes = set(self.current_repair_params.issue_codes or [])
+        issue_codes = {
+            str(code).strip().upper()
+            for code in (self.current_repair_params.issue_codes or [])
+        }
         applied: list[dict[str, Any]] = []
 
         def apply_repair(
@@ -170,36 +207,36 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
             return updated
 
         # 1. 修复空提示词
-        if "prompt_empty" in issue_codes:
+        if "PROMPT_EMPTY" in issue_codes:
             instructions = apply_repair(
-                "prompt_empty",
+                "PROMPT_EMPTY",
                 lambda i: self._fix_empty_prompts(i, fragment_sequence),
             )
 
         # 2. 修复长度问题
-        if "prompt_too_long" in issue_codes:
-            instructions = apply_repair("prompt_too_long", self._fix_length_issues)
-        if "prompt_too_short" in issue_codes:
-            instructions = apply_repair("prompt_too_short", self._fix_length_issues)
+        if "PROMPT_TOO_LONG" in issue_codes:
+            instructions = apply_repair("PROMPT_TOO_LONG", self._fix_length_issues)
+        if "PROMPT_TOO_SHORT" in issue_codes:
+            instructions = apply_repair("PROMPT_TOO_SHORT", self._fix_length_issues)
 
         # 3. 修复截断问题
-        if "prompt_truncated" in issue_codes:
-            instructions = apply_repair("prompt_truncated", self._fix_truncated_prompts)
+        if "PROMPT_TRUNCATED" in issue_codes:
+            instructions = apply_repair("PROMPT_TRUNCATED", self._fix_truncated_prompts)
 
         # 4. 修复风格不一致
-        if "style_inconsistent" in issue_codes:
+        if "STYLE_INCONSISTENT" in issue_codes:
             instructions = apply_repair(
-                "style_inconsistent", self._fix_style_consistency
+                "STYLE_INCONSISTENT", self._fix_style_consistency
             )
 
         # 5. 修复负面提示词
-        if "negative_prompt_missing" in issue_codes:
+        if "NEGATIVE_PROMPT_MISSING" in issue_codes:
             instructions = apply_repair(
-                "negative_prompt_missing", self._fix_negative_prompts
+                "NEGATIVE_PROMPT_MISSING", self._fix_negative_prompts
             )
 
         # 6. 修复音频问题（兼容 audio_missing/audio_prompt_missing 等具体问题码）
-        audio_codes = sorted(code for code in issue_codes if "audio" in code)
+        audio_codes = sorted(code for code in issue_codes if "AUDIO" in code)
         for audio_code in audio_codes:
             instructions = apply_repair(audio_code, self._fix_audio_issues)
 
@@ -242,16 +279,14 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
     ) -> AIVideoInstructions:
         """修复长度问题"""
         for prompt in instructions.fragments:
-            prompt_length = only_count_en(prompt.prompt)
+            prompt_length = count_prompt_length(prompt.prompt)
 
             if prompt_length > self.config.prompt_length_max_threshold:
-                # 截断
-                prompt.prompt = (
-                    prompt.prompt[: self.config.prompt_length_max_threshold - 20]
-                    + "..."
+                prompt.prompt = shorten_prompt_to_limit(
+                    prompt.prompt, self.config.prompt_length_max_threshold
                 )
                 info(
-                    f"截断过长提示词: {prompt.fragment_id} {prompt_length} -> {self.config.prompt_length_max_threshold}"
+                    f"缩短过长提示词: {prompt.fragment_id} {prompt_length} -> {count_prompt_length(prompt.prompt)}"
                 )
 
             elif prompt_length < self.config.prompt_length_min_threshold:
@@ -259,7 +294,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
                 extension = "，高清画质，电影级质感"
                 prompt.prompt = prompt.prompt + extension
                 info(
-                    f"扩展过短提示词: {prompt.fragment_id} {prompt_length} -> {only_count_en(prompt.prompt)}"
+                    f"扩展过短提示词: {prompt.fragment_id} {prompt_length} -> {count_prompt_length(prompt.prompt)}"
                 )
 
         return instructions
@@ -270,7 +305,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
         """修复截断提示词"""
         for prompt in instructions.fragments:
             if prompt.prompt.endswith("...") or prompt.prompt.endswith("…"):
-                prompt.prompt = prompt.prompt.rstrip("...").rstrip("…")
+                prompt.prompt = prompt.prompt.rstrip(".").rstrip("…")
                 info(f"修复截断提示词: {prompt.fragment_id}")
         return instructions
 
@@ -316,7 +351,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
         self, instructions: AIVideoInstructions
     ) -> AIVideoInstructions:
         """修复音频问题"""
-        from penshot.agents.prompt_generator.prompt_converter_models import (
+        from penshot.core.domain.prompt_converter_models import (
             AIAudioPrompt,
             AudioModelType,
             AudioVoiceType,
@@ -436,13 +471,20 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
             and self.current_repair_params.fix_needed
             and self.current_repair_params.issue_types
         ):
+            issue_details = self.current_repair_params.format_issue_details()
+            detail_text = (
+                "\n            - 具体问题:\n"
+                + "\n".join(f"              - {line}" for line in issue_details)
+                if issue_details
+                else ""
+            )
             repair_hint = f"""
             【重要：修复要求】
             之前的提示词存在以下问题：
             - 问题类型: {", ".join(self.current_repair_params.issue_types)}
-            - 修复建议: {json.dumps(self.current_repair_params.suggestions, ensure_ascii=False) if self.current_repair_params.suggestions else "无"}
+            - 修复建议: {json.dumps(self.current_repair_params.suggestions, ensure_ascii=False) if self.current_repair_params.suggestions else "无"}{detail_text}
         
-            请根据上述建议调整提示词生成策略，避免再次出现相同问题。
+            请逐条核查上述问题并调整提示词生成策略，避免再次出现相同问题。
             """
 
         # 构建历史上下文提示
@@ -561,20 +603,18 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
                     scene_audio = scene.audio_context
                     break
 
-        # 获取元素的音频上下文
+        # 获取元素的音频上下文（兼容顶层 element_ids 与 metadata 继承）
         element_audios = []
-        element_ids = []
-        if hasattr(fragment, "metadata") and fragment.metadata:
-            element_ids = fragment.metadata.get("element_ids", [])
+        element_ids = fragment_element_ids(fragment)
 
         for scene in self.parsed_script.scenes:
             for elem in scene.elements:
                 if elem.id in element_ids and elem.audio_context:
-                    element_audios.append(elem.audio_context.dict())
+                    element_audios.append(elem.audio_context.model_dump())
 
         # 构建完整的音频上下文
         context = {
-            "scene_audio": scene_audio.dict() if scene_audio else {},
+            "scene_audio": scene_audio.model_dump() if scene_audio else {},
             "element_audios": element_audios,
             "element_ids": element_ids,
             "global_atmosphere": self.global_metadata.audio_atmosphere
@@ -656,10 +696,15 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
             audio = normalize_audio_language(audio, dialogue_language)
             # 对白归属以剧本元素为准：多说话人写入 dialogue_cues，
             # 单说话人同步 voice_character，避免 LLM 把不同角色混成一个音色
-            cues = build_dialogue_cues(
-                getattr(self, "parsed_script", None), fragment, dialogue_language
-            )
-            return apply_dialogue_cues(audio, cues)
+            parsed_script = getattr(self, "parsed_script", None)
+            cues = build_dialogue_cues(parsed_script, fragment, dialogue_language)
+            audio = apply_dialogue_cues(audio, cues)
+            if parsed_script is not None:
+                # 以剧本对白元素为准：剥离跨片段/截断台词，补齐本片段结构化台词
+                audio = enforce_audio_dialogue_consistency(
+                    audio, cues, dialogue_language
+                )
+            return audio
 
     def _resolve_dialogue_language(self, declared: Any) -> Literal["zh", "en"]:
         """确定台词语言：LLM声明合法时优先，否则采用剧本推断值"""
@@ -707,18 +752,8 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
         if not self.parsed_script:
             return ""
 
-        # 从fragment的metadata中获取element_ids
-        element_ids = []
-        if hasattr(fragment, "metadata") and fragment.metadata:
-            element_ids = fragment.metadata.get("element_ids", [])
-
-            # 如果有original_element_ids（从video_splitter继承的），也加入
-            original_ids = fragment.metadata.get("original_element_ids", [])
-            if original_ids:
-                element_ids.extend(original_ids)
-
-        # 去重
-        element_ids = list(set(element_ids))
+        # 元素关联以顶层 element_ids + metadata 继承为准，保持首次出现顺序
+        element_ids = fragment_element_ids(fragment)
 
         if not element_ids:
             return "本片段无对应原始元素"

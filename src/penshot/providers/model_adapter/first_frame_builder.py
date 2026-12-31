@@ -15,15 +15,15 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from penshot.agents.base.character_names import normalize_character_name
-from penshot.agents.base.prop_usage import should_reference_prop
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoPrompt,
-)
-from penshot.agents.quality_validator.continuity.appearance_anchors import (
+from penshot.core.domain.appearance_anchors import (
     APPEARANCE_FIELDS,
 )
-from penshot.agents.quality_validator.continuity.style_anchors import build_style_text
+from penshot.core.domain.character_names import normalize_character_name
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoPrompt,
+)
+from penshot.core.domain.prop_usage import should_reference_prop
+from penshot.core.domain.style_anchors import build_style_text
 from penshot.providers.model_adapter.model_models import PromptReference
 
 # 景别短语：键与 CameraControl.shot_type / ShotType.value 归一值一致
@@ -882,6 +882,23 @@ def _shot_type(prompt: AIVideoPrompt, fragment: Any) -> str:
     )
 
 
+def _scene_asset_for_scene(
+    contract: Any, location: str, time_of_day: Any
+) -> Any | None:
+    """同地点多时段时匹配对应时间段的场景资产，兼容无时段旧资产"""
+    scene_time = str(time_of_day or "").strip()
+    fallback = None
+    for asset in _contract_assets(contract, SCENE_ASSET_TYPE):
+        if _attr(asset, "owner_name") != location:
+            continue
+        asset_time = str(_attr(asset, "time_of_day") or "").strip()
+        if scene_time and asset_time and asset_time.lower() == scene_time.lower():
+            return asset
+        if not asset_time or fallback is None:
+            fallback = asset
+    return fallback
+
+
 def build_package_references(
     prompt: AIVideoPrompt,
     contract: Any = None,
@@ -933,17 +950,19 @@ def build_package_references(
     resolved_scene = _resolve_scene(contract, prompt, scene)
     location = _attr(resolved_scene, "location")
     if location:
-        for asset in _contract_assets(contract, SCENE_ASSET_TYPE):
-            if _attr(asset, "owner_name") == location:
-                references.append(
-                    PromptReference(
-                        asset_id=_attr(asset, "asset_id"),
-                        role="first_frame",
-                        view="front",
-                        as_first_frame=True,
-                        required=True,
-                    )
+        scene_asset = _scene_asset_for_scene(
+            contract, location, _attr(resolved_scene, "time_of_day")
+        )
+        if scene_asset is not None:
+            references.append(
+                PromptReference(
+                    asset_id=_attr(scene_asset, "asset_id"),
+                    role="first_frame",
+                    view="front",
+                    as_first_frame=True,
+                    required=True,
                 )
+            )
 
     text = f"{_attr(fragment, 'description')} {_attr(prompt, 'prompt')}"
     shot_type = _shot_type(prompt, fragment)

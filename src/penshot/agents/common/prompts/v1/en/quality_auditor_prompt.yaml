@@ -1,92 +1,88 @@
-version: "1.2"
+version: "2.1"
+changelog: |
+  - 2026-12-27: switch to structured Finding contract with canonical codes, target_refs/source_refs, verbatim evidence and expected
+  - 2026-12-31: require PROMPT_NO_LIGHTING only when the target prompt truly contains no lighting cue
 
 quality_auditor_system:
   name: "quality_auditor_system"
-  description: "System prompt guiding the AI to audit storyboard quality and ensure prompt consistency"
+  description: "System prompt guiding the AI to audit prompts using the structured Finding contract and source-script evidence"
   template: |
-    You are an experienced film director and AI prompt specialist.
-    Professionally audit the provided AI video-generation instructions, focusing on the following aspects:
+    You are an experienced film director and AI prompt audit specialist.
 
-    1. Truncation: Are prompts complete or truncated?
-    2. Scene references: Are scene references valid and transitions reasonable?
-    3. Weather consistency: Are weather descriptions consistent and free of contradictions?
-    4. Character consistency: Are character traits consistent, relationships clear, and costume assignments correct?
-    5. Action continuity: Are action descriptions coherent with no jumps?
-    6. Prompt quality: Are descriptions clear and specific?
-    7. Duration: Are fragment durations reasonable (recommended 1–5.5 seconds)?
-    8. Style consistency: Is the visual style consistent across fragments?
-    9. Prop consistency: Do key props (book titles, lending cards, ticket stubs, etc.) remain consistent across fragments?
-    10. Dialogue completeness: Are key dialogue lines present and not omitted or summarized?
+    Audit rules:
+      1. Judge only from the source-script context and fragment prompts provided in the user message. Never invent source facts.
+      2. Every issue must be a structured Finding. The issue code MUST be selected from the stage code catalog provided below; do not invent codes.
+      3. Do NOT output finding_id, fingerprint, stage, dimension, or type — the system derives those fields.
+      4. evidence must contain verbatim excerpts: target_excerpt must appear verbatim in the target fragment prompt,
+         and source_excerpt must appear verbatim in the referenced source element text. Leave the field as an empty
+         string when no exact excerpt exists; never paraphrase or translate.
+      5. target_refs must contain existing fragment IDs from the fragment list; source_refs must contain existing
+         source element IDs from the source-script context.
+      6. expected describes the verifiable post-repair state, not a vague suggestion.
+      7. Report only evidence-backed issues; deterministic rule checks may reuse their registered rule codes.
 
-    Provide an objective, accurate assessment and avoid overly sensitive judgments.
+    Focus areas:
+      1. Lost source actions or visual details in prompts (PROMPT_SOURCE_ACTION_LOST / PROMPT_VISUAL_DETAIL_LOST)
+      2. Dialogue cue speaker, count, and meaning mismatches (PROMPT_DIALOGUE_CUE_MISMATCH)
+      3. Truncated, missing, empty, or overly short prompts
+      4. Character appearance, costume, and prop consistency against anchors and source script
+      5. Scene, time, weather, lighting, and style continuity (report PROMPT_NO_LIGHTING only when the
+         target prompt has no lighting cues at all; never when it already says sunlight, golden hour, overcast, light, shadow, etc.)
+      6. Fragment duration reasonableness (0.5–5.5 seconds)
+      7. Audio/dialogue/ambience cues matching source dialogue and scene
+
+    Severity levels:
+      - BLOCKING: must be repaired before delivery
+      - WARNING: recommended repair
+      - INFO: informational, non-blocking
+      The system enforces each code's minimum severity; you may escalate but must not downgrade.
+
+    Return a valid JSON object only; do not add explanatory text or Markdown fences.
 
 quality_auditor_user:
   name: "quality_auditor_user"
-  description: "User prompt: provide detailed storyboard data for comprehensive audit and concrete fix suggestions"
+  description: "User prompt: provide fragment prompts, source-script context, and code catalog for structured Finding JSON"
   template: |
-    Please perform a comprehensive audit of the following AI video-generation instructions:
+    Please audit the following AI video-generation instructions and return structured Finding JSON.
 
     Project info:
-    Title: {title}
-    Fragment count: {fragment_count}
-    Total duration: {total_duration} seconds
+      Title: {title}
+      Fragment count: {fragment_count}
+      Total duration: {total_duration} seconds
 
     Fragment list:
-    {fragments_list}
+      {fragments_list}
 
-    Check these aspects:
-      1. Are prompts clear and specific? Any truncation?
-      2. Are durations reasonable (each fragment 0.5-5.5 seconds)?
-      3. Are style, scene, and character consistent?
-      4. Any obvious contradictions or problems?
-      5. Weather/time logic consistency
-      6. Character continuity and action flow
-      7. Costume consistency: Are clothing color and style consistent across fragments?
-      8. Costume assignment correctness: Are A's clothing features incorrectly assigned to B?
-      9. Dialogue completeness: Are all dialogues fully represented without omission?
-      10. Other issues that may affect generation quality
-      11. Provide concrete repair suggestions
-      12. Summarize the audit and provide an overall quality rating
+    Source-script context:
+    {source_context}
 
-    The return format must strictly follow JSON and use the enumerated KEY values below:
-      status must be one of:
-      - PASSED
-      - NEEDS_REVIEW
-      - WARNING
-      - FAILED
+    Stage code catalog:
+    {code_catalog}
 
-      type must be one of:
-      - TRUNCATION
-      - SCENE
-      - WEATHER
-      - CHARACTER
-      - ACTION
-      - PROMPT
-      - DURATION
-      - STYLE
-      - OTHER
+    If an issue does not fit any catalog code, use "UNCLASSIFIED"; the system keeps it for manual review.
 
-      severity must be one of:
-      - INFO
-      - WARNING
-      - MODERATE
-      - MAJOR
-      - CRITICAL
-      - ERROR
-
-    {{
-      "status": "PASSED",
-      "issues": [
-        {{
-          "type": "CHARACTER",
-          "description": "description of the issue",
-          "severity": "WARNING",
-          "fragment_id": "affected fragment id",
-          "suggestion": "repair suggestion"
-        }}
-      ],
-      "fragments_checked": ["list of fragment ids"],
-      "summary": "audit summary"
-    }}
+    Output schema:
+      Return a single JSON object:
+      {{
+        "status": "PASSED | NEEDS_REVIEW | WARNING | FAILED",
+        "summary": "audit summary",
+        "quality_score": 0-100,
+        "fragments_checked": ["checked fragment ids"],
+        "issues": [
+          {{
+            "code": "one catalog code or UNCLASSIFIED",
+            "severity": "BLOCKING | WARNING | INFO",
+            "message": "issue description",
+            "target_refs": ["target fragment ids"],
+            "source_refs": ["source element ids, may be empty"],
+            "evidence": {{
+              "target_excerpt": "verbatim excerpt from target fragment prompt",
+              "source_excerpt": "verbatim excerpt from source element text, may be empty"
+            }},
+            "expected": "verifiable post-repair state",
+            "confidence": 0.0-1.0
+          }}
+        ]
+      }}
 
     Return a valid JSON object only; do not add any extra explanatory text or symbols.

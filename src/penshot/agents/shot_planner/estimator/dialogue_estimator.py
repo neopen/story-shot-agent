@@ -13,13 +13,13 @@ See the LICENSE and NOTICE files for details.
 
 import re
 
-from penshot.agents.script_parser.script_parser_models import (
+from penshot.agents.shot_planner.estimator.base_estimator import BaseDurationEstimator
+from penshot.core.domain.script_models import (
     CharacterType,
     EmotionType,
     ParsedScript,
 )
-from penshot.agents.shot_planner.estimator.base_estimator import BaseDurationEstimator
-from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo, ShotType
+from penshot.core.domain.shot_models import ShotInfo, ShotType
 from penshot.logger import debug
 
 

@@ -214,7 +214,7 @@ class PenshotMCPServer:
             )
             return {
                 "task_id": outcome.task_id,
-                "status": "completed",
+                "status": TaskStatus.SUCCEEDED.value,
                 "success": True,
                 "data": outcome.data,
                 "error": None,
@@ -226,7 +226,7 @@ class PenshotMCPServer:
             )
             return {
                 "task_id": task_id,
-                "status": TaskStatus.PENDING,
+                "status": TaskStatus.PENDING.value,
                 "message": "任务已提交",
             }
 
@@ -245,6 +245,8 @@ class PenshotMCPServer:
         for key, value in status.items():
             if hasattr(value, "isoformat"):
                 result[key] = value.isoformat()
+            elif hasattr(value, "value"):
+                result[key] = value.value
             else:
                 result[key] = value
 
@@ -302,9 +304,12 @@ class PenshotMCPServer:
         result_dict = {
             "task_id": result.task_id,
             "success": result.success,
-            "status": result.status,
+            "status": getattr(result.status, "value", result.status),
             "data": result.data,
             "error": result.error,
+            "error_info": result.error_info,
+            "agent_result": result.agent_result,
+            "execution_result": result.execution_result,
             "processing_time_ms": result.processing_time_ms,
         }
 

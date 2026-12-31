@@ -1,12 +1,12 @@
 """提示词阶段模型支持检查：路由产出的已注册模型不得误报或崩溃。"""
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
 from penshot.agents.prompt_generator.agent import PromptConverterAgent
 from penshot.agents.storyboard_generator.video_splitter_models import FragmentSequence
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
 
 
 def _agent() -> PromptConverterAgent:
@@ -30,7 +30,7 @@ def test_routed_registered_model_does_not_crash_or_flag():
 
     issues = _agent().detect_issues(instructions, FragmentSequence())
 
-    assert [i for i in issues if i.issue_code == "model_unsupported"] == []
+    assert [i for i in issues if i.issue_code == "MODEL_UNSUPPORTED"] == []
 
 
 def test_unknown_model_reported_with_registered_suggestion():
@@ -38,7 +38,7 @@ def test_unknown_model_reported_with_registered_suggestion():
     instructions = AIVideoInstructions(fragments=[_prompt("totally_unknown_model")])
 
     issues = _agent().detect_issues(instructions, FragmentSequence())
-    violations = [i for i in issues if i.issue_code == "model_unsupported"]
+    violations = [i for i in issues if i.issue_code == "MODEL_UNSUPPORTED"]
 
     assert len(violations) == 1
     assert "kling_3" in violations[0].suggestion

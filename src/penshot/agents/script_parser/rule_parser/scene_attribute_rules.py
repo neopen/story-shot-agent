@@ -14,7 +14,6 @@ See the LICENSE and NOTICE files for details.
 import re
 from collections.abc import Sequence
 
-from penshot.agents.base.base_models import ElementType
 from penshot.agents.script_parser.rule_parser.rule_contracts import (
     SceneAttributeRule,
 )
@@ -24,6 +23,7 @@ from penshot.agents.script_parser.rule_parser.rule_models import (
 )
 from penshot.agents.script_parser.rule_parser.text_helpers import clean_text
 from penshot.config.agents.script_parser_config import ScriptParserConfig
+from penshot.core.domain.script_models import ElementType
 
 # 地点缺失时的占位值，SceneInfo.location 是必填字段
 UNSPECIFIED_LOCATION = "未指定地点"

@@ -6,14 +6,14 @@ import json
 from pathlib import Path
 
 import penshot
-from penshot.core.contracts import FilmPlan
-from penshot.engine.community.pipeline import apply_continuity_result
 from penshot.agents.quality_validator.continuity.continuity_guardian_models import (
     ContinuityCheckResult,
     ContinuityIssue,
     ContinuityIssueType,
     ContinuitySeverity,
 )
+from penshot.core.contracts import FilmPlan
+from penshot.engine.community.pipeline import apply_continuity_result
 from penshot.plugins import (
     FilmPlanEnhancer,
     Plugin,
@@ -222,7 +222,7 @@ def test_continuity_states_persist_appearance_anchors():
 
 def test_continuity_states_persist_and_remain_contract_valid():
     """持久化后的 continuity 仍必须通过 film-plan 契约校验。"""
-    from penshot.core.contracts.shared.registry import (
+    from penshot.core.schema.registry import (
         FILM_PLAN_SCHEMA,
         validator_for,
     )

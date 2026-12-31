@@ -14,8 +14,8 @@ See the LICENSE and NOTICE files for details.
 import asyncio
 import time
 from dataclasses import dataclass, field
-from enum import IntEnum, Enum
-from typing import Any, Dict, List, Optional
+from enum import Enum, IntEnum
+from typing import Any
 
 from penshot import ShotLanguage
 from penshot.sdk import PenshotFunction, PenshotResult
@@ -65,12 +65,12 @@ class A2ATask:
     script_content: str
     priority: A2ATaskPriority = A2ATaskPriority.NORMAL
     language: str = "zh"
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
     status: A2ATaskStatus = A2ATaskStatus.PENDING
-    result: Optional[PenshotResult] = None
-    error: Optional[str] = None
-    backend_task_id: Optional[str] = None
-    created_at: Optional[str] = None
+    result: PenshotResult | None = None
+    error: str | None = None
+    backend_task_id: str | None = None
+    created_at: str | None = None
 
 
 def print_instructions_summary(result: PenshotResult) -> None:
@@ -90,8 +90,8 @@ class StoryboardA2AAgent:
         self.agent_id = agent_id
         self.max_concurrent = max_concurrent
         self.penshot = PenshotFunction(max_concurrent=max_concurrent)
-        self.tasks: Dict[str, A2ATask] = {}
-        self._processing: Dict[str, asyncio.Task] = {}
+        self.tasks: dict[str, A2ATask] = {}
+        self._processing: dict[str, asyncio.Task] = {}
 
     async def _execute(self, task: A2ATask) -> None:
         """提交并等待真实后端任务完成，然后更新 A2A 任务状态。"""
@@ -110,7 +110,7 @@ class StoryboardA2AAgent:
             else:
                 task.status = A2ATaskStatus.FAILED
                 task.error = result.error
-        except Exception as exc:  # noqa: BLE001 - A2A 层统一收口到任务错误
+        except Exception as exc:
             task.status = A2ATaskStatus.FAILED
             task.error = str(exc)
         finally:
@@ -131,7 +131,7 @@ class StoryboardA2AAgent:
         self._processing[task.a2a_id] = runner
         return task
 
-    def get_status(self, a2a_id: str) -> Optional[Dict[str, Any]]:
+    def get_status(self, a2a_id: str) -> dict[str, Any] | None:
         """查询任务状态（A2A 层聚合结果）。"""
         task = self.tasks.get(a2a_id)
         if not task:
@@ -157,7 +157,7 @@ class StoryboardA2AAgent:
         task.status = A2ATaskStatus.CANCELLED
         return True
 
-    def get_stats(self) -> Dict[str, int]:
+    def get_stats(self) -> dict[str, int]:
         """获取代理统计信息。"""
         stats = {s.value: 0 for s in A2ATaskStatus}
         for task in self.tasks.values():
@@ -173,13 +173,13 @@ class A2AOrchestrator:
     """A2A 系统编排器：注册代理并按策略分发任务。"""
 
     def __init__(self):
-        self.agents: Dict[str, StoryboardA2AAgent] = {}
+        self.agents: dict[str, StoryboardA2AAgent] = {}
         self._round_robin_index = 0
 
     def register_agent(self, agent: StoryboardA2AAgent) -> None:
         self.agents[agent.agent_id] = agent
 
-    def _select_agent(self, strategy: str) -> Optional[StoryboardA2AAgent]:
+    def _select_agent(self, strategy: str) -> StoryboardA2AAgent | None:
         if not self.agents:
             return None
         if strategy == "least_loaded":
@@ -198,7 +198,7 @@ class A2AOrchestrator:
     async def dispatch(
         self,
         task: A2ATask,
-        agent_id: Optional[str] = None,
+        agent_id: str | None = None,
         strategy: str = "round_robin",
     ) -> A2ATask:
         """分发并阻塞等待完成。"""
@@ -210,7 +210,7 @@ class A2AOrchestrator:
     async def dispatch_async(
         self,
         task: A2ATask,
-        agent_id: Optional[str] = None,
+        agent_id: str | None = None,
         strategy: str = "round_robin",
     ) -> A2ATask:
         """非阻塞分发。"""
@@ -219,11 +219,11 @@ class A2AOrchestrator:
             raise ValueError("没有可用的代理")
         return await agent.process_task_async(task)
 
-    def agent_stats(self) -> Dict[str, Dict[str, int]]:
+    def agent_stats(self) -> dict[str, dict[str, int]]:
         return {aid: agent.get_stats() for aid, agent in self.agents.items()}
 
 
-def _make_tasks(count: int) -> List[A2ATask]:
+def _make_tasks(count: int) -> list[A2ATask]:
     scripts = [
         "海边日落，一个男人牵着狗沿着沙滩慢慢散步。",
         "午后办公室，程序员小李修改代码时接到电话，神情惊讶。",

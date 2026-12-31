@@ -6,28 +6,28 @@
 ``route_plan`` 产物形状构造，不重复实现 usage 回填。
 """
 
-from penshot.agents.quality_validator.continuity.consistency_contract import (
+from penshot.agents.quality_validator.rule_quality_auditor import (
+    RuleQualityAuditor,
+)
+from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.consistency_contract import (
     AssetContract,
     CharacterContract,
     GlobalConsistencyContract,
 )
-from penshot.agents.prompt_generator.prompt_converter_models import (
+from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
     CameraControl,
     CameraMotion,
 )
-from penshot.agents.quality_validator.quality_auditor_models import SeverityLevel
-from penshot.agents.quality_validator.rule_quality_auditor import (
-    RuleQualityAuditor,
-)
-from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.quality_models import SeverityLevel
 
 NEW_RULE_CODES = {
-    "appearance_anchor_polluted",
-    "shot_type_prompt_mismatch",
-    "style_lighting_conflict",
-    "asset_usage_missing",
+    "APPEARANCE_ANCHOR_POLLUTED",
+    "SHOT_TYPE_PROMPT_MISMATCH",
+    "STYLE_LIGHTING_CONFLICT",
+    "ASSET_USAGE_MISSING",
 }
 
 CLOSE_UP_PROMPT = (
@@ -150,7 +150,7 @@ def test_appearance_anchor_pollution_detected_with_asset_locator():
     violations = [
         v
         for v in _new_rule_violations(report)
-        if v.issue_code == "appearance_anchor_polluted"
+        if v.issue_code == "APPEARANCE_ANCHOR_POLLUTED"
     ]
 
     assert len(violations) == 3
@@ -163,6 +163,28 @@ def test_appearance_anchor_pollution_detected_with_asset_locator():
         assert violation.severity == SeverityLevel.MAJOR
         assert violation.asset_id == "char_001"
         assert violation.issue_value["character"] == "林然"
+
+
+def test_appearance_anchor_complete_word_not_flagged_as_dangling():
+    """以“和/与/及”等字符结尾的完整词语（如“面容温和”）不得误报半截词"""
+    contract = _contract(
+        anchors={
+            "age": "25岁",
+            "gender": "男",
+            "hair": "黑色短发",
+            "clothing": "黄色连帽雨衣",
+            "face": "面容温和",
+        }
+    )
+
+    report = _auditor().audit(_instructions(), contract=contract)
+    violations = [
+        v
+        for v in _new_rule_violations(report)
+        if v.issue_code == "APPEARANCE_ANCHOR_POLLUTED"
+    ]
+
+    assert violations == []
 
 
 def test_shot_type_prompt_mismatch_detected_with_fragment_id():
@@ -179,7 +201,7 @@ def test_shot_type_prompt_mismatch_detected_with_fragment_id():
     violations = [
         v
         for v in _new_rule_violations(report)
-        if v.issue_code == "shot_type_prompt_mismatch"
+        if v.issue_code == "SHOT_TYPE_PROMPT_MISMATCH"
     ]
 
     assert len(violations) == 1
@@ -204,7 +226,7 @@ def test_style_lighting_conflict_detected_once_per_style():
     violations = [
         v
         for v in _new_rule_violations(report)
-        if v.issue_code == "style_lighting_conflict"
+        if v.issue_code == "STYLE_LIGHTING_CONFLICT"
     ]
 
     assert len(violations) == 1
@@ -223,7 +245,7 @@ def test_asset_usage_missing_detected_with_fragment_and_asset_id():
 
     report = _auditor().audit(instructions)
     violations = [
-        v for v in _new_rule_violations(report) if v.issue_code == "asset_usage_missing"
+        v for v in _new_rule_violations(report) if v.issue_code == "ASSET_USAGE_MISSING"
     ]
 
     assert len(violations) == 1
@@ -243,7 +265,7 @@ def test_registered_routed_models_not_flagged_unsupported():
 
     report = _auditor().audit(_instructions(fragments=fragments))
 
-    assert [v for v in report.violations if v.issue_code == "model_unsupported"] == []
+    assert [v for v in report.violations if v.issue_code == "MODEL_UNSUPPORTED"] == []
 
 
 def test_unknown_model_flagged_with_registered_model_suggestion():
@@ -251,7 +273,7 @@ def test_unknown_model_flagged_with_registered_model_suggestion():
     fragment = _fragment(model="totally_unknown_model")
 
     report = _auditor().audit(_instructions(fragments=[fragment]))
-    violations = [v for v in report.violations if v.issue_code == "model_unsupported"]
+    violations = [v for v in report.violations if v.issue_code == "MODEL_UNSUPPORTED"]
 
     assert len(violations) == 1
     assert "kling_3" in violations[0].suggestion
@@ -273,7 +295,7 @@ def test_clean_inputs_produce_no_new_rule_violations():
 
 def _motion_violations(report):
     return [
-        v for v in report.violations if v.issue_code == "camera_motion_prompt_mismatch"
+        v for v in report.violations if v.issue_code == "CAMERA_MOTION_PROMPT_MISMATCH"
     ]
 
 

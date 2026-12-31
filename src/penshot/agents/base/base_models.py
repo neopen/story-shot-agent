@@ -93,26 +93,6 @@ class PrefixEnum(Enum):
 
 
 # ==================== 基础枚举和类型定义 ====================
-class ScriptType(str, Enum):
-    """剧本格式类型"""
-
-    NATURAL_LANGUAGE = "natural_language"  # 自然语言描述
-    AI_STORYBOARD = "ai_storyboard"  # AI分镜脚本
-    STRUCTURED_SCENE = "structured_scene"  # 结构化场景描述
-    STANDARD_SCRIPT = "standard_script"  # 标准剧本格式
-    DIALOGUE_ONLY = "dialogue_only"  # 纯对话
-    MIXED_FORMAT = "mixed_format"  # 混合格式
-
-
-class ElementType(str, Enum):
-    SCENE = "scene"  # 场景描述
-    DIALOGUE = "dialogue"  # 对话节点
-    ACTION = "action"  # 动作节点
-    TRANSITION = "transition"
-    SILENCE = "silence"
-    UNKNOWN = "unknown"
-
-
 class AgentMode(str, Enum):
     """agent 实现的模式"""
 

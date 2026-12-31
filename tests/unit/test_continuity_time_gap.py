@@ -12,11 +12,11 @@ from penshot.agents.quality_validator.continuity.continuity_guardian_models impo
 from penshot.agents.quality_validator.continuity.continuity_repair_generator import (
     ContinuityRepairGenerator,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
-    QualityRepairParams,
-)
 from penshot.agents.storyboard_generator.llm_video_splitter import LLMVideoSplitter
 from penshot.agents.storyboard_generator.video_splitter_models import VideoFragment
+from penshot.core.domain.quality_models import (
+    QualityRepairParams,
+)
 from penshot.engine.community.workflow.workflow_models import PipelineNode
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 
@@ -39,9 +39,9 @@ def test_time_gap_issue_maps_to_splitter_code():
         [_time_gap_issue()], PipelineNode.SPLIT_VIDEO
     )
 
-    assert params.issue_types == ["fragment_time_gap"]
+    assert params.issue_types == ["FRAGMENT_TIME_GAP"]
     # 连续性问题码同时进入确定性修复契约，供分割器精确匹配
-    assert params.issue_codes == ["fragment_time_gap"]
+    assert params.issue_codes == ["FRAGMENT_TIME_GAP"]
     assert params.fix_needed is True
     assert "frag_001" in params.suggestions
 
@@ -56,8 +56,8 @@ def test_splitter_reflows_timeline_for_time_gap_repair():
     splitter.current_repair_params = QualityRepairParams(
         fix_needed=True,
         issue_count=1,
-        issue_types=["time_gap"],
-        issue_codes=["time_gap"],
+        issue_types=["TIME_GAP"],
+        issue_codes=["TIME_GAP"],
     )
 
     repaired = splitter._apply_repair_params(fragments, None)

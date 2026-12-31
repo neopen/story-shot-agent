@@ -20,13 +20,13 @@ from unittest.mock import patch
 
 import pytest
 
-from penshot.adapters.rest.routes import (
+from penshot.adapters.rest.schemas import (
     BatchProcessRequest,
     ProcessRequest,
     PublicConfigResponse,
     SyncProcessRequest,
-    get_default_config,
 )
+from penshot.adapters.rest.system_routes import get_default_config
 from penshot.config.config import get_settings
 from penshot.config.config_models import (
     EmbeddingBaseConfig,
@@ -34,7 +34,7 @@ from penshot.config.config_models import (
     LLMBaseConfig,
 )
 from penshot.config.shot_config import ShotConfig
-from penshot.harness.security.env_refs import trusted_env_expansion
+from penshot.core.security.env_refs import trusted_env_expansion
 from penshot.harness.security.ssrf import (
     resolve_and_pin_callback_target,
     validate_callback_url,

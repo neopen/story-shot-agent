@@ -12,7 +12,6 @@ See the LICENSE and NOTICE files for details.
 """
 
 import asyncio
-from typing import Dict
 
 import httpx
 
@@ -27,7 +26,7 @@ class APIClient:
         self.client = httpx.AsyncClient(base_url=self.base_url)
 
     async def process_script(
-        self, script: str, config: Dict = None, callback_url: str = None
+        self, script: str, config: dict = None, callback_url: str = None
     ):
         """处理剧本"""
         response = await self.client.post(

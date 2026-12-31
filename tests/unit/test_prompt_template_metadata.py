@@ -7,15 +7,15 @@ from pathlib import Path
 
 import yaml
 
+from penshot.agents.common.prompts.prompt_load_manager import PromptManager
 from penshot.core.constants.recall import MAX_METADATA_LENGTH
+from penshot.core.domain.shot_language import ShotLanguage
 from penshot.engine.community.retrieval.metadata_policy import (
     PROMPT_TEMPLATE_METADATA_POLICY,
 )
-from penshot.agents.common.prompts.prompt_load_manager import PromptManager
 from penshot.engine.community.retrieval.prompt_template_manager import (
     PromptTemplateManager,
 )
-from penshot.core.domain.shot_language import ShotLanguage
 
 _TEMPLATE_ROOT = (
     Path(__file__).resolve().parents[2]
@@ -91,15 +91,58 @@ def _load_converter_template(language: str) -> dict:
 
 
 def test_converter_templates_require_dialogue_language():
-    """FR-084/AC-074：中英文模板版本升到 1.6，且都要求输出 dialogue_language"""
+    """FR-084/AC-074：中英文模板版本升到 1.9，且都要求输出 dialogue_language"""
     for language in ("zh", "en"):
         data = _load_converter_template(language)
         system = data["prompt_converter_system"]["template"]
         user = data["prompt_converter_user"]["template"]
 
-        assert data["version"] == "1.6"
+        assert data["version"] == "1.9"
         assert "dialogue_language" in system
         assert "dialogue_language" in user
+
+
+def test_converter_templates_keep_audio_prompt_language_consistent():
+    zh = _load_converter_template("zh")
+    en = _load_converter_template("en")
+    zh_system = zh["prompt_converter_system"]["template"]
+    zh_user = zh["prompt_converter_user"]["template"]
+    en_system = en["prompt_converter_system"]["template"]
+    en_user = en["prompt_converter_user"]["template"]
+
+    assert "不得在同一段混写中英文" in zh_system
+    assert "不写“台词：”空标签" in zh_user
+    assert "never mix English and Chinese in one paragraph" in en_system
+    assert 'do not leave a bare "dialogue:" label' in en_user
+
+
+def test_converter_templates_keep_video_prompt_consistent():
+    """视频提示词源头约束：口头台词只进音频、光照/运镜自洽。"""
+    zh = _load_converter_template("zh")
+    en = _load_converter_template("en")
+    zh_system = zh["prompt_converter_system"]["template"]
+    zh_user = zh["prompt_converter_user"]["template"]
+    en_system = en["prompt_converter_system"]["template"]
+    en_user = en["prompt_converter_user"]["template"]
+
+    assert "视频画面提示词不得写入角色口头台词的引号原文" in zh_system
+    assert "禁止在同一提示词中叠加互斥光照" in zh_system
+    assert "禁止同时写 static camera 与 push-in/drift" in zh_system
+    assert "不写口头台词引号原文" in zh_user
+    assert "never write quoted spoken lines into the video visual prompt" in en_system
+    assert "never stack mutually exclusive lighting" in en_system
+    assert "never combine static camera with push-in/drift" in en_system
+    assert "without quoted spoken dialogue" in en_user
+
+
+def test_converter_templates_forbid_example_character_ids_in_prompt():
+    zh_system = _load_converter_template("zh")["prompt_converter_system"]["template"]
+    en_system = _load_converter_template("en")["prompt_converter_system"]["template"]
+
+    assert "禁止在提示词正文中写入 character_id" in zh_system
+    assert "lin_xiaoyu/chen_yang" in zh_system
+    assert "Never write character_id" in en_system
+    assert "lin_xiaoyu or chen_yang" in en_system
 
 
 def test_zh_template_requires_chinese_dialogue_and_voice():
@@ -128,3 +171,22 @@ def test_converter_templates_still_load_through_prompt_manager():
 
         assert "dialogue_language" in system
         assert "dialogue_language" in user
+
+
+def test_script_parser_templates_distinguish_spoken_dialogue_from_written_text():
+    """剧本解析模板必须在源头约束口头对白、动作拆分和书面引号。"""
+    zh = PromptManager(language=ShotLanguage.ZH)
+    zh_system = zh.get_prompt("script_parser_system")
+    zh_natural = zh.get_prompt("natural_language_script")
+    en = PromptManager(language=ShotLanguage.EN)
+    en_system = en.get_prompt("script_parser_system")
+    en_natural = en.get_prompt("natural_language_script")
+
+    assert "角色口头说出的台词" in zh_system
+    assert "拆成 action + dialogue" in zh_system
+    assert "便利贴" in zh_system and "便利贴" in zh_natural
+    assert "单字或极短回答" in zh_natural
+    assert "spoken aloud" in en_system
+    assert "split it into separate action and dialogue" in en_system
+    assert "sticky notes" in en_system and "sticky notes" in en_natural
+    assert "single-character or very short replies" in en_natural

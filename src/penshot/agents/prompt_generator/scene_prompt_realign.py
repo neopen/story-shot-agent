@@ -17,7 +17,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
+from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
 )
 from penshot.logger import debug, info

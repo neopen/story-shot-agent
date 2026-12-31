@@ -5,7 +5,7 @@
 
 from typing import Any
 
-from penshot.agents.prompt_generator.prompt_converter_models import AIVideoPrompt
+from penshot.core.domain.prompt_converter_models import AIVideoPrompt
 from penshot.providers.model_adapter.image_to_video import (
     has_critical_text,
     should_use_image_to_video,

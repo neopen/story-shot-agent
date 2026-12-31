@@ -1,7 +1,8 @@
-import requests
-from langchain_ollama import OllamaLLM
 import subprocess
 import time
+
+import requests
+from langchain_ollama import OllamaLLM
 
 
 def setup_ollama_connection(model_name="deepseek-r1:8b"):

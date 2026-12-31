@@ -2,12 +2,16 @@ name: CI Checks
 
 on:
   push:
-    branches: ["main", "refactor/**"]
+    branches: ["main", "dev", "refactor/**"]
   pull_request:
-    branches: ["main", "refactor/**"]
+    branches: ["main", "dev", "refactor/**"]
 
 permissions:
   contents: read
+
+env:
+  CONTRACTS_VERSION: "0.4.0"
+  CONTRACTS_BASE_URL: "https://contracts.helpenx.com"
 
 jobs:
   # 注意：job id 与 name 必须保持不变。
@@ -30,6 +34,12 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
+
+      - name: Fetch Shared Contracts
+        run: |
+          python scripts/sync_contracts_bundle.py \
+            --version "${CONTRACTS_VERSION}" \
+            --base-url "${CONTRACTS_BASE_URL}"
 
       - name: Install dependencies
         run: |
@@ -61,3 +71,48 @@ jobs:
           /tmp/penshot-minimal/bin/python -m pip install --upgrade pip
           /tmp/penshot-minimal/bin/python -m pip install -e .
           /tmp/penshot-minimal/bin/python -c "import penshot; from penshot.engine.community.runtime import CommunityRuntime; print('minimal install ok', penshot.__version__)"
+
+  contract-consistency:
+    name: Contract Consistency
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - name: Fetch Shared Contracts
+        run: |
+          python scripts/sync_contracts_bundle.py \
+            --version "${CONTRACTS_VERSION}" \
+            --base-url "${CONTRACTS_BASE_URL}"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Verify installed NeoTask adapter
+        run: |
+          python -c "from neotask import HelpenXContractAdapter; print('HelpenXContractAdapter ok')"
+
+      - name: Verify contract bundle drift
+        run: python scripts/check_contract_drift.py
+
+      - name: Run contract consistency tests
+        run: |
+          pytest -q \
+            tests/unit/test_contract_bundle.py \
+            tests/unit/test_contract_snapshot.py \
+            tests/unit/test_shared_contracts.py \
+            tests/unit/test_penshot_contract_runtime.py \
+            tests/unit/test_neotask_adapter.py \
+            tests/unit/test_cross_component_contracts.py \
+            tests/api/test_rest_tasks.py \
+            tests/api/test_openapi_snapshot.py \
+            tests/api/test_mcp_snapshot.py

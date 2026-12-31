@@ -420,14 +420,12 @@ LangChain 类型出现在：
 
 ```python
 class LLMPort:
-    def generate(self, request: GenerationRequest) -> GenerationResult:
-        ...
+    def generate(self, request: GenerationRequest) -> GenerationResult: ...
 
     async def agenerate(
         self,
         request: GenerationRequest,
-    ) -> GenerationResult:
-        ...
+    ) -> GenerationResult: ...
 ```
 
 LangChain Provider 只作为 Adapter 实现：
@@ -547,8 +545,7 @@ class ShotPlanner:
         script: Script,
         context: ProjectContext,
         policy: ShotPlanningPolicy,
-    ) -> ShotPlanningResult:
-        ...
+    ) -> ShotPlanningResult: ...
 ```
 
 ### 6.3 Video Splitter：保留，但统一术语和时间轴模型

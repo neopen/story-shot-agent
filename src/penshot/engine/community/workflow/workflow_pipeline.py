@@ -31,7 +31,17 @@ from penshot.engine.ports.human import HumanApprovalRequired
 from penshot.engine.ports.registry import PortName, resolve_port
 from penshot.logger import debug, error, info, warning
 from penshot.plugins import PluginRegistry
-from penshot.providers.client_factory import set_llm_cache
+from penshot.providers.client_factory import (
+    get_default_llm,
+    get_llm_client,
+    set_llm_cache,
+    use_llm_cache,
+)
+from penshot.providers.llm_budget import (
+    LLMBudgetExceeded,
+    get_llm_budget_summary,
+    use_llm_budget,
+)
 from penshot.utils.log_utils import print_log_exception
 from penshot.utils.obj_utils import to_dict
 
@@ -55,6 +65,7 @@ from .workflow_output_fixer import (
     _get_canonical_view,
     _get_domain_value,
     fix_canonical_fragment_stats,
+    is_workflow_completed,
 )
 from .workflow_plugin_host import apply_before_workflow
 from .workflow_state_types import ConfigState, InputState, WorkflowState
@@ -149,7 +160,11 @@ class MultiAgentPipeline:
         )
         set_llm_cache(self._cache)
 
-        self.llm = self.config.get_llm_by_config()
+        self.llm = (
+            get_llm_client(self.config)
+            if self.config.has_llm_config()
+            else get_default_llm()
+        )
         # 统一观测入口：节点耗时、重试、审计指标都写入同一任务日志
         self.workflow_logger = get_workflow_logger(self.task_id, self.script_id)
         # 所有结构化日志同时转发给插件可观测性导出器
@@ -337,6 +352,16 @@ class MultiAgentPipeline:
         )
 
         orchestrator.add_node(
+            PipelineNode.REPAIR_EXECUTE.value,
+            self._wrap_node(
+                PipelineNode.REPAIR_EXECUTE.value,
+                lambda graph_state: self.workflow_nodes.repair_execute_node(
+                    graph_state
+                ),
+            ),
+        )
+
+        orchestrator.add_node(
             PipelineNode.CONTINUITY_CHECK.value,
             self._wrap_node(
                 PipelineNode.CONTINUITY_CHECK.value,
@@ -512,6 +537,27 @@ class MultiAgentPipeline:
                 PipelineState.NEEDS_HUMAN: PipelineNode.HUMAN_INTERVENTION.value,
                 PipelineState.FAILED: PipelineNode.ERROR_HANDLER.value,
                 PipelineState.ABORT: END,
+                # 上游产物变化后按最早失效阶段重建，再复审
+                PipelineNode.SEGMENT_SHOT.value: PipelineNode.SEGMENT_SHOT.value,
+                PipelineNode.SPLIT_VIDEO.value: PipelineNode.SPLIT_VIDEO.value,
+                PipelineNode.CONVERT_PROMPT.value: PipelineNode.CONVERT_PROMPT.value,
+                PipelineNode.REPAIR_EXECUTE.value: PipelineNode.REPAIR_EXECUTE.value,
+            },
+        )
+
+        # 结构化修复执行后：仅 convert_prompt 直接复审，上游阶段先重建下游再复审
+        orchestrator.add_conditional_edge(
+            PipelineNode.REPAIR_EXECUTE.value,
+            self._wrap_decision(
+                PipelineNode.REPAIR_EXECUTE.value,
+                self.decision_funcs.decide_after_repair_execute,
+            ),
+            {
+                PipelineNode.AUDIT_QUALITY.value: PipelineNode.AUDIT_QUALITY.value,
+                PipelineNode.CONVERT_PROMPT.value: PipelineNode.CONVERT_PROMPT.value,
+                PipelineNode.SPLIT_VIDEO.value: PipelineNode.SPLIT_VIDEO.value,
+                PipelineNode.SEGMENT_SHOT.value: PipelineNode.SEGMENT_SHOT.value,
+                PipelineNode.PARSE_SCRIPT.value: PipelineNode.PARSE_SCRIPT.value,
             },
         )
 
@@ -562,6 +608,10 @@ class MultiAgentPipeline:
                 PipelineState.NEEDS_ASSET_EDIT: PipelineNode.GENERATE_ASSETS.value,
                 PipelineState.ABORT: END,
                 PipelineState.FAILED: PipelineNode.ERROR_HANDLER.value,
+                # 忠实度人工批准后回到质量审计，重新执行有界修复/复审
+                PipelineNode.AUDIT_QUALITY.value: PipelineNode.AUDIT_QUALITY.value,
+                # 质量审查转人工放行后先补跑连续性检查，再生成输出
+                PipelineNode.CONTINUITY_CHECK.value: PipelineNode.CONTINUITY_CHECK.value,
             },
         )
 
@@ -585,6 +635,28 @@ class MultiAgentPipeline:
         return compiled_graph
 
     async def run_process(
+        self,
+        raw_script: str,
+        config: ShotConfig,
+        asset_manifest: dict[str, Any] | None = None,
+    ) -> dict:
+        """在任务级 LLM 缓存与 token 预算上下文中执行完整工作流。"""
+        max_tokens = getattr(config, "llm_task_max_tokens", None)
+        with use_llm_cache(self._cache), use_llm_budget(max_tokens):
+            result = await self._run_process(
+                raw_script, config, asset_manifest=asset_manifest
+            )
+            try:
+                summary = get_llm_budget_summary()
+                stats = result.get("processing_stats")
+                if isinstance(stats, dict):
+                    stats["llm_budget"] = summary
+                result["llm_budget"] = summary
+            except Exception:
+                pass
+            return result
+
+    async def _run_process(
         self,
         raw_script: str,
         config: ShotConfig,
@@ -677,7 +749,7 @@ class MultiAgentPipeline:
 
             self._log_workflow_metrics(final_result)
             self.workflow_logger.log_workflow_end(
-                True,
+                bool(success),
                 time.time()
                 - self._resolve_started_at(final_result, process_started_at),
             )
@@ -686,6 +758,9 @@ class MultiAgentPipeline:
 
         except HumanApprovalRequired:
             # 人工审批暂停：保留当前检查点，交由任务层进入等待状态
+            raise
+        except LLMBudgetExceeded:
+            # 预算耗尽必须让任务失败，不能静默降级继续消耗 token
             raise
         except Exception as e:
             error(f"执行工作流时出错: {e!s}")
@@ -746,6 +821,8 @@ class MultiAgentPipeline:
         try:
             if isinstance(state, dict):
                 state_dict = state
+            elif hasattr(state, "model_dump"):
+                state_dict = state.model_dump()
             elif hasattr(state, "dict"):
                 state_dict = state.dict()
             elif hasattr(state, "__dict__"):
@@ -1022,6 +1099,8 @@ class MultiAgentPipeline:
         try:
             if isinstance(raw_state, dict):
                 state_dict = raw_state
+            elif hasattr(raw_state, "model_dump"):
+                state_dict = raw_state.model_dump()
             elif hasattr(raw_state, "dict"):
                 state_dict = raw_state.dict()
             elif hasattr(raw_state, "__dict__"):
@@ -1036,6 +1115,7 @@ class MultiAgentPipeline:
             input_data = to_dict(state_dict.get("input"))
 
             success = False
+            workflow_completed = is_workflow_completed(output, execution)
             data = output.get("final_output")
             film_plan = _get_canonical_film_plan(state_dict)
             instructions = _get_domain_value(state_dict, "instructions")
@@ -1045,10 +1125,12 @@ class MultiAgentPipeline:
                     data["film_plan"] = film_plan
                 if instructions is not None:
                     data["instructions"] = instructions
+            if not workflow_completed:
+                data = None
 
-            if data is not None:
+            if data is not None and workflow_completed:
                 success = True
-            else:
+            elif workflow_completed:
                 current_stage = execution.get("current_stage")
                 current_node = execution.get("current_node")
 
@@ -1222,6 +1304,9 @@ class MultiAgentPipeline:
             }
         except HumanApprovalRequired:
             # 人工审批暂停：不能回退到原始同步调用，否则会丢失等待语义
+            raise
+        except LLMBudgetExceeded:
+            # 预算耗尽不能触发原始 invoke 回退重跑
             raise
         except Exception as e:
             error(f"增强工作流执行失败: {e!s}")

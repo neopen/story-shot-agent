@@ -81,6 +81,17 @@ async def startup_with_recovery(factory: TaskFactory | None = None) -> None:
         # 4. 恢复任务
         factory.recover_pending_tasks(max_age_hours=2)
 
+    # 5. 恢复等待人工审批的任务：重新执行到审批节点并重新注册提示
+    waiting_approvals = factory.get_waiting_approval_tasks()
+    if waiting_approvals:
+        info(f"发现 {len(waiting_approvals)} 个等待人工审批的任务")
+        for task in waiting_approvals:
+            info(
+                f"  任务: {task.get('task_id')}, 状态: {task.get('status')}, "
+                f"阶段: {task.get('stage')}"
+            )
+        factory.recover_waiting_approval_tasks(max_age_hours=2)
+
     info("服务启动完成，队列状态:")
     info(f"  队列长度: {factory.get_queue_status()['queue_length']}")
     info(f"  活跃任务: {factory.get_queue_status()['active_tasks']}")

@@ -15,8 +15,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
-from penshot.agents.base.base_models import ElementType
-from penshot.agents.script_parser.script_parser_models import BaseElement
+from penshot.core.domain.script_models import BaseElement, ElementType
 
 if TYPE_CHECKING:
     from penshot.agents.script_parser.rule_parser.config_vocabulary import (

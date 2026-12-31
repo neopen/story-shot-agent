@@ -15,13 +15,13 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-from penshot.agents.base.prop_usage import mentions_prop
-from penshot.agents.prompt_generator.dialogue_cues import (
+from penshot.core.domain.dialogue_cues import (
     validate_dialogue_attribution,
 )
-from penshot.agents.prompt_generator.prompt_converter_models import (
+from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
 )
+from penshot.core.domain.prop_usage import mentions_prop
 from penshot.providers.assets.asset_models import (
     AssetPlanDocument,
     AssetType,
@@ -289,17 +289,177 @@ def apply_quality_gate(
 # 服装关键字段：缺失时角色外形不可靠，画面必须降级为剪影/背影
 _OUTFIT_KEY_FIELDS = ("类型", "颜色", "材质")
 SILHOUETTE_CONSTRAINT = "silhouette / back view"
+_SILHOUETTE_EN_PROMPT = (
+    "silhouette / back view, face obscured, clothing details kept non-specific"
+)
+_SILHOUETTE_ZH_PROMPT = "剪影/背影，面部与服装细节不展开"
+_SILHOUETTE_NEGATIVE = (
+    "detailed face, facial features, visible clothing detail, front view"
+)
+
+_OUTFIT_DETAIL_EN_RE = re.compile(
+    r"(?i)(?:\b(?:in|of)\s+)?\b(?:wearing|dressed\s+in|clad\s+in)\s+[^,.;\n\[\]]*"
+)
+_OUTFIT_DETAIL_ZH_RE = re.compile(
+    r"(?:穿着|身穿|身着|披着|戴着|袖口|衣领|领口|裙摆|裤脚)[^，,。；;\n\[\]]*"
+    r"|(?:洒在|落在|映在|照在|披在)?衣襟[^，,。；;\n\[\]]*"
+)
+_OUTFIT_PHRASE_EN_RE = re.compile(
+    r"(?i)\b(?:in\s+)?(?:(?:dark|light|deep|pale|bright|soft|navy|black|white|blue|red|green|"
+    r"yellow|grey|gray|brown|pink|purple|orange|beige)\s+)?"
+    r"(?:[a-z-]+\s+){0,2}(?:school\s+uniform|uniform|jacket|coat|shirt|blouse|dress|"
+    r"hoodie|sweater|suit|trousers|pants|skirt|blazer|t-shirt|vest|raincoat|"
+    r"cardigan|shorts|gown|overalls|apron|robe|scarf|jeans|cap|hat)\b"
+)
+_OUTFIT_PHRASE_ZH_RE = re.compile(
+    r"(?:深蓝|浅蓝|蓝色|黑色|白色|红色|灰色|黄色|绿色|棕色|粉色|紫色|橙色|"
+    r"青色|深色|浅色)?[\u4e00-\u9fff]{0,4}"
+    r"(?:校服|外套|衬衫|连衣裙|卫衣|毛衣|西装|裤子|裙子|短袖|夹克|大衣|制服|运动服)"
+)
+_FACE_DETAIL_EN_RE = re.compile(
+    r"(?i)\b(?:facial\s+features?|detailed\s+face|face\s+clearly\s+visible|"
+    r"smiling|smile|cheerful\s+expression|pensive\s+expression|vacant\s+gaze|"
+    r"expression\s+(?:showing|of|revealing)\s+[^,.;\n\[\]]*|"
+    r"(?:[a-z-]+\s+){0,2}expression\b|"
+    r"(?:[a-z-]+\s+){0,2}(?:gaze|eyes?)\s+"
+    r"(?:fixed|locked|resting|turned|turning|drifting)\s+"
+    r"(?:on|toward|at)\s+[^,.;\n\[\]]*|"
+    r"(?:[A-Z][a-z]+\s+)?[A-Z][A-Za-z'’-]*'s\s+gaze\s+locks?\s+on\s+[^,.;\n\[\]]*|"
+    r"gaze\s+locks?\s+on\s+[^,.;\n\[\]]*|"
+    r"eyes?\s+(?:shifting|full|shining|narrowing|widening)[^,.;\n\[\]]*|"
+    r"(?:gentle|bright|soft|warm|vacant|pensive|distant)\s+"
+    r"(?:and\s+\w+\s+)?(?:eyes?|gaze)\b|"
+    r"looking\s+at\s+(?:the\s+)?camera|"
+    r"lips?\s+(?:moving|parted|curving|slightly)[^,.;\n\[\]]*|"
+    r"gentle\s+face|"
+    r"(?:on|across)\s+her\s+(?:cheek|collar)|"
+    r"gazing\s+softly[^,.;\n\[\]]*)\b"
+)
+_FACE_DETAIL_ZH_RE = re.compile(
+    r"(?:清晰的面部|面部细节|正脸|面带微笑|微笑|笑容|看着镜头|"
+    r"眼神[^，,。；;\n\[\]]*|目光[^，,。；;\n\[\]]*|神情[^，,。；;\n\[\]]*|"
+    r"表情[^，,。；;\n\[\]]*|嘴角[^，,。；;\n\[\]]*|双眼[^，,。；;\n\[\]]*|"
+    r"眼睛[^，,。；;\n\[\]]*|凝视[^，,。；;\n\[\]]*|注视[^，,。；;\n\[\]]*|"
+    r"面容[^，,。；;\n\[\]]*|映在侧脸|侧脸|"
+    r"(?:嘴唇|双唇|唇瓣)[^，,。；;\n\[\]]*)"
+)
+_APPEARANCE_FIELD_RE = re.compile(r"(?i)\bclothing\s*:\s*[^,)\]]+")
+
+
+def _strip_silhouette_details(text: str) -> str:
+    """剔除服装/面部细节，保留角色、动作与场景信息。"""
+    cleaned = _OUTFIT_DETAIL_EN_RE.sub("", text)
+    cleaned = _OUTFIT_DETAIL_ZH_RE.sub("", cleaned)
+    cleaned = _OUTFIT_PHRASE_EN_RE.sub("", cleaned)
+    cleaned = _OUTFIT_PHRASE_ZH_RE.sub("", cleaned)
+    cleaned = _FACE_DETAIL_EN_RE.sub("", cleaned)
+    cleaned = _FACE_DETAIL_ZH_RE.sub("", cleaned)
+    cleaned = _APPEARANCE_FIELD_RE.sub("", cleaned)
+    # 修补被剔除的 appearance 字段，避免角色一致性标签吞掉右括号
+    cleaned = re.sub(
+        r"(?i)(\[\s*character\s+consistency\s*:\s*[^,\]]+?)\s*[,，]\s*\]",
+        r"\1]",
+        cleaned,
+    )
+    # 清理服装短语被删除后残留的悬空介词与多余逗号
+    cleaned = re.sub(
+        r"(?i)\s+\b(?:in|of|with|on|at|for|from)\b\s*(?=[,.;\n，。；]|$)",
+        "",
+        cleaned,
+    )
+    cleaned = re.sub(
+        r"(?i)\s+\b(?:in|of|with|on|at)\b\s+"
+        r"(?=(?:holding|standing|sitting|walking|running|looking|gazing|smiling|wearing)\b)",
+        " ",
+        cleaned,
+    )
+    cleaned = re.sub(r"\s{2,}", " ", cleaned)
+    cleaned = re.sub(r"\s+([,，。；;])", r"\1", cleaned)
+    cleaned = re.sub(r"([,，])\s*(?=[,，。；;])", "", cleaned)
+    cleaned = re.sub(r"\[\s*\]", "", cleaned)
+    cleaned = re.sub(r"(?i)\b[\w'’-]+(?:\s+[\w'’-]+)?'s\s*(?=[,，.;；]|$)", "", cleaned)
+    cleaned = re.sub(
+        r"([,，])\s*\[\s*character", r" [Character", cleaned, flags=re.IGNORECASE
+    )
+    return cleaned.strip(" ,，。；;")
+
+
+def find_silhouette_detail_matches(text: str) -> list[str]:
+    """返回剪影降级提示词中残留的面部/服装细节短语（确定性审计共用）。"""
+    matches: list[str] = []
+    for pattern in (
+        _OUTFIT_DETAIL_EN_RE,
+        _OUTFIT_DETAIL_ZH_RE,
+        _OUTFIT_PHRASE_EN_RE,
+        _OUTFIT_PHRASE_ZH_RE,
+        _FACE_DETAIL_EN_RE,
+        _FACE_DETAIL_ZH_RE,
+        _APPEARANCE_FIELD_RE,
+    ):
+        for match in pattern.finditer(text or ""):
+            value = match.group(0).strip(" ,，。；;")
+            if value and value not in matches:
+                matches.append(value)
+    return matches
+
+
+def _apply_silhouette_to_prompt(prompt: Any, owner_name: str) -> bool:
+    """把降级约束写入最终提示词，移除可能诱导正脸/服装细节的描述。"""
+    raw = str(getattr(prompt, "prompt", "") or "")
+    if not raw:
+        return False
+    parts = raw.split("\n\n")
+    updated_parts: list[str] = []
+    changed = False
+    for part in parts:
+        cleaned = _strip_silhouette_details(part)
+        if re.search(r"[\u4e00-\u9fff]", part):
+            if _SILHOUETTE_ZH_PROMPT not in cleaned:
+                cleaned = (
+                    f"{cleaned}，{_SILHOUETTE_ZH_PROMPT}"
+                    if cleaned
+                    else _SILHOUETTE_ZH_PROMPT
+                )
+        elif _SILHOUETTE_EN_PROMPT not in cleaned:
+            cleaned = (
+                f"{cleaned}, {_SILHOUETTE_EN_PROMPT}"
+                if cleaned
+                else _SILHOUETTE_EN_PROMPT
+            )
+        if cleaned != part:
+            changed = True
+        updated_parts.append(cleaned)
+    new_prompt = "\n\n".join(updated_parts)
+    if changed or new_prompt != raw:
+        prompt.prompt = new_prompt
+    negative = str(getattr(prompt, "negative_prompt", "") or "")
+    negative_changed = False
+    if _SILHOUETTE_NEGATIVE not in negative:
+        prompt.negative_prompt = (
+            f"{negative}, {_SILHOUETTE_NEGATIVE}" if negative else _SILHOUETTE_NEGATIVE
+        )
+        negative_changed = True
+    if not (changed or new_prompt != raw or negative_changed):
+        return False
+    prompt.requires_special_attention = True
+    return True
+
+
+def apply_silhouette_constraints_to_prompt(prompt: Any) -> bool:
+    """对外暴露的剪影降级应用入口，供修复器确定性收敛使用。"""
+    return _apply_silhouette_to_prompt(prompt, "")
 
 
 def apply_asset_attention_constraints(
     packages: Sequence[AdaptedPromptPackage],
     asset_plan: Any = None,
+    instructions: AIVideoInstructions | None = None,
 ) -> tuple[list[str], dict[str, list[dict[str, Any]]]]:
     """服装关键字段缺失的角色资产：引用片段必须降级为剪影/背影
 
     仅处理 ``requires_special_attention=True`` 且 ``outfit_missing_fields``
     命中类型/颜色/材质之一的角色资产。引用该资产的片段追加可执行约束告警，
-    避免下游按完整正脸生成而破坏悬疑感。
+    并同步清理最终提示词里的正脸/服装细节，确保资产约束与文案一致。
 
     Returns:
         ``(跨片段告警列表, {fragment_id: 降级资产指令列表})``
@@ -307,6 +467,10 @@ def apply_asset_attention_constraints(
     plan = _plan_model(asset_plan)
     if plan is None:
         return [], {}
+    prompts = {
+        fragment.fragment_id: fragment
+        for fragment in (getattr(instructions, "fragments", None) or [])
+    }
 
     degraded: dict[str, list[dict[str, Any]]] = {}
     for asset in plan.assets:
@@ -340,6 +504,19 @@ def apply_asset_attention_constraints(
                 f"（{'、'.join(missing_fields)}），本片段须降级为剪影/背影"
                 f"（{SILHOUETTE_CONSTRAINT}），不得生成正脸与服装细节",
             )
+            prompt = prompts.get(package.fragment_id)
+            if prompt is not None:
+                _apply_silhouette_to_prompt(prompt, asset.owner_name)
+            package_prompt = str(getattr(package, "prompt", "") or "")
+            if package_prompt and package_prompt != "adapted":
+                cleaned = _strip_silhouette_details(package_prompt)
+                if SILHOUETTE_CONSTRAINT not in cleaned:
+                    cleaned = (
+                        f"{cleaned}, {_SILHOUETTE_EN_PROMPT}"
+                        if cleaned
+                        else _SILHOUETTE_EN_PROMPT
+                    )
+                package.prompt = cleaned
             degraded.setdefault(package.fragment_id, []).append(entry)
 
     if not degraded:

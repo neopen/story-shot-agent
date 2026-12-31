@@ -14,14 +14,18 @@ See the LICENSE and NOTICE files for details.
 
 import json
 
+from penshot.core.domain.consistency_contract import (
+    GlobalConsistencyContract,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
 from penshot.providers.assets import (
     AssetBinding,
     AssetGeneratorAgent,
     AssetManifest,
     backfill_usage,
-)
-from penshot.agents.quality_validator.continuity.consistency_contract import (
-    GlobalConsistencyContract,
 )
 from penshot.providers.model_adapter import (
     RouteDecision,
@@ -29,10 +33,6 @@ from penshot.providers.model_adapter import (
     adapt_instructions,
     apply_image_to_video_routing,
     get_capability,
-)
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
 )
 
 

@@ -14,7 +14,7 @@ See the LICENSE and NOTICE files for details.
 import re
 from typing import Any, Literal
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
+from penshot.core.domain.prompt_converter_models import (
     AIAudioPrompt,
 )
 from penshot.logger import warning

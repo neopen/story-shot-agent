@@ -12,10 +12,12 @@ See the LICENSE and NOTICE files for details.
 """
 
 import uvicorn
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from penshot.core.contracts.errors import error_from_http_status
 from penshot.core.domain.plan_stages import PlanStage
 from penshot.core.domain.shot_language import ShotLanguage
 from penshot.sdk.client import create_penshot_agent
@@ -23,11 +25,34 @@ from penshot.version import __version__
 
 app = FastAPI(title="Penshot MCP Server", version=__version__)
 
-# 添加 CORS 支持
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    """HTTP 异常统一输出共享契约错误对象。"""
+    message = (
+        exc.detail
+        if isinstance(exc.detail, str)
+        else str(exc.detail or "Request failed")
+    )
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "error": error_from_http_status(
+                exc.status_code,
+                message,
+                operation=f"{request.method} {request.url.path}",
+            ),
+            "status_code": exc.status_code,
+            "path": request.url.path,
+        },
+    )
+
+
+# 添加 CORS 支持：通配来源下禁止携带凭证，避免任意站点读取本地会话
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -126,7 +151,16 @@ async def list_tools():
                 "parameters": {
                     "status_filter": {
                         "type": "string",
-                        "enum": ["pending", "processing", "completed", "failed"],
+                        "enum": [
+                            "PENDING",
+                            "SCHEDULED",
+                            "RUNNING",
+                            "WAITING",
+                            "PAUSED",
+                            "SUCCEEDED",
+                            "FAILED",
+                            "CANCELLED",
+                        ],
                         "description": "按状态筛选",
                     },
                     "limit": {
@@ -164,9 +198,12 @@ async def breakdown_script(request: BreakdownRequest):
             return {
                 "success": True,
                 "task_id": result.task_id,
-                "status": result.status,
+                "status": getattr(result.status, "value", result.status),
                 "data": result.data,
                 "error": result.error,
+                "error_info": result.error_info,
+                "agent_result": result.agent_result,
+                "execution_result": result.execution_result,
                 "processing_time_ms": result.processing_time_ms,
             }
         else:
@@ -178,7 +215,7 @@ async def breakdown_script(request: BreakdownRequest):
             return {
                 "success": True,
                 "task_id": task_id,
-                "status": "pending",
+                "status": "PENDING",
                 "message": "任务已提交，请使用 /tools/get_task_status 查询进度",
             }
     except Exception as e:
@@ -191,6 +228,7 @@ async def get_task_status(request: TaskRequest):
     status = agent.get_task_status(request.task_id)
     if not status:
         raise HTTPException(status_code=404, detail=f"任务不存在: {request.task_id}")
+    status["status"] = getattr(status.get("status"), "value", status.get("status"))
 
     # 获取详细进度信息
     task = agent.task_factory.get_task(request.task_id)
@@ -238,9 +276,12 @@ async def get_task_result(request: TaskRequest):
     return {
         "task_id": result.task_id,
         "success": result.success,
-        "status": result.status,
+        "status": getattr(result.status, "value", result.status),
         "data": result.data,
         "error": result.error,
+        "error_info": result.error_info,
+        "agent_result": result.agent_result,
+        "execution_result": result.execution_result,
         "processing_time_ms": result.processing_time_ms,
     }
 

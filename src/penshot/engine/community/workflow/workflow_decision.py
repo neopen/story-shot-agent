@@ -26,7 +26,10 @@ from penshot.agents.quality_validator.continuity.contract_validator import (
     validate_fragment_sequence,
     validate_shot_sequence,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_loop.repair_state import (
+    rebuild_budget_exhausted_reason,
+)
+from penshot.core.domain.quality_models import (
     AuditStatus,
     QualityAuditReport,
     SeverityLevel,
@@ -68,7 +71,9 @@ class PipelineDecision:
         self.workflow_logger = workflow_logger or get_workflow_logger()
 
     def decide_after_parsing(self, state: WorkflowState) -> PipelineState:
-        """剧本解析后的决策
+        """
+
+        剧本解析后的决策
 
         决策逻辑：
         1. 检查解析结果是否存在
@@ -164,12 +169,19 @@ class PipelineDecision:
         stage = PipelineNode.GENERATE_ASSETS
         state.execution.last_node = stage
 
-        loop_decision, loop_reason = self._check_and_increment_node_loop(state, stage)
-        if loop_decision != PipelineState.SUCCESS:
-            state.errors.error_messages.append(
-                f"资产锚点生成节点循环检查失败: {loop_reason}"
+        if self._structured_rebuild_active(state):
+            budget_reason = rebuild_budget_exhausted_reason(state.domain.repair_state)
+            if budget_reason:
+                return self._block_on_structured_budget(state, budget_reason)
+        else:
+            loop_decision, loop_reason = self._check_and_increment_node_loop(
+                state, stage
             )
-            return PipelineState.FAILED
+            if loop_decision != PipelineState.SUCCESS:
+                state.errors.error_messages.append(
+                    f"资产锚点生成节点循环检查失败: {loop_reason}"
+                )
+                return PipelineState.FAILED
 
         if state.domain.parsed_script is None:
             error("资产锚点生成后，剧本解析结果为空")
@@ -208,16 +220,21 @@ class PipelineDecision:
         Returns:
             PipelineState: 决策结果
         """
-        # 检查节点循环限制
-        loop_decision, loop_reason = self._check_and_increment_node_loop(
-            state, PipelineNode.SEGMENT_SHOT
-        )
-        if loop_decision != PipelineState.SUCCESS:
-            state.errors.error_messages.append(
-                f"镜头拆分节点循环检查失败: {loop_reason}"
+        # 检查节点循环限制：结构化修复驱动的重建只判预算，不消耗图节点循环配额
+        if self._structured_rebuild_active(state):
+            budget_reason = rebuild_budget_exhausted_reason(state.domain.repair_state)
+            if budget_reason:
+                return self._block_on_structured_budget(state, budget_reason)
+        else:
+            loop_decision, loop_reason = self._check_and_increment_node_loop(
+                state, PipelineNode.SEGMENT_SHOT
             )
-            # 保留决策层原始语义（NEEDS_HUMAN / FAILED），避免把人工干预改写成错误处理
-            return loop_decision
+            if loop_decision != PipelineState.SUCCESS:
+                state.errors.error_messages.append(
+                    f"镜头拆分节点循环检查失败: {loop_reason}"
+                )
+                # 保留决策层原始语义（NEEDS_HUMAN / FAILED），避免把人工干预改写成错误处理
+                return loop_decision
 
         # 检查阶段重试限制
         can_retry, retry_reason = self._can_retry_stage(
@@ -309,13 +326,20 @@ class PipelineDecision:
         Returns:
             PipelineState: 决策结果
         """
-        # 检查节点循环限制
-        loop_decision, loop_reason = self._check_and_increment_node_loop(
-            state, PipelineNode.SPLIT_VIDEO
-        )
-        if loop_decision != PipelineState.SUCCESS:
-            state.errors.error_messages.append(f"AI分段节点循环检查失败: {loop_reason}")
-            return loop_decision
+        # 检查节点循环限制：结构化修复驱动的重建只判预算，不消耗图节点循环配额
+        if self._structured_rebuild_active(state):
+            budget_reason = rebuild_budget_exhausted_reason(state.domain.repair_state)
+            if budget_reason:
+                return self._block_on_structured_budget(state, budget_reason)
+        else:
+            loop_decision, loop_reason = self._check_and_increment_node_loop(
+                state, PipelineNode.SPLIT_VIDEO
+            )
+            if loop_decision != PipelineState.SUCCESS:
+                state.errors.error_messages.append(
+                    f"AI分段节点循环检查失败: {loop_reason}"
+                )
+                return loop_decision
 
         # 检查阶段重试限制
         can_retry, retry_reason = self._can_retry_stage(state, PipelineNode.SPLIT_VIDEO)
@@ -431,15 +455,21 @@ class PipelineDecision:
         Returns:
             PipelineState: 决策结果
         """
-        # 检查节点循环限制
-        loop_decision, loop_reason = self._check_and_increment_node_loop(
-            state, PipelineNode.CONVERT_PROMPT
-        )
-        if loop_decision != PipelineState.SUCCESS:
-            state.errors.error_messages.append(
-                f"提示词生成节点循环检查失败: {loop_reason}"
+        # 结构化修复驱动的阶段重建：先判定修复预算，且不重复计入图节点循环上限
+        if self._structured_rebuild_active(state):
+            budget_reason = rebuild_budget_exhausted_reason(state.domain.repair_state)
+            if budget_reason:
+                return self._block_on_structured_budget(state, budget_reason)
+        else:
+            # 检查节点循环限制
+            loop_decision, loop_reason = self._check_and_increment_node_loop(
+                state, PipelineNode.CONVERT_PROMPT
             )
-            return loop_decision
+            if loop_decision != PipelineState.SUCCESS:
+                state.errors.error_messages.append(
+                    f"提示词生成节点循环检查失败: {loop_reason}"
+                )
+                return loop_decision
 
         # 检查阶段重试限制
         can_retry, retry_reason = self._can_retry_stage(
@@ -505,14 +535,15 @@ class PipelineDecision:
 
         路由为确定性步骤：成功则进入循环检查，失败不阻断主流程（仅记录告警）。
         """
-        loop_decision, loop_reason = self._check_and_increment_node_loop(
-            state, PipelineNode.ROUTE_MODEL
-        )
-        if loop_decision != PipelineState.SUCCESS:
-            state.errors.error_messages.append(
-                f"目标模型路由节点循环检查失败: {loop_reason}"
+        if not self._structured_rebuild_active(state):
+            loop_decision, loop_reason = self._check_and_increment_node_loop(
+                state, PipelineNode.ROUTE_MODEL
             )
-            return loop_decision
+            if loop_decision != PipelineState.SUCCESS:
+                state.errors.error_messages.append(
+                    f"目标模型路由节点循环检查失败: {loop_reason}"
+                )
+                return loop_decision
 
         instructions = state.domain.instructions
         if not instructions or not instructions.fragments:
@@ -524,7 +555,58 @@ class PipelineDecision:
 
         return PipelineState.VALID
 
-    def decide_after_audit(self, state: WorkflowState) -> PipelineState:
+    @staticmethod
+    def _structured_rebuild_active(state: WorkflowState) -> bool:
+        repair_state = state.domain.repair_state
+        if repair_state.reaudit_pending:
+            return True
+        pending = repair_state.pending_round
+        return bool(
+            pending
+            and pending.get("status") == "applied"
+            and pending.get("rebuild_from")
+        )
+
+    def _block_on_structured_budget(
+        self, state: WorkflowState, budget_reason: str
+    ) -> PipelineState:
+        repair_state = state.domain.repair_state
+        stop_reason = f"budget_exhausted:{budget_reason}"
+        repair_state.stop_reason = stop_reason
+        repair_state.phase = "done"
+        repair_state.rebuild_pending = False
+        repair_state.rebuild_from = None
+        repair_state.reaudit_pending = False
+        state.execution.needs_human_review = True
+        state.execution.human_intervention_info = {
+            **(state.execution.human_intervention_info or {}),
+            "reason": "llm_repair_manual_required",
+            "stop_reason": stop_reason,
+            "message": "结构化修复预算耗尽，已停止自动重建并转人工确认。",
+        }
+        warning(f"结构化修复预算耗尽，停止自动重建: {stop_reason}")
+        return PipelineState.NEEDS_HUMAN
+
+    def decide_after_repair_execute(self, state: WorkflowState) -> str:
+        """REPAIR_EXECUTE 提交后：需要重建下游则回到最早失效阶段，否则回审计复审。"""
+        repair_state = state.domain.repair_state
+        pending = repair_state.pending_round
+        target: str | None = None
+        if (
+            pending
+            and pending.get("status") == "applied"
+            and pending.get("rebuild_from")
+        ):
+            target = str(pending["rebuild_from"])
+        elif repair_state.rebuild_pending and repair_state.rebuild_from:
+            target = repair_state.rebuild_from
+        if target:
+            repair_state.rebuild_pending = False
+            info(f"结构化修复结果待重建：路由到 {target} 重建下游后复审")
+            return target
+        return PipelineNode.AUDIT_QUALITY.value
+
+    def decide_after_audit(self, state: WorkflowState) -> PipelineState | str:
         """质量审查后的决策
 
         决策逻辑：
@@ -550,15 +632,63 @@ class PipelineDecision:
         # 审计结果必须按当前报告重新决策；上游修复后旧结论不能短路路由
         report = state.domain.audit_report
 
+        # 结构化修复规划了新轮次时先进入 REPAIR_EXECUTE（不占用审计节点循环配额）
+        repair_state = state.domain.repair_state
+        pending_repair = repair_state.pending_round
+        if pending_repair and pending_repair.get("status") == "planned":
+            info(
+                "质量审查规划了结构化修复轮次："
+                f"round={pending_repair.get('round_id')}, "
+                f"actions={len(pending_repair.get('actions') or [])}"
+            )
+            return PipelineNode.REPAIR_EXECUTE.value
+
+        # 结构化修复待重建时，回到最早失效阶段
+        if repair_state.rebuild_pending:
+            target = repair_state.rebuild_from or PipelineNode.SPLIT_VIDEO.value
+            repair_state.rebuild_pending = False
+            repair_state.rebuild_from = None
+            info(f"修复结果要求重建：路由到 {target} 重建下游产物后复审")
+            return target
+
+        # 剧本忠实度阻断项必须经过显式的人工确认路径，禁止按普通重试放行。
+        human_reason = (state.execution.human_intervention_info or {}).get("reason")
+        fidelity_needs_human = human_reason in {
+            "script_fidelity_blocked",
+            "script_fidelity_repair_executed_reaudit_required",
+            "script_fidelity_repair_loop_manual_review",
+        }
+        if fidelity_needs_human or state.execution.needs_human_review:
+            if fidelity_needs_human:
+                info("剧本忠实度修复需要人工确认，转人工")
+            else:
+                info("质量审查标记需要人工确认，转人工")
+            state.execution.needs_human_review = True
+            return PipelineState.NEEDS_HUMAN
+
         # 本轮只剩“已登记人工项”时说明没有可自动修复的问题；
         # 该判定必须先于循环上限，否则最后一轮会被误判超限而转入人工。
         manual_only = self._audit_issues_all_manualized(report)
+
+        # 已经可以放行的审计结论不应再被循环上限拦截：
+        # 通过、轻微可接受或仅剩人工项时，本来就不需要进入下一轮审计。
+        terminal_audit_ok = report is not None and (
+            report.status
+            in (
+                AuditStatus.PASSED,
+                AuditStatus.MINOR_ISSUES,
+                AuditStatus.WARNING,
+                AuditStatus.NEEDS_REVIEW,
+            )
+            or manual_only
+            or (report.status == AuditStatus.FAILED and report.score >= 80.0)
+        )
 
         # 检查节点循环限制
         loop_decision, loop_reason = self._check_and_increment_node_loop(
             state, PipelineNode.AUDIT_QUALITY
         )
-        if loop_decision != PipelineState.SUCCESS and not manual_only:
+        if loop_decision != PipelineState.SUCCESS and not terminal_audit_ok:
             state.errors.error_messages.append(
                 f"质量审查节点循环检查失败: {loop_reason}"
             )
@@ -581,25 +711,32 @@ class PipelineDecision:
 
         passed_checks = report.stats.get("passed_checks", 0)
         total_checks = report.stats.get("total_checks", 0)
-        # 记录审计结果到状态（审计历史挂在嵌套的 domain 状态上）
-        state.domain.audit_history.append(
-            {
-                "timestamp": datetime.now().isoformat(),
+        metadata = getattr(report, "metadata", None)
+        already_recorded = isinstance(metadata, dict) and bool(
+            metadata.get("domain_audit_recorded")
+        )
+        if not already_recorded:
+            # 记录审计结果到状态（审计历史挂在嵌套的 domain 状态上）
+            state.domain.audit_history.append(
+                {
+                    "timestamp": datetime.now().isoformat(),
+                    "status": report.status.value,
+                    "score": report.score,
+                    "passed_checks": passed_checks,
+                    "total_checks": total_checks,
+                }
+            )
+
+            # 保存最后的审计结果
+            state.domain.last_audit_result = {
                 "status": report.status.value,
                 "score": report.score,
                 "passed_checks": passed_checks,
                 "total_checks": total_checks,
+                "stats": getattr(report, "stats", {}),
             }
-        )
-
-        # 保存最后的审计结果
-        state.domain.last_audit_result = {
-            "status": report.status.value,
-            "score": report.score,
-            "passed_checks": passed_checks,
-            "total_checks": total_checks,
-            "stats": getattr(report, "stats", {}),
-        }
+            if isinstance(metadata, dict):
+                metadata["domain_audit_recorded"] = True
 
         info(
             f"审计报告详细: 状态={report.status.value}, 分数={report.score}%, 通过={passed_checks}/{total_checks}"
@@ -635,13 +772,8 @@ class PipelineDecision:
 
         elif report.status == AuditStatus.MINOR_ISSUES:
             issue_count = len(report.violations) if hasattr(report, "violations") else 0
-
-            if issue_count <= 3:
-                info(f"发现{issue_count}个轻微问题，自动修复后继续")
-                return PipelineState.VALID
-            else:
-                info(f"发现{issue_count}个轻微问题，建议修复")
-                return PipelineState.NEEDS_REPAIR
+            info(f"发现{issue_count}个轻微问题，自动修复后继续")
+            return PipelineState.VALID
 
         elif report.status in [AuditStatus.MODERATE_ISSUES, AuditStatus.MAJOR_ISSUES]:
             # 获取问题摘要
@@ -847,7 +979,7 @@ class PipelineDecision:
 
         # 检查是否需要人工干预
         if state.execution.needs_human_review:
-            info("错误需要人工干预")
+            # info("错误需要人工干预")
             return PipelineState.NEEDS_HUMAN
 
         # ========== 增强的延迟检查逻辑 ==========
@@ -1112,6 +1244,66 @@ class PipelineDecision:
             info("人工编辑资产提示词，返回资产生成节点重建计划")
             return PipelineState.NEEDS_ASSET_EDIT
 
+        # 剧本忠实度修复闭环的人工批准只能恢复到修复/审查路径，不能直接生成输出。
+        human_info = state.execution.human_intervention_info or {}
+        human_reason = human_info.get("reason")
+        human_decision = (state.execution.human_feedback or {}).get("decision")
+        no_progress_continue = human_decision == "CONTINUE" and bool(
+            human_info.get("no_repair_progress")
+        )
+        fidelity_resume = human_reason in {
+            "script_fidelity_repair_loop_manual_review",
+            "script_fidelity_reaudit_pending",
+        } and decision_state in (
+            PipelineState.SUCCESS,
+            PipelineState.VALID,
+            PipelineState.NEEDS_RETRY,
+            PipelineState.NEEDS_REPAIR,
+        )
+        fidelity_stagnant = (
+            human_reason
+            in {
+                "script_fidelity_repair_loop_manual_review",
+                "script_fidelity_reaudit_pending",
+            }
+            and no_progress_continue
+            and state.domain.repair_state.human_continue_no_progress >= 2
+        )
+        if fidelity_stagnant:
+            warning("忠实度修复连续多轮无进展且人工持续选择 CONTINUE，拒绝继续空转")
+            state.execution.needs_human_review = True
+            state.execution.human_intervention_info = {
+                **(state.execution.human_intervention_info or {}),
+                "reason": "script_fidelity_repair_loop_manual_review",
+                "message": "连续多轮选择 CONTINUE 但产物无变化，已禁止继续空转；请选择 REPAIR、RETRY、ABORT 或编辑产物。",
+            }
+            return PipelineState.NEEDS_HUMAN
+
+        if fidelity_resume:
+            state.execution.human_intervention_info["approved_for_reaudit"] = True
+            state.execution.human_intervention_info["reason"] = (
+                "script_fidelity_reaudit_pending"
+            )
+            # 人工批准开启新的有界修复周期；历史账本保留在 RepairState 中。
+            repair_state = state.domain.repair_state
+            repair_state.phase = "idle"
+            repair_state.pending_round = None
+            repair_state.stop_reason = None
+            repair_state.rebuild_pending = False
+            repair_state.rebuild_from = None
+            repair_state.reaudit_pending = True
+            repair_state.baseline_snapshot = None
+            if not no_progress_continue:
+                repair_state.human_continue_no_progress = 0
+            info(
+                "剧本忠实度人工确认完成，返回质量审查重新执行修复/复审，禁止直接输出。"
+            )
+
+        # 人工决策是显式的外部恢复指令：必须先清除历史循环计数与超限标记，
+        # 否则人工选择继续/重试后仍会被持久化的 node_loop_exceeded 判为 FAILED，
+        # 再次回到人工节点，形成无法恢复的死循环。
+        self._reset_loop_guards_for_human_recovery(state)
+
         # 仅对继续/重试/修复等决策计入人工节点循环
         loop_decision, loop_reason = self._check_and_increment_node_loop(
             state, PipelineNode.HUMAN_INTERVENTION
@@ -1121,6 +1313,20 @@ class PipelineDecision:
                 f"人工干预节点循环检查失败: {loop_reason}"
             )
             return loop_decision
+
+        if fidelity_resume:
+            return PipelineNode.AUDIT_QUALITY.value
+
+        # 质量审查未通过转人工后，人工选择 CONTINUE/APPROVE 也应补跑连续性检查，
+        # 避免直接生成输出却留下 not_checked 的连续性报告。
+        if (
+            decision_state in (PipelineState.SUCCESS, PipelineState.VALID)
+            and state.domain.audit_report is not None
+            and not state.domain.continuity_rounds
+            and not state.domain.continuity_passed
+        ):
+            info("人工确认继续后补跑连续性检查")
+            return PipelineNode.CONTINUITY_CHECK.value
 
         # 注意：返回的 PipelineState 会被 workflow 的路由映射使用
         # 路由映射在 workflow_pipeline.py 的 HUMAN_INTERVENTION 条件边中定义
@@ -1352,6 +1558,20 @@ class PipelineDecision:
             )
 
         return False, "循环检查通过"
+
+    def _reset_loop_guards_for_human_recovery(self, state: WorkflowState) -> None:
+        """人工介入恢复时重置节点与全局循环守卫
+
+        节点循环计数与超限标记会随检查点持久化；人工明确选择继续、重试、
+        修复或升级处理后，旧的超限结论不再适用，应重新给予一轮执行预算。
+        """
+        execution = state.execution
+        execution.node_current_loops.clear()
+        execution.node_loop_exceeded.clear()
+        execution.global_current_loops = 0
+        execution.global_loop_exceeded = False
+        execution.loop_warning_issued = False
+        info("人工已介入，已重置节点循环计数与超限标记")
 
     def _check_and_increment_node_loop(
         self, state: WorkflowState, stage_node: PipelineNode

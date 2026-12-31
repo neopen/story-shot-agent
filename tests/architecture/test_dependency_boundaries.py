@@ -21,11 +21,14 @@ FORBIDDEN_IMPORTS = {
 # core 与 engine.ports。
 INNER_LAYER_FORBIDDEN = {
     "core": {
+        "penshot.config",
         "penshot.engine",
         "penshot.agents",
+        "penshot.logger",
         "penshot.providers",
         "penshot.harness",
         "penshot.plugins",
+        "penshot.utils",
     },
     "engine/execution": {
         "penshot.engine.community",
@@ -130,6 +133,19 @@ def test_harness_does_not_import_engine_assembly():
             assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
 
 
+def test_providers_do_not_import_agents():
+    """providers 只能依赖 core 与端口抽象，不得反向依赖业务智能体。
+
+    领域规则与共享模型（角色名、道具状态、外观/风格锚点、一致性契约、
+    提示词模型、对白结构化）统一下沉到 ``core.domain``，消除 providers 与
+    agents 之间的包级循环依赖。
+    """
+    forbidden = {"penshot.agents"}
+    for path in (SOURCE_ROOT / "providers").rglob("*.py"):
+        for imported in _import_roots(path):
+            assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
+
+
 def test_agents_do_not_import_engine_assembly():
     """业务智能体（agents）不得反向依赖引擎装配层。
 
@@ -155,6 +171,72 @@ def test_harness_context_does_not_import_web_frameworks_or_adapters():
     for path in (SOURCE_ROOT / "harness" / "context").rglob("*.py"):
         for imported in _import_roots(path):
             assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
+
+
+def test_config_does_not_import_runtime_implementations():
+    """配置属于高层模块，不得反向依赖 providers、agents、engine 等实现层。"""
+    forbidden = {
+        "penshot.providers",
+        "penshot.agents",
+        "penshot.engine",
+        "penshot.adapters",
+        "penshot.harness",
+        "penshot.sdk",
+        "penshot.plugins",
+    }
+    for path in (SOURCE_ROOT / "config").rglob("*.py"):
+        for imported in _import_roots(path):
+            assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
+
+
+def test_validation_does_not_depend_on_contract_bindings():
+    """校验层只依赖中立的 schema 注册表与领域层，不得反向依赖契约绑定/构建层。"""
+    forbidden = {"penshot.core.contracts"}
+    for path in (SOURCE_ROOT / "core" / "validation").rglob("*.py"):
+        for imported in _import_roots(path):
+            assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
+
+
+def test_schema_layer_is_independent_of_contracts_and_validation():
+    """Schema 注册表与来源元数据位于最底层，不得反向依赖契约层或校验层。"""
+    forbidden = {"penshot.core.contracts", "penshot.core.validation"}
+    for path in (SOURCE_ROOT / "core" / "schema").rglob("*.py"):
+        for imported in _import_roots(path):
+            assert not _is_forbidden(imported, forbidden), f"{path} imports {imported}"
+
+
+AGENT_LAYERS = (
+    "common",
+    "base",
+    "script_parser",
+    "shot_planner",
+    "storyboard_generator",
+    "prompt_generator",
+    "quality_validator",
+)
+
+
+def test_agents_cross_package_dependencies_follow_layered_order():
+    """agents 子包按流水线分层，只允许依赖更低层子包，禁止反向依赖或循环。"""
+    ranks = {name: index for index, name in enumerate(AGENT_LAYERS)}
+    agents_root = SOURCE_ROOT / "agents"
+    for path in agents_root.rglob("*.py"):
+        relative = path.relative_to(agents_root)
+        if len(relative.parts) < 2:
+            continue
+        source_pkg = relative.parts[0]
+        assert source_pkg in ranks, f"未登记的 agents 子包: {source_pkg}"
+        for imported in _import_roots(path):
+            if not imported.startswith("penshot.agents."):
+                continue
+            destination_pkg = imported.removeprefix("penshot.agents.").split(".")[0]
+            if destination_pkg == source_pkg:
+                continue
+            assert destination_pkg in ranks, f"未登记的 agents 子包: {destination_pkg}"
+            assert ranks[destination_pkg] < ranks[source_pkg], (
+                f"{path} 违反阶段依赖顺序: "
+                f"agents.{source_pkg} -> agents.{destination_pkg}"
+            )
 
 
 def test_community_runtime_does_not_import_agent_frameworks_or_entry_layers():

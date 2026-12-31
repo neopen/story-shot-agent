@@ -40,7 +40,7 @@ from penshot.config.config_models import (
     RoutingConfig,
     StoryboardConfig,
 )
-from penshot.harness.security.env_refs import trusted_env_expansion
+from penshot.core.security.env_refs import trusted_env_expansion
 from penshot.utils.dotenv_loader import DotEnvLoader
 from penshot.utils.path_utils import PathResolver
 

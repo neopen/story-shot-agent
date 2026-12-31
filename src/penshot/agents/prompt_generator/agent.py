@@ -19,71 +19,105 @@ from typing import Any
 from penshot.agents.base.base_models import AgentMode, parse_model_name
 from penshot.agents.base.base_repairable_agent import BaseRepairableAgent
 from penshot.agents.base.repair_outcome import record_repair_outcome
-from penshot.agents.prompt_generator.camera_builder import (
-    normalize_instructions_shot_phrases,
-    normalize_prompt_shot_phrase,
-    repair_motion_conflict,
-)
 from penshot.agents.prompt_generator.prompt_converter_factory import (
     PromptConverterFactory,
-)
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
 )
 from penshot.agents.prompt_generator.scene_prompt_realign import (
     apply_scene_prompt_realignment,
 )
 from penshot.agents.prompt_generator.style_prompt_repair import (
     is_style_issue,
+    normalize_instruction_lens,
+    repair_prompt_contradiction,
     repair_prompt_styles,
     repair_style_from_codes,
 )
-from penshot.agents.quality_validator.continuity.consistency_contract import (
+from penshot.agents.storyboard_generator.video_splitter_models import FragmentSequence
+from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.camera_builder import (
+    normalize_instructions_shot_phrases,
+    normalize_prompt_shot_phrase,
+    repair_motion_conflict,
+    strip_conflicting_static_phrases,
+)
+from penshot.core.domain.consistency_contract import (
     GlobalConsistencyContract,
 )
-from penshot.agents.quality_validator.continuity.style_anchors import (
-    build_style_prefix,
-    build_style_text,
+from penshot.core.domain.dialogue_cues import (
+    enforce_audio_dialogue_consistency,
+    extract_spoken_prompt_quotes,
+    strip_spoken_dialogue_from_prompt,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
+from penshot.core.domain.prompt_length import shorten_prompt_to_limit
+from penshot.core.domain.prompt_sanitize import strip_character_id_tokens
+from penshot.core.domain.quality_models import (
     BasicViolation,
     IssueType,
     RuleType,
     SeverityLevel,
 )
-from penshot.agents.script_parser.script_parser_models import ParsedScript
-from penshot.agents.storyboard_generator.video_splitter_models import FragmentSequence
-from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.script_models import ParsedScript
+from penshot.core.domain.style_anchors import (
+    build_style_prefix,
+    build_style_text,
+)
 from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import debug, error, info, warning
+from penshot.providers.llm_budget import LLMBudgetExceeded
 from penshot.providers.model_adapter.capability_registry import (
     get_capability,
     list_model_names,
 )
+from penshot.providers.model_adapter.quality_gate import (
+    apply_silhouette_constraints_to_prompt,
+)
 from penshot.utils.log_utils import print_log_exception
-from penshot.utils.str_count_utils import only_count_en
+from penshot.utils.str_count_utils import count_prompt_length
 
 # 提示词修复器可自动处理的 issue_code；其余问题必须标记为人工处理
 _PROMPT_REPAIR_AUTO_CODES = frozenset(
     {
-        "prompt_empty",
-        "prompt_missing",
-        "prompt_too_long",
-        "prompt_too_short",
-        "prompt_truncated",
-        "prompt_incomplete",
-        "text_truncated",
+        "PROMPT_EMPTY",
+        "PROMPT_MISSING",
+        "PROMPT_TOO_LONG",
+        "PROMPT_TOO_SHORT",
+        "PROMPT_TRUNCATED",
+        "PROMPT_INCOMPLETE",
+        "TEXT_TRUNCATED",
         # 风格问题由确定性收敛处理：未收敛时转人工，不计入自动修复覆盖率
-        "negative_prompt_missing",
-        "negative_prompt_insufficient",
-        "audio_prompt_missing",
-        "audio_missing",
-        "audio_duration_mismatch",
+        "NEGATIVE_PROMPT_MISSING",
+        "NEGATIVE_PROMPT_INSUFFICIENT",
+        "AUDIO_PROMPT_MISSING",
+        "AUDIO_MISSING",
+        "AUDIO_DURATION_MISMATCH",
+        "AUDIO_DIALOGUE_STRAY",
+        "AUDIO_DIALOGUE_CUE_MISMATCH",
+        "PROMPT_SHOT_PHRASE_CONFLICT",
+        "PROMPT_SILHOUETTE_CONFLICT",
+        "PROMPT_CONTRADICTORY",
+        "STYLE_LIGHTING_CONFLICT",
+        "APPEARANCE_ANCHOR_POLLUTED",
         RuleType.CAMERA_MOTION_PROMPT_MISMATCH.code,
         RuleType.SHOT_TYPE_PROMPT_MISMATCH.code,
     }
 )
+
+
+_PROMPT_RULE_UNSUPPORTED_CODES = frozenset(
+    {
+        "AUDIO_BGM_MISSING",
+        "AUDIO_SFX_MISSING",
+    }
+)
+
+
+def supports_prompt_rule_repair(code: str) -> bool:
+    """判断 convert_prompt 规则码是否有确定性修复策略，避免无执行器空转。"""
+    return str(code or "").strip().upper() not in _PROMPT_RULE_UNSUPPORTED_CODES
 
 
 class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequence]):
@@ -167,27 +201,30 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
         insights = self.get_historical_insights()
 
         # 使用基类方法获取高频问题
-        high_freq_issues = insights.get("high_freq_issues", {})
+        high_freq_issues = {
+            str(key).strip().upper(): value
+            for key, value in (insights.get("high_freq_issues") or {}).items()
+        }
 
-        if "prompt_too_long" in high_freq_issues:
+        if "PROMPT_TOO_LONG" in high_freq_issues:
             info("根据历史经验，提示词过长问题频繁，将加强长度控制")
             self._focus_on_prompt_quality = True
 
-        if "prompt_too_short" in high_freq_issues:
+        if "PROMPT_TOO_SHORT" in high_freq_issues:
             info("根据历史经验，提示词过短问题频繁，将加强描述完整性")
             self._focus_on_prompt_quality = True
 
-        if "prompt_truncated" in high_freq_issues:
+        if "PROMPT_TRUNCATED" in high_freq_issues:
             info("根据历史经验，提示词截断问题频繁，将确保输出完整性")
             self._focus_on_prompt_quality = True
 
-        if "style_inconsistent" in high_freq_issues:
+        if "STYLE_INCONSISTENT" in high_freq_issues:
             info("根据历史经验，风格不一致问题频繁，将加强风格统一")
             self._focus_on_style_consistency = True
 
         if (
-            "audio_prompt_missing" in high_freq_issues
-            or "audio_prompt_too_short" in high_freq_issues
+            "AUDIO_PROMPT_MISSING" in high_freq_issues
+            or "AUDIO_PROMPT_TOO_SHORT" in high_freq_issues
         ):
             info("根据历史经验，音频提示词问题频繁，将加强音频生成质量")
             self._focus_on_audio_quality = True
@@ -353,6 +390,20 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
 
             debug(f"提示词转换完成，指令数: {len(instructions.fragments)}")
 
+            # 清除模型误写入的示例 character_id/角色ID，避免角色锚点污染
+            sanitized_fragments = 0
+            for fragment in instructions.fragments:
+                cleaned, removed = strip_character_id_tokens(fragment.prompt or "")
+                if removed and cleaned != fragment.prompt:
+                    fragment.prompt = cleaned
+                    sanitized_fragments += 1
+            if sanitized_fragments:
+                info(f"已清除 {sanitized_fragments} 个片段中误写的角色ID参数")
+
+            lens_changes = normalize_instruction_lens(instructions)
+            if lens_changes:
+                info(f"已统一全片镜头语言: {len(lens_changes)} 项调整")
+
             # 统计提示词长度
             prompt_lengths = [len(f.prompt) for f in instructions.fragments]
             debug(
@@ -402,6 +453,8 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
             self.last_instructions = instructions
             return instructions
 
+        except LLMBudgetExceeded:
+            raise
         except Exception as e:
             print_log_exception()
             error(f"视频转换提示词异常: {e}")
@@ -480,7 +533,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
 
         # 2. 检查提示词长度
         for prompt in prompts:
-            prompt_length = only_count_en(prompt.prompt)
+            prompt_length = count_prompt_length(prompt.prompt)
 
             if prompt_length > self.config.prompt_length_max_threshold:
                 issues.append(
@@ -676,27 +729,27 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
 
         # 问题分类 - 使用 issue_type 进行主分类，更精确和类型安全
         empty_issues = [
-            i for i in issues if i.issue_code in ["prompt_empty", "prompt_missing"]
+            i for i in issues if i.issue_code in ["PROMPT_EMPTY", "PROMPT_MISSING"]
         ]
         length_issues = [
             i
             for i in issues
             if i.issue_type == IssueType.PROMPT
-            and i.issue_code in ["prompt_too_long", "prompt_too_short"]
+            and i.issue_code in ["PROMPT_TOO_LONG", "PROMPT_TOO_SHORT"]
         ]
         truncated_issues = [
             i
             for i in issues
             if i.issue_type == IssueType.TRUNCATION
             or i.issue_code
-            in ["prompt_truncated", "prompt_incomplete", "text_truncated"]
+            in ["PROMPT_TRUNCATED", "PROMPT_INCOMPLETE", "TEXT_TRUNCATED"]
         ]
         style_issues = [i for i in issues if is_style_issue(i)]
         negative_issues = [
             i
             for i in issues
             if i.issue_code
-            in ["negative_prompt_missing", "negative_prompt_insufficient"]
+            in ["NEGATIVE_PROMPT_MISSING", "NEGATIVE_PROMPT_INSUFFICIENT"]
         ]
         audio_issues = [i for i in issues if i.issue_type == IssueType.AUDIO]
 
@@ -733,18 +786,19 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
                 if not prompt:
                     continue
 
-                prompt_length = only_count_en(prompt.prompt)
+                prompt_length = count_prompt_length(prompt.prompt)
                 if (
                     "过长" in (issue.issue_desc or "")
-                    and prompt_length > self.config.prompt_length_max_threshold
-                ):
-                    # 截断提示词
-                    prompt.prompt = (
-                        prompt.prompt[: self.config.prompt_length_max_threshold] + "..."
+                    or issue.issue_code == "PROMPT_TOO_LONG"
+                ) and prompt_length > self.config.prompt_length_max_threshold:
+                    shortened = shorten_prompt_to_limit(
+                        prompt.prompt, self.config.prompt_length_max_threshold
                     )
-                    repair_actions.append(
-                        f"截断过长提示词: {fragment_id} {prompt_length} -> {self.config.prompt_length_max_threshold} 个单词"
-                    )
+                    if shortened != prompt.prompt:
+                        prompt.prompt = shortened
+                        repair_actions.append(
+                            f"缩短过长提示词: {fragment_id} {prompt_length} -> {count_prompt_length(prompt.prompt)} 个词元"
+                        )
 
                 elif (
                     "过短" in (issue.issue_desc or "")
@@ -760,7 +814,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
                         )
                         prompt.prompt = prompt.prompt + extension
                         repair_actions.append(
-                            f"扩展过短提示词: {fragment_id} {prompt_length} -> {only_count_en(prompt.prompt)} 个单词"
+                            f"扩展过短提示词: {fragment_id} {prompt_length} -> {count_prompt_length(prompt.prompt)} 个单词"
                         )
 
         # ========== 3. 修复截断问题 ==========
@@ -776,9 +830,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
 
                 # 移除末尾的截断标记
                 original_prompt = prompt.prompt
-                cleaned_prompt = (
-                    original_prompt.rstrip("...").rstrip("…").rstrip(".").strip()
-                )
+                cleaned_prompt = original_prompt.rstrip(".").rstrip("…").strip()
 
                 # 检查是否还有不完整的标点
                 if cleaned_prompt and cleaned_prompt[-1] in [
@@ -808,22 +860,23 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
                             if full_dialogue not in cleaned_prompt:
                                 cleaned_prompt = f"{cleaned_prompt} '{full_dialogue}'"
 
-                prompt.prompt = cleaned_prompt
-                repair_actions.append(
-                    f"修复截断: {fragment_id} ({len(original_prompt)} -> {len(cleaned_prompt)}字符)"
-                )
+                if cleaned_prompt != original_prompt:
+                    prompt.prompt = cleaned_prompt
+                    repair_actions.append(
+                        f"修复截断: {fragment_id} ({len(original_prompt)} -> {len(cleaned_prompt)}字符)"
+                    )
 
-                # 额外记录原始截断问题
-                if not hasattr(instructions, "_truncation_fixes"):
-                    instructions._truncation_fixes = []
-                instructions._truncation_fixes.append(
-                    {
-                        "fragment_id": fragment_id,
-                        "original_length": len(original_prompt),
-                        "fixed_length": len(cleaned_prompt),
-                        "was_truncated": len(original_prompt) != len(cleaned_prompt),
-                    }
-                )
+                    # 额外记录原始截断问题
+                    if not hasattr(instructions, "_truncation_fixes"):
+                        instructions._truncation_fixes = []
+                    instructions._truncation_fixes.append(
+                        {
+                            "fragment_id": fragment_id,
+                            "original_length": len(original_prompt),
+                            "fixed_length": len(cleaned_prompt),
+                            "was_truncated": True,
+                        }
+                    )
 
         # ========== 4. 修复风格不一致（确定性收敛，不依赖再次调用 LLM） ==========
         style_resolved: list[Any] = []
@@ -832,6 +885,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
             # 统一 [Style: ...] 前缀并移除冲突风格短语
             style_result = repair_prompt_styles(instructions, style_issues)
             repair_actions.extend(style_result.actions)
+            repair_actions.extend(normalize_instruction_lens(instructions))
             style_resolved = style_result.resolved
             if not style_result.target_style:
                 warning("未找到可用风格来源，风格问题直接转人工处理，不再重试")
@@ -868,10 +922,10 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
 
                 if (
                     issue.issue_type == IssueType.AUDIO
-                    and "missing" in issue.issue_code
+                    and "MISSING" in (issue.issue_code or "").upper()
                 ):
                     # 创建默认音频提示词
-                    from penshot.agents.prompt_generator.prompt_converter_models import (
+                    from penshot.core.domain.prompt_converter_models import (
                         AIAudioPrompt,
                         AudioModelType,
                         AudioVoiceType,
@@ -886,7 +940,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
                     )
                     repair_actions.append(f"创建默认音频提示词: {fragment_id}")
 
-                elif "duration_mismatch" in issue.issue_code:
+                elif "DURATION_MISMATCH" in (issue.issue_code or "").upper():
                     # 修复音频时长
                     if prompt.audio:
                         prompt.audio.duration_seconds = prompt.duration
@@ -909,12 +963,22 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
             if prompt is None or prompt.camera is None:
                 unresolved_motion.append(issue)
                 continue
+            before_prompt = prompt.prompt
             repaired = repair_motion_conflict(prompt.prompt, prompt.camera.motion)
-            if repaired is None:
+            if repaired is not None:
+                prompt.camera.motion, detail = repaired
+                repair_actions.append(f"{fragment_id} {detail}")
+            cleaned, removed_markers = strip_conflicting_static_phrases(
+                prompt.prompt, prompt.camera.motion
+            )
+            if cleaned != prompt.prompt:
+                prompt.prompt = cleaned
+                repair_actions.append(
+                    f"{fragment_id} 移除与运镜冲突的静止描述"
+                    f"（{'/'.join(removed_markers)}）"
+                )
+            if repaired is None and cleaned == before_prompt:
                 unresolved_motion.append(issue)
-                continue
-            prompt.camera.motion, detail = repaired
-            repair_actions.append(f"{fragment_id} {detail}")
 
         # ========== 8. 修复景别表述（确定性归一，与审计共用映射表） ==========
         shot_type_issues = [
@@ -937,6 +1001,126 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
             repair_actions.append(
                 f"归一景别表述: {fragment_id} -> {applied}（camera.shot_type={shot_type}）"
             )
+
+        # ========== 8.5 对白绑定/残留台词确定性收敛 ==========
+        dialogue_audio_issues = [
+            i
+            for i in issues
+            if i.issue_code in {"AUDIO_DIALOGUE_STRAY", "AUDIO_DIALOGUE_CUE_MISMATCH"}
+        ]
+        for issue in dialogue_audio_issues:
+            fragment_id = issue.fragment_id
+            prompt = (
+                self._find_prompt(instructions, fragment_id) if fragment_id else None
+            )
+            if prompt is None:
+                continue
+            language = (
+                getattr(prompt.audio, "dialogue_language", "zh")
+                if prompt.audio
+                else "zh"
+            ) or "zh"
+            cues = list(getattr(prompt.audio, "dialogue_cues", None) or [])
+            if prompt.audio is not None:
+                updated_audio = enforce_audio_dialogue_consistency(
+                    prompt.audio,
+                    cues,
+                    language,
+                )
+                if updated_audio.prompt != prompt.audio.prompt:
+                    prompt.audio = updated_audio
+                    repair_actions.append(
+                        f"收敛音频对白: {fragment_id} 仅保留本片段 dialogue_cues"
+                    )
+            if issue.issue_code != "AUDIO_DIALOGUE_STRAY":
+                continue
+            value = issue.issue_value if isinstance(issue.issue_value, dict) else {}
+            nested = value.get("issue_value")
+            if "unexpected_quotes" not in value and isinstance(nested, dict):
+                value = nested
+            target_quotes = [
+                str(quote).strip()
+                for quote in (value.get("unexpected_quotes") or [])
+                if str(quote).strip()
+            ]
+            if not target_quotes:
+                target_quotes = extract_spoken_prompt_quotes(prompt.prompt or "", cues)
+            if not target_quotes:
+                continue
+            cleaned = strip_spoken_dialogue_from_prompt(
+                prompt.prompt or "", target_quotes, cues
+            )
+            if cleaned != prompt.prompt:
+                prompt.prompt = cleaned
+                repair_actions.append(f"移除视频提示词台词: {fragment_id}")
+
+        # ========== 8.55 提示词内部矛盾确定性收敛（互斥光照） ==========
+        unresolved_contradiction: list[Any] = []
+        contradiction_issues = [
+            i
+            for i in issues
+            if i.issue_code in {"PROMPT_CONTRADICTORY", "STYLE_LIGHTING_CONFLICT"}
+        ]
+        for issue in contradiction_issues:
+            fragment_id = issue.fragment_id
+            prompt = (
+                self._find_prompt(instructions, fragment_id) if fragment_id else None
+            )
+            if prompt is None:
+                unresolved_contradiction.append(issue)
+                continue
+            value = issue.issue_value if isinstance(issue.issue_value, dict) else {}
+            nested = value.get("issue_value")
+            if "source_excerpt" not in value and isinstance(nested, dict):
+                value = nested
+            source_excerpt = str(value.get("source_excerpt") or "")
+            repaired_contradiction = repair_prompt_contradiction(
+                prompt.prompt or "", source_excerpt
+            )
+            if repaired_contradiction is None:
+                unresolved_contradiction.append(issue)
+                continue
+            updated, removed, kept = repaired_contradiction
+            if updated == prompt.prompt:
+                unresolved_contradiction.append(issue)
+                continue
+            prompt.prompt = updated
+            repair_actions.append(
+                f"消解提示词矛盾: {fragment_id} 移除 {', '.join(removed)}"
+                f"（保留 {kept} 光照）"
+            )
+
+        # ========== 8.6 剪影降级提示词确定性收敛 ==========
+        silhouette_issues = [
+            i for i in issues if i.issue_code == "PROMPT_SILHOUETTE_CONFLICT"
+        ]
+        for issue in silhouette_issues:
+            fragment_id = issue.fragment_id
+            prompt = (
+                self._find_prompt(instructions, fragment_id) if fragment_id else None
+            )
+            if prompt is None:
+                continue
+            if apply_silhouette_constraints_to_prompt(prompt):
+                repair_actions.append(f"移除剪影片段面部/服装细节: {fragment_id}")
+
+        # ========== 8.7 移除提示词中的示例角色 ID 污染 ==========
+        anchor_issues = [
+            i for i in issues if i.issue_code == "APPEARANCE_ANCHOR_POLLUTED"
+        ]
+        for issue in anchor_issues:
+            fragment_id = issue.fragment_id
+            prompt = (
+                self._find_prompt(instructions, fragment_id) if fragment_id else None
+            )
+            if prompt is None:
+                continue
+            cleaned, removed = strip_character_id_tokens(prompt.prompt or "")
+            if removed and cleaned != prompt.prompt:
+                prompt.prompt = cleaned
+                repair_actions.append(
+                    f"移除角色ID污染: {fragment_id}（{', '.join(removed)}）"
+                )
 
         # ========== 9. 全局景别兜底归一（长度截断等修复可能删除开头景别） ==========
         for change in normalize_instructions_shot_phrases(instructions):
@@ -992,7 +1176,7 @@ class PromptConverterAgent(BaseRepairableAgent[AIVideoInstructions, FragmentSequ
             issues,
             repair_actions,
             auto_codes=_PROMPT_REPAIR_AUTO_CODES,
-            manual_issues=unresolved_motion,
+            manual_issues=[*unresolved_motion, *unresolved_contradiction],
             resolved_issues=style_resolved,
         )
 

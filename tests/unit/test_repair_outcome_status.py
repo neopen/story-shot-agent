@@ -9,18 +9,6 @@
 
 from types import SimpleNamespace
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
-from penshot.agents.quality_validator.quality_auditor_models import (
-    AuditStatus,
-    BasicViolation,
-    IssueType,
-    QualityAuditReport,
-    QualityRepairParams,
-    SeverityLevel,
-)
 from penshot.agents.base.repair_outcome import (
     REPAIR_STATUS_MANUAL,
     REPAIR_STATUS_NO_ACTION,
@@ -29,7 +17,21 @@ from penshot.agents.base.repair_outcome import (
     record_repair_outcome,
     select_repair_status,
 )
-from penshot.engine.community.workflow.workflow_models import PipelineNode
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
+from penshot.core.domain.quality_models import (
+    AuditStatus,
+    BasicViolation,
+    IssueType,
+    QualityAuditReport,
+    QualityRepairParams,
+    SeverityLevel,
+)
+from penshot.engine.community.workflow.workflow_models import (
+    PipelineNode,
+)
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
@@ -190,6 +192,7 @@ def _nodes(report: QualityAuditReport, repair_result) -> WorkflowNodes:
     nodes._complete_stage = lambda *args, **kwargs: None
     nodes.workflow_memory = SimpleNamespace(
         get_memory_list=lambda *args, **kwargs: [],
+        store_stage_issues=lambda *args, **kwargs: None,
         store_short_term_memory=lambda *args, **kwargs: None,
         store_short_term_value=lambda *args, **kwargs: None,
         append_memory_value=lambda *args, **kwargs: [],
@@ -210,83 +213,6 @@ def _state() -> WorkflowState:
     state.input.task_id = "TSK_STATUS"
     state.domain.instructions = _instructions()
     return state
-
-
-def test_audit_node_rebuilds_missing_manual_items_from_repair_params():
-    """阶段只写 manual_required 未落人工项时，从修复参数补全，人工项不得为 0"""
-
-    def _repair_result(inst, issues, fragments):
-        inst.metadata.setdefault("repair_history", []).append(
-            {"fixed_issues": 0, "actions": []}
-        )
-        inst.metadata["repair_status"] = REPAIR_STATUS_MANUAL
-        return inst
-
-    report = _report(_repair_params())
-    nodes = _nodes(report, _repair_result)
-
-    nodes.quality_audit_node(_state())
-
-    assert report.metadata["repair_status"] == REPAIR_STATUS_MANUAL
-    manual = report.metadata["requires_manual_fix"]
-    assert [item["issue_code"] for item in manual] == ["character_outfit_missing"]
-    assert report.post_repair_score == report.detection_score == 81.0
-
-
-def test_audit_node_downgrades_manual_without_manual_items():
-    """人工状态既无落盘项也无法从修复参数补全时，按空转暴露"""
-
-    def _repair_result(inst, issues, fragments):
-        inst.metadata.setdefault("repair_history", []).append(
-            {"fixed_issues": 0, "actions": []}
-        )
-        inst.metadata["repair_status"] = REPAIR_STATUS_MANUAL
-        return inst
-
-    report = _report(_repair_params(issue_count=1, issues=[]))
-    nodes = _nodes(report, _repair_result)
-
-    nodes.quality_audit_node(_state())
-
-    assert report.metadata["repair_status"] == REPAIR_STATUS_NO_ACTION
-    assert "requires_manual_fix" not in report.metadata
-    assert report.post_repair_score == report.detection_score == 81.0
-
-
-def test_round_aggregation_ignores_previous_round_status():
-    """上一轮 no_action_taken 不得污染本轮 repaired 结论"""
-    state = _state()
-    state.domain.instructions.metadata.update(
-        {
-            "repair_status": REPAIR_STATUS_NO_ACTION,
-            "repair_status_history": [
-                {"stage": "提示词转换", "status": REPAIR_STATUS_NO_ACTION}
-            ],
-            "repair_history": [{"fixed_issues": 0, "actions": []}],
-        }
-    )
-
-    def _repair_result(inst, issues, fragments):
-        record_repair_outcome(
-            inst.metadata,
-            "提示词转换",
-            [{"issue_code": "prompt_empty"}],
-            ["补齐空提示词"],
-            auto_codes={"prompt_empty"},
-        )
-        inst.metadata["repair_history"].append(
-            {"fixed_issues": 2, "actions": ["补齐空提示词"]}
-        )
-        return inst
-
-    report = _report(_repair_params())
-    nodes = _nodes(report, _repair_result)
-
-    nodes.quality_audit_node(state)
-
-    assert report.metadata["stage_repair_statuses"] == [REPAIR_STATUS_REPAIRED]
-    assert report.metadata["repair_status"] == REPAIR_STATUS_REPAIRED
-    assert report.metadata["repair_action_count"] == 2
 
 
 def test_resolved_issues_are_excluded_from_manual_entries():

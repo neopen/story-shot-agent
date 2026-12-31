@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 from collections.abc import Iterable, Mapping
-from concurrent.futures import ThreadPoolExecutor
-from contextvars import copy_context
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from penshot.config.shot_config import ShotConfig
@@ -25,8 +22,9 @@ from penshot.engine.ports.knowledge import EmptyKnowledge, KnowledgePort
 from penshot.engine.ports.memory import MemoryPort, NoOpMemory
 from penshot.engine.ports.model_adapter import ModelAdapterPort
 from penshot.engine.ports.planning import PlanningEngine
-from penshot.providers.client_factory import set_llm_cache
+from penshot.providers.client_factory import use_llm_cache
 from penshot.providers.model_adapter.default_adapter import DefaultModelAdapter
+from penshot.utils.async_utils import run_coroutine_sync
 
 from .engine import CommunityEngine
 from .pipeline import NativeCommunityPipeline
@@ -130,20 +128,6 @@ class _NativePlanningEngine:
             )
 
 
-def _run_sync(coroutine):
-    """在同步入口执行协程；已有事件循环时切换到独立线程。
-
-    切换线程时显式复制当前上下文，否则语言等上下文变量在子线程中不可见。
-    """
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        return asyncio.run(coroutine)
-    context = copy_context()
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        return pool.submit(context.run, asyncio.run, coroutine).result()
-
-
 class _LangGraphPlanningEngine:
     """把 LangGraph 工作流适配为 PlanningEngine。
 
@@ -192,10 +176,11 @@ class _LangGraphPlanningEngine:
             knowledge_port=self._knowledge,
             memory_port=self._memory,
             model_adapter_port=self._model_adapter,
+            cache_port=self._cache,
         )
         try:
-            with use_language(self._policy.language):
-                result = _run_sync(
+            with use_llm_cache(self._cache), use_language(self._policy.language):
+                result = run_coroutine_sync(
                     pipeline.run_process(
                         script,
                         config,
@@ -314,8 +299,7 @@ class CommunityRuntime:
         else:
             self._model_adapter = DefaultModelAdapter()
 
-        # 将 CachePort 注册到 LLM 客户端全局 hook
-        set_llm_cache(self._cache)
+        # CachePort 随执行上下文按需绑定，不在构造期改写进程级全局状态
 
     # ------------------------------------------------------------------
     # 公共端口属性（只读，供 Pipeline / Engine / LLM 客户端使用）
@@ -345,6 +329,23 @@ class CommunityRuntime:
     def capability_resolution(self) -> tuple[CapabilityResolution, ...]:
         """本次运行时协商出的能力提供者。"""
         return self._capability_resolution
+
+    def agent_definition(self) -> dict[str, Any]:
+        """返回经共享契约校验的 PenShot Agent Definition。"""
+        from penshot.core.contracts.penshot import build_agent_definition
+
+        return build_agent_definition(edition="community")
+
+    def capability_advertisement(
+        self, *, advertisement_version: int = 1
+    ) -> dict[str, Any]:
+        """返回仅包含业务能力的共享契约能力声明。"""
+        from penshot.core.contracts.penshot import build_capability_advertisement
+
+        return build_capability_advertisement(
+            edition="community",
+            advertisement_version=advertisement_version,
+        )
 
     # ------------------------------------------------------------------
     # 公共 API
@@ -414,7 +415,8 @@ class CommunityRuntime:
                 )
         else:
             raise ValueError(f"未知编排方式: {requested}")
-        return CreateShotPlan(engine, self._executor).execute(request)
+        with use_llm_cache(self._cache):
+            return CreateShotPlan(engine, self._executor).execute(request)
 
 
 __all__ = ["CommunityRuntime"]

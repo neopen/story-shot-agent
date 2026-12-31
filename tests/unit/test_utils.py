@@ -14,14 +14,13 @@ See the LICENSE and NOTICE files for details.
 import json
 from dataclasses import dataclass
 from enum import Enum
-from typing import List, Dict
 
 from pydantic import BaseModel
 
 from penshot.utils.obj_utils import (
-    obj_to_dict,
     convert_data_dict,
     convert_data_dict_safe,
+    obj_to_dict,
 )
 
 
@@ -55,16 +54,16 @@ class Task:
 @dataclass
 class Project:
     title: str
-    tasks: List[Task]
-    metadata: Dict[str, Status]
+    tasks: list[Task]
+    metadata: dict[str, Status]
     priority: Priority
 
 
 @dataclass
 class Organization:
     name: str
-    projects: List[Project]
-    config: Dict[str, Dict[str, ModelType]]
+    projects: list[Project]
+    config: dict[str, dict[str, ModelType]]
 
 
 def test_dict_util():
@@ -131,8 +130,9 @@ def test_batch_obj_to_dict():
 
 
 def test_deepcopy_util():
-    from pydantic import BaseModel
     from enum import Enum
+
+    from pydantic import BaseModel
 
     class ModelType(Enum):
         RUNWAY = "runway"

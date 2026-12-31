@@ -69,7 +69,7 @@ ____  _____ _   _ ____  _  _  ___  _____
 | Fragment splitting | Produces short fragments suitable for AI video models |
 | Prompt generation | Renders visual prompts, negative prompts, and audio intent |
 | Quality and continuity | Rule-based quality gate plus character, scene, style, prop, and lighting continuity |
-| Contract validation | Vendored shared contracts, schema validation, and production semantics |
+| Contract validation | Embedded shared contracts bundle, schema validation, and production semantics |
 | Window planning | Plans a scene-indexed window for long scripts |
 | Multiple entry points | Python SDK, CLI, REST, MCP, and plugin SPI |
 | Async tasks | NeoTask manages status, queue, storage, batching, cancellation, and recovery |
@@ -129,7 +129,7 @@ flowchart TB
 
     subgraph CONTRACT["Contracts & domain · core"]
         direction LR
-        SNAP[("Shared contract snapshot<br/>pinned 0.2.0")]
+        SNAP[("Shared contract bundle<br/>embedded at build time 0.4.0")]
         BIND["Pydantic 绑定<br/>JSON alias serialization"]
         VALID["Schema + production semantics"]
         DOMAIN["domain<br/>PlanningPolicy · PlanStage"]
@@ -217,7 +217,7 @@ flowchart LR
 
 - **Synchronous path**: `penshot.plan()` uses the full LangGraph workflow by default. Window planning or cross-run continuity context uses the Native fast path, or pass `pipeline="native"` explicitly.
 - **Async path**: REST, MCP, and task-based SDKs → `TaskFactory` → NeoTask `TaskPool` → workflow, returning the same `FilmPlan`.
-- **Contract first**: shared contract snapshots generate Pydantic bindings; outputs pass schema and production semantic validation.
+- **Contract first**: the shared contract bundle generates Pydantic bindings; outputs pass schema and production semantic validation.
 - **Pluggable**: LLM, knowledge, memory, cache, and model adapters are injected through ports; Community provides safe defaults.
 
 ## Quick start

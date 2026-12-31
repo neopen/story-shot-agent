@@ -11,22 +11,19 @@ See the LICENSE and NOTICE files for details.
 @Time: 2025/10/24 14:21
 """
 
-from penshot.agents.common.tools.action_duration_tool import ActionDurationEstimatorTool
-from types import SimpleNamespace
-from typing import Any, Dict, List
 import json
+from types import SimpleNamespace
+from typing import Any
 
 import penshot.agents.shot_planner.estimator.estimator_factory as estimator_factory_module
 import penshot.engine.community.workflow.workflow_nodes as workflow_nodes_module
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
+from penshot.agents.shot_planner.estimator.action_duration_tool import (
+    ActionDurationEstimatorTool,
 )
-from penshot.agents.script_parser.script_parser_models import ParsedScript
 from penshot.agents.shot_planner.estimator.estimator_factory import (
     DurationEstimatorFactory,
 )
-from penshot.agents.shot_planner.shot_segmenter_models import (
+from penshot.core.domain.shot_models import (
     ShotInfo,
     ShotSequence,
     ShotType,
@@ -35,11 +32,16 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
-from penshot.engine.community.workflow.workflow_state_types import WorkflowState
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
+from penshot.core.domain.script_models import ParsedScript
 from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
+from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
 
-def extract_verbs_from_script(script: str) -> List[Dict[str, Any]]:
+def extract_verbs_from_script(script: str) -> list[dict[str, Any]]:
     """
     从剧本中提取动词和动作
 
@@ -73,11 +75,11 @@ def extract_verbs_from_script(script: str) -> List[Dict[str, Any]]:
 
 
 def split_into_segments(
-    actions: List[Dict[str, Any]],
+    actions: list[dict[str, Any]],
     estimator: ActionDurationEstimatorTool,
     target_duration: float = 5.0,
     max_deviation: float = 0.5,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """
     将动作列表切分为5秒粒度的分段
 
@@ -139,7 +141,7 @@ def split_into_segments(
 
 def generate_storyboard_segments(
     script: str, min_shots: int = 5, max_shots: int = 6
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """
     生成分镜分段，确保分段数量在指定范围内
 
@@ -288,7 +290,7 @@ if __name__ == "__main__":
 # ==================== 0.4.5 T-007：estimator 接入与总时长统计 ====================
 
 
-def _make_sequence(descriptions: List[str]) -> ShotSequence:
+def _make_sequence(descriptions: list[str]) -> ShotSequence:
     """按描述构造中等景别镜头序列"""
     return ShotSequence(
         shots=[
@@ -303,9 +305,9 @@ def _make_sequence(descriptions: List[str]) -> ShotSequence:
     )
 
 
-def _capture_warnings(monkeypatch) -> List[str]:
+def _capture_warnings(monkeypatch) -> list[str]:
     """替换 estimator_factory 的 warning，收集告警文案"""
-    messages: List[str] = []
+    messages: list[str] = []
     monkeypatch.setattr(estimator_factory_module, "warning", messages.append)
     return messages
 
@@ -417,7 +419,7 @@ def _make_prompt_nodes(instructions: AIVideoInstructions) -> WorkflowNodes:
 
 
 def _make_prompt_state(
-    fragment_durations: List[float], shot_stats: Dict[str, Any]
+    fragment_durations: list[float], shot_stats: dict[str, Any]
 ) -> WorkflowState:
     """构造含片段与镜头统计的最小状态"""
     state = WorkflowState.from_raw_script("剧本内容")
@@ -448,7 +450,7 @@ def _make_prompt_state(
 
 def test_generate_prompts_writes_duration_report(monkeypatch):
     """节点把片段总时长与解析元素推算值写入 metadata.duration_report"""
-    messages: List[str] = []
+    messages: list[str] = []
     monkeypatch.setattr(workflow_nodes_module, "warning", messages.append)
 
     instructions = AIVideoInstructions(
@@ -492,7 +494,7 @@ def test_generate_prompts_writes_duration_report(monkeypatch):
 
 def test_duration_report_without_target_has_no_shortage_warning(monkeypatch):
     """无目标时长时报告为 None，且不产生“总时长不足”告警"""
-    messages: List[str] = []
+    messages: list[str] = []
     monkeypatch.setattr(workflow_nodes_module, "warning", messages.append)
 
     instructions = AIVideoInstructions(

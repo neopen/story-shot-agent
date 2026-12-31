@@ -15,8 +15,14 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from penshot.agents.base.character_names import is_non_entity_character
-from penshot.agents.quality_validator.continuity.appearance_anchors import (
+from penshot.core.constants.appearance import (
+    COLOR_KEYWORDS,
+    GARMENT_NOUNS,
+    GENERIC_OUTFIT_KEYWORDS,
+    MATERIAL_KEYWORDS,
+)
+from penshot.core.constants.character import VOICE_ONLY_CHARACTER_KEYWORDS
+from penshot.core.domain.appearance_anchors import (
     APPEARANCE_FIELDS,
     contains_keyword,
     extract_appearance_anchors,
@@ -25,16 +31,10 @@ from penshot.agents.quality_validator.continuity.appearance_anchors import (
     is_temporary_wear_clause,
     truncate_at_clause_boundary,
 )
-from penshot.agents.quality_validator.continuity.consistency_contract import (
+from penshot.core.domain.character_names import is_non_entity_character
+from penshot.core.domain.consistency_contract import (
     GlobalConsistencyContract,
 )
-from penshot.core.constants.appearance import (
-    COLOR_KEYWORDS,
-    GARMENT_NOUNS,
-    GENERIC_OUTFIT_KEYWORDS,
-    MATERIAL_KEYWORDS,
-)
-from penshot.core.constants.character import VOICE_ONLY_CHARACTER_KEYWORDS
 from penshot.logger import debug
 from penshot.providers.assets.asset_models import (
     AssetConsistency,
@@ -200,19 +200,26 @@ def _strip_person_prefix(clause: str, character_name: str = "") -> str:
     return _PERSON_OUTFIT_PREFIX_RE.sub("", text).strip()
 
 
+def extract_character_clothing_annotations(text: str) -> dict[str, list[str]]:
+    """提取片段提示词中所有角色的服装标注（角色名 -> 服装短语列表）"""
+    result: dict[str, list[str]] = {}
+    for match in _CHARACTER_CLOTHING_RE.finditer(str(text or "")):
+        name = match.group(1).strip()
+        phrase = match.group(2).strip(" ，,；;。")
+        if not name or not phrase:
+            continue
+        bucket = result.setdefault(name, [])
+        if phrase not in bucket:
+            bucket.append(phrase)
+    return result
+
+
 def _annotation_outfit_phrases(text: str, character_name: str) -> list[str]:
     """提取片段提示词中属于该角色的服装标注"""
     name = str(character_name or "").strip()
     if not name:
         return []
-    phrases: list[str] = []
-    for match in _CHARACTER_CLOTHING_RE.finditer(str(text or "")):
-        if match.group(1).strip() != name:
-            continue
-        phrase = match.group(2).strip(" ，,；;。")
-        if phrase and phrase not in phrases:
-            phrases.append(phrase)
-    return phrases
+    return extract_character_clothing_annotations(text).get(name, [])
 
 
 def _outfit_clauses(text: str, character_name: str = "") -> list[tuple[str, str]]:
@@ -269,17 +276,27 @@ def _merge_outfit_texts(current: str, extra: str) -> str:
     for text in (current, extra):
         for clause in _CLAUSE_SPLIT_RE.split(str(text or "")):
             clause = clause.strip(" ，,；;。")
-            if clause and clause not in parts:
-                parts.append(clause)
+            if not clause:
+                continue
+            if any(clause == existing or clause in existing for existing in parts):
+                continue
+            containing = [existing for existing in parts if existing in clause]
+            if containing and not any(
+                len(_missing_outfit_fields(clause))
+                < len(_missing_outfit_fields(existing))
+                for existing in containing
+            ):
+                continue
+            parts.append(clause)
     return "，".join(parts)
 
 
 def _script_outfit_candidate(current: str, outfit: Any) -> tuple[str, str] | None:
     """用剧本结构化服装补全缺失要素（优先于片段提示词）
 
-    ``global_metadata.character_outfits`` 是解析阶段的确定性结论：``material``
-    只补材质；``description`` 承载完整着装，材质为“未知”时仍是可信来源，
-    可避免回退到片段正文里其他角色的服装子句。
+    ``global_metadata.character_outfits`` 是解析阶段的确定性结论，颜色、款式、
+    材质与描述共同构成完整着装；补全时合并所有可用字段，避免命中材质分支后
+    提前返回而丢失颜色/款式。材质为“未知”时其余字段仍是可信来源。
     """
     if not outfit:
         return None
@@ -287,6 +304,7 @@ def _script_outfit_candidate(current: str, outfit: Any) -> tuple[str, str] | Non
 
     if isinstance(outfit, str):
         material, description = _normalize_outfit_value(outfit), ""
+        color = style = ""
     else:
         material = _normalize_outfit_value(
             outfit.get("material") if isinstance(outfit, Mapping) else None
@@ -294,6 +312,19 @@ def _script_outfit_candidate(current: str, outfit: Any) -> tuple[str, str] | Non
         description = _normalize_outfit_value(
             outfit.get("description") if isinstance(outfit, Mapping) else None
         )
+        color = _normalize_outfit_value(
+            outfit.get("color") if isinstance(outfit, Mapping) else None
+        )
+        style = _normalize_outfit_value(
+            outfit.get("style") if isinstance(outfit, Mapping) else None
+        )
+
+    material_part = (
+        material if material and contains_keyword(material, MATERIAL_KEYWORDS) else ""
+    )
+    structured_parts = [
+        part for part in (color, style, material_part, description) if part
+    ]
 
     def improves(candidate: str) -> bool:
         """补全后必须比原描述更完整，且确实包含穿着内容"""
@@ -301,12 +332,15 @@ def _script_outfit_candidate(current: str, outfit: Any) -> tuple[str, str] | Non
             return False
         return len(_missing_outfit_fields(candidate)) < current_missing
 
-    if material and contains_keyword(material, MATERIAL_KEYWORDS):
-        merged = f"{current}，{material}" if current else material
+    if material_part:
+        merged = _merge_outfit_texts(current, material_part)
         if improves(merged):
-            return merged, SCRIPT_MATERIAL_SOURCE
-    if description:
-        merged = _merge_outfit_texts(current, description)
+            # 仅材质字段可用时保留材质来源；存在其他结构化字段时整组合并
+            if not structured_parts or structured_parts == [material_part]:
+                return merged, SCRIPT_MATERIAL_SOURCE
+
+    if structured_parts:
+        merged = _merge_outfit_texts(current, "，".join(structured_parts))
         if improves(merged):
             return merged, SCRIPT_OUTFIT_SOURCE
     return None

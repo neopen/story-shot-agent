@@ -14,11 +14,11 @@ See the LICENSE and NOTICE files for details.
 import re
 from typing import Any
 
-from penshot.agents.base.prop_usage import advance_prop_state, mentions_prop
-from penshot.agents.prompt_generator.prompt_converter_models import (
+from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
+from penshot.core.domain.prop_usage import advance_prop_state, mentions_prop
 from penshot.logger import info, warning
 from penshot.providers.model_adapter.first_frame_builder import (
     SCENE_ASSET_TYPE,
@@ -106,19 +106,37 @@ def _find_character_asset(contract: Any, character_name: str) -> Any | None:
     return None
 
 
+def _time_matches(expected: Any, actual: Any) -> bool:
+    left = str(expected or "").strip().lower()
+    right = str(actual or "").strip().lower()
+    if not left or not right:
+        return True
+    return left == right
+
+
 def _find_scene_asset(contract: Any, scene: Any) -> Any | None:
-    """按场景地点查找契约中的场景资产；不要求已生成（pending 由下游执行）"""
+    """按场景地点+时段查找场景资产，优先精确时段，其次无时段旧资产。"""
     if contract is None or scene is None:
         return None
     location = str(getattr(scene, "location", "") or "").strip()
     if not location:
         return None
+    scene_time = str(getattr(scene, "time_of_day", "") or "").strip()
+    location_matches: list[Any] = []
     for asset in getattr(contract, "assets", {}).values():
-        if (
-            getattr(asset, "asset_type", "") == SCENE_ASSET_TYPE
-            and str(getattr(asset, "owner_name", "") or "").strip() == location
-        ):
+        if getattr(asset, "asset_type", "") != SCENE_ASSET_TYPE:
+            continue
+        if str(getattr(asset, "owner_name", "") or "").strip() != location:
+            continue
+        asset_time = str(getattr(asset, "time_of_day", "") or "").strip()
+        if scene_time and asset_time and asset_time.lower() == scene_time.lower():
             return asset
+        location_matches.append(asset)
+    for asset in location_matches:
+        if not str(getattr(asset, "time_of_day", "") or "").strip():
+            return asset
+    if location_matches and not scene_time:
+        return location_matches[0]
     return None
 
 
@@ -191,16 +209,23 @@ def _resolve_scene(
 
 
 def _scene_for_asset(contract: Any, asset_id: str) -> Any | None:
-    """按场景资产反查契约场景，供自动替换后重建首帧提示词"""
+    """按场景资产反查契约场景（优先同地点+时段），供自动替换后重建首帧提示词"""
     assets = getattr(contract, "assets", None) or {}
     asset = assets.get(asset_id) if isinstance(assets, dict) else None
     location = str(getattr(asset, "owner_name", "") or "")
+    asset_time = str(getattr(asset, "time_of_day", "") or "").strip()
     scenes = getattr(contract, "scenes", None) or {}
     values = scenes.values() if isinstance(scenes, dict) else scenes
+    fallback = None
     for scene in values:
-        if str(getattr(scene, "location", "") or "") == location:
+        if str(getattr(scene, "location", "") or "") != location:
+            continue
+        scene_time = str(getattr(scene, "time_of_day", "") or "").strip()
+        if asset_time and scene_time and asset_time.lower() == scene_time.lower():
             return scene
-    return None
+        if fallback is None:
+            fallback = scene
+    return fallback
 
 
 def _plan_scene_downgrade_warning(fragment_id: str, scene: Any) -> str:

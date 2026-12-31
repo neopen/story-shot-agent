@@ -13,7 +13,6 @@ See the LICENSE and NOTICE files for details.
 
 from typing import Any, ClassVar
 
-from penshot.agents.script_parser.script_parser_models import ParsedScript
 from penshot.agents.shot_planner.estimator.action_estimator import (
     ActionDurationEstimator,
 )
@@ -23,7 +22,8 @@ from penshot.agents.shot_planner.estimator.dialogue_estimator import (
     DialogueDurationEstimator,
 )
 from penshot.agents.shot_planner.estimator.scene_estimator import SceneDurationEstimator
-from penshot.agents.shot_planner.shot_segmenter_models import (
+from penshot.core.domain.script_models import ParsedScript
+from penshot.core.domain.shot_models import (
     ShotInfo,
     ShotSequence,
     ShotType,

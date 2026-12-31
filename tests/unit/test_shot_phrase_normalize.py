@@ -5,27 +5,11 @@
 报 ``shot_type_prompt_mismatch``。
 """
 
-from penshot.agents.prompt_generator.camera_builder import (
-    SHOT_PHRASE_MAP,
-    build_camera_control,
-    detect_shot_type_from_text,
-    normalize_instructions_shot_phrases,
-    normalize_prompt_shot_phrase,
-)
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-    CameraControl,
-    CameraMotion,
-)
+from types import SimpleNamespace
+
+from penshot.agents.prompt_generator.agent import PromptConverterAgent
 from penshot.agents.prompt_generator.template_prompt_converter import (
     TemplatePromptConverter,
-)
-from penshot.agents.prompt_generator.agent import PromptConverterAgent
-from penshot.agents.quality_validator.quality_auditor_models import (
-    BasicViolation,
-    RuleType,
-    SeverityLevel,
 )
 from penshot.agents.quality_validator.rule_quality_auditor import (
     RuleQualityAuditor,
@@ -34,8 +18,27 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
-from penshot.engine.community.workflow.workflow_models import PipelineNode
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.camera_builder import (
+    SHOT_PHRASE_MAP,
+    build_camera_control,
+    detect_shot_type_from_text,
+    normalize_instructions_shot_phrases,
+    normalize_prompt_shot_phrase,
+)
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+    CameraControl,
+    CameraMotion,
+)
+from penshot.core.domain.quality_models import (
+    BasicViolation,
+    RuleType,
+    SeverityLevel,
+)
+from penshot.core.domain.shot_models import ShotType
+from penshot.engine.community.workflow.workflow_models import PipelineNode
 
 
 def _fragment(prompt: str, **overrides) -> AIVideoPrompt:
@@ -50,7 +53,7 @@ def _fragment(prompt: str, **overrides) -> AIVideoPrompt:
 
 
 def _shot_mismatches(report):
-    return [v for v in report.violations if v.issue_code == "shot_type_prompt_mismatch"]
+    return [v for v in report.violations if v.issue_code == "SHOT_TYPE_PROMPT_MISMATCH"]
 
 
 def test_phrase_map_covers_eight_shot_types():
@@ -68,6 +71,7 @@ def test_phrase_map_covers_eight_shot_types():
     assert SHOT_PHRASE_MAP["close_up"] == ("close-up shot", "特写镜头")
     assert SHOT_PHRASE_MAP["over_shoulder"] == ("over-the-shoulder shot", "过肩镜头")
     assert SHOT_PHRASE_MAP["pov"] == ("POV shot", "主观镜头")
+    assert SHOT_PHRASE_MAP["two_shot"] == ("two-shot", "双人镜头")
 
 
 def test_mismatched_opening_phrase_is_replaced_and_motion_kept():
@@ -96,6 +100,69 @@ def test_consistent_phrase_is_left_untouched():
     prompt = "POV tracking shot, low angle, walking forward"
 
     assert normalize_prompt_shot_phrase(prompt, "pov") == (prompt, None)
+
+
+def test_legacy_compound_two_shot_phrase_collapses_idempotently():
+    """真实复测：双人/中景叠写归一为单一规范短语且不再重复累加"""
+    prompt = "双人双人双人中景镜头：李明与张晨并肩站在走廊"
+
+    updated, applied = normalize_prompt_shot_phrase(prompt, "two_shot")
+
+    assert updated == "双人镜头：李明与张晨并肩站在走廊"
+    assert applied == "双人镜头"
+    assert normalize_prompt_shot_phrase(updated, "two_shot") == (updated, None)
+
+
+def test_two_shot_phrase_does_not_self_conflict_or_mismatch():
+    prompt = (
+        "[Style: youth] medium two-shot, Li Ming and Zhang Chen\n\n"
+        "双人镜头：李明与张晨并肩站在走廊"
+    )
+    fragment = _fragment(
+        prompt,
+        camera=CameraControl(shot_type="two_shot", source_shot_type="two_shot"),
+    )
+
+    report = RuleQualityAuditor(ShotConfig()).audit(
+        AIVideoInstructions(fragments=[fragment])
+    )
+
+    assert [
+        violation
+        for violation in report.violations
+        if violation.issue_code
+        in {"PROMPT_SHOT_PHRASE_CONFLICT", "SHOT_TYPE_PROMPT_MISMATCH"}
+    ] == []
+
+
+def test_legacy_two_shot_conflict_is_cleared_by_normalization():
+    prompt = (
+        "[Style: youth] medium two-shot, Li Ming and Zhang Chen\n\n"
+        "双人双人双人中景镜头：李明与张晨并肩站在走廊"
+    )
+    fragment = _fragment(
+        prompt,
+        camera=CameraControl(shot_type="two_shot", source_shot_type="two_shot"),
+    )
+    instructions = AIVideoInstructions(fragments=[fragment])
+    before = RuleQualityAuditor(ShotConfig()).audit(instructions)
+    assert [
+        violation.issue_code
+        for violation in before.violations
+        if violation.issue_code == "PROMPT_SHOT_PHRASE_CONFLICT"
+    ]
+
+    normalize_instructions_shot_phrases(instructions)
+
+    assert "双人镜头：李明与张晨" in fragment.prompt
+    assert "双人双人" not in fragment.prompt
+    after = RuleQualityAuditor(ShotConfig()).audit(instructions)
+    assert [
+        violation
+        for violation in after.violations
+        if violation.issue_code
+        in {"PROMPT_SHOT_PHRASE_CONFLICT", "SHOT_TYPE_PROMPT_MISMATCH"}
+    ] == []
 
 
 def test_style_prefix_is_preserved():
@@ -236,6 +303,35 @@ def test_repair_branch_normalizes_shot_mismatch():
     assert any("归一景别表述" in action for action in actions)
 
 
+def test_repair_branch_clears_legacy_two_shot_phrase_conflict():
+    agent = PromptConverterAgent(llm=None, config=ShotConfig(enable_llm=False))
+    instructions = AIVideoInstructions(
+        fragments=[
+            _fragment(
+                "[Style: youth] medium two-shot, Li Ming and Zhang Chen\n\n"
+                "双人双人双人中景镜头：李明与张晨并肩站在走廊",
+                camera=CameraControl(shot_type="two_shot", source_shot_type="two_shot"),
+            )
+        ]
+    )
+    issue = BasicViolation.create_violation(
+        rule_type=RuleType.PROMPT_SHOT_PHRASE_CONFLICT,
+        severity=SeverityLevel.WARNING,
+        fragment_id="frag_001",
+        source_node=PipelineNode.CONVERT_PROMPT,
+    )
+
+    repaired = agent.repair_prompts(
+        instructions,
+        [issue],
+        FragmentSequence(fragments=[]),
+    )
+
+    assert "双人镜头：李明与张晨" in repaired.fragments[0].prompt
+    assert "双人双人" not in repaired.fragments[0].prompt
+    assert repaired.metadata["repair_status"] == "repaired"
+
+
 def test_template_converter_post_process_normalizes_prompt():
     """规则转换器的 post_process 同样执行景别归一"""
     converter = TemplatePromptConverter(ShotConfig())
@@ -255,3 +351,131 @@ def test_template_converter_post_process_normalizes_prompt():
     )
 
     assert instructions.fragments[0].prompt.startswith("over-the-shoulder shot")
+
+
+def test_shot_type_mapping_agrees_with_canonical_zh_phrases():
+    mapping = ShotType.get_type_mapping()
+
+    assert mapping[ShotType.WIDE_SHOT].startswith("全景镜头")
+    assert mapping[ShotType.LONG_SHOT].startswith("远景镜头")
+    assert SHOT_PHRASE_MAP["wide_shot"][1] in mapping[ShotType.WIDE_SHOT]
+    assert SHOT_PHRASE_MAP["long_shot"][1] in mapping[ShotType.LONG_SHOT]
+
+
+def test_template_converter_uses_fragment_shot_type_and_avoids_none():
+    converter = TemplatePromptConverter(ShotConfig(enable_llm=False))
+    fragment = VideoFragment(
+        id="frag_002",
+        shot_id="shot_002",
+        duration=2.5,
+        description=(
+            "过渡镜头：scene_001 到 scene_002 的场景衔接，全景镜头，展现场景全貌"
+        ),
+        shot_type="wide_shot",
+        continuity_notes={"main_character": None, "location": "场景scene_002"},
+    )
+
+    prompt = converter.convert_fragment(fragment)
+
+    assert "None" not in prompt.prompt
+    assert prompt.prompt.startswith("Wide shot")
+    assert detect_shot_type_from_text(prompt.prompt) == "wide_shot"
+    assert prompt.camera.shot_type == "wide_shot"
+
+
+def test_template_converter_builds_audio_and_strips_spoken_dialogue():
+    cue_text = "痕迹不一定非得写在纸上，去走廊看看吧。"
+    parsed_script = SimpleNamespace(
+        title="测试剧本",
+        metadata=None,
+        characters=[],
+        scenes=[
+            SimpleNamespace(
+                location="教室",
+                description="",
+                elements=[
+                    SimpleNamespace(
+                        id="elem_003",
+                        type="dialogue",
+                        content=cue_text,
+                        character="语文老师",
+                        description="",
+                        audio_context=None,
+                    )
+                ],
+            )
+        ],
+    )
+    fragment = VideoFragment(
+        id="frag_004",
+        shot_id="shot_003",
+        scene_id="scene_001",
+        duration=5.0,
+        description=f"语文老师: {cue_text}",
+        shot_type="close_up",
+        element_ids=["elem_003"],
+        continuity_notes={
+            "main_character": "语文老师",
+            "main_action": f"语文老师: {cue_text}",
+        },
+    )
+    converter = TemplatePromptConverter(ShotConfig(enable_llm=False))
+
+    instructions = converter.convert(
+        FragmentSequence(fragments=[fragment]),
+        parsed_script,
+        None,
+        None,
+    )
+
+    prompt = instructions.fragments[0]
+    assert cue_text not in prompt.prompt
+    assert "正在说话" in prompt.prompt
+    assert prompt.audio is not None
+    assert [cue.text for cue in prompt.audio.dialogue_cues] == [cue_text]
+    assert cue_text in prompt.audio.prompt
+    assert prompt.audio.duration_seconds == 5.0
+
+
+def test_llm_converter_fragment_fallback_builds_audio_and_strips_dialogue():
+    from penshot.agents.prompt_generator.llm_prompt_converter import LLMPromptConverter
+
+    cue_text = "痕迹不一定非得写在纸上，去走廊看看吧。"
+    parsed_script = SimpleNamespace(
+        scenes=[
+            SimpleNamespace(
+                elements=[
+                    SimpleNamespace(
+                        id="elem_003",
+                        type="dialogue",
+                        content=cue_text,
+                        character="语文老师",
+                        audio_context=None,
+                    )
+                ]
+            )
+        ]
+    )
+    fragment = VideoFragment(
+        id="frag_004",
+        shot_id="shot_003",
+        duration=5.0,
+        description=f"语文老师: {cue_text}",
+        shot_type="close_up",
+        element_ids=["elem_003"],
+        continuity_notes={
+            "main_character": "语文老师",
+            "main_action": f"语文老师: {cue_text}",
+        },
+    )
+    converter = LLMPromptConverter(None, ShotConfig(enable_llm=False))
+    converter.parsed_script = parsed_script
+    converter.script_language = "zh"
+
+    prompt = converter._fallback_fragment_prompt(fragment)
+
+    assert cue_text not in prompt.prompt
+    assert "正在说话" in prompt.prompt
+    assert prompt.audio is not None
+    assert [cue.text for cue in prompt.audio.dialogue_cues] == [cue_text]
+    assert cue_text in prompt.audio.prompt

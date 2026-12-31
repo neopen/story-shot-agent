@@ -123,7 +123,12 @@ def record_repair_outcome(
 
     if issue_list and not actions:
         entries = [manual_fix_entry(stage, issue) for issue in pending_issues]
-        auto_hits = [issue for issue in pending_issues if is_auto(issue)]
+        forced_ids = {id(issue) for issue in (manual_issues or ())}
+        auto_hits = [
+            issue
+            for issue in pending_issues
+            if id(issue) not in forced_ids and is_auto(issue)
+        ]
         if not pending_issues:
             status = REPAIR_STATUS_NO_ISSUES
         elif auto_hits:

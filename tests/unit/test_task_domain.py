@@ -11,26 +11,36 @@ from penshot.core.domain.tasks import (
     TaskPriority,
     TaskResponse,
     TaskStatus,
+    normalize_task_priority,
 )
 
 
 def test_task_status_completed_semantics() -> None:
     """只有终态被视为完成。"""
-    assert TaskStatus.SUCCESS.is_completed()
+    assert TaskStatus.SUCCEEDED.is_completed()
     assert TaskStatus.FAILED.is_completed()
     assert TaskStatus.CANCELLED.is_completed()
     assert not TaskStatus.PENDING.is_completed()
     assert not TaskStatus.RUNNING.is_completed()
     assert not TaskStatus.WAITING.is_completed()
-    assert not TaskStatus.TIMEOUT.is_completed()
+    assert not TaskStatus.PAUSED.is_completed()
+    assert not TaskStatus.SCHEDULED.is_completed()
 
 
-def test_task_priority_values_match_neotask() -> None:
-    """优先级值直接对齐 NeoTask 原生值。"""
-    assert TaskPriority.CRITICAL.value == 0
-    assert TaskPriority.HIGH.value == 1
-    assert TaskPriority.NORMAL.value == 2
-    assert TaskPriority.LOW.value == 3
+def test_task_priority_values_are_canonical() -> None:
+    """优先级使用共享契约 0–100 规范命名映射。"""
+    assert TaskPriority.CRITICAL.value == 10
+    assert TaskPriority.HIGH.value == 35
+    assert TaskPriority.NORMAL.value == 50
+    assert TaskPriority.LOW.value == 85
+    assert normalize_task_priority(0) == 0
+    assert normalize_task_priority(100) == 100
+    assert normalize_task_priority("HIGH") == 35
+    assert normalize_task_priority("20") == 20
+    with pytest.raises(ValueError):
+        normalize_task_priority(101)
+    with pytest.raises(ValueError):
+        normalize_task_priority("URGENT")
 
 
 def test_task_response_serialization() -> None:
@@ -38,14 +48,14 @@ def test_task_response_serialization() -> None:
     response = TaskResponse(
         task_id="TSK-1",
         success=True,
-        status=TaskStatus.SUCCESS,
+        status=TaskStatus.SUCCEEDED,
         data={"film_plan": {"schema": "penshot.film_plan"}},
     )
 
     payload = response.to_dict()
 
     assert payload["task_id"] == "TSK-1"
-    assert payload["status"] == "success"
+    assert payload["status"] == "SUCCEEDED"
     assert payload["data"]["film_plan"]["schema"] == "penshot.film_plan"
 
 
@@ -62,7 +72,7 @@ def test_batch_task_response_serialization() -> None:
 
     assert payload["batch_id"] == "BCH-1"
     assert payload["task_ids"] == ["TSK-1", "TSK-2"]
-    assert payload["status"] == "pending"
+    assert payload["status"] == "PENDING"
 
 
 def test_processing_status_progress_bounds() -> None:

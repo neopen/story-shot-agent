@@ -120,6 +120,7 @@ class WorkflowOutputWriter:
         snapshot = state.snapshot()
         continuity_report = None
         repair_history = None
+        report_data = self._capture_report_data(snapshot)
         try:
             continuity_report = self._build_continuity_report(snapshot)
         except Exception as e:
@@ -134,24 +135,98 @@ class WorkflowOutputWriter:
                 snapshot,
                 continuity_report=continuity_report,
                 repair_history=repair_history,
+                report_data=report_data,
             )
         )
+
+    def _capture_report_data(self, state: WorkflowState) -> dict[str, Any]:
+        """在调用线程同步抓取报告所需的记忆数据，避免异步落盘前被 clear 清空。"""
+        data: dict[str, Any] = {"stage_stats": {}, "issues": {}}
+        domain_stats = getattr(state.domain, "stage_stats", None) or {}
+        domain_issues = getattr(state.domain, "stage_issues", None) or {}
+        stage_mapping = {
+            "script_parser": PipelineNode.PARSE_SCRIPT.value,
+            "shot_segmenter": PipelineNode.SEGMENT_SHOT.value,
+            "video_splitter": PipelineNode.SPLIT_VIDEO.value,
+            "prompt_converter": PipelineNode.CONVERT_PROMPT.value,
+        }
+        try:
+            data["stage_stats"] = {
+                name: self.memory.get(
+                    f"stats_{stage}",
+                    level=MemoryLevel.MEDIUM_TERM,
+                )
+                or domain_stats.get(stage)
+                for name, stage in stage_mapping.items()
+            }
+        except Exception as e:
+            error(f"抓取阶段统计失败: {e}")
+            data["stage_stats"] = {
+                name: domain_stats.get(stage) for name, stage in stage_mapping.items()
+            }
+        try:
+            data["issues"] = {
+                name: self.memory.get(
+                    f"issues_{stage}",
+                    level=MemoryLevel.SHORT_TERM,
+                    default=[],
+                )
+                or domain_issues.get(stage, [])
+                for name, stage in stage_mapping.items()
+            }
+        except Exception as e:
+            error(f"抓取阶段问题失败: {e}")
+            data["issues"] = {
+                name: domain_issues.get(stage, [])
+                for name, stage in stage_mapping.items()
+            }
+        try:
+            audit_history = self.memory.get(
+                "audit_results_history", level=MemoryLevel.MEDIUM_TERM, default=[]
+            )
+            latest_audit = self.memory.get(
+                "latest_audit_result", level=MemoryLevel.SHORT_TERM
+            )
+            data["audit_history"] = list(audit_history or []) or list(
+                getattr(state.domain, "audit_history", None) or []
+            )
+            data["latest_audit"] = latest_audit or getattr(
+                state.domain, "last_audit_result", None
+            )
+        except Exception as e:
+            error(f"抓取审查历史失败: {e}")
+            data["audit_history"] = list(
+                getattr(state.domain, "audit_history", None) or []
+            )
+            data["latest_audit"] = getattr(state.domain, "last_audit_result", None)
+        try:
+            data["memory_stats"] = self.memory.get_stats(
+                script_id=state.input.script_id
+            )
+        except Exception as e:
+            error(f"抓取记忆统计失败: {e}")
+        return data
 
     async def _save_all_reports_async(
         self,
         state: WorkflowState,
         continuity_report: dict[str, Any] | None = None,
         repair_history: dict[str, Any] | None = None,
+        report_data: dict[str, Any] | None = None,
     ):
         """异步保存所有报告"""
         tasks = [
             self._save_execution_summary(state),
-            self._save_stage_statistics(state),
-            self._save_issues_report(state),
+            self._save_stage_statistics(state, report_data),
+            self._save_issues_report(state, report_data),
             self._save_repair_history(state, repair_history),
-            self._save_quality_report(state),
+            self._save_quality_report(state, report_data),
             self._save_continuity_report(state, continuity_report),
-            self._save_memory_report(state.input.script_id, state.input.task_id),
+            self._save_memory_report(
+                state.input.script_id,
+                state.input.task_id,
+                report_data.get("memory_stats") if report_data else None,
+            ),
         ]
 
         # 并发执行所有保存任务
@@ -218,32 +293,39 @@ class WorkflowOutputWriter:
         except Exception as e:
             error(f"保存执行摘要失败: {e}")
 
-    async def _save_stage_statistics(self, state: WorkflowState):
+    async def _save_stage_statistics(
+        self, state: WorkflowState, report_data: dict[str, Any] | None = None
+    ):
         """保存阶段统计"""
         try:
-            # 从记忆模块获取各阶段统计（使用 get 方法）
-            parse_stats = self.memory.get(
-                f"stats_{PipelineNode.PARSE_SCRIPT.value}",
-                level=MemoryLevel.MEDIUM_TERM,
-            )
-            segment_stats = self.memory.get(
-                f"stats_{PipelineNode.SEGMENT_SHOT.value}",
-                level=MemoryLevel.MEDIUM_TERM,
-            )
-            split_stats = self.memory.get(
-                f"stats_{PipelineNode.SPLIT_VIDEO.value}", level=MemoryLevel.MEDIUM_TERM
-            )
-            convert_stats = self.memory.get(
-                f"stats_{PipelineNode.CONVERT_PROMPT.value}",
-                level=MemoryLevel.MEDIUM_TERM,
-            )
+            cached = (report_data or {}).get("stage_stats")
+            if isinstance(cached, dict) and cached:
+                stage_stats = dict(cached)
+            else:
+                # 从记忆模块获取各阶段统计（使用 get 方法）
+                parse_stats = self.memory.get(
+                    f"stats_{PipelineNode.PARSE_SCRIPT.value}",
+                    level=MemoryLevel.MEDIUM_TERM,
+                )
+                segment_stats = self.memory.get(
+                    f"stats_{PipelineNode.SEGMENT_SHOT.value}",
+                    level=MemoryLevel.MEDIUM_TERM,
+                )
+                split_stats = self.memory.get(
+                    f"stats_{PipelineNode.SPLIT_VIDEO.value}",
+                    level=MemoryLevel.MEDIUM_TERM,
+                )
+                convert_stats = self.memory.get(
+                    f"stats_{PipelineNode.CONVERT_PROMPT.value}",
+                    level=MemoryLevel.MEDIUM_TERM,
+                )
 
-            stage_stats = {
-                "script_parser": parse_stats,
-                "shot_segmenter": segment_stats,
-                "video_splitter": split_stats,
-                "prompt_converter": convert_stats,
-            }
+                stage_stats = {
+                    "script_parser": parse_stats,
+                    "shot_segmenter": segment_stats,
+                    "video_splitter": split_stats,
+                    "prompt_converter": convert_stats,
+                }
 
             await self._save_json_async(
                 state.input.script_id,
@@ -255,30 +337,39 @@ class WorkflowOutputWriter:
         except Exception as e:
             error(f"保存阶段统计失败: {e}")
 
-    async def _save_issues_report(self, state: WorkflowState):
+    async def _save_issues_report(
+        self, state: WorkflowState, report_data: dict[str, Any] | None = None
+    ):
         """保存问题追踪报告"""
         try:
-            # 从记忆模块获取各阶段问题（使用 get 方法，默认返回列表）
-            parse_issues = self.memory.get(
-                f"issues_{PipelineNode.PARSE_SCRIPT.value}",
-                level=MemoryLevel.SHORT_TERM,
-                default=[],
-            )
-            segment_issues = self.memory.get(
-                f"issues_{PipelineNode.SEGMENT_SHOT.value}",
-                level=MemoryLevel.SHORT_TERM,
-                default=[],
-            )
-            split_issues = self.memory.get(
-                f"issues_{PipelineNode.SPLIT_VIDEO.value}",
-                level=MemoryLevel.SHORT_TERM,
-                default=[],
-            )
-            convert_issues = self.memory.get(
-                f"issues_{PipelineNode.CONVERT_PROMPT.value}",
-                level=MemoryLevel.SHORT_TERM,
-                default=[],
-            )
+            cached = (report_data or {}).get("issues")
+            if isinstance(cached, dict) and cached:
+                parse_issues = cached.get("script_parser", [])
+                segment_issues = cached.get("shot_segmenter", [])
+                split_issues = cached.get("video_splitter", [])
+                convert_issues = cached.get("prompt_converter", [])
+            else:
+                # 从记忆模块获取各阶段问题（使用 get 方法，默认返回列表）
+                parse_issues = self.memory.get(
+                    f"issues_{PipelineNode.PARSE_SCRIPT.value}",
+                    level=MemoryLevel.SHORT_TERM,
+                    default=[],
+                )
+                segment_issues = self.memory.get(
+                    f"issues_{PipelineNode.SEGMENT_SHOT.value}",
+                    level=MemoryLevel.SHORT_TERM,
+                    default=[],
+                )
+                split_issues = self.memory.get(
+                    f"issues_{PipelineNode.SPLIT_VIDEO.value}",
+                    level=MemoryLevel.SHORT_TERM,
+                    default=[],
+                )
+                convert_issues = self.memory.get(
+                    f"issues_{PipelineNode.CONVERT_PROMPT.value}",
+                    level=MemoryLevel.SHORT_TERM,
+                    default=[],
+                )
             continuity_issues = self._collect_continuity_issues(state)
 
             # 确保所有 issues 都是列表格式
@@ -302,9 +393,7 @@ class WorkflowOutputWriter:
                         severity = issue.get("severity", {})
                         if isinstance(severity, dict):
                             severity = severity.get("value", "unknown")
-                        elif isinstance(severity, str):
-                            severity = severity
-                        else:
+                        elif not isinstance(severity, str):
                             severity = "unknown"
                     else:
                         severity = getattr(issue, "severity", None)
@@ -379,21 +468,67 @@ class WorkflowOutputWriter:
     ) -> dict[str, Any] | None:
         """提取质量审查阶段的修复汇总，供 repair_history 统一呈现"""
         report = state.domain.film_plan.extensions.get(QUALITY_NAMESPACE) or {}
-        if not report:
-            return None
-        metadata = report.get("metadata") or {}
+        metadata = (report.get("metadata") or {}) if report else {}
         issue_count = int(metadata.get("repair_issue_count") or 0)
         action_count = int(metadata.get("repair_action_count") or 0)
         status = metadata.get("repair_status")
+        stage_statuses = list(metadata.get("stage_repair_statuses") or [])
+
+        repair_state = getattr(state.domain, "repair_state", None)
+        if repair_state is not None:
+            ledger = repair_state.ledger or {}
+            history = repair_state.history or []
+            if not issue_count:
+                issue_count = len(ledger) or len(repair_state.open_findings or [])
+            if not action_count:
+                attempts = sum(
+                    int(entry.get("attempt") or 0)
+                    for entry in ledger.values()
+                    if isinstance(entry, dict)
+                )
+                action_count = max(
+                    int(getattr(repair_state.budget, "used_actions", 0) or 0),
+                    attempts,
+                )
+            outcomes = [
+                str(entry.get("outcome") or "")
+                for entry in ledger.values()
+                if isinstance(entry, dict)
+            ]
+            if not stage_statuses:
+                stage_statuses = outcomes or [
+                    str(item.get("outcome") or "")
+                    for item in history
+                    if isinstance(item, dict) and item.get("outcome")
+                ]
+            if not status:
+                stop_reason = repair_state.stop_reason
+                if stop_reason == "passed":
+                    status = "repaired"
+                elif stop_reason or any(
+                    isinstance(entry, dict) and entry.get("failure_reason")
+                    for entry in ledger.values()
+                ):
+                    status = "manual_required"
+                elif outcomes:
+                    if all(
+                        item in {"resolved", "applied", "repaired"} for item in outcomes
+                    ):
+                        status = "repaired"
+                    else:
+                        status = "partial"
+
+        if not report and not (issue_count or action_count or status):
+            return None
         if not (issue_count or action_count or status):
             return None
         return {
             "issue_count": issue_count,
             "action_count": action_count,
             "status": status,
-            "stage_statuses": list(metadata.get("stage_repair_statuses") or []),
-            "detection_score": report.get("detection_score"),
-            "post_repair_score": report.get("post_repair_score"),
+            "stage_statuses": stage_statuses,
+            "detection_score": report.get("detection_score") if report else None,
+            "post_repair_score": report.get("post_repair_score") if report else None,
         }
 
     async def _save_repair_history(
@@ -418,19 +553,30 @@ class WorkflowOutputWriter:
         except Exception as e:
             error(f"保存修复历史失败: {e}")
 
-    async def _save_quality_report(self, state: WorkflowState):
+    async def _save_quality_report(
+        self, state: WorkflowState, report_data: dict[str, Any] | None = None
+    ):
         """保存质量审查报告"""
         try:
-            # 从记忆模块获取审查历史（使用 get 方法）
-            audit_history = self.memory.get(
-                "audit_results_history", level=MemoryLevel.MEDIUM_TERM, default=[]
-            )
-            latest_audit = self.memory.get(
-                "latest_audit_result", level=MemoryLevel.SHORT_TERM
-            )
+            cached = report_data or {}
+            audit_history = cached.get("audit_history")
+            latest_audit = cached.get("latest_audit")
+            if audit_history is None:
+                # 从记忆模块获取审查历史（使用 get 方法）
+                audit_history = self.memory.get(
+                    "audit_results_history", level=MemoryLevel.MEDIUM_TERM, default=[]
+                )
+            if latest_audit is None:
+                latest_audit = self.memory.get(
+                    "latest_audit_result", level=MemoryLevel.SHORT_TERM
+                )
 
-            # 确保是列表
+            # 确保是列表；记忆被清理时回退到 domain 持久化的审查历史
             audit_history = self._ensure_list(audit_history)
+            if not audit_history:
+                audit_history = list(getattr(state.domain, "audit_history", None) or [])
+            if latest_audit is None:
+                latest_audit = getattr(state.domain, "last_audit_result", None)
 
             # 计算质量分数趋势
             quality_trend = []
@@ -459,6 +605,7 @@ class WorkflowOutputWriter:
                 )
                 or quality.verdict.lower()
             )
+            repair_summary = self._build_quality_repair_summary(state) or {}
             quality_report = {
                 "task_id": state.input.task_id,
                 "script_id": state.input.script_id,
@@ -468,9 +615,14 @@ class WorkflowOutputWriter:
                 "quality_score_trend": quality_trend,
                 "final_score": quality.overall_score,
                 "post_repair_score": quality_details.get("post_repair_score"),
-                "repair_status": audit_metadata.get("repair_status"),
-                "repair_issue_count": audit_metadata.get("repair_issue_count", 0),
-                "repair_action_count": audit_metadata.get("repair_action_count", 0),
+                "repair_status": audit_metadata.get("repair_status")
+                or repair_summary.get("status"),
+                "repair_issue_count": audit_metadata.get(
+                    "repair_issue_count", repair_summary.get("issue_count", 0)
+                ),
+                "repair_action_count": audit_metadata.get(
+                    "repair_action_count", repair_summary.get("action_count", 0)
+                ),
                 "final_status": final_status,
             }
 
@@ -521,11 +673,17 @@ class WorkflowOutputWriter:
         except Exception as e:
             error(f"保存连续性报告失败: {e}")
 
-    async def _save_memory_report(self, script_id: str, task_id: str):
+    async def _save_memory_report(
+        self,
+        script_id: str,
+        task_id: str,
+        memory_stats: dict[str, Any] | None = None,
+    ):
         """保存记忆统计报告"""
         try:
             # 获取记忆统计
-            memory_stats = self.memory.get_stats(script_id=script_id)
+            if memory_stats is None:
+                memory_stats = self.memory.get_stats(script_id=script_id)
 
             # 安全获取统计数据
             short_term_stats = (

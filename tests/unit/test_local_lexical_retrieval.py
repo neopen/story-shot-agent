@@ -1,9 +1,9 @@
 """Community local lexical and script knowledge retrieval tests."""
 
-from penshot.agents.base.base_models import ElementType
-from penshot.agents.script_parser.script_parser_models import (
+from penshot.core.domain.script_models import (
     BaseElement,
     CharacterInfo,
+    ElementType,
     ParsedScript,
     SceneInfo,
 )

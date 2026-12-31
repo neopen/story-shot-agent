@@ -16,14 +16,6 @@ import time
 from penshot.agents.base.base_models import AgentMode
 from penshot.agents.base.base_repairable_agent import BaseRepairableAgent
 from penshot.agents.base.repair_outcome import record_repair_outcome
-from penshot.agents.quality_validator.quality_auditor_enum import IssueType
-from penshot.agents.quality_validator.quality_auditor_models import (
-    BasicViolation,
-    RuleType,
-    SeverityLevel,
-)
-from penshot.agents.script_parser.script_parser_models import ParsedScript
-from penshot.agents.shot_planner.shot_segmenter_models import ShotSequence
 from penshot.agents.storyboard_generator.video_splitter_factory import (
     VideoSplitterFactory,
 )
@@ -32,6 +24,14 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     VideoFragment,
 )
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.quality_enums import IssueType
+from penshot.core.domain.quality_models import (
+    BasicViolation,
+    RuleType,
+    SeverityLevel,
+)
+from penshot.core.domain.script_models import ParsedScript
+from penshot.core.domain.shot_models import ShotSequence
 from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import debug, error, info
 from penshot.utils.log_utils import print_log_exception
@@ -115,28 +115,31 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
         insights = self.get_historical_insights()
 
         # 使用基类方法获取高频问题
-        high_freq_issues = insights.get("high_freq_issues", {})
+        high_freq_issues = {
+            str(key).strip().upper(): value
+            for key, value in (insights.get("high_freq_issues") or {}).items()
+        }
 
-        if "fragment_duration_too_long" in high_freq_issues:
+        if "FRAGMENT_DURATION_TOO_LONG" in high_freq_issues:
             info("根据历史经验，片段时长过长问题频繁，将加强时长控制")
             self._focus_on_duration_control = True
 
-        if "fragment_duration_too_short" in high_freq_issues:
+        if "FRAGMENT_DURATION_TOO_SHORT" in high_freq_issues:
             info("根据历史经验，片段时长过短问题频繁，将调整分割策略")
             self._focus_on_duration_control = True
 
         if (
-            "fragment_time_gap" in high_freq_issues
-            or "fragment_overlap" in high_freq_issues
+            "FRAGMENT_TIME_GAP" in high_freq_issues
+            or "FRAGMENT_OVERLAP" in high_freq_issues
         ):
             info("根据历史经验，时间连续性问题频繁，将加强连续性检查")
             self._focus_on_continuity = True
 
-        if "fragment_description_missing" in high_freq_issues:
+        if "FRAGMENT_DESCRIPTION_MISSING" in high_freq_issues:
             info("根据历史经验，描述缺失问题频繁，将加强描述生成")
             self._focus_on_description_quality = True
 
-        if "fragment_no_continuity" in high_freq_issues:
+        if "FRAGMENT_NO_CONTINUITY" in high_freq_issues:
             info("根据历史经验，连续性注释缺失问题频繁，将自动添加注释")
             self._focus_on_continuity = True
 
@@ -440,25 +443,26 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
             for i in issues
             if i.issue_type == IssueType.PROMPT
             and (
-                "description" in (i.issue_code or "") or "desc" in (i.issue_code or "")
+                "DESCRIPTION" in (i.issue_code or "").upper()
+                or "DESC" in (i.issue_code or "").upper()
             )
         ]
         time_gap_issues = [
-            i for i in issues if i.issue_code in ["fragment_time_gap", "time_gap"]
+            i for i in issues if i.issue_code in ["FRAGMENT_TIME_GAP", "TIME_GAP"]
         ]
         overlap_issues = [
-            i for i in issues if i.issue_code in ["fragment_overlap", "time_overlap"]
+            i for i in issues if i.issue_code in ["FRAGMENT_OVERLAP", "TIME_OVERLAP"]
         ]
         element_issues = [
             i
             for i in issues
-            if i.issue_code in ["fragment_no_elements", "fragment_element_mismatch"]
+            if i.issue_code in ["FRAGMENT_NO_ELEMENTS", "FRAGMENT_ELEMENT_MISMATCH"]
         ]
         continuity_issues = [
             i
             for i in issues
             if i.issue_type == IssueType.CONTINUITY
-            and i.issue_code in ["fragment_no_continuity", "fragment_continuity_broken"]
+            and i.issue_code in ["FRAGMENT_NO_CONTINUITY", "FRAGMENT_CONTINUITY_BROKEN"]
         ]
 
         fragments = list(fragment_sequence.fragments)
@@ -545,15 +549,35 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
                 if not fragment:
                     continue
 
-                # 从关联的镜头获取元素ID
-                if fragment.shot_id:
-                    for shot in shot_sequence.shots:
-                        if shot.id == fragment.shot_id:
-                            fragment.element_ids = shot.element_ids or []
-                            repair_actions.append(
-                                f"关联元素: {fragment_id} -> {fragment.element_ids}"
-                            )
-                            break
+                # 从关联的镜头获取元素ID；镜头无元素时回退到同场景其他镜头
+                matched_shot = next(
+                    (
+                        shot
+                        for shot in shot_sequence.shots
+                        if shot.id == fragment.shot_id
+                    ),
+                    None,
+                )
+                if matched_shot is not None:
+                    element_ids = list(matched_shot.element_ids or [])
+                    if not element_ids:
+                        seen_ids: set[str] = set()
+                        for other in shot_sequence.shots:
+                            if other.scene_id != matched_shot.scene_id:
+                                continue
+                            for elem_id in other.element_ids or []:
+                                if elem_id not in seen_ids:
+                                    seen_ids.add(elem_id)
+                                    element_ids.append(elem_id)
+                    if element_ids:
+                        fragment.element_ids = element_ids
+                        repair_actions.append(
+                            f"关联元素: {fragment_id} -> {fragment.element_ids}"
+                        )
+                    else:
+                        repair_actions.append(
+                            f"无法关联元素: {fragment_id}（镜头及同场景无可用元素）"
+                        )
 
         # ========== 6. 修复连续性注释 ==========
         if continuity_issues:
@@ -608,14 +632,14 @@ class VideoSplitterAgent(BaseRepairableAgent[FragmentSequence, ShotSequence]):
             issues,
             repair_actions,
             auto_codes={
-                "fragment_time_gap",
-                "time_gap",
-                "fragment_overlap",
-                "time_overlap",
-                "fragment_no_elements",
-                "fragment_element_mismatch",
-                "fragment_no_continuity",
-                "fragment_continuity_broken",
+                "FRAGMENT_TIME_GAP",
+                "TIME_GAP",
+                "FRAGMENT_OVERLAP",
+                "TIME_OVERLAP",
+                "FRAGMENT_NO_ELEMENTS",
+                "FRAGMENT_ELEMENT_MISMATCH",
+                "FRAGMENT_NO_CONTINUITY",
+                "FRAGMENT_CONTINUITY_BROKEN",
             },
             auto_types={IssueType.DURATION.value},
         )

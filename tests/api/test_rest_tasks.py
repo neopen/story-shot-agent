@@ -6,6 +6,7 @@ from unittest.mock import Mock
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from penshot.adapters.rest import dependencies as rest_deps
 from penshot.adapters.rest import routes as rest_api
 from penshot.adapters.rest.application import create_app
 from penshot.core.domain.tasks import (
@@ -16,7 +17,7 @@ from penshot.core.domain.tasks import (
 
 
 def _client(factory, monkeypatch):
-    monkeypatch.setattr(rest_api, "get_task_factory", lambda: factory)
+    monkeypatch.setattr(rest_deps, "get_task_factory", lambda: factory)
     app = FastAPI()
     app.include_router(rest_api.router)
     return TestClient(app)
@@ -157,7 +158,7 @@ def test_get_pending_approval_returns_context(monkeypatch):
 
     assert response.status_code == 200
     body = response.json()
-    assert body["status"] == "waiting"
+    assert body["status"] == "WAITING"
     assert body["signal"] == "human_approval"
     assert body["context"]["stage"] == "HUMAN_INTERVENTION"
 
@@ -174,6 +175,34 @@ def test_get_pending_approval_requires_waiting_status(monkeypatch):
         response = client.get("/api/v1/task/task-1/approval")
 
     assert response.status_code == 404
+
+
+def test_get_pending_approval_returns_expired_interaction(monkeypatch):
+    """等待超时后返回 EXPIRED 的规范 HumanInteraction。"""
+    status = ProcessingStatus(task_id="task-1", status=TaskStatus.FAILED)
+    interaction = {
+        "interaction_id": "hi-task-1",
+        "interaction_type": "APPROVAL",
+        "interaction_status": "EXPIRED",
+    }
+    factory = SimpleNamespace(
+        get_status=Mock(return_value=status),
+        get_pending_approval=Mock(
+            return_value={
+                "signal": "human_approval",
+                "context": {"stage": "HUMAN_INTERVENTION"},
+                "interaction": interaction,
+            }
+        ),
+    )
+
+    with _client(factory, monkeypatch) as client:
+        response = client.get("/api/v1/task/task-1/approval")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "FAILED"
+    assert body["interaction"]["interaction_status"] == "EXPIRED"
 
 
 def test_approve_task_signals_waiting_task(monkeypatch):
@@ -198,14 +227,16 @@ def test_approve_task_signals_waiting_task(monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["accepted"] is True
-    factory.signal.assert_called_once_with(
-        "task-1",
-        {
-            "decision": "APPROVE",
-            "asset_edits": [],
-            "intervention_id": "task-1:HUMAN_INTERVENTION",
-        },
-    )
+    factory.signal.assert_called_once()
+    signal_task_id, payload = factory.signal.call_args.args
+    assert signal_task_id == "task-1"
+    assert payload["decision"] == "APPROVE"
+    assert payload["asset_edits"] == []
+    assert payload["intervention_id"] == "task-1:HUMAN_INTERVENTION"
+    submission = payload["human_interaction_submission"]
+    assert submission["interaction_id"] == "task-1:HUMAN_INTERVENTION"
+    assert submission["submission_type"] == "APPROVAL"
+    assert submission["payload"]["decision"] == "APPROVE"
 
 
 def test_approve_task_accepts_canonical_response(monkeypatch):

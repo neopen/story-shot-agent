@@ -19,10 +19,10 @@ from pathlib import Path
 # 复用同目录 mcp_client.py 里的 stdio JSON-RPC 客户端（本示例不新增协议实现）。
 # 直接运行：python examples/mcp/mcp_server_demo.py
 try:  # 保证以任何方式启动都能在同目录找到 mcp_client 模块
-    from mcp_client import MCPStdioClient, TERMINAL_STATUS
+    from mcp_client import TERMINAL_STATUS, MCPStdioClient
 except ImportError:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from mcp_client import MCPStdioClient, TERMINAL_STATUS  # noqa: E402
+    from mcp_client import TERMINAL_STATUS, MCPStdioClient
 
 # 前置：pip install -e . 使 penshot 可用（demo 会用当前解释器 spawn `python -m penshot.adapters.mcp.server`）。
 # 未配置 LLM key 时任务无法真正完成，脚本会优雅结束并给出提示。
@@ -108,7 +108,7 @@ def main():
             print(
                 f"任务最终状态非成功: {result.get('status')}, error={result.get('error')}"
             )
-    except Exception as exc:  # noqa: BLE001 - 示例统一兜底
+    except Exception as exc:
         print(f"自测失败: {exc}")
         sys.exit(1)
     finally:

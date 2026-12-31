@@ -4,12 +4,12 @@
 结论不得输出“0 个警告问题”。
 """
 
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.agents.quality_validator.agent import QualityAuditorAgent
+from penshot.core.domain.quality_models import (
     AuditStatus,
     QualityAuditReport,
 )
 from penshot.agents.quality_validator.rule_quality_auditor import RuleQualityAuditor
-from penshot.agents.quality_validator.agent import QualityAuditorAgent
 from penshot.config.shot_config import ShotConfig
 
 

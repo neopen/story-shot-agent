@@ -1535,15 +1535,13 @@ class ContextProvider:
 社区版提供：
 
 ```python
-class BasicContextProvider(ContextProvider):
-    ...
+class BasicContextProvider(ContextProvider): ...
 ```
 
 专业版提供：
 
 ```python
-class AdvancedContextProvider(ContextProvider):
-    ...
+class AdvancedContextProvider(ContextProvider): ...
 ```
 
 规划引擎只依赖 `ContextProvider` 抽象，不关心具体使用哪个实现。

@@ -1,4 +1,7 @@
-"""PenShot Community 公共入口。"""
+"""PenShot Community 公共入口。
+
+官网：https://shot.helpenx.com
+"""
 
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any

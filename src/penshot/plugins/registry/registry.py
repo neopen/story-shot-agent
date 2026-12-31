@@ -14,8 +14,7 @@ from typing import Any, get_args
 from jsonschema import ValidationError
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 
-from penshot.core.contracts import FilmPlan, require_valid_film_plan
-from penshot.core.contracts.shared.registry import validator_for
+from penshot.core.contracts import FilmPlan, require_valid_film_plan, validator_for
 from penshot.engine.ports.capabilities import (
     COMMUNITY_CAPABILITIES,
     CapabilityRequirement,

@@ -7,11 +7,8 @@ import json
 import threading
 from pathlib import Path
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.agents.common.tools.result_storage_tool import ResultStorage
+from penshot.core.domain.quality_models import (
     AuditStatus,
     QualityAuditReport,
 )
@@ -19,9 +16,12 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
 from penshot.engine.community.workflow.workflow_output import WorkflowOutputWriter
 from penshot.engine.community.workflow.workflow_state_types import WorkflowState
-from penshot.agents.common.tools.result_storage_tool import ResultStorage
 
 
 def _state() -> WorkflowState:

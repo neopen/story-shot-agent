@@ -4,6 +4,8 @@ Pro 版可以通过 Plugin.ports() 注入这些端口的增强实现，
 Community 端总是提供可运行的默认实现（EmptyKnowledge / InMemoryCache 等）。
 """
 
+# ruff: noqa: F401 - 非冻结辅助符号仍保留顶层可导入，不列入 __all__ 稳定面
+
 from penshot.engine.ports.cache import CachePort, InMemoryCache
 from penshot.engine.ports.capabilities import (
     COMMUNITY_CAPABILITIES,
@@ -75,6 +77,7 @@ from penshot.engine.ports.task import (
 __all__ = [
     "COMMUNITY_CAPABILITIES",
     "COMMUNITY_CAPABILITY_IDS",
+    "SPI_VERSION",
     "CachePort",
     "CapabilityNegotiationError",
     "CapabilityRequirement",
@@ -84,14 +87,12 @@ __all__ = [
     "CapabilitySpec",
     "CheckpointPort",
     "CheckpointStorePort",
-    "DEFAULT_TASK_TTL_SECONDS",
     "EmptyKnowledge",
     "ExecutionPort",
     "FilmPlanRepository",
     "HumanApprovalRequired",
     "HumanDecisionPort",
     "InMemoryCache",
-    "KNOWN_PORT_NAMES",
     "KnowledgePort",
     "LLMMessage",
     "LLMPort",
@@ -102,29 +103,19 @@ __all__ = [
     "NoOpMemory",
     "NoOpObservabilityExporter",
     "ObservabilityExporterPort",
-    "PORT_SPECS",
-    "SPI_DEPRECATIONS",
-    "SPI_VERSION",
-    "DeprecationKind",
     "PlanningEngine",
     "PortName",
     "PortResolver",
     "PortSpec",
-    "STAGE_SPECS",
-    "SpiDeprecation",
     "StageFactoryPort",
     "StageName",
-    "StageSpec",
     "TaskRuntimePort",
     "WorkflowFactoryPort",
     "coerce_port_name",
     "coerce_requirement",
-    "deprecation_warning",
-    "find_deprecation",
     "is_known_port",
     "is_spi_compatible",
     "negotiate_capabilities",
-    "normalize_human_response",
     "normalize_requirement_label",
     "parse_requirement_label",
     "parse_requirements",

@@ -13,14 +13,14 @@ See the LICENSE and NOTICE files for details.
 
 import logging
 
-from penshot.agents.base.base_models import ElementType
-from penshot.agents.script_parser.script_parser_models import (
-    BaseElement,
-    SceneInfo,
-    CharacterInfo,
-    ParsedScript,
-)
 from penshot.agents.shot_planner.rule_shot_segmenter import RuleShotSegmenter
+from penshot.core.domain.script_models import (
+    BaseElement,
+    CharacterInfo,
+    ElementType,
+    ParsedScript,
+    SceneInfo,
+)
 
 
 # 使用示例

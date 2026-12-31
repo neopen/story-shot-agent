@@ -11,14 +11,14 @@ See the LICENSE and NOTICE files for details.
 @Time: 2025/12/18 14:10
 """
 
+import logging
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from enum import Enum
-from typing import Optional
 
-from penshot.logger import error
+logger = logging.getLogger(__name__)
 
 
 class ShotLanguage(str, Enum):
@@ -30,12 +30,8 @@ class ShotLanguage(str, Enum):
     EN = "en"  # 英文
 
     @staticmethod
-    def from_string(lang_str: str | None) -> Optional["ShotLanguage"]:
-        """
-        从字符串转换为Language枚举
-        :param lang_str: 语言字符串，支持'zh'或'en'
-        :return: ShotLanguage枚举对象，如果不支持返回None
-        """
+    def from_string(lang_str: str | None) -> "ShotLanguage":
+        """从字符串解析语言枚举；空值或未识别的值统一回退为中文。"""
         if not lang_str or lang_str.isspace():
             return ShotLanguage.ZH
 
@@ -50,11 +46,11 @@ class ShotLanguage(str, Enum):
 
 
 # 当前上下文的语言；未显式设置时回落到环境默认语言
-_language_context: ContextVar[Optional["ShotLanguage"]] = ContextVar(
+_language_context: ContextVar[ShotLanguage | None] = ContextVar(
     "penshot_language", default=None
 )
 # 环境默认语言：仅在上下文未设置时作为回落值，不随请求改写
-_env_default_language: Optional["ShotLanguage"] = None
+_env_default_language: ShotLanguage | None = None
 
 
 def _resolve_default_language() -> ShotLanguage:
@@ -63,11 +59,11 @@ def _resolve_default_language() -> ShotLanguage:
     if _env_default_language is None:
         try:
             lang_str = os.environ.get("LANGUAGE")
-            _env_default_language = (
-                ShotLanguage.from_string(lang_str) or ShotLanguage.ZH
+            _env_default_language = ShotLanguage.from_string(lang_str)
+        except Exception as exc:
+            logger.warning(
+                "初始化语言设置失败，使用默认值 %s：%s", ShotLanguage.ZH.value, exc
             )
-        except Exception as e:
-            error(f"初始化语言设置失败，使用默认值{ShotLanguage.ZH.value}：{e}")
             _env_default_language = ShotLanguage.ZH
     return _env_default_language
 
@@ -87,9 +83,6 @@ def set_language(lang: ShotLanguage | str | None) -> bool:
     language = (
         lang if isinstance(lang, ShotLanguage) else ShotLanguage.from_string(lang)
     )
-    if language is None:
-        return False
-
     _language_context.set(language)
     return True
 
@@ -133,8 +126,6 @@ def use_language(lang: ShotLanguage | str | None) -> Iterator[ShotLanguage]:
     language = (
         lang if isinstance(lang, ShotLanguage) else ShotLanguage.from_string(lang)
     )
-    if language is None:
-        language = get_language()
 
     token = _language_context.set(language)
     try:

@@ -22,7 +22,7 @@ from penshot.core.constants.recall import (
     PROMPT_TEMPLATE_RECALL_TOP_K,
 )
 from penshot.core.domain.media import VideoStyle
-from penshot.harness.security.env_refs import resolve_api_key_value
+from penshot.core.security.env_refs import resolve_api_key_value
 from penshot.version import __version__
 
 

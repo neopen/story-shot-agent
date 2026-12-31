@@ -2,13 +2,13 @@
 
 from types import SimpleNamespace
 
-from penshot.agents.base.base_models import ElementType
-from penshot.agents.shot_planner.shot_segmenter_models import (
+from penshot.agents.shot_planner.agent import ShotSegmenterAgent
+from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.script_models import ElementType
+from penshot.core.domain.shot_models import (
     ShotInfo,
     ShotSequence,
 )
-from penshot.agents.shot_planner.agent import ShotSegmenterAgent
-from penshot.config.shot_config import ShotConfig
 
 
 def _segmenter() -> ShotSegmenterAgent:
@@ -52,7 +52,7 @@ def test_voice_only_character_covered_by_dialogue_shot():
     issues = _segmenter().detect_shot_issues(shots, script)
 
     assert not [
-        issue for issue in issues if issue.issue_code == "character_not_in_shots"
+        issue for issue in issues if issue.issue_code == "CHARACTER_NOT_IN_SHOTS"
     ]
 
 
@@ -65,7 +65,7 @@ def test_character_without_any_shot_is_still_reported():
     issues = _segmenter().detect_shot_issues(shots, script)
 
     missing = [
-        issue for issue in issues if issue.issue_code == "character_not_in_shots"
+        issue for issue in issues if issue.issue_code == "CHARACTER_NOT_IN_SHOTS"
     ]
     assert missing
     assert "陈默" in missing[0].issue_value

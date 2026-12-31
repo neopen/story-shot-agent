@@ -17,8 +17,8 @@ import sys
 from pydantic import SecretStr
 
 from penshot import ShotConfig, ShotLanguage
-from penshot.sdk import PenshotFunction
 from penshot.config import LLMBaseConfig
+from penshot.sdk import PenshotFunction
 
 SAMPLE_SCRIPT = "雨夜，街角的咖啡店门外，女孩蹲在长椅旁擦拭被雨水浸湿的诗集。"
 
@@ -83,7 +83,7 @@ def main():
             print(
                 f"片段数: {project_info.get('total_fragments')}, 总时长: {project_info.get('total_duration')}s"
             )
-    except Exception as exc:  # noqa: BLE001 - 示例中统一兜底打印
+    except Exception as exc:
         print(f"调用失败: {exc}")
     finally:
         agent.shutdown()

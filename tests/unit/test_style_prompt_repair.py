@@ -10,16 +10,17 @@
 
 from types import SimpleNamespace
 
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-)
 from penshot.agents.prompt_generator.style_prompt_repair import (
     is_style_issue,
+    normalize_instruction_lens,
     repair_prompt_styles,
     repair_style_from_codes,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+)
+from penshot.core.domain.quality_models import (
     BasicViolation,
     IssueType,
 )
@@ -236,3 +237,57 @@ def test_prompt_process_applies_style_repair_from_issue_codes():
     assert {fragment.style for fragment in instructions.fragments} == {_ROMANCE_STYLE}
     assert "high contrast lighting" not in instructions.fragments[2].prompt
     assert instructions.fragments[2].prompt.startswith(f"[Style: {_ROMANCE_STYLE}] ")
+
+
+def test_repair_unifies_dominant_lens_phrases_in_english_and_chinese():
+    """少数片段镜头语言与全片不一致时按多数收敛，中英文提示词同步改写"""
+    instructions = _instructions(
+        _prompt(
+            "frag_001",
+            "中景镜头，走廊，35mm lens，固定机位\n\n中景镜头：走廊，35mm镜头，固定机位",
+            _ROMANCE_STYLE,
+        ),
+        _prompt(
+            "frag_002",
+            "特写镜头，35mm lens，固定机位\n\n特写镜头：走廊，35mm镜头，固定机位",
+            _ROMANCE_STYLE,
+        ),
+        _prompt(
+            "frag_003",
+            "特写镜头，anamorphic lens，固定机位\n\n特写镜头：走廊，宽银幕变形镜头，固定机位",
+            _ROMANCE_STYLE,
+        ),
+    )
+    issue = _violation("STYLE_INCONSISTENT", "frag_003")
+
+    result = repair_prompt_styles(instructions, [issue])
+
+    assert result.resolved == [issue]
+    repaired = instructions.fragments[2].prompt
+    assert "anamorphic lens" not in repaired
+    assert "宽银幕变形镜头" not in repaired
+    assert repaired.count("35mm lens") == 1
+    assert repaired.count("35mm镜头") == 1
+    assert "35mm lens" in instructions.fragments[0].prompt
+    assert any("统一镜头语言" in action for action in result.actions)
+
+
+def test_normalize_instruction_lens_converges_all_fragments():
+    instructions = _instructions(
+        _prompt("frag_001", "中景，35mm lens\n\n中景：35mm镜头", _ROMANCE_STYLE),
+        _prompt("frag_002", "特写，35mm lens\n\n特写：35mm镜头", _ROMANCE_STYLE),
+        _prompt(
+            "frag_003",
+            "全景，anamorphic lens\n\n全景：宽银幕变形镜头",
+            _ROMANCE_STYLE,
+        ),
+    )
+
+    actions = normalize_instruction_lens(instructions)
+
+    assert actions
+    repaired = instructions.fragments[2].prompt
+    assert "anamorphic lens" not in repaired
+    assert "宽银幕变形镜头" not in repaired
+    assert repaired.count("35mm lens") == 1
+    assert repaired.count("35mm镜头") == 1

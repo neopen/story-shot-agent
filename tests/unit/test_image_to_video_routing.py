@@ -6,14 +6,19 @@
 
 from types import SimpleNamespace
 
-from penshot.agents.quality_validator.continuity.consistency_contract import (
+from penshot.core.domain.consistency_contract import (
     AssetContract,
     GlobalConsistencyContract,
     SceneContract,
 )
+from penshot.core.domain.prompt_converter_models import (
+    AIVideoInstructions,
+    AIVideoPrompt,
+    CameraControl,
+)
 from penshot.providers.model_adapter import (
-    AdaptedPromptPackage,
     PROMPT_SCHEMA_VERSION,
+    AdaptedPromptPackage,
     PromptOverride,
     PromptReference,
     RouteMode,
@@ -22,11 +27,6 @@ from penshot.providers.model_adapter import (
     apply_overrides,
     has_critical_text,
     should_use_image_to_video,
-)
-from penshot.agents.prompt_generator.prompt_converter_models import (
-    AIVideoInstructions,
-    AIVideoPrompt,
-    CameraControl,
 )
 
 

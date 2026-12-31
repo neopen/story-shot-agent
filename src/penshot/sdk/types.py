@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Any
 
-from penshot.core.domain.tasks import TaskStatus
+from penshot.core.domain.tasks import TaskQueryStatus, TaskStatus
 
 
 @dataclass
@@ -12,9 +12,12 @@ class PenshotResult:
 
     task_id: str
     success: bool
-    status: TaskStatus
+    status: TaskStatus | TaskQueryStatus
     data: dict[str, Any] | None = None
     error: str | None = None
+    error_info: dict[str, Any] | None = None
+    agent_result: dict[str, Any] | None = None
+    execution_result: dict[str, Any] | None = None
     processing_time_ms: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -22,9 +25,12 @@ class PenshotResult:
         return {
             "task_id": self.task_id,
             "success": self.success,
-            "status": self.status,
+            "status": getattr(self.status, "value", self.status),
             "data": self.data,
             "error": self.error,
+            "error_info": self.error_info,
+            "agent_result": self.agent_result,
+            "execution_result": self.execution_result,
             "processing_time_ms": self.processing_time_ms,
         }
 

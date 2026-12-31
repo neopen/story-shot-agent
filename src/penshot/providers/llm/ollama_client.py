@@ -14,8 +14,8 @@ See the LICENSE and NOTICE files for details.
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseLanguageModel
 
+from penshot.config.ai_config import AIConfig
 from penshot.providers.base_client import BaseClient
-from penshot.providers.client_config import AIConfig
 
 
 class OllamaClient(BaseClient):

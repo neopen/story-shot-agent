@@ -13,7 +13,6 @@ See the LICENSE and NOTICE files for details.
 
 import os
 import time
-from typing import Optional
 
 import httpx
 
@@ -77,7 +76,7 @@ class HTTPMCPClient:
         resp.raise_for_status()
         return resp.json()
 
-    def list_tasks(self, status_filter: Optional[str] = None, limit: int = 20) -> dict:
+    def list_tasks(self, status_filter: str | None = None, limit: int = 20) -> dict:
         """列出近期任务摘要，可按状态筛选。"""
         resp = self._client.post(
             "/tools/list_tasks", json={"status_filter": status_filter, "limit": limit}
@@ -158,7 +157,7 @@ def main():
             f"统计: 提交={stats.get('total_submitted')}, "
             f"完成={stats.get('total_completed')}, 失败={stats.get('total_failed')}"
         )
-    except Exception as exc:  # noqa: BLE001 - 示例统一兜底
+    except Exception as exc:
         print(f"调用失败: {exc}")
         print("请确认已先启动服务：python -m penshot.adapters.mcp.http_server")
     finally:

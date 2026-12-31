@@ -1,53 +1,59 @@
-"""共享契约快照完整性测试。
+"""构建期共享契约包完整性测试。
 
-始终校验快照索引与文件一致、JSON 合法、版本号匹配；
-本地存在上游契约仓库时，额外校验快照内容与记录提交一致。
+校验契约包索引与 Schema 文件一致、JSON 合法、版本与固定基线一致；
+本地存在上游契约仓库时，额外校验契约包内容与记录提交一致。
 """
 
-import json
+from __future__ import annotations
+
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
+from penshot.core.schema._source import (
+    CONTRACT_COMMIT,
+    CONTRACT_REPOSITORY_VERSION,
+)
+from penshot.core.schema.bundle import load_contract_bundle
+
 ROOT = Path(__file__).resolve().parents[2]
-SHARED = ROOT / "src" / "penshot" / "core" / "contracts" / "shared"
-SNAPSHOTS = SHARED / "snapshots"
 
 
-def _snapshot_version() -> str:
-    text = (SHARED / "_source.py").read_text(encoding="utf-8")
-    match = re.search(r'CONTRACT_REPOSITORY_VERSION\s*=\s*"([^"]+)"', text)
-    assert match is not None
-    return match.group(1)
-
-
-def test_snapshot_index_matches_files():
-    """索引登记的 schema 与磁盘文件必须完全一致。"""
-    snapshot_dir = SNAPSHOTS / _snapshot_version()
-    index = json.loads((snapshot_dir / "index.json").read_text(encoding="utf-8"))
+def test_bundle_index_matches_files():
+    """索引登记的 Schema 与契约包内文件必须完全一致。"""
+    bundle = load_contract_bundle()
+    index = bundle.get_json("schemas/index.json")
     expected = {path.removeprefix("schemas/") for path in index["schemas"]}
-    actual = {
-        path.relative_to(snapshot_dir).as_posix()
-        for path in snapshot_dir.rglob("*.json")
-        if path.name != "index.json"
-    }
+    actual = {path.removeprefix("schemas/") for path in bundle.schema_files()}
 
     assert actual == expected
 
 
-def test_snapshot_schemas_are_valid_json():
-    """快照内所有 JSON 文件必须可解析。"""
-    snapshot_dir = SNAPSHOTS / _snapshot_version()
-    for path in snapshot_dir.rglob("*.json"):
-        json.loads(path.read_text(encoding="utf-8"))
+def test_bundle_schemas_are_valid_json():
+    """契约包内所有 Schema 文件必须可解析为 JSON 对象。"""
+    bundle = load_contract_bundle()
+    for relative in bundle.schema_files():
+        schema = bundle.get_json(relative)
+        assert isinstance(schema, dict)
+        assert schema.get("$id")
 
 
-def test_snapshot_matches_recorded_upstream_commit():
-    """本地存在上游仓库时，校验快照与记录提交一致。"""
+def test_bundle_metadata_matches_pinned_source():
+    """契约包版本与提交必须与仓库固定基线一致。"""
+    bundle = load_contract_bundle()
+    manifest = bundle.get_json("publication-community.json")
+
+    assert bundle.version == CONTRACT_REPOSITORY_VERSION
+    assert manifest["version"] == CONTRACT_REPOSITORY_VERSION
+    assert manifest["commit"] == CONTRACT_COMMIT
+    assert manifest["view"] == "community"
+
+
+def test_bundle_matches_recorded_upstream_commit():
+    """本地存在上游仓库时，校验契约包 Schema 与记录提交一致。"""
     repo = Path(
         os.environ.get(
             "CONTRACTS_REPO_PATH",
@@ -66,6 +72,7 @@ def test_snapshot_matches_recorded_upstream_commit():
         ],
         capture_output=True,
         text=True,
+        check=False,
     )
     output = result.stdout + result.stderr
     if result.returncode == 2:

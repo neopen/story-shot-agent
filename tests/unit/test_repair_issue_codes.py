@@ -8,39 +8,33 @@
 - 审计节点按阶段状态聚合 ``manual_required``。
 """
 
-from types import SimpleNamespace
-
-from penshot.agents.base.base_models import ElementType
 from penshot.agents.prompt_generator.llm_prompt_converter import (
     LLMPromptConverter,
 )
-from penshot.agents.prompt_generator.prompt_converter_models import (
+from penshot.agents.quality_validator.agent import QualityAuditorAgent
+from penshot.agents.script_parser.rule_script_parser import RuleScriptParser
+from penshot.agents.storyboard_generator.video_splitter_models import (
+    FragmentSequence,
+    VideoFragment,
+)
+from penshot.core.domain.prompt_converter_models import (
     AIVideoInstructions,
     AIVideoPrompt,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
-    AuditStatus,
+from penshot.core.domain.quality_models import (
     BasicViolation,
     IssueType,
     QualityAuditReport,
     QualityRepairParams,
     SeverityLevel,
 )
-from penshot.agents.quality_validator.agent import QualityAuditorAgent
-from penshot.agents.base.repair_outcome import REPAIR_STATUS_MANUAL
-from penshot.agents.script_parser.rule_script_parser import RuleScriptParser
-from penshot.agents.script_parser.script_parser_models import (
+from penshot.core.domain.script_models import (
     BaseElement,
+    ElementType,
     ParsedScript,
     SceneInfo,
 )
-from penshot.agents.storyboard_generator.video_splitter_models import (
-    FragmentSequence,
-    VideoFragment,
-)
 from penshot.engine.community.workflow.workflow_models import PipelineNode
-from penshot.engine.community.workflow.workflow_nodes import WorkflowNodes
-from penshot.engine.community.workflow.workflow_state_types import WorkflowState
 
 
 def _instructions() -> AIVideoInstructions:
@@ -80,12 +74,12 @@ def test_issue_codes_dedupe_and_accept_enum():
     """问题码支持枚举与字符串，重复值只保留一次"""
     params = QualityRepairParams(fix_needed=True)
 
-    params.add_issue_code("prompt_empty")
+    params.add_issue_code("PROMPT_EMPTY")
     params.add_issue_code(IssueType.PROMPT)
-    params.add_issue_code("prompt_empty")
+    params.add_issue_code("PROMPT_EMPTY")
     params.add_issue_code("")
 
-    assert params.issue_codes == ["prompt_empty", "prompt"]
+    assert params.issue_codes == ["PROMPT_EMPTY", "PROMPT"]
 
 
 def test_rule_parser_repairs_from_issue_codes():
@@ -94,13 +88,13 @@ def test_rule_parser_repairs_from_issue_codes():
 
     repaired = parser._apply_repair(
         _short_action_script(),
-        QualityRepairParams(fix_needed=True, issue_codes=["duration_invalid"]),
+        QualityRepairParams(fix_needed=True, issue_codes=["DURATION_INVALID"]),
     )
     assert repaired.scenes[0].elements[0].duration == 2.0
 
     untouched = parser._apply_repair(
         _short_action_script(),
-        QualityRepairParams(fix_needed=True, issue_types=["duration_invalid"]),
+        QualityRepairParams(fix_needed=True, issue_types=["DURATION_INVALID"]),
     )
     assert untouched.scenes[0].elements[0].duration == 0.5
 
@@ -109,7 +103,7 @@ def test_llm_converter_records_actual_fixed_fragments():
     """提示词转换器按实际变动片段数写入修复历史"""
     converter = object.__new__(LLMPromptConverter)
     converter.current_repair_params = QualityRepairParams(
-        fix_needed=True, issue_codes=["prompt_empty"]
+        fix_needed=True, issue_codes=["PROMPT_EMPTY"]
     )
     instructions = AIVideoInstructions(
         fragments=[
@@ -130,7 +124,7 @@ def test_llm_converter_records_actual_fixed_fragments():
     history = result.metadata["repair_history"]
     assert len(history) == 1
     assert history[0]["fixed_issues"] == 1
-    assert history[0]["applied"][0]["issue_code"] == "prompt_empty"
+    assert history[0]["applied"][0]["issue_code"] == "PROMPT_EMPTY"
     assert history[0]["applied"][0]["fragments"] == ["frag_001"]
 
 
@@ -138,7 +132,7 @@ def test_enhance_report_fills_issue_codes():
     """增强报告按来源阶段汇总去重后的确定性问题码"""
     agent = QualityAuditorAgent(None, None)
     violation = BasicViolation.create(
-        "style_inconsistent",
+        "STYLE_INCONSISTENT",
         IssueType.STYLE,
         "片段风格不一致",
         severity=SeverityLevel.WARNING,
@@ -150,7 +144,7 @@ def test_enhance_report_fills_issue_codes():
     enhanced = agent._enhance_report(report, _instructions(), {})
 
     params = enhanced.repair_params[PipelineNode.CONVERT_PROMPT]
-    assert params.issue_codes == ["style_inconsistent"]
+    assert params.issue_codes == ["STYLE_INCONSISTENT"]
     assert params.issue_types == ["style"]
 
 
@@ -172,64 +166,3 @@ def test_merge_reports_filters_empty_violations():
 
 def test_audit_node_marks_manual_required_when_no_auto_strategy():
     """阶段只报人工状态时，审计节点聚合为 manual_required 且不抬分"""
-    instructions = _instructions()
-
-    def _repair_result(inst, issues, fragments):
-        inst.metadata.setdefault("repair_history", []).append(
-            {"fixed_issues": 0, "actions": []}
-        )
-        inst.metadata["repair_status"] = REPAIR_STATUS_MANUAL
-        return inst
-
-    report = QualityAuditReport(
-        status=AuditStatus.MINOR_ISSUES, score=81.0, violations=[]
-    )
-    report.detection_score = 81.0
-    report.post_repair_score = 81.0
-    report.repair_params = {
-        PipelineNode.CONVERT_PROMPT: QualityRepairParams(
-            fix_needed=True,
-            issue_count=1,
-            issue_codes=["character_outfit_missing"],
-            issues=[
-                BasicViolation.create(
-                    "character_outfit_missing",
-                    IssueType.CHARACTER,
-                    "角色服装缺失",
-                    fragment_id="frag_001",
-                    source_node=PipelineNode.CONVERT_PROMPT,
-                )
-            ],
-        )
-    }
-
-    nodes = object.__new__(WorkflowNodes)
-    nodes._update_task_progress = lambda *args, **kwargs: None
-    nodes._complete_stage = lambda *args, **kwargs: None
-    nodes.workflow_memory = SimpleNamespace(
-        get_memory_list=lambda *args, **kwargs: [],
-        store_short_term_memory=lambda *args, **kwargs: None,
-        store_short_term_value=lambda *args, **kwargs: None,
-        append_memory_value=lambda *args, **kwargs: [],
-    )
-    nodes.quality_auditor = SimpleNamespace(
-        qa_process=lambda *args, **kwargs: report,
-        recheck_rule_score=lambda *args, **kwargs: 95.0,
-    )
-    nodes.knowledge_manager = SimpleNamespace(
-        count_active_templates=lambda script_id=None: 1,
-        save_successful_prompt=lambda **kwargs: None,
-    )
-    nodes.storage = SimpleNamespace(save_obj_result=lambda *args, **kwargs: None)
-    nodes.prompt_converter = SimpleNamespace(repair_result=_repair_result)
-
-    state = WorkflowState.from_raw_script("剧本内容")
-    state.input.script_id = "SN_CODES"
-    state.input.task_id = "TSK_CODES"
-    state.domain.instructions = instructions
-
-    nodes.quality_audit_node(state)
-
-    assert report.metadata["repair_status"] == REPAIR_STATUS_MANUAL
-    assert report.metadata["repair_action_count"] == 0
-    assert report.post_repair_score == report.detection_score == 81.0

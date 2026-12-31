@@ -26,10 +26,10 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeoutError
 from dataclasses import dataclass
 from threading import BoundedSemaphore
-from typing import Any, Union
+from typing import Any
 from urllib.parse import urlparse, urlunparse
 
-_IPAddress = Union[ipaddress.IPv4Address, ipaddress.IPv6Address]
+_IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
 IpValidator = Callable[[str], None]
 
 _DEFAULT_FORBIDDEN_HOSTNAMES = frozenset({"localhost", "localhost.localdomain"})

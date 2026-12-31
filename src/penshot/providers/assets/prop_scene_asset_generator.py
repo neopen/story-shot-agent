@@ -15,13 +15,13 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-from penshot.agents.quality_validator.continuity.appearance_anchors import (
+from penshot.core.domain.appearance_anchors import (
     truncate_at_clause_boundary,
 )
-from penshot.agents.quality_validator.continuity.consistency_contract import (
+from penshot.core.domain.consistency_contract import (
     GlobalConsistencyContract,
 )
-from penshot.agents.quality_validator.continuity.style_anchors import (
+from penshot.core.domain.style_anchors import (
     GENRE_DIMENSIONS,
     build_style_text,
 )
@@ -186,23 +186,32 @@ def build_prop_specs(
     return specs
 
 
+def _scene_group_key(location: str, time_of_day: Any) -> tuple[str, str]:
+    """场景资产分组键：同地点不同时段（下午/傍晚）必须拆成不同锚点。"""
+    time_value = str(time_of_day or "").strip().lower()
+    return location, time_value
+
+
 def build_scene_specs(
     parsed_script: Any, contract: GlobalConsistencyContract
 ) -> list[AssetSpec]:
-    """为每个唯一场景地点构建场景锚点静帧规格"""
+    """为每个唯一 (地点, 时段) 构建场景锚点静帧规格"""
     locations: list[dict[str, Any]] = []
+    seen_keys: set[tuple[str, str]] = set()
 
     for scene in getattr(parsed_script, "scenes", None) or []:
         location = str(getattr(scene, "location", "") or "").strip()
         if not location:
             continue
-        # 同一地点只生成一个锚点，保留首次出现的时间/天气/描述
-        if any(item["location"] == location for item in locations):
+        time_of_day = str(getattr(scene, "time_of_day", "") or "").strip()
+        key = _scene_group_key(location, time_of_day)
+        if key in seen_keys:
             continue
+        seen_keys.add(key)
         locations.append(
             {
                 "location": location,
-                "time_of_day": getattr(scene, "time_of_day", None),
+                "time_of_day": time_of_day,
                 "weather": getattr(scene, "weather", None),
                 "description": getattr(scene, "description", None),
             }
@@ -212,15 +221,21 @@ def build_scene_specs(
     if not locations and contract is not None:
         for scene_contract in getattr(contract, "scenes", {}).values():
             location = str(getattr(scene_contract, "location", "") or "").strip()
-            if location and not any(item["location"] == location for item in locations):
-                locations.append(
-                    {
-                        "location": location,
-                        "time_of_day": getattr(scene_contract, "time_of_day", None),
-                        "weather": getattr(scene_contract, "weather", None),
-                        "description": None,
-                    }
-                )
+            if not location:
+                continue
+            time_of_day = str(getattr(scene_contract, "time_of_day", "") or "").strip()
+            key = _scene_group_key(location, time_of_day)
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            locations.append(
+                {
+                    "location": location,
+                    "time_of_day": time_of_day,
+                    "weather": getattr(scene_contract, "weather", None),
+                    "description": None,
+                }
+            )
 
     visual_cues_map: dict[str, list[str]] = {}
     metadata = getattr(parsed_script, "global_metadata", None)
@@ -258,7 +273,11 @@ def build_scene_specs(
                 ),
                 negative_prompt=SCENE_NEGATIVE_PROMPT,
                 usage=AssetUsage(scenes=[item["location"]]),
-                metadata={"role": "environment_anchor"},
+                metadata={
+                    "role": "environment_anchor",
+                    "location": item["location"],
+                    "time_of_day": item.get("time_of_day") or "",
+                },
             )
         )
     return specs

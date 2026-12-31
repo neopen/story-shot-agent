@@ -7,8 +7,9 @@ LLM 只返回结构化场景，不提供原文位置。这里按显式场景标�
 
 from __future__ import annotations
 
+from penshot.core.domain.script_models import ParsedScript
+
 from .rule_parser.rule_parser_engine import RuleParserEngine
-from .script_parser_models import ParsedScript
 
 
 def fill_scene_metadata(parsed: ParsedScript, script_text: object) -> ParsedScript:

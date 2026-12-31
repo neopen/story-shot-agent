@@ -67,7 +67,7 @@ ____  _____ _   _ ____  _  _  ___  _____
 | 片段切分 | 将镜头切分为适配 AI 视频模型的短片段 |
 | 提示词生成 | 生成画面提示词、负面提示词与音频意图 |
 | 质量与连续性 | 规则质量门禁，检查角色、场景、风格、道具与光线连续性 |
-| 契约校验 | 共享契约快照、Schema 校验与生产语义校验 |
+| 契约校验 | 内嵌共享契约包、Schema 校验与生产语义校验 |
 | 窗口规划 | 按解析后的场景索引规划局部窗口，支持长剧本分段调用 |
 | 多端入口 | Python SDK、CLI、REST、MCP、插件 SPI |
 | 异步任务 | NeoTask 统一管理任务状态、队列、存储、批次、取消与恢复 |
@@ -129,7 +129,7 @@ flowchart TB
 
     subgraph CONTRACT["契约与领域 · core"]
         direction LR
-        SNAP[("共享契约快照<br/>pinned 0.2.0")]
+        SNAP[("共享契约包<br/>构建期内嵌 0.4.0")]
         BIND["Pydantic 绑定<br/>JSON alias 序列化"]
         VALID["Schema + 生产语义校验"]
         DOMAIN["domain<br/>PlanningPolicy · PlanStage"]
@@ -217,7 +217,7 @@ flowchart LR
 
 - **同步路径**：`penshot.plan()` 默认使用 LangGraph 完整编排；窗口规划或跨轮连续性上下文自动使用 Native 快速路径，也可显式传 `pipeline="native"`。
 - **异步路径**：REST、MCP 与任务式 SDK → `TaskFactory` → NeoTask `TaskPool` → 工作流，执行完成后返回同一份 `FilmPlan`。
-- **契约优先**：共享契约快照生成 Pydantic 绑定，输出前执行 Schema 与生产语义双重校验。
+- **契约优先**：共享契约包生成 Pydantic 绑定，输出前执行 Schema 与生产语义双重校验。
 - **可插拔**：LLM、知识、记忆、缓存与模型适配均通过端口注入，社区版提供默认空实现。
 
 
@@ -241,7 +241,7 @@ pip install penshot
 | `pip install penshot` | 同步规划 + 窗口规划 | LangGraph、Pydantic、Pydantic Settings |
 | `pip install "penshot[llm]"` | OpenAI / DeepSeek / 通义千问 / Ollama 模型接入 | langchain-openai、langchain-ollama、dashscope |
 | `pip install "penshot[task]"` | 异步任务：队列、并发、批次、重试、检查点恢复 | NeoTask + LangGraph |
-| `pip install "penshot[rest]"` | REST API 服务 | FastAPI、uvicorn、NeoTask |
+| `pip install "penshot[rest]"` | REST API 服务（含剧本文件导入） | FastAPI、uvicorn、NeoTask、pypdf、python-docx |
 | `pip install "penshot[redis]"` | NeoTask Redis 任务存储 | redis |
 | `pip install "penshot[full]"` | 上述运行时合集，适合部署 | — |
 | `pip install "penshot[dev]"` | 测试与静态检查 | pytest、ruff、mypy |
@@ -338,6 +338,8 @@ penshot serve-rest --port 8000
 | `POST /api/v1/storyboard` | 提交异步任务 |
 | `POST /api/v1/storyboard/sync` | 同步规划并直接返回结果 |
 | `POST /api/v1/storyboard/batch` | 批量提交 |
+| `POST /api/v1/scripts/upload` | 上传剧本文件并提取文本（txt/md/pdf/docx） |
+| `POST /api/v1/scripts/load-directory` | 按服务器本机目录批量加载剧本 |
 | `GET /api/v1/status/{task_id}` / `GET /api/v1/result/{task_id}` | 查询状态与结果 |
 | `GET /api/v1/tasks` | 任务列表 |
 | `GET /api/v1/queue/status` / `GET /api/v1/stats` | 队列与统计信息 |
@@ -345,6 +347,8 @@ penshot serve-rest --port 8000
 | `GET /api/v1/task/{task_id}/approval` | 查看待审批内容 |
 | `POST /api/v1/task/{task_id}/approve` | 提交人工决策 |
 | `GET /api/v1/config` / `GET /api/v1/languages` | 运行时配置与语言能力 |
+
+目录加载接口会读取服务端本机路径，仅应部署在本机或可信内网；旧版 `.doc` 二进制格式需先转换为 `.docx` 或 PDF。
 
 #### MCP
 
@@ -424,7 +428,7 @@ packages = data["instructions"]["route_plan"]["adapted_packages"]
 }
 ```
 
-完整字段以 [FilmPlan 契约](https://shot.helpenx.com/docs/latest/core-design/contracts) 与共享契约快照为准。
+完整字段以 [FilmPlan 契约](https://shot.helpenx.com/docs/latest/core-design/contracts) 与共享契约包为准。
 
 ## Docker 快速部署
 

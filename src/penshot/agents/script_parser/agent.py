@@ -14,36 +14,43 @@ See the LICENSE and NOTICE files for details.
 import re
 import time
 
-from penshot.agents.base.base_models import AgentMode, ElementType, ScriptType
+from penshot.agents.base.base_llm_agent import LLMTruncationError
+from penshot.agents.base.base_models import AgentMode
 from penshot.agents.base.base_repairable_agent import BaseRepairableAgent
-from penshot.agents.base.character_names import is_non_entity_character
 from penshot.agents.base.repair_outcome import record_repair_outcome
-from penshot.agents.quality_validator.continuity.consistency_contract import (
+from penshot.agents.script_parser.dialogue_recovery import (
+    restore_spoken_dialogues,
+)
+from penshot.agents.script_parser.llm_script_parser import LLMScriptParser
+from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.character_names import is_non_entity_character
+from penshot.core.domain.consistency_contract import (
     CharacterContract,
     GlobalConsistencyContract,
     SceneContract,
 )
-from penshot.agents.quality_validator.continuity.style_anchors import (
-    infer_style_anchor_with_provenance,
-)
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     BasicViolation,
     IssueType,
     RuleType,
     SeverityLevel,
 )
-from penshot.agents.script_parser.llm_script_parser import LLMScriptParser
-from penshot.config.shot_config import ShotConfig
-from penshot.core.domain.workflow_vocabulary import PipelineNode
-from penshot.logger import debug, info, warning
-
-from .rule_script_parser import RuleScriptParser
-from .script_parser_models import (
+from penshot.core.domain.script_models import (
     CharacterInfo,
     CharacterType,
+    ElementType,
     ParsedScript,
     SceneInfo,
+    ScriptType,
 )
+from penshot.core.domain.style_anchors import (
+    infer_style_anchor_with_provenance,
+)
+from penshot.core.domain.workflow_vocabulary import PipelineNode
+from penshot.logger import debug, info, warning
+from penshot.providers.llm_budget import LLMBudgetExceeded
+
+from .rule_script_parser import RuleScriptParser
 
 
 def _scene_number(scene: SceneInfo, fallback: int) -> int:
@@ -261,16 +268,19 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
         insights = self.get_historical_insights()
 
         # 使用基类方法获取高频问题
-        high_freq_issues = insights.get("high_freq_issues", {})
+        high_freq_issues = {
+            str(key).strip().upper(): value
+            for key, value in (insights.get("high_freq_issues") or {}).items()
+        }
 
-        if "scene_insufficient" in high_freq_issues:
+        if "SCENE_INSUFFICIENT" in high_freq_issues:
             info("根据历史经验，将加强场景识别")
             # 可以设置内部标志或调整提示词
 
-        if "character_missing" in high_freq_issues:
+        if "CHARACTER_MISSING" in high_freq_issues:
             info("根据历史经验，将加强角色识别")
 
-        if "dialogue_missing" in high_freq_issues:
+        if "DIALOGUE_MISSING" in high_freq_issues:
             info("根据历史经验，将加强对话识别")
 
         # 根据质量等级调整
@@ -294,10 +304,13 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
         )
 
         # 可根据修复参数调整解析策略
-        issue_codes = set(self.current_repair_params.issue_codes or [])
-        if "scene_insufficient" in issue_codes:
+        issue_codes = {
+            str(code).strip().upper()
+            for code in (self.current_repair_params.issue_codes or [])
+        }
+        if "SCENE_INSUFFICIENT" in issue_codes:
             self._focus_on_scene_detection = True
-        if "character_missing" in issue_codes:
+        if "CHARACTER_MISSING" in issue_codes:
             self._focus_on_character_detection = True
 
     def parser_process(self, script_text: str) -> ParsedScript | None:
@@ -323,6 +336,7 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
 
         # 步骤2：AI深度解析（如果提供了修复参数，传递给LLM）
         # debug(" 调用AI进行深度解析...")
+        llm_fallback_info: dict[str, object] | None = None
         if not getattr(self.config, "enable_llm", True):
             # 未启用 LLM 时直接走规则解析，保证社区版最小安装可运行
             parsed_script = self.script_parser.get(AgentMode.RULE).parser(
@@ -342,13 +356,35 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
                     self.current_repair_params,
                     self.current_historical_context,
                 )
+                llm_parser = self.script_parser.get(AgentMode.LLM)
+                usage_meta = getattr(llm_parser, "last_llm_metadata", None) or {}
+                parsed_script.metadata["llm_usage"] = dict(
+                    usage_meta.get("usage") or {}
+                )
+                parsed_script.metadata["llm_usage_summary"] = (
+                    llm_parser.get_llm_usage_summary()
+                    if hasattr(llm_parser, "get_llm_usage_summary")
+                    else {}
+                )
 
                 # 步骤3：规则校验和补全
                 if self.use_local_rules:
                     info("使用本地规则校验和补全...")
                     # parsed_script = self.script_parser.get(ParserType.RULE_PARSER).parser(script_text,format_type)
 
+            except LLMBudgetExceeded:
+                raise
             except Exception as e:
+                error_text = str(e)
+                truncated = isinstance(e, LLMTruncationError) or any(
+                    marker in error_text.lower()
+                    for marker in (
+                        "length limit was reached",
+                        "finish_reason=length",
+                        "truncated",
+                        "截断",
+                    )
+                )
                 warning(f"使用LLM 解析异常: {e!s}，尝试使用本地规则方式解析")
                 parsed_script = self.script_parser.get(AgentMode.RULE).parser(
                     script_text,
@@ -356,11 +392,45 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
                     self.current_repair_params,
                     self.current_historical_context,
                 )
+                llm_fallback_info = {
+                    "llm_parse_failed": True,
+                    "fallback_parser": "RuleScriptParser",
+                    "fallback_reason": (
+                        "llm_output_truncated" if truncated else "llm_parse_error"
+                    ),
+                    "fallback_error_type": type(e).__name__,
+                    "fallback_error": error_text[:500],
+                }
+                if truncated:
+                    llm_fallback_info["truncated"] = True
+                llm_parser = self.script_parser.get(AgentMode.LLM)
+                if hasattr(llm_parser, "last_llm_metadata"):
+                    llm_fallback_info["llm_usage"] = dict(
+                        getattr(llm_parser, "last_llm_metadata", {}).get("usage") or {}
+                    )
+                if hasattr(llm_parser, "get_llm_usage_summary"):
+                    llm_fallback_info["llm_usage_summary"] = (
+                        llm_parser.get_llm_usage_summary()
+                    )
+                parsed_script.metadata.update(llm_fallback_info)
+                parse_warnings = list(
+                    parsed_script.metadata.get("parse_warnings") or []
+                )
+                parse_warnings.append(
+                    "LLM 剧本解析失败，已降级为本地规则解析："
+                    + ("输出被截断" if truncated else type(e).__name__)
+                )
+                parsed_script.metadata["parse_warnings"] = parse_warnings
 
         # 步骤4：质量评估 - 生成问题列表
         completeness_score, warnings, issues = self._evaluate_completeness(
             parsed_script, script_text
         )
+        if llm_fallback_info:
+            warnings.append(
+                "LLM 解析失败并回退规则解析（"
+                f"{llm_fallback_info.get('fallback_reason')}），解析置信度较低"
+            )
 
         if warnings:
             warning(f"评估解析质量：{warnings}")
@@ -437,6 +507,18 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
         """从场景元素的 character 字段提取出场角色（去重保序）"""
         return _scene_characters(scene)
 
+    @staticmethod
+    def _count_scene_headers(text: str | None) -> int:
+        """统计原文中的显式场景标题数量，用于判断场景缺失是否成立。"""
+        if not text:
+            return 0
+        pattern = re.compile(
+            r"^\s*(?:#+\s*|第[一二三四五六七八九十百零〇\d]+[场幕集]|"
+            r"场景\s*\d+|内景|外景|INT\.|EXT\.)",
+            re.IGNORECASE,
+        )
+        return sum(1 for line in text.splitlines() if pattern.match(line))
+
     def detect_parse_issues(
         self, parsed_script: ParsedScript, original_text: str
     ) -> list[BasicViolation]:
@@ -462,13 +544,18 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
                     suggestion="请检查剧本格式是否规范",
                 )
             )
-        elif len(parsed_script.scenes) < 2:
+        elif (
+            len(parsed_script.scenes) < 2
+            and self._count_scene_headers(original_text) >= 2
+        ):
+            # 只有原文确实包含多个场景标题时才判定“场景数不足”；
+            # 自然语言单场短剧本解析出 1 个场景是正常结果，不应反复触发修复。
             issues.append(
                 BasicViolation.create_violation(
                     rule_type=RuleType.SCENE_INSUFFICIENT,
                     severity=SeverityLevel.WARNING,
                     source_node=PipelineNode.PARSE_SCRIPT,
-                    suggestion="剧本可能过于简单或格式不完整",
+                    suggestion="原文包含多个场景标题，但解析结果场景数不足",
                 )
             )
 
@@ -496,12 +583,25 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
         )
 
         if has_dialogue_in_original and not dialogues:
+            dialogue_anchor = next(
+                (
+                    element.id
+                    for scene in parsed_script.scenes
+                    for element in scene.elements
+                    if getattr(element, "id", None)
+                ),
+                None,
+            )
             issues.append(
                 BasicViolation.create_violation(
                     rule_type=RuleType.DIALOGUE_MISSING,
                     severity=SeverityLevel.MAJOR,
+                    fragment_id=dialogue_anchor,
                     source_node=PipelineNode.PARSE_SCRIPT,
-                    suggestion="检查对话格式是否正确（需要角色名: 对话内容）",
+                    suggestion=(
+                        "检查对话格式是否正确；若原文含口头引语，"
+                        "应从动作/场景元素拆分为 DIALOGUE 元素并保留书面文字为非对白"
+                    ),
                 )
             )
 
@@ -663,29 +763,10 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
                 repair_actions.append("创建默认场景")
                 info("创建默认场景")
 
-            # 检查场景数不足
+            # 检查场景数不足：不得凭段落伪造空场景（会产生无元素的幽灵场景，
+            # 进而触发忠实度“场景未被覆盖”阻断），仅记录建议说明。
             elif len(parsed_script.scenes) < 2:
-                # 如果原始文本可用，尝试从文本中提取更多场景
-                if original_text:
-                    # 简单处理：按段落分割作为不同场景
-                    paragraphs = [p for p in original_text.split("\n\n") if p.strip()]
-                    if len(paragraphs) > len(parsed_script.scenes):
-                        for i, para in enumerate(
-                            paragraphs[len(parsed_script.scenes) :]
-                        ):
-                            if i < 3:  # 最多创建3个新场景
-                                new_scene = SceneInfo(
-                                    id=f"scene_{len(parsed_script.scenes) + i + 1:03d}",
-                                    location=f"场景{len(parsed_script.scenes) + i + 1}",
-                                    description=para[:100],
-                                    time_of_day="未知",
-                                    weather="未知",
-                                    elements=[],
-                                )
-                                parsed_script.scenes.append(new_scene)
-                                repair_actions.append(f"从段落创建场景: {new_scene.id}")
-
-                    repair_actions.append("场景数不足，建议手动检查剧本结构")
+                info("场景数不足：不自动创建空场景，建议人工检查剧本结构")
 
         # ========== 2. 修复角色问题 ==========
         if character_issues:
@@ -735,6 +816,11 @@ class ScriptParserAgent(BaseRepairableAgent[ParsedScript, str]):
 
         # ========== 3. 修复对话问题 ==========
         if dialogue_issues:
+            restored = restore_spoken_dialogues(parsed_script)
+            if restored:
+                repair_actions.append(f"从动作/场景文本恢复对白: {restored}条")
+                info(f"从动作/场景文本恢复 {restored} 条口头对白")
+
             # 收集所有场景中的对话
             all_dialogues = []
             for scene in parsed_script.scenes:

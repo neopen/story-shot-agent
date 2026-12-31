@@ -14,7 +14,6 @@ See the LICENSE and NOTICE files for details.
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from penshot.agents.base.character_names import is_non_entity_character
 from penshot.agents.script_parser.rule_parser.rule_contracts import EntityRule
 from penshot.agents.script_parser.rule_parser.rule_models import (
     LineKind,
@@ -28,7 +27,8 @@ from penshot.agents.script_parser.rule_parser.text_helpers import (
     find_subject,
     infer_gender,
 )
-from penshot.agents.script_parser.script_parser_models import (
+from penshot.core.domain.character_names import is_non_entity_character
+from penshot.core.domain.script_models import (
     CharacterInfo,
     CharacterType,
 )

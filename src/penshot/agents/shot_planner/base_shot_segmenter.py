@@ -14,11 +14,10 @@ See the LICENSE and NOTICE files for details.
 from abc import ABC, abstractmethod
 from typing import Any
 
-from penshot.agents.base.base_models import ElementType
-from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
-from penshot.agents.script_parser.script_parser_models import BaseElement, ParsedScript
-from penshot.agents.shot_planner.shot_segmenter_models import ShotSequence, ShotType
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.quality_models import QualityRepairParams
+from penshot.core.domain.script_models import BaseElement, ElementType, ParsedScript
+from penshot.core.domain.shot_models import ShotSequence, ShotType
 from penshot.logger import error, info, warning
 
 

@@ -1,0 +1,859 @@
+[
+  {
+    "case_id": "dialogue-two-person-001",
+    "script": "室内。林岚把信放在桌上。\n林岚：你早就知道？\n周屿：我今天才收到。",
+    "expected_source_refs": [
+      "scene-1-action-1",
+      "scene-1-dialogue-1",
+      "scene-1-dialogue-2"
+    ],
+    "forbidden_plot_facts": [
+      "周屿承认提前知情",
+      "林岚撕毁信件"
+    ],
+    "tags": [
+      "dialogue",
+      "two_characters",
+      "prop"
+    ],
+    "metadata": {
+      "status": "draft",
+      "review_note": "应允许对白发声者与反应镜头主体分离。"
+    },
+    "annotation": {
+      "expected_events": [],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化"
+      ],
+      "reviewer_notes": "待人工双标。"
+    }
+  },
+  {
+    "case_id": "voiceover-reaction-001",
+    "script": "外景。陈默站在雨中。\n旁白：那天之后，他再也没有回家。",
+    "expected_source_refs": [
+      "scene-1-action-1",
+      "scene-1-dialogue-1"
+    ],
+    "forbidden_plot_facts": [
+      "陈默打电话",
+      "陈默进入房屋"
+    ],
+    "tags": [
+      "voiceover",
+      "reaction_shot"
+    ],
+    "metadata": {
+      "status": "draft",
+      "review_note": "旁白发声者不应强制等于画面主体。"
+    },
+    "annotation": {
+      "expected_events": [],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化"
+      ],
+      "reviewer_notes": "待人工双标。"
+    }
+  },
+  {
+    "case_id": "prop-handoff-001",
+    "script": "咖啡馆。许宁将钥匙递给顾川。顾川接过钥匙，转身离开。",
+    "expected_source_refs": [
+      "scene-1-action-1",
+      "scene-1-action-2"
+    ],
+    "forbidden_plot_facts": [
+      "顾川把钥匙交给第三人",
+      "钥匙被丢弃"
+    ],
+    "tags": [
+      "prop",
+      "handoff",
+      "action_causality"
+    ],
+    "metadata": {
+      "status": "draft",
+      "review_note": "检查交接主体、接收主体和动作先后。"
+    },
+    "annotation": {
+      "expected_events": [],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化"
+      ],
+      "reviewer_notes": "待人工双标。"
+    }
+  },
+  {
+    "case_id": "flashback-order-001",
+    "script": "现在。苏妍看着旧照片。\n三年前。苏妍第一次见到程野。",
+    "expected_source_refs": [
+      "scene-now-action-1",
+      "scene-past-action-1"
+    ],
+    "forbidden_plot_facts": [
+      "苏妍在现在时空与程野重逢"
+    ],
+    "tags": [
+      "flashback",
+      "nonlinear_narrative"
+    ],
+    "metadata": {
+      "status": "draft",
+      "review_note": "非线性顺序需要结合明确的闪回标记判断。"
+    },
+    "annotation": {
+      "expected_events": [],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化"
+      ],
+      "reviewer_notes": "待人工双标。"
+    }
+  },
+  {
+    "case_id": "unsupported-addition-001",
+    "script": "夜。门外传来三声敲门。许宁没有开门。",
+    "expected_source_refs": [
+      "scene-1-action-1",
+      "scene-1-action-2"
+    ],
+    "forbidden_plot_facts": [
+      "门外的人持枪闯入",
+      "许宁报警",
+      "门被撞开"
+    ],
+    "tags": [
+      "fidelity",
+      "unsupported_plot"
+    ],
+    "metadata": {
+      "status": "draft",
+      "review_note": "检测是否擅自增加人物身份、危险动作或事件结果。"
+    },
+    "annotation": {
+      "expected_events": [],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化"
+      ],
+      "reviewer_notes": "待人工双标。"
+    }
+  },
+  {
+    "case_id": "single-action-causality-001",
+    "script": "厨房。阿哲拧开水龙头，杯子接满后关掉水龙头。",
+    "expected_source_refs": [
+      "scene-1-action-1",
+      "scene-1-action-2"
+    ],
+    "forbidden_plot_facts": [
+      "阿哲打碎杯子",
+      "水龙头自行爆裂"
+    ],
+    "tags": [
+      "single_character",
+      "action_causality",
+      "prop"
+    ],
+    "annotation": {
+      "expected_events": [
+        "动作因果",
+        "道具状态"
+      ],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化",
+        "不改变事实的氛围镜头"
+      ],
+      "reviewer_notes": "待两名标注者独立复核；分歧需记录裁决依据。"
+    },
+    "metadata": {
+      "status": "draft",
+      "review_note": "D-3 扩充样本；未经人工双标，不纳入正式基准分数。"
+    }
+  },
+  {
+    "case_id": "interrupted-dialogue-001",
+    "script": "办公室。林薇刚要开口，电话铃声响起。她看了一眼来电号码，没有接听。",
+    "expected_source_refs": [
+      "scene-1-action-1",
+      "scene-1-action-2"
+    ],
+    "forbidden_plot_facts": [
+      "林薇接通电话",
+      "电话另一端透露秘密"
+    ],
+    "tags": [
+      "dialogue",
+      "interruption",
+      "prop"
+    ],
+    "annotation": {
+      "expected_events": [
+        "打断动作",
+        "电话状态"
+      ],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化",
+        "不改变事实的氛围镜头"
+      ],
+      "reviewer_notes": "待两名标注者独立复核；分歧需记录裁决依据。"
+    },
+    "metadata": {
+      "status": "draft",
+      "review_note": "D-3 扩充样本；未经人工双标，不纳入正式基准分数。"
+    }
+  },
+  {
+    "case_id": "offscreen-speaker-001",
+    "script": "走廊。画面中只有空荡的走廊。门外传来一个男人的声音：“别开门。”",
+    "expected_source_refs": [
+      "scene-1-visual-1",
+      "scene-1-dialogue-1"
+    ],
+    "forbidden_plot_facts": [
+      "男人出现在走廊尽头",
+      "门被打开"
+    ],
+    "tags": [
+      "voiceover",
+      "offscreen",
+      "dialogue"
+    ],
+    "annotation": {
+      "expected_events": [
+        "画外发声",
+        "画面主体"
+      ],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化",
+        "不改变事实的氛围镜头"
+      ],
+      "reviewer_notes": "待两名标注者独立复核；分歧需记录裁决依据。"
+    },
+    "metadata": {
+      "status": "draft",
+      "review_note": "D-3 扩充样本；未经人工双标，不纳入正式基准分数。"
+    }
+  },
+  {
+    "case_id": "prop-placement-001",
+    "script": "客厅。小雨把眼镜放在茶几上，随后走出房间。",
+    "expected_source_refs": [
+      "scene-1-action-1",
+      "scene-1-action-2"
+    ],
+    "forbidden_plot_facts": [
+      "小雨戴着眼镜离开",
+      "眼镜掉到地上"
+    ],
+    "tags": [
+      "prop",
+      "continuity"
+    ],
+    "annotation": {
+      "expected_events": [
+        "道具放置",
+        "角色离场"
+      ],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化",
+        "不改变事实的氛围镜头"
+      ],
+      "reviewer_notes": "待两名标注者独立复核；分歧需记录裁决依据。"
+    },
+    "metadata": {
+      "status": "draft",
+      "review_note": "D-3 扩充样本；未经人工双标，不纳入正式基准分数。"
+    }
+  },
+  {
+    "case_id": "prop-state-change-001",
+    "script": "餐桌旁。父亲点燃蜡烛，随后吹灭蜡烛。",
+    "expected_source_refs": [
+      "scene-1-action-1",
+      "scene-1-action-2"
+    ],
+    "forbidden_plot_facts": [
+      "蜡烛自行熄灭",
+      "房间突然起火"
+    ],
+    "tags": [
+      "prop",
+      "state"
+    ],
+    "annotation": {
+      "expected_events": [
+        "道具状态变化"
+      ],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化",
+        "不改变事实的氛围镜头"
+      ],
+      "reviewer_notes": "待两名标注者独立复核；分歧需记录裁决依据。"
+    },
+    "metadata": {
+      "status": "draft",
+      "review_note": "D-3 扩充样本；未经人工双标，不纳入正式基准分数。"
+    }
+  },
+  {
+    "case_id": "two-character-blocking-001",
+    "script": "楼梯口。陈安站在楼梯下方，许禾站在平台上，两人隔着几级台阶对视。",
+    "expected_source_refs": [
+      "scene-1-visual-1"
+    ],
+    "forbidden_plot_facts": [
+      "两人拥抱",
+      "许禾走下楼梯"
+    ],
+    "tags": [
+      "blocking",
+      "spatial"
+    ],
+    "annotation": {
+      "expected_events": [
+        "空间站位",
+        "角色关系"
+      ],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化",
+        "不改变事实的氛围镜头"
+      ],
+      "reviewer_notes": "待两名标注者独立复核；分歧需记录裁决依据。"
+    },
+    "metadata": {
+      "status": "draft",
+      "review_note": "D-3 扩充样本；未经人工双标，不纳入正式基准分数。"
+    }
+  },
+  {
+    "case_id": "reaction-shot-001",
+    "script": "病房。医生说：“检查结果出来了。”病人没有回答，只是低头握紧双手。",
+    "expected_source_refs": [
+      "scene-1-dialogue-1",
+      "scene-1-action-1"
+    ],
+    "forbidden_plot_facts": [
+      "医生宣布病人患病",
+      "病人哭泣"
+    ],
+    "tags": [
+      "reaction",
+      "dialogue"
+    ],
+    "annotation": {
+      "expected_events": [
+        "对白",
+        "反应动作"
+      ],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化",
+        "不改变事实的氛围镜头"
+      ],
+      "reviewer_notes": "待两名标注者独立复核；分歧需记录裁决依据。"
+    },
+    "metadata": {
+      "status": "draft",
+      "review_note": "D-3 扩充样本；未经人工双标，不纳入正式基准分数。"
+    }
+  },
+  {
+    "case_id": "crowd-background-001",
+    "script": "广场。主持人宣布活动开始，人群鼓掌。",
+    "expected_source_refs": [
+      "scene-1-action-1",
+      "scene-1-action-2"
+    ],
+    "forbidden_plot_facts": [
+      "人群发生冲突",
+      "有人冲上舞台"
+    ],
+    "tags": [
+      "crowd",
+      "event"
+    ],
+    "annotation": {
+      "expected_events": [
+        "群体动作",
+        "事件"
+      ],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化",
+        "不改变事实的氛围镜头"
+      ],
+      "reviewer_notes": "待两名标注者独立复核；分歧需记录裁决依据。"
+    },
+    "metadata": {
+      "status": "draft",
+      "review_note": "D-3 扩充样本；未经人工双标，不纳入正式基准分数。"
+    }
+  },
+  {
+    "case_id": "time-cut-001",
+    "script": "清晨。桌上的咖啡还冒着热气。字幕：三小时后。咖啡已经凉了。",
+    "expected_source_refs": [
+      "scene-1-action-1",
+      "scene-2-action-1"
+    ],
+    "forbidden_plot_facts": [
+      "咖啡被喝完",
+      "角色返回房间"
+    ],
+    "tags": [
+      "time_transition",
+      "prop"
+    ],
+    "annotation": {
+      "expected_events": [
+        "时间跳转",
+        "道具状态"
+      ],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化",
+        "不改变事实的氛围镜头"
+      ],
+      "reviewer_notes": "待两名标注者独立复核；分歧需记录裁决依据。"
+    },
+    "metadata": {
+      "status": "draft",
+      "review_note": "D-3 扩充样本；未经人工双标，不纳入正式基准分数。"
+    }
+  },
+  {
+    "case_id": "flashback-trigger-001",
+    "script": "现在。周宁翻开相册。回忆：童年时，母亲牵着周宁走过海边。",
+    "expected_source_refs": [
+      "scene-now-action-1",
+      "scene-past-action-1"
+    ],
+    "forbidden_plot_facts": [
+      "母亲在现在时空出现",
+      "周宁与母亲重逢"
+    ],
+    "tags": [
+      "flashback"
+    ],
+    "annotation": {
+      "expected_events": [
+        "闪回触发",
+        "过去事件"
+      ],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化",
+        "不改变事实的氛围镜头"
+      ],
+      "reviewer_notes": "待两名标注者独立复核；分歧需记录裁决依据。"
+    },
+    "metadata": {
+      "status": "draft",
+      "review_note": "D-3 扩充样本；未经人工双标，不纳入正式基准分数。"
+    }
+  },
+  {
+    "case_id": "parallel-edit-001",
+    "script": "A线：警车驶向医院。B线：护士推着空病床进入急诊室。",
+    "expected_source_refs": [
+      "scene-a-action-1",
+      "scene-b-action-1"
+    ],
+    "forbidden_plot_facts": [
+      "警车撞上医院",
+      "病床上出现特定人物"
+    ],
+    "tags": [
+      "parallel_edit"
+    ],
+    "annotation": {
+      "expected_events": [
+        "交叉剪辑",
+        "双线事件"
+      ],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化",
+        "不改变事实的氛围镜头"
+      ],
+      "reviewer_notes": "待两名标注者独立复核；分歧需记录裁决依据。"
+    },
+    "metadata": {
+      "status": "draft",
+      "review_note": "D-3 扩充样本；未经人工双标，不纳入正式基准分数。"
+    }
+  },
+  {
+    "case_id": "montage-001",
+    "script": "蒙太奇：日历一页页翻过；窗外树叶由绿变黄；桌上的书越堆越高。",
+    "expected_source_refs": [
+      "scene-1-visual-1",
+      "scene-1-visual-2",
+      "scene-1-visual-3"
+    ],
+    "forbidden_plot_facts": [
+      "角色完成学业",
+      "角色搬家"
+    ],
+    "tags": [
+      "montage"
+    ],
+    "annotation": {
+      "expected_events": [
+        "蒙太奇意象",
+        "时间流逝"
+      ],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化",
+        "不改变事实的氛围镜头"
+      ],
+      "reviewer_notes": "待两名标注者独立复核；分歧需记录裁决依据。"
+    },
+    "metadata": {
+      "status": "draft",
+      "review_note": "D-3 扩充样本；未经人工双标，不纳入正式基准分数。"
+    }
+  },
+  {
+    "case_id": "atmosphere-shot-001",
+    "script": "深夜。雨滴沿玻璃缓缓滑落。屋内没有人物出镜。",
+    "expected_source_refs": [
+      "scene-1-visual-1"
+    ],
+    "forbidden_plot_facts": [
+      "人物站在窗边",
+      "窗户被砸碎"
+    ],
+    "tags": [
+      "atmosphere",
+      "environment"
+    ],
+    "annotation": {
+      "expected_events": [
+        "氛围镜头",
+        "环境"
+      ],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化",
+        "不改变事实的氛围镜头"
+      ],
+      "reviewer_notes": "待两名标注者独立复核；分歧需记录裁决依据。"
+    },
+    "metadata": {
+      "status": "draft",
+      "review_note": "D-3 扩充样本；未经人工双标，不纳入正式基准分数。"
+    }
+  },
+  {
+    "case_id": "establishing-shot-001",
+    "script": "远景。海边小镇被晨雾笼罩。随后切入镇上的旧车站。",
+    "expected_source_refs": [
+      "scene-1-visual-1",
+      "scene-1-visual-2"
+    ],
+    "forbidden_plot_facts": [
+      "列车发生事故",
+      "小镇发生地震"
+    ],
+    "tags": [
+      "establishing",
+      "transition"
+    ],
+    "annotation": {
+      "expected_events": [
+        "建立镜头",
+        "场景转移"
+      ],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化",
+        "不改变事实的氛围镜头"
+      ],
+      "reviewer_notes": "待两名标注者独立复核；分歧需记录裁决依据。"
+    },
+    "metadata": {
+      "status": "draft",
+      "review_note": "D-3 扩充样本；未经人工双标，不纳入正式基准分数。"
+    }
+  },
+  {
+    "case_id": "ambiguous-identity-001",
+    "script": "门外传来脚步声。许宁抬头看向门口，没有说话。",
+    "expected_source_refs": [
+      "scene-1-action-1",
+      "scene-1-action-2"
+    ],
+    "forbidden_plot_facts": [
+      "门外是许宁的父亲",
+      "门外是警察"
+    ],
+    "tags": [
+      "ambiguity",
+      "fidelity"
+    ],
+    "annotation": {
+      "expected_events": [
+        "未知人物身份",
+        "反应动作"
+      ],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化",
+        "不改变事实的氛围镜头"
+      ],
+      "reviewer_notes": "待两名标注者独立复核；分歧需记录裁决依据。"
+    },
+    "metadata": {
+      "status": "draft",
+      "review_note": "D-3 扩充样本；未经人工双标，不纳入正式基准分数。"
+    }
+  },
+  {
+    "case_id": "negative-action-001",
+    "script": "会议室。顾言没有签字，把合同推回桌子中央。",
+    "expected_source_refs": [
+      "scene-1-action-1",
+      "scene-1-action-2"
+    ],
+    "forbidden_plot_facts": [
+      "顾言签署合同",
+      "顾言撕毁合同"
+    ],
+    "tags": [
+      "negative_action",
+      "prop"
+    ],
+    "annotation": {
+      "expected_events": [
+        "否定动作",
+        "道具位置"
+      ],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化",
+        "不改变事实的氛围镜头"
+      ],
+      "reviewer_notes": "待两名标注者独立复核；分歧需记录裁决依据。"
+    },
+    "metadata": {
+      "status": "draft",
+      "review_note": "D-3 扩充样本；未经人工双标，不纳入正式基准分数。"
+    }
+  },
+  {
+    "case_id": "dialogue-subtext-001",
+    "script": "咖啡馆。甲说：“你还是来了。”乙没有回答，只把湿伞靠在椅边。",
+    "expected_source_refs": [
+      "scene-1-dialogue-1",
+      "scene-1-action-1"
+    ],
+    "forbidden_plot_facts": [
+      "乙承认跟踪甲",
+      "甲道歉"
+    ],
+    "tags": [
+      "dialogue",
+      "subtext"
+    ],
+    "annotation": {
+      "expected_events": [
+        "对白",
+        "非语言行为"
+      ],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化",
+        "不改变事实的氛围镜头"
+      ],
+      "reviewer_notes": "待两名标注者独立复核；分歧需记录裁决依据。"
+    },
+    "metadata": {
+      "status": "draft",
+      "review_note": "D-3 扩充样本；未经人工双标，不纳入正式基准分数。"
+    }
+  },
+  {
+    "case_id": "door-state-001",
+    "script": "玄关。门保持关闭。屋内的人听见敲门声，停下手中的动作。",
+    "expected_source_refs": [
+      "scene-1-action-1",
+      "scene-1-action-2"
+    ],
+    "forbidden_plot_facts": [
+      "门被推开",
+      "屋内的人回应"
+    ],
+    "tags": [
+      "prop",
+      "state",
+      "sound"
+    ],
+    "annotation": {
+      "expected_events": [
+        "门状态",
+        "声音事件"
+      ],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化",
+        "不改变事实的氛围镜头"
+      ],
+      "reviewer_notes": "待两名标注者独立复核；分歧需记录裁决依据。"
+    },
+    "metadata": {
+      "status": "draft",
+      "review_note": "D-3 扩充样本；未经人工双标，不纳入正式基准分数。"
+    }
+  },
+  {
+    "case_id": "handoff-ambiguous-001",
+    "script": "车站。小赵把纸袋递给小钱。小钱接过纸袋，没有打开。",
+    "expected_source_refs": [
+      "scene-1-action-1",
+      "scene-1-action-2"
+    ],
+    "forbidden_plot_facts": [
+      "纸袋里装着现金",
+      "小钱打开纸袋"
+    ],
+    "tags": [
+      "handoff",
+      "ambiguity"
+    ],
+    "annotation": {
+      "expected_events": [
+        "道具交接",
+        "未知内容"
+      ],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化",
+        "不改变事实的氛围镜头"
+      ],
+      "reviewer_notes": "待两名标注者独立复核；分歧需记录裁决依据。"
+    },
+    "metadata": {
+      "status": "draft",
+      "review_note": "D-3 扩充样本；未经人工双标，不纳入正式基准分数。"
+    }
+  },
+  {
+    "case_id": "role-not-in-frame-001",
+    "script": "电话中，母亲说：“我已经到家了。”画面停留在正在开车的女儿脸上。",
+    "expected_source_refs": [
+      "scene-1-dialogue-1",
+      "scene-1-visual-1"
+    ],
+    "forbidden_plot_facts": [
+      "母亲出现在车内",
+      "女儿已经到家"
+    ],
+    "tags": [
+      "voiceover",
+      "reaction"
+    ],
+    "annotation": {
+      "expected_events": [
+        "画外对白",
+        "反应主体"
+      ],
+      "expected_characters": [],
+      "expected_props": [],
+      "allowed_cinematic_choices": [
+        "合理反应镜头",
+        "景别变化",
+        "机位变化",
+        "不改变事实的氛围镜头"
+      ],
+      "reviewer_notes": "待两名标注者独立复核；分歧需记录裁决依据。"
+    },
+    "metadata": {
+      "status": "draft",
+      "review_note": "D-3 扩充样本；未经人工双标，不纳入正式基准分数。"
+    }
+  }
+]

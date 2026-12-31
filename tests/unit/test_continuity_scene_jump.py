@@ -13,16 +13,16 @@ from penshot.agents.quality_validator.continuity.continuity_guardian_models impo
     ContinuityCheckResult,
     ContinuityIssueType,
 )
-from penshot.agents.quality_validator.quality_auditor_models import (
+from penshot.core.domain.quality_models import (
     QualityRepairParams,
 )
+from penshot.agents.shot_planner.agent import ShotSegmenterAgent
 from penshot.agents.shot_planner.llm_shot_segmenter import LLMShotSegmenter
-from penshot.agents.shot_planner.shot_segmenter_models import (
+from penshot.core.domain.shot_models import (
     ShotInfo,
     ShotSequence,
     ShotType,
 )
-from penshot.agents.shot_planner.agent import ShotSegmenterAgent
 from penshot.engine.community.workflow.workflow_decision import PipelineDecision
 from penshot.engine.community.workflow.workflow_models import (
     PipelineNode,

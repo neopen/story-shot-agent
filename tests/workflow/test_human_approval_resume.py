@@ -56,6 +56,50 @@ def _build_graph(saver: Any, port: _SignalPort):
     return builder.compile(checkpointer=saver)
 
 
+class _RecoveryProbePort:
+    """模拟重启恢复探测：前两次进入人工节点均暂停，第三次给出审批结果。"""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def request_decision(self, context: dict[str, Any]) -> dict[str, Any]:
+        self.calls += 1
+        if self.calls <= 2:
+            raise HumanApprovalRequired("human_approval")
+        return {
+            "intervention_id": context["intervention_id"],
+            "decision": "APPROVE",
+        }
+
+
+def test_langgraph_resumes_from_checkpoint_after_recovery_probe_pause():
+    """恢复探测触发重放后再次暂停，检查点仍停在人工节点且前序节点不重复执行。"""
+    checkpointer = WorkflowCheckpointer(
+        "script_probe", "task_probe", ShotConfig(checkpoint_mode="memory")
+    )
+    port = _RecoveryProbePort()
+    graph = _build_graph(checkpointer.get_saver(), port)
+    config = checkpointer.get_config()
+
+    try:
+        with pytest.raises(HumanApprovalRequired):
+            graph.invoke({"before_calls": 0, "decision": ""}, config=config)
+        assert graph.get_state(config).next == ("human",)
+
+        # 重启恢复探测信号触发从检查点重放，再次进入人工节点并暂停
+        with pytest.raises(HumanApprovalRequired):
+            graph.invoke(None, config=config)
+        assert graph.get_state(config).next == ("human",)
+
+        final = graph.invoke(None, config=config)
+
+        assert final["before_calls"] == 1
+        assert final["decision"] == "APPROVE"
+        assert port.calls == 3
+    finally:
+        checkpointer.close()
+
+
 def test_langgraph_resumes_from_checkpoint_after_approval_pause():
     """暂停后检查点停在人工节点，恢复时前序节点不重复执行。"""
     checkpointer = WorkflowCheckpointer(

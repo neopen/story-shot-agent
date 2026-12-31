@@ -19,8 +19,6 @@ from itertools import pairwise
 from re import Pattern
 from typing import Any
 
-from penshot.agents.base.base_models import ElementType
-from penshot.agents.base.character_names import is_non_entity_character
 from penshot.core.constants.appearance import (
     COLOR_FAMILIES,
     COLOR_GENERIC_KEYWORDS,
@@ -34,11 +32,13 @@ from penshot.core.constants.continuity import (
     get_observe_action_groups,
     get_prop_object_pattern_template,
 )
+from penshot.core.domain.appearance_anchors import contains_keyword
+from penshot.core.domain.character_names import is_non_entity_character
+from penshot.core.domain.consistency_contract import GlobalConsistencyContract
+from penshot.core.domain.script_models import ElementType
 from penshot.core.domain.workflow_vocabulary import PipelineNode
 from penshot.logger import info
 
-from .appearance_anchors import contains_keyword
-from .consistency_contract import GlobalConsistencyContract
 from .continuity_guardian_models import (
     CharacterState,
     ContinuityAnchor,
@@ -66,6 +66,7 @@ def _prop_object_pattern(language: str = "zh") -> Pattern[str]:
 
 
 _NEGATION_PATTERN = re.compile(r"(?:不|没|未|别|无|勿|莫)(?:有|再|曾|想|要|敢)?$")
+_ACTION_TEXT_EXCLUSIONS = ("走廊", "走道", "跑道", "走神")
 
 
 def _is_negated(text: str, start: int) -> bool:
@@ -73,12 +74,23 @@ def _is_negated(text: str, start: int) -> bool:
     return _NEGATION_PATTERN.search(text[:start]) is not None
 
 
+def _mask_action_exclusions(text: str) -> str:
+    """屏蔽含动作字但非动作语义的复合词，避免“走廊”误命中“走”。"""
+    masked = text
+    for phrase in _ACTION_TEXT_EXCLUSIONS:
+        if phrase in masked:
+            masked = masked.replace(phrase, " " * len(phrase))
+    return masked
+
+
 def _canonical_action(text: str, language: str = "zh") -> str | None:
     """把文本中的动作归一到同义组标识，未命中的返回 None"""
+    source = str(text or "")
+    masked = _mask_action_exclusions(source)
     for group in get_action_synonym_groups(language):
         for keyword in sorted(group, key=len, reverse=True):
-            for match in re.finditer(re.escape(keyword), text):
-                if not _is_negated(text, match.start()):
+            for match in re.finditer(re.escape(keyword), masked):
+                if not _is_negated(masked, match.start()):
                     return "|".join(sorted(group))
     return None
 

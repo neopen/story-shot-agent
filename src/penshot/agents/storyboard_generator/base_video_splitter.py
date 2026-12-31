@@ -14,14 +14,11 @@ See the LICENSE and NOTICE files for details.
 from abc import ABC, abstractmethod
 from typing import Any
 
-from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
-from penshot.agents.script_parser.script_parser_models import ParsedScript
 from penshot.agents.shot_planner.estimator.action_nodes import (
     compute_duration_from_text,
     count_dialogue_chars_by_elements,
     count_text_dialogue_chars,
 )
-from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo, ShotSequence
 from penshot.agents.storyboard_generator.fragment_dedupe import (
     ACTION_RESPLIT,
     ACTION_TRUNCATE,
@@ -35,6 +32,9 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     VideoFragment,
 )
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.quality_models import QualityRepairParams
+from penshot.core.domain.script_models import ParsedScript
+from penshot.core.domain.shot_models import ShotInfo, ShotSequence
 from penshot.logger import debug, error, info, warning
 
 # FR-076：片段时长下限，独立于 ShotConfig 的历史默认值

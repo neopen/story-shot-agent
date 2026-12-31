@@ -16,11 +16,10 @@ import os
 import sys
 import time
 from pathlib import Path
-from typing import Optional
 
 from penshot import ShotLanguage
-from penshot.sdk import PenshotFunction, PenshotResult
 from penshot.core.domain.tasks import TaskStatus
+from penshot.sdk import PenshotFunction, PenshotResult
 
 SCRIPT_A = "深夜的客厅里，张三紧张地环顾四周，桌上放着一封信，他犹豫着是否拆开。"
 SCRIPT_B = "清晨的海边，一个女孩沿着沙滩奔跑，海鸥在头顶盘旋，远处日出正缓缓升起。"
@@ -44,7 +43,7 @@ def llm_env_configured() -> bool:
     return False
 
 
-def demo_callback_and_poll(agent: PenshotFunction) -> Optional[PenshotResult]:
+def demo_callback_and_poll(agent: PenshotFunction) -> PenshotResult | None:
     """异步提交：任务完成时回调 + 主动轮询状态 + 等待最终结果。"""
     print("\n=== 异步提交（回调 + 轮询）===")
 
@@ -79,7 +78,7 @@ def demo_callback_and_poll(agent: PenshotFunction) -> Optional[PenshotResult]:
     return result
 
 
-async def demo_wait_async(agent: PenshotFunction) -> Optional[PenshotResult]:
+async def demo_wait_async(agent: PenshotFunction) -> PenshotResult | None:
     """在用户自己的 asyncio 事件循环中异步等待任务完成。"""
     print("\n=== 异步等待（wait_for_result_async）===")
 
@@ -107,7 +106,7 @@ def main():
     try:
         demo_callback_and_poll(agent)
         asyncio.run(demo_wait_async(agent))
-    except Exception as exc:  # noqa: BLE001 - 示例中统一兜底打印
+    except Exception as exc:
         print(f"调用失败: {exc}")
     finally:
         agent.shutdown()

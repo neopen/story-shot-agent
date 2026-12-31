@@ -17,9 +17,6 @@ from typing import Any
 
 from penshot.agents.base.base_llm_agent import BaseLLMAgent
 from penshot.agents.base.base_models import AgentMode
-from penshot.agents.quality_validator.quality_auditor_models import QualityRepairParams
-from penshot.agents.script_parser.script_parser_models import ParsedScript
-from penshot.agents.shot_planner.shot_segmenter_models import ShotInfo, ShotSequence
 from penshot.agents.storyboard_generator.base_video_splitter import BaseVideoSplitter
 from penshot.agents.storyboard_generator.rule_video_splitter import RuleVideoSplitter
 from penshot.agents.storyboard_generator.video_splitter_models import (
@@ -27,12 +24,19 @@ from penshot.agents.storyboard_generator.video_splitter_models import (
     VideoFragment,
 )
 from penshot.config.shot_config import ShotConfig
+from penshot.core.domain.quality_models import QualityRepairParams
+from penshot.core.domain.script_models import ParsedScript
+from penshot.core.domain.shot_models import ShotInfo, ShotSequence
 from penshot.logger import debug, error, info, warning
+from penshot.providers.llm_budget import LLMBudgetExceeded
 from penshot.utils.log_utils import print_log_exception
 
 
 class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
     """基于LLM的视频智能分割器 - 从ParsedScript获取全局信息"""
+
+    AGENT_NAME = "storyboard_generator"
+    MIN_AGENT_MAX_TOKENS = 2048
 
     def __init__(self, llm_client, config: ShotConfig | None):
         BaseVideoSplitter.__init__(self, config)
@@ -166,6 +170,8 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
                     if len(rule_fragments) > 1:
                         actual_split_shots += 1
 
+            except LLMBudgetExceeded:
+                raise
             except Exception as e:
                 error(f"镜头{shot.id}分割失败: {e!s}")
                 print_log_exception()
@@ -282,13 +288,20 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
             and self.current_repair_params.fix_needed
             and self.current_repair_params.issue_types
         ):
+            issue_details = self.current_repair_params.format_issue_details()
+            detail_text = (
+                "\n            - 具体问题:\n"
+                + "\n".join(f"              - {line}" for line in issue_details)
+                if issue_details
+                else ""
+            )
             repair_hint = f"""
             【重要：修复要求】
             之前的分割存在以下问题：
             - 问题类型: {", ".join(self.current_repair_params.issue_types)}
-            - 修复建议: {json.dumps(self.current_repair_params.suggestions, ensure_ascii=False) if self.current_repair_params.suggestions else "无"}
+            - 修复建议: {json.dumps(self.current_repair_params.suggestions, ensure_ascii=False) if self.current_repair_params.suggestions else "无"}{detail_text}
         
-            请根据上述建议调整分割策略，避免再次出现相同问题。
+            请逐条核查上述问题并调整分割策略，避免再次出现相同问题。
             """
 
         # 构建历史上下文提示
@@ -356,29 +369,32 @@ class LLMVideoSplitter(BaseVideoSplitter, BaseLLMAgent):
 
         info(f"应用修复参数调整片段，问题码: {self.current_repair_params.issue_codes}")
 
-        issue_types = set(self.current_repair_params.issue_codes or [])
+        issue_types = {
+            str(code).strip().upper()
+            for code in (self.current_repair_params.issue_codes or [])
+        }
 
         # 1. 修复时长问题
         if (
-            "fragment_duration_too_short" in issue_types
-            or "fragment_duration_too_long" in issue_types
+            "FRAGMENT_DURATION_TOO_SHORT" in issue_types
+            or "FRAGMENT_DURATION_TOO_LONG" in issue_types
         ):
             fragments = self._fix_duration_issues(fragments)
 
         # 2. 修复描述问题
-        if "fragment_description_missing" in issue_types:
+        if "FRAGMENT_DESCRIPTION_MISSING" in issue_types:
             fragments = self._fix_description_issues(fragments, shot_sequence)
 
         # 3. 修复时间间隔问题（兼容连续性问题码 time_gap）
-        if "fragment_time_gap" in issue_types or "time_gap" in issue_types:
+        if "FRAGMENT_TIME_GAP" in issue_types or "TIME_GAP" in issue_types:
             fragments = self._fix_time_gap_issues(fragments)
 
         # 4. 修复重叠问题（兼容连续性问题码 time_overlap）
-        if "fragment_overlap" in issue_types or "time_overlap" in issue_types:
+        if "FRAGMENT_OVERLAP" in issue_types or "TIME_OVERLAP" in issue_types:
             fragments = self._fix_overlap_issues(fragments)
 
         # 5. 修复连续性注释
-        if "fragment_no_continuity" in issue_types:
+        if "FRAGMENT_NO_CONTINUITY" in issue_types:
             fragments = self._fix_continuity_issues(fragments)
 
         return fragments
