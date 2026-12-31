@@ -1,6 +1,7 @@
-version: "2.0"
+version: "2.1"
 changelog: |
   - 2026-12-27: switch to structured Finding contract with canonical codes, target_refs/source_refs, verbatim evidence and expected
+  - 2026-12-31: require PROMPT_NO_LIGHTING only when the target prompt truly contains no lighting cue
 
 quality_auditor_system:
   name: "quality_auditor_system"
@@ -25,7 +26,8 @@ quality_auditor_system:
       2. Dialogue cue speaker, count, and meaning mismatches (PROMPT_DIALOGUE_CUE_MISMATCH)
       3. Truncated, missing, empty, or overly short prompts
       4. Character appearance, costume, and prop consistency against anchors and source script
-      5. Scene, time, weather, lighting, and style continuity
+      5. Scene, time, weather, lighting, and style continuity (report PROMPT_NO_LIGHTING only when the
+         target prompt has no lighting cues at all; never when it already says sunlight, golden hour, overcast, light, shadow, etc.)
       6. Fragment duration reasonableness (0.5–5.5 seconds)
       7. Audio/dialogue/ambience cues matching source dialogue and scene
 

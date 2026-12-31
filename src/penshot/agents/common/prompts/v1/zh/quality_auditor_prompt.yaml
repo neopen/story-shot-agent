@@ -1,8 +1,9 @@
-version: "2.0"
+version: "2.1"
 changelog: |
   - 2026-03-18: 规范化提示词，增加评分规则、完整示例和修复优先级
   - 2026-03-27: 添加修复参数，检测和分类各个节点的问题，并给出修复建议
   - 2026-12-27: 改为结构化 Finding 输出契约：canonical 问题码、target_refs/source_refs、evidence 逐字摘录、expected
+  - 2026-12-31: 明确 PROMPT_NO_LIGHTING 仅在目标提示词完全没有光照描述时报告
 
 quality_auditor_system:
   name: "quality_auditor_system"
@@ -25,7 +26,8 @@ quality_auditor_system:
       2. 对白 cue 的说话人、数量、语义是否与源对白一致（PROMPT_DIALOGUE_CUE_MISMATCH）
       3. 提示词是否被截断、缺失、过短或为空
       4. 角色外观、服装、道具是否与角色外观锚点及源剧本一致
-      5. 场景、时间、天气、光照、风格是否前后连贯
+      5. 场景、时间、天气、光照、风格是否前后连贯（PROMPT_NO_LIGHTING 仅在目标提示词完全没有光
+         线/光照/光效词时报告；若已写 sunlight、golden hour、overcast、光线、夕阳光等光照描述则不得报缺失）
       6. 片段时长是否合理（0.5-5.5 秒）
       7. 音频/对白/环境音提示是否与源对白及场景匹配
 

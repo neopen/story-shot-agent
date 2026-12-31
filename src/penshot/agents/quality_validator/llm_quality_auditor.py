@@ -43,6 +43,25 @@ from penshot.logger import debug, error, info
 from penshot.providers.llm_budget import LLMBudgetExceeded
 from penshot.utils.log_utils import print_log_exception
 
+_STYLE_PREFIX_RE = re.compile(r"^\s*\[Style:[^\]]*\]\s*", re.IGNORECASE)
+_LIGHTING_CUE_RE = re.compile(
+    r"(?i)(?:"
+    r"\b(?:sunlight|sunlit|sunshine|golden\s+hour|sunset|sunrise|daylight|"
+    r"overcast|cloudy|backlight|rim\s+light|side\s+light|key\s+light|"
+    r"fill\s+light|soft\s+light|warm\s+light|cool\s+light|dim\s+light|"
+    r"lit|lighting|lights?|illuminated|illuminating|shadows?|glow|glowing|"
+    r"amber\s+light|dusk)\b"
+    r"|光线|光照|阳光|日光|夕阳光|夕阳|夕照|余晖|逆光|侧光|顶光|暖光|冷光|"
+    r"昏暗|散光|光束|天光|漫射光|阴影|灯光|暖金色|金色时刻"
+    r")"
+)
+
+
+def _prompt_has_lighting_cue(prompt: str) -> bool:
+    """判断视频提示词正文是否已包含可见光照描述（忽略通用风格前缀）。"""
+    body = _STYLE_PREFIX_RE.sub("", str(prompt or ""), count=1)
+    return bool(_LIGHTING_CUE_RE.search(body))
+
 
 class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
     """LLM深度审查器 - 只负责LLM审查，不合并结果"""
@@ -424,17 +443,19 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
     ) -> dict:
         """按结构化 Finding 契约归一化 LLM 输出；未知码归入 UNCLASSIFIED。"""
         fragment_prompts: dict[str, str] = {}
+        video_prompts: dict[str, str] = {}
         for item in fragments_data or []:
             if item.get("id") is None:
                 continue
+            fragment_id = str(item["id"])
+            video_prompt = str(item.get("prompt") or "")
+            video_prompts[fragment_id] = video_prompt
             parts = [
-                str(item.get("prompt") or ""),
+                video_prompt,
                 str(item.get("audio_prompt") or ""),
                 *[str(cue) for cue in (item.get("dialogue_cues") or [])],
             ]
-            fragment_prompts[str(item["id"])] = "\n".join(
-                part for part in parts if part
-            )
+            fragment_prompts[fragment_id] = "\n".join(part for part in parts if part)
         fragment_ids = set(fragment_prompts)
         source_context = source_context or {}
         elements = source_context.get("elements") or {}
@@ -500,6 +521,18 @@ class LLMQualityAuditor(BaseQualityAuditor, BaseLLMAgent):
                     {"index": index, "code": code, "reason": "evidence_not_verbatim"}
                 )
                 continue
+
+            if code == "PROMPT_NO_LIGHTING":
+                target_texts = [
+                    video_prompts[ref] for ref in target_refs if ref in video_prompts
+                ]
+                if target_texts and all(
+                    _prompt_has_lighting_cue(text) for text in target_texts
+                ):
+                    dropped.append(
+                        {"index": index, "code": code, "reason": "lighting_present"}
+                    )
+                    continue
 
             expected = str(raw.get("expected") or "").strip()
             if spec.repair_kind == "semantic" and not expected:

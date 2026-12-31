@@ -337,3 +337,81 @@ def test_repair_shots_keeps_insert_closeup_semantic_and_syncs_description():
     assert repaired.shots[1].shot_type == ShotType.EXTREME_CLOSE_UP
     assert repaired.shots[1].description.startswith("极特写镜头：")
     assert ShotType.TWO_SHOT not in types
+
+
+def test_llm_drops_prompt_no_lighting_when_prompt_already_has_lighting():
+    auditor = _auditor()
+    normalized = auditor._normalize_llm_result(
+        {
+            "status": "NEEDS_REVIEW",
+            "issues": [
+                {
+                    "code": "PROMPT_NO_LIGHTING",
+                    "severity": "WARNING",
+                    "message": "走廊场景缺少光照描述",
+                    "target_refs": ["frag_006"],
+                    "source_refs": ["elem_006"],
+                    "evidence": {
+                        "target_excerpt": "golden hour warm sunlight, memory wall",
+                    },
+                    "expected": "补充暖色夕阳光照",
+                }
+            ],
+        },
+        [
+            {
+                "id": "frag_006",
+                "duration": 3.0,
+                "prompt": (
+                    "[Style: youth, low-key lighting] medium shot, "
+                    "golden hour warm sunlight, memory wall, 35mm lens"
+                ),
+            }
+        ],
+        source_context={"elements": {"elem_006": {"content": "走廊记忆墙"}}},
+    )
+
+    assert normalized["issues"] == []
+    assert normalized["normalization"]["dropped"] == [
+        {
+            "index": 1,
+            "code": "PROMPT_NO_LIGHTING",
+            "reason": "lighting_present",
+        }
+    ]
+
+
+def test_llm_keeps_prompt_no_lighting_when_body_has_no_lighting_cue():
+    auditor = _auditor()
+    normalized = auditor._normalize_llm_result(
+        {
+            "status": "NEEDS_REVIEW",
+            "issues": [
+                {
+                    "code": "PROMPT_NO_LIGHTING",
+                    "severity": "WARNING",
+                    "message": "走廊场景缺少光照描述",
+                    "target_refs": ["frag_006"],
+                    "source_refs": ["elem_006"],
+                    "evidence": {
+                        "target_excerpt": "medium shot, corridor memory wall",
+                    },
+                    "expected": "补充暖色夕阳光照",
+                }
+            ],
+        },
+        [
+            {
+                "id": "frag_006",
+                "duration": 3.0,
+                "prompt": (
+                    "[Style: youth, low-key lighting] medium shot, "
+                    "corridor memory wall, 35mm lens, static camera"
+                ),
+            }
+        ],
+        source_context={"elements": {"elem_006": {"content": "走廊记忆墙"}}},
+    )
+
+    assert [issue["code"] for issue in normalized["issues"]] == ["PROMPT_NO_LIGHTING"]
+    assert normalized["normalization"]["dropped"] == []
