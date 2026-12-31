@@ -62,8 +62,8 @@ class ShotType(str, Enum):
     def get_type_mapping(cls) -> dict["ShotType", str]:
         """获取镜头类型描述映射"""
         return {
-            cls.WIDE_SHOT: "远景镜头，展现场景全貌",
-            cls.LONG_SHOT: "全景镜头，展示人物全身",
+            cls.WIDE_SHOT: "全景镜头，展现场景全貌",
+            cls.LONG_SHOT: "远景镜头，展示人物全身",
             cls.MEDIUM_SHOT: "中景镜头，展现人物上半身",
             cls.CLOSE_UP: "特写镜头，聚焦面部表情",
             cls.EXTREME_CLOSE_UP: "极特写镜头，强调细节",

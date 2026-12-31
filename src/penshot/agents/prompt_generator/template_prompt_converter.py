@@ -14,15 +14,25 @@ See the LICENSE and NOTICE files for details.
 from typing import Any
 
 from penshot.agents.prompt_generator.base_prompt_converter import BasePromptConverter
+from penshot.agents.prompt_generator.script_language import detect_script_language
 from penshot.agents.storyboard_generator.video_splitter_models import (
     FragmentSequence,
     VideoFragment,
 )
 from penshot.config.shot_config import ShotConfig
 from penshot.core.domain.camera_builder import build_camera_control
+from penshot.core.domain.dialogue_cues import (
+    apply_dialogue_cues,
+    build_dialogue_cues,
+    enforce_audio_dialogue_consistency,
+)
 from penshot.core.domain.prompt_converter_models import (
+    AIAudioDialogueCue,
+    AIAudioPrompt,
     AIVideoInstructions,
     AIVideoPrompt,
+    AudioModelType,
+    AudioVoiceType,
 )
 from penshot.core.domain.quality_models import QualityRepairParams
 from penshot.core.domain.script_models import ParsedScript
@@ -62,8 +72,16 @@ class TemplatePromptConverter(BasePromptConverter):
         }
 
         # 转换每个片段
+        language = (
+            detect_script_language(parsed_script) if parsed_script is not None else "zh"
+        )
         for fragment in fragment_sequence.fragments:
-            prompt = self.convert_fragment(fragment)
+            cues = (
+                build_dialogue_cues(parsed_script, fragment, language)
+                if parsed_script is not None
+                else []
+            )
+            prompt = self.convert_fragment(fragment, cues=cues, language=language)
             prompts.append(prompt)
 
         # 构建指令集
@@ -79,26 +97,47 @@ class TemplatePromptConverter(BasePromptConverter):
         # 后处理
         return self.post_process(instructions)
 
-    def convert_fragment(self, fragment: VideoFragment) -> AIVideoPrompt:
-        """转换单个片段为提示词"""
-        # 解析镜头类型（从描述中推断）
-        shot_type = self._infer_shot_type(fragment.description)
+    def convert_fragment(
+        self,
+        fragment: VideoFragment,
+        *,
+        cues: list[AIAudioDialogueCue] | None = None,
+        language: str = "zh",
+    ) -> AIVideoPrompt:
+        """转换单个片段为提示词；有结构化对白时同步生成音频并剥离画面台词。"""
+        shot_type = self._resolve_shot_type(fragment)
+        cue_list = list(cues or [])
 
         # 获取连续性信息
-        continuity = fragment.continuity_notes
-        character = continuity.get("main_character", "character")
-        location = continuity.get("location", "scene")
-        action = continuity.get("main_action", fragment.description)
+        continuity = fragment.continuity_notes or {}
+        character = str(continuity.get("main_character") or "").strip()
+        location = str(continuity.get("location") or "scene").strip()
+        action = str(
+            continuity.get("main_action")
+            or fragment.description
+            or f"video fragment {fragment.id}"
+        ).strip()
+        description = str(fragment.description or action)
+        if cue_list:
+            action = self._strip_cue_text(action, cue_list, language)
+            description = self._strip_cue_text(description, cue_list, language)
 
         # 选择模板并填充
         template = self.templates.get(shot_type, self.templates[ShotType.MEDIUM_SHOT])
-
-        prompt_text = template.format(
-            character=character,
-            action=action,
-            location=location,
-            description=fragment.description,
-        )
+        if not character and shot_type == ShotType.CLOSE_UP:
+            prompt_text = (
+                f"Close-up shot, {action}, cinematic lighting, "
+                "detailed facial expression"
+            )
+        elif not character and shot_type == ShotType.MEDIUM_SHOT:
+            prompt_text = f"Medium shot, {action}, {location}, cinematic style"
+        else:
+            prompt_text = template.format(
+                character=character,
+                action=action,
+                location=location,
+                description=description,
+            )
 
         # 添加风格提示
         style_hint = "cinematic"
@@ -115,22 +154,71 @@ class TemplatePromptConverter(BasePromptConverter):
         #     full_prompt = full_prompt[:self.config.max_prompt_length - 3] + "..."
 
         # 创建提示词对象
-        return AIVideoPrompt(
+        prompt = AIVideoPrompt(
             fragment_id=fragment.id,
             prompt=full_prompt,
             negative_prompt=self.config.default_negative_prompt,
             duration=fragment.duration,
             seed=self.config.video_seed,
-            main_character=character,
+            main_character=character or None,
             model=self.config.video_model,
             style=style_hint,
             requires_special_attention=fragment.requires_special_attention,
             camera=build_camera_control(full_prompt, fragment.shot_type),
         )
+        if cue_list:
+            prompt.audio = self._build_audio(fragment, cue_list, language)
+        return prompt
+
+    @staticmethod
+    def _strip_cue_text(
+        text: str, cues: list[AIAudioDialogueCue], language: str
+    ) -> str:
+        """画面提示词不保留台词原文，改为说话动作描述。"""
+        cleaned = str(text or "")
+        replacement = "正在说话" if language == "zh" else "speaking"
+        for cue in cues:
+            cue_text = str(getattr(cue, "text", "") or "").strip()
+            if cue_text and cue_text in cleaned:
+                cleaned = cleaned.replace(cue_text, replacement)
+        return cleaned
+
+    @staticmethod
+    def _build_audio(
+        fragment: VideoFragment,
+        cues: list[AIAudioDialogueCue],
+        language: str,
+    ) -> AIAudioPrompt:
+        audio_id = (
+            f"audio{fragment.id[4:]}"
+            if fragment.id.startswith("frag_")
+            else f"audio_{fragment.id}"
+        )
+        base_prompt = "环境底噪" if language == "zh" else "ambient room tone"
+        audio = AIAudioPrompt(
+            audio_id=audio_id,
+            prompt=base_prompt,
+            model_type=AudioModelType.XTTSv2,
+            voice_type=AudioVoiceType.CHARACTER_DIALOGUE,
+            dialogue_language="en" if language == "en" else "zh",
+            duration_seconds=fragment.duration,
+        )
+        audio = apply_dialogue_cues(audio, cues)
+        return enforce_audio_dialogue_consistency(audio, cues, language)
+
+    def _resolve_shot_type(self, fragment: VideoFragment) -> ShotType:
+        """结构化景别优先，缺失或非法时再按描述推断。"""
+        raw = str(getattr(fragment, "shot_type", "") or "").strip()
+        if raw:
+            try:
+                return ShotType(raw)
+            except ValueError:
+                pass
+        return self._infer_shot_type(fragment.description or "")
 
     def _infer_shot_type(self, description: str) -> ShotType:
         """从描述推断镜头类型"""
-        description_lower = description.lower()
+        description_lower = (description or "").lower()
 
         if "特写" in description_lower or ShotType.CLOSE_UP.value in description_lower:
             return ShotType.CLOSE_UP

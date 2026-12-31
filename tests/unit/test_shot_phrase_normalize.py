@@ -5,6 +5,8 @@
 报 ``shot_type_prompt_mismatch``。
 """
 
+from types import SimpleNamespace
+
 from penshot.agents.prompt_generator.agent import PromptConverterAgent
 from penshot.agents.prompt_generator.template_prompt_converter import (
     TemplatePromptConverter,
@@ -35,6 +37,7 @@ from penshot.core.domain.quality_models import (
     RuleType,
     SeverityLevel,
 )
+from penshot.core.domain.shot_models import ShotType
 from penshot.engine.community.workflow.workflow_models import PipelineNode
 
 
@@ -348,3 +351,87 @@ def test_template_converter_post_process_normalizes_prompt():
     )
 
     assert instructions.fragments[0].prompt.startswith("over-the-shoulder shot")
+
+
+def test_shot_type_mapping_agrees_with_canonical_zh_phrases():
+    mapping = ShotType.get_type_mapping()
+
+    assert mapping[ShotType.WIDE_SHOT].startswith("全景镜头")
+    assert mapping[ShotType.LONG_SHOT].startswith("远景镜头")
+    assert SHOT_PHRASE_MAP["wide_shot"][1] in mapping[ShotType.WIDE_SHOT]
+    assert SHOT_PHRASE_MAP["long_shot"][1] in mapping[ShotType.LONG_SHOT]
+
+
+def test_template_converter_uses_fragment_shot_type_and_avoids_none():
+    converter = TemplatePromptConverter(ShotConfig(enable_llm=False))
+    fragment = VideoFragment(
+        id="frag_002",
+        shot_id="shot_002",
+        duration=2.5,
+        description=(
+            "过渡镜头：scene_001 到 scene_002 的场景衔接，全景镜头，展现场景全貌"
+        ),
+        shot_type="wide_shot",
+        continuity_notes={"main_character": None, "location": "场景scene_002"},
+    )
+
+    prompt = converter.convert_fragment(fragment)
+
+    assert "None" not in prompt.prompt
+    assert prompt.prompt.startswith("Wide shot")
+    assert detect_shot_type_from_text(prompt.prompt) == "wide_shot"
+    assert prompt.camera.shot_type == "wide_shot"
+
+
+def test_template_converter_builds_audio_and_strips_spoken_dialogue():
+    cue_text = "痕迹不一定非得写在纸上，去走廊看看吧。"
+    parsed_script = SimpleNamespace(
+        title="测试剧本",
+        metadata=None,
+        characters=[],
+        scenes=[
+            SimpleNamespace(
+                location="教室",
+                description="",
+                elements=[
+                    SimpleNamespace(
+                        id="elem_003",
+                        type="dialogue",
+                        content=cue_text,
+                        character="语文老师",
+                        description="",
+                        audio_context=None,
+                    )
+                ],
+            )
+        ],
+    )
+    fragment = VideoFragment(
+        id="frag_004",
+        shot_id="shot_003",
+        scene_id="scene_001",
+        duration=5.0,
+        description=f"语文老师: {cue_text}",
+        shot_type="close_up",
+        element_ids=["elem_003"],
+        continuity_notes={
+            "main_character": "语文老师",
+            "main_action": f"语文老师: {cue_text}",
+        },
+    )
+    converter = TemplatePromptConverter(ShotConfig(enable_llm=False))
+
+    instructions = converter.convert(
+        FragmentSequence(fragments=[fragment]),
+        parsed_script,
+        None,
+        None,
+    )
+
+    prompt = instructions.fragments[0]
+    assert cue_text not in prompt.prompt
+    assert "正在说话" in prompt.prompt
+    assert prompt.audio is not None
+    assert [cue.text for cue in prompt.audio.dialogue_cues] == [cue_text]
+    assert cue_text in prompt.audio.prompt
+    assert prompt.audio.duration_seconds == 5.0
