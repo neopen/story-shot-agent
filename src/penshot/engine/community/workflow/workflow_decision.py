@@ -27,7 +27,7 @@ from penshot.agents.quality_validator.continuity.contract_validator import (
     validate_shot_sequence,
 )
 from penshot.core.domain.quality_loop.repair_state import (
-    budget_exhausted_reason,
+    rebuild_budget_exhausted_reason,
 )
 from penshot.core.domain.quality_models import (
     AuditStatus,
@@ -170,7 +170,7 @@ class PipelineDecision:
         state.execution.last_node = stage
 
         if self._structured_rebuild_active(state):
-            budget_reason = budget_exhausted_reason(state.domain.repair_state)
+            budget_reason = rebuild_budget_exhausted_reason(state.domain.repair_state)
             if budget_reason:
                 return self._block_on_structured_budget(state, budget_reason)
         else:
@@ -222,7 +222,7 @@ class PipelineDecision:
         """
         # 检查节点循环限制：结构化修复驱动的重建只判预算，不消耗图节点循环配额
         if self._structured_rebuild_active(state):
-            budget_reason = budget_exhausted_reason(state.domain.repair_state)
+            budget_reason = rebuild_budget_exhausted_reason(state.domain.repair_state)
             if budget_reason:
                 return self._block_on_structured_budget(state, budget_reason)
         else:
@@ -328,7 +328,7 @@ class PipelineDecision:
         """
         # 检查节点循环限制：结构化修复驱动的重建只判预算，不消耗图节点循环配额
         if self._structured_rebuild_active(state):
-            budget_reason = budget_exhausted_reason(state.domain.repair_state)
+            budget_reason = rebuild_budget_exhausted_reason(state.domain.repair_state)
             if budget_reason:
                 return self._block_on_structured_budget(state, budget_reason)
         else:
@@ -457,7 +457,7 @@ class PipelineDecision:
         """
         # 结构化修复驱动的阶段重建：先判定修复预算，且不重复计入图节点循环上限
         if self._structured_rebuild_active(state):
-            budget_reason = budget_exhausted_reason(state.domain.repair_state)
+            budget_reason = rebuild_budget_exhausted_reason(state.domain.repair_state)
             if budget_reason:
                 return self._block_on_structured_budget(state, budget_reason)
         else:

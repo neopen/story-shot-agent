@@ -106,6 +106,22 @@ def budget_exhausted_reason(
     return None
 
 
+def rebuild_budget_exhausted_reason(
+    repair_state: RepairState, *, now: float | None = None
+) -> str | None:
+    """返回重建已提交轮次时的运行时超限项；轮次/动作配额已被该轮消耗属正常终态。"""
+    budget = repair_state.budget
+    current = time.time() if now is None else now
+    if budget.max_tokens >= 0 and budget.used_tokens >= budget.max_tokens:
+        return "max_tokens"
+    if (
+        budget.max_elapsed_seconds >= 0
+        and current - repair_state.started_at >= budget.max_elapsed_seconds
+    ):
+        return "max_elapsed_seconds"
+    return None
+
+
 def record_tokens(
     repair_state: RepairState, tokens: int, *, estimated: bool = False
 ) -> None:
@@ -843,6 +859,7 @@ __all__ = [
     "budget_exhausted_reason",
     "evaluate_reaudit",
     "plan_repair_round",
+    "rebuild_budget_exhausted_reason",
     "record_tokens",
     "repair_elapsed_seconds",
     "repair_state_summary",

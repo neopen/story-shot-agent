@@ -589,3 +589,21 @@ def test_budget_checked_before_loop_limits_and_persisted_time_tokens():
         reloaded.execution.human_intervention_info["stop_reason"]
         == "budget_exhausted:max_elapsed_seconds"
     )
+
+
+def test_rebuild_of_applied_round_ignores_consumed_round_and_action_quota():
+    """已提交轮次重建复审不被该轮消耗完的轮次/动作配额误判为预算耗尽。"""
+    state = _state()
+    repair_state = state.domain.repair_state
+    repair_state.reaudit_pending = True
+    repair_state.phase = "rebuilding"
+    repair_state.round_index = repair_state.budget.max_rounds
+    repair_state.budget.used_rounds = repair_state.budget.max_rounds
+    repair_state.budget.used_actions = repair_state.budget.max_actions
+
+    decision = PipelineDecision()
+
+    assert budget_exhausted_reason(repair_state) == "max_rounds"
+    assert decision.decide_after_prompts(state) == PipelineState.VALID
+    assert state.execution.needs_human_review is False
+    assert repair_state.reaudit_pending is True
