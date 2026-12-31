@@ -144,10 +144,7 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
             except Exception as e:
                 print_log_exception()
                 error(f"片段{fragment.id}转换失败: {e!s}")
-                # 降级到模板转换
-                template_converter = TemplatePromptConverter(self.config)
-                fallback_prompt = template_converter.convert_fragment(fragment)
-                prompts.append(fallback_prompt)
+                prompts.append(self._fallback_fragment_prompt(fragment))
 
         instructions = AIVideoInstructions(project_info=project_info, fragments=prompts)
 
@@ -156,6 +153,20 @@ class LLMPromptConverter(BasePromptConverter, BaseLLMAgent):
             instructions = self._apply_repair_params(instructions, fragment_sequence)
 
         return self.post_process(instructions)
+
+    def _fallback_fragment_prompt(self, fragment: VideoFragment) -> AIVideoPrompt:
+        """单个片段 LLM 转换失败时用模板兜底，同时补齐对白音频与 cue。"""
+        cues = build_dialogue_cues(
+            getattr(self, "parsed_script", None),
+            fragment,
+            self.script_language,
+        )
+        template_converter = TemplatePromptConverter(self.config)
+        return template_converter.convert_fragment(
+            fragment,
+            cues=cues,
+            language=self.script_language,
+        )
 
     def _apply_repair_params(
         self, instructions: AIVideoInstructions, fragment_sequence: FragmentSequence

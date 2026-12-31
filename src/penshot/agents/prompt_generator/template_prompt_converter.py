@@ -179,8 +179,11 @@ class TemplatePromptConverter(BasePromptConverter):
         replacement = "正在说话" if language == "zh" else "speaking"
         for cue in cues:
             cue_text = str(getattr(cue, "text", "") or "").strip()
-            if cue_text and cue_text in cleaned:
-                cleaned = cleaned.replace(cue_text, replacement)
+            if not cue_text or cue_text not in cleaned:
+                continue
+            for quoted in (f"「{cue_text}」", f"“{cue_text}”", f'"{cue_text}"'):
+                cleaned = cleaned.replace(quoted, replacement)
+            cleaned = cleaned.replace(cue_text, replacement)
         return cleaned
 
     @staticmethod

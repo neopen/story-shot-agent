@@ -435,3 +435,47 @@ def test_template_converter_builds_audio_and_strips_spoken_dialogue():
     assert [cue.text for cue in prompt.audio.dialogue_cues] == [cue_text]
     assert cue_text in prompt.audio.prompt
     assert prompt.audio.duration_seconds == 5.0
+
+
+def test_llm_converter_fragment_fallback_builds_audio_and_strips_dialogue():
+    from penshot.agents.prompt_generator.llm_prompt_converter import LLMPromptConverter
+
+    cue_text = "痕迹不一定非得写在纸上，去走廊看看吧。"
+    parsed_script = SimpleNamespace(
+        scenes=[
+            SimpleNamespace(
+                elements=[
+                    SimpleNamespace(
+                        id="elem_003",
+                        type="dialogue",
+                        content=cue_text,
+                        character="语文老师",
+                        audio_context=None,
+                    )
+                ]
+            )
+        ]
+    )
+    fragment = VideoFragment(
+        id="frag_004",
+        shot_id="shot_003",
+        duration=5.0,
+        description=f"语文老师: {cue_text}",
+        shot_type="close_up",
+        element_ids=["elem_003"],
+        continuity_notes={
+            "main_character": "语文老师",
+            "main_action": f"语文老师: {cue_text}",
+        },
+    )
+    converter = LLMPromptConverter(None, ShotConfig(enable_llm=False))
+    converter.parsed_script = parsed_script
+    converter.script_language = "zh"
+
+    prompt = converter._fallback_fragment_prompt(fragment)
+
+    assert cue_text not in prompt.prompt
+    assert "正在说话" in prompt.prompt
+    assert prompt.audio is not None
+    assert [cue.text for cue in prompt.audio.dialogue_cues] == [cue_text]
+    assert cue_text in prompt.audio.prompt
